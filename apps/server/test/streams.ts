@@ -22,6 +22,8 @@ export interface SeedPeriod {
   startS: number;
   firstN: number;
   initPeriod?: number;
+  /** The start the period answers (stream_periods.wanted_s). */
+  wantedS?: number;
 }
 
 export interface SeedPart {
@@ -33,6 +35,30 @@ export interface SeedPart {
 }
 
 let made = 0;
+
+/** Stream `id`'s period `p`, with its own init stored unless it reuses another's. */
+async function seedPeriod(db: Kysely<Database>, store: MediaStore, id: string, p: SeedPeriod) {
+  const initPeriod = p.initPeriod ?? p.period;
+  await db
+    .insertInto("stream_periods")
+    .values({
+      stream_id: id,
+      period: p.period,
+      kind: p.kind ?? (p.period === 0 ? "start" : "restart"),
+      start_s: p.startS,
+      first_n: p.firstN,
+      init_period: initPeriod,
+      wanted_s: p.wantedS ?? null,
+    })
+    .execute();
+  if (initPeriod === p.period) {
+    await store.putBytes(
+      initKey(id, p.period),
+      Buffer.from(`init-${String(p.period)}`),
+      "video/mp4",
+    );
+  }
+}
 
 /**
  * A stream in `state` with `periods` and `parts`, each part's file (and each period's own init)
@@ -69,26 +95,7 @@ export async function seedStream(
     })
     .returning("id")
     .executeTakeFirstOrThrow();
-  for (const p of o.periods ?? []) {
-    await db
-      .insertInto("stream_periods")
-      .values({
-        stream_id: id,
-        period: p.period,
-        kind: p.kind ?? (p.period === 0 ? "start" : "restart"),
-        start_s: p.startS,
-        first_n: p.firstN,
-        init_period: p.initPeriod ?? p.period,
-      })
-      .execute();
-    if ((p.initPeriod ?? p.period) === p.period) {
-      await store.putBytes(
-        initKey(id, p.period),
-        Buffer.from(`init-${String(p.period)}`),
-        "video/mp4",
-      );
-    }
-  }
+  for (const p of o.periods ?? []) await seedPeriod(db, store, id, p);
   for (const s of o.parts ?? []) {
     const bytes = Buffer.from(`seg-${String(s.n)}`);
     await store.putBytes(segmentKey(id, s.n), bytes, "video/mp4");

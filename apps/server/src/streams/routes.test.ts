@@ -250,6 +250,27 @@ describe("a stream's playlists and parts", () => {
     expect(noisy.pulled).toEqual({ startS: 0.1, endS: 0.3 });
   });
 
+  it("keeps a video on demand's old period playing until its jump's first part is stored", async () => {
+    const me = await user();
+    const { viewId } = await watching(me, {
+      mode: "on_demand",
+      periods: [
+        { period: 0, startS: 0, firstN: 0 },
+        { period: 1, kind: "jump", startS: 1798, firstN: 3, wantedS: 1800 },
+      ],
+      parts: parts(3, 0),
+    });
+    const media = await send(me, "GET", `/api/streams/${viewId}/index.m3u8`);
+    expect(media.status).toBe(200);
+    expect((await lines(media)).filter((l) => l.startsWith("seg-"))).toEqual([
+      "seg-0.m4s",
+      "seg-1.m4s",
+      "seg-2.m4s",
+    ]);
+    const view = StreamView.parse(await (await send(me, "GET", `/api/streams/${viewId}`)).json());
+    expect(view).toMatchObject({ period: { n: 0, startS: 0 }, pulled: { startS: 0, endS: 18 } });
+  });
+
   it("serves its parts, unchanging, and nothing else", async () => {
     const me = await user();
     const { viewId } = await watching(me, {

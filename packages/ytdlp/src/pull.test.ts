@@ -98,6 +98,17 @@ describe("pull", () => {
     expect(await waitDead(Number(await readWhenWritten(join(dir, "ytdlp.pid"))))).toBe(true);
   });
 
+  it("fails as spawn_failed when ffmpeg can't start, never bringing the process down", async () => {
+    const ytdlp = await fake({ steps: [] });
+    const failure = pull(
+      URL,
+      plan,
+      { ...ytdlp.options, ffmpeg: { binary: "/nonexistent/ffmpeg" } },
+      ignore,
+    );
+    await expect(failure).rejects.toMatchObject({ kind: "spawn_failed" });
+  });
+
   it("stops both when its signal aborts, and says it was stopped", async () => {
     const dir = await scratch();
     const ytdlp = await fake({ steps: [{ hang: true }], pidFile: join(dir, "ytdlp.pid") });

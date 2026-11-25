@@ -11,6 +11,7 @@ import type { StreamMode } from "../db/streamsSchema.ts";
 import type { MediaStore } from "../storage/index.ts";
 import { RequeueError } from "../jobs/errors.ts";
 import { segmentKey } from "../streams/keys.ts";
+import { playlistParts } from "../streams/parts.ts";
 import { createView } from "../streams/views.ts";
 import type { WorkerDeps } from "./deps.ts";
 import { streamPullProcessor, type StreamTimings } from "./streamPull.ts";
@@ -74,6 +75,29 @@ async function watched(mode: StreamMode) {
   await linkView(t.db, viewId, streamId);
   return { streamId, viewId };
 }
+
+/** A watched stream seeded with `o`; its view's id too. */
+async function watchedWith(o: Parameters<typeof seedStream>[2]) {
+  const me = await signedIn(t.db, { username: `pl${String(++n)}` });
+  const viewId = await createView(t.db, me.userId, "https://video.example/x", "720");
+  const streamId = await seedStream(t.db, store, o);
+  await linkView(t.db, viewId, streamId);
+  return { streamId, viewId };
+}
+const twoParts = [
+  { n: 0, period: 0, startS: 0, durationS: 6 },
+  { n: 1, period: 0, startS: 6, durationS: 6 },
+];
+const OFFLINE: Scenario = {
+  steps: [],
+  variants: [
+    {
+      whenArg: "--dump-single-json",
+      steps: [{ stderr: "ERROR: [twitch:stream] somebody: The channel is not currently live\n" }],
+      exitCode: 1,
+    },
+  ],
+};
 
 const job = (streamId: string, from?: number) => ({
   data: from === undefined ? { streamId } : { streamId, from },
@@ -232,6 +256,86 @@ describe("a stream's pull", () => {
     );
     expect(await h.lastArgv()).toEqual(expect.arrayContaining(["--download-sections", "*250-inf"]));
     expect((await periods(streamId)).map((p) => p.kind)).toEqual(["jump"]);
+  });
+
+  it("makes a jump asked for while no pull ran, on a stream whose pull had ended", async () => {
+    const { streamId } = await watchedWith({
+      mode: "on_demand",
+      state: "queued",
+      periods: [{ period: 0, startS: 0, firstN: 0, wantedS: 0 }],
+      parts: twoParts,
+    });
+    await t.db
+      .updateTable("streams")
+      .set({ wanted_from: 250 })
+      .where("id", "=", streamId)
+      .execute();
+    await streamPullProcessor(await deps({ steps: [] }, { steps: [fragments(6)] }), FAST).process(
+      job(streamId),
+    );
+    expect(await h.lastArgv()).toEqual(expect.arrayContaining(["--download-sections", "*250-inf"]));
+    expect((await periods(streamId)).map((p) => [p.kind, p.wanted_s])).toEqual([
+      ["start", 0],
+      ["jump", 250],
+    ]);
+  });
+
+  it("keeps the period a jump left listed until the jump's first part is", async () => {
+    const { streamId } = await watchedWith({
+      mode: "on_demand",
+      state: "queued",
+      periods: [{ period: 0, startS: 0, firstN: 0, wantedS: 0 }],
+      parts: twoParts,
+    });
+    const d = await deps({ steps: [] }, { steps: [fragments(6)] });
+    // What a player asking for the playlist gets while the jump's first part is being stored.
+    const listed: (number[] | null)[] = [];
+    const watching: MediaStore = {
+      ...d.store,
+      async putBytes(key, bytes, type) {
+        if (key === segmentKey(streamId, 2)) {
+          const now = await playlistParts(t.db, streamId, "on_demand");
+          listed.push(now === null ? null : now.segments.map((s) => s.n));
+        }
+        await d.store.putBytes(key, bytes, type);
+      },
+    };
+    await streamPullProcessor({ ...d, store: watching }, FAST).process(job(streamId, 250));
+    expect(listed).toEqual([[0, 1]]);
+    expect((await parts(streamId)).filter((p) => p.period === 0 && p.evicted_at === null)).toEqual(
+      [],
+    );
+  });
+
+  it("comes back to a jump whose first run broke, not to the period it left", async () => {
+    const { streamId } = await watchedWith({
+      mode: "on_demand",
+      periods: [{ period: 0, startS: 0, firstN: 0, wantedS: 0 }],
+      parts: twoParts,
+    });
+    await t.db
+      .updateTable("streams")
+      .set({ wanted_from: 250 })
+      .where("id", "=", streamId)
+      .execute();
+    const broken: Scenario = { steps: [{ stderr: "[mpegts @ 0x1] Invalid data\n" }], exitCode: 1 };
+    await streamPullProcessor(await deps({ steps: [] }, broken), FAST).process(job(streamId));
+    expect(await h.lastArgv()).toEqual(expect.arrayContaining(["--download-sections", "*250-inf"]));
+  });
+
+  it("ends a live stream whose channel went offline, its replay still there to watch", async () => {
+    const { streamId } = await watched("live");
+    await streamPullProcessor(await deps(OFFLINE, { steps: [fragments(6)] }), FAST).process(
+      job(streamId),
+    );
+    expect(await stream(streamId)).toMatchObject({ state: "ended" });
+  });
+
+  it("ends a live stream whose run broke as its channel went offline, rather than failing it", async () => {
+    const { streamId } = await watched("live");
+    const broken: Scenario = { steps: [{ stderr: "[hls @ 0x1] HTTP error 404\n" }], exitCode: 1 };
+    await streamPullProcessor(await deps(OFFLINE, broken), FAST).process(job(streamId));
+    expect(await stream(streamId)).toMatchObject({ state: "ended" });
   });
 
   it("stops and clears a stream nobody watches, pulling nothing", async () => {

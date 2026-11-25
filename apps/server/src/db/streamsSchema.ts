@@ -49,6 +49,8 @@ export interface StreamPeriodsTable {
   start_s: number;
   first_n: number;
   init_period: number;
+  /** Where a start or a jump was asked to begin (null for a restart, and before this was kept). */
+  wanted_s: ColumnType<number | null, number | null | undefined, number | null>;
   created_at: Created;
 }
 

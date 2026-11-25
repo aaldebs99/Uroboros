@@ -1,4 +1,4 @@
-import { probe, type ProbeResult, YtDlpError } from "@uroboros/ytdlp";
+import { probe, type ProbeResult } from "@uroboros/ytdlp";
 import type { StreamQuality } from "@uroboros/contract";
 import { toDownloadError } from "../downloads/errors.ts";
 import type { StreamProbeJob } from "../downloads/queues.ts";
@@ -12,6 +12,7 @@ import {
   viewAlive,
   type NewStream,
 } from "../streams/link.ts";
+import { isOffline } from "../streams/offline.ts";
 import { planStream, type StreamPlan } from "../streams/plan.ts";
 import type { WorkerDeps } from "./deps.ts";
 import { withLoginsOf } from "./logins.ts";
@@ -31,13 +32,9 @@ interface ViewToProbe {
   quality: StreamQuality;
 }
 
-/** How sites say a channel isn't live: Twitch, YouTube's /live of a channel that isn't. */
-const OFFLINE = /not currently live|channel is offline|is not live|isn't live|not live now/i;
-
 /** A channel that isn't live right now, said plainly; null for any other failure. */
 function offline(err: unknown) {
-  if (!(err instanceof YtDlpError) || !err.stderrTail.some((line) => OFFLINE.test(line)))
-    return null;
+  if (!isOffline(err)) return null;
   return {
     kind: "not_a_stream" as const,
     message: "This channel isn't live right now.",

@@ -50,21 +50,27 @@ export function StreamTimeline(p: {
         aria-valuemax={p.duration}
         aria-valuenow={Math.round(p.position)}
         aria-valuetext={`${formatDuration(p.position)} of ${formatDuration(p.duration)}`}
-        className="relative h-2 cursor-pointer rounded-full bg-raised focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 focus-visible:outline-none"
+        className="group flex h-11 cursor-pointer items-center focus-visible:outline-none"
         onClick={onClick}
         onKeyDown={onKeyDown}
       >
-        {p.pulled === null ? null : (
-          <div
-            data-testid="pulled"
-            className="absolute inset-y-0 rounded-full bg-muted-foreground/40"
-            style={{ left: pct(p.pulled.startS), width: pct(p.pulled.endS - p.pulled.startS) }}
-          />
-        )}
+        {/* The bar is thin; the slider around it is a finger's height (44px). */}
         <div
-          className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary"
-          style={{ left: pct(p.position) }}
-        />
+          data-testid="track"
+          className="relative h-2 w-full rounded-full bg-raised group-focus-visible:ring-[0.1875rem] group-focus-visible:ring-ring/45"
+        >
+          {p.pulled === null ? null : (
+            <div
+              data-testid="pulled"
+              className="absolute inset-y-0 rounded-full bg-muted-foreground/40"
+              style={{ left: pct(p.pulled.startS), width: pct(p.pulled.endS - p.pulled.startS) }}
+            />
+          )}
+          <div
+            className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary"
+            style={{ left: pct(p.position) }}
+          />
+        </div>
       </div>
       <p className="text-sm text-muted-foreground tabular-nums">
         {formatDuration(p.position)} / {formatDuration(p.duration)}

@@ -50,10 +50,14 @@ export class StreamWriter {
   #nextPeriod = 0;
   #current: Current | null = null;
   #init: Buffer | null = null;
-  #pending: RunKind | null = null;
+  #pending: { kind: RunKind; wanted: number } | null = null;
+  /** A jump's period, whose first part drops the parts before it once it is listed. */
+  #dropBefore: number | null = null;
   /** Where the stored parts end on the stream's timeline: all of them, and the current period's. */
   end = 0;
   periodEnd = 0;
+  /** The start or jump the stored parts answer: a jump asked for since is still to be made. */
+  answers: number | null = null;
 
   constructor(
     deps: WorkerDeps,
@@ -82,6 +86,15 @@ export class StreamWriter {
       .orderBy("period", "desc")
       .limit(1)
       .executeTakeFirst();
+    const asked = await db
+      .selectFrom("stream_periods")
+      .select("wanted_s")
+      .where("stream_id", "=", this.#streamId)
+      .where("wanted_s", "is not", null)
+      .orderBy("period", "desc")
+      .limit(1)
+      .executeTakeFirst();
+    this.answers = asked?.wanted_s ?? null;
     const span = await db
       .selectFrom("stream_segments")
       .select([
@@ -104,9 +117,9 @@ export class StreamWriter {
     this.#init = await this.#storedInit(latest.init_period);
   }
 
-  /** A run begins: its first part decides its period. */
-  startRun(kind: RunKind): void {
-    this.#pending = kind;
+  /** A run begins, for the start or jump `wanted`: its first part decides its period. */
+  startRun(kind: RunKind, wanted: number): void {
+    this.#pending = { kind, wanted };
   }
 
   /** Stores one finished part of the run, under `init`. */
@@ -130,6 +143,11 @@ export class StreamWriter {
         size_bytes: seg.bytes.length,
       })
       .execute();
+    if (this.#dropBefore !== null) {
+      // Only now: until the jump's first part is listed, players go on with the period it left.
+      await dropPeriodsBefore(this.#deps.db, this.#streamId, this.#dropBefore);
+      this.#dropBefore = null;
+    }
     await this.#deps.db
       .updateTable("streams")
       .set({
@@ -154,11 +172,15 @@ export class StreamWriter {
    * A video on demand resumed under the same init goes on in its period; else a new one opens.
    * True when a new init was stored.
    */
-  async #settlePeriod(kind: RunKind, init: Buffer, startS: number): Promise<boolean> {
+  async #settlePeriod(
+    run: { kind: RunKind; wanted: number },
+    init: Buffer,
+    startS: number,
+  ): Promise<boolean> {
     this.#pending = null;
     const same = this.#init !== null && this.#init.equals(init);
-    if (kind === "resume" && same && this.#current !== null) return false;
-    await this.#openPeriod(kind === "resume" ? "restart" : kind, init, startS, same);
+    if (run.kind === "resume" && same && this.#current !== null) return false;
+    await this.#openPeriod(run, init, startS, same);
     return !same;
   }
 
@@ -195,7 +217,14 @@ export class StreamWriter {
     }
   }
 
-  async #openPeriod(kind: RunKind, init: Buffer, startS: number, same: boolean): Promise<void> {
+  async #openPeriod(
+    run: { kind: RunKind; wanted: number },
+    init: Buffer,
+    startS: number,
+    same: boolean,
+  ): Promise<void> {
+    const { kind } = run;
+    const asked = kind === "start" || kind === "jump" ? run.wanted : null;
     const period = this.#nextPeriod++;
     const initPeriod = same && this.#current !== null ? this.#current.initPeriod : period;
     if (initPeriod === period) {
@@ -210,9 +239,11 @@ export class StreamWriter {
         start_s: startS,
         first_n: this.#nextN,
         init_period: initPeriod,
+        wanted_s: asked,
       })
       .execute();
-    if (kind === "jump") await dropPeriodsBefore(this.#deps.db, this.#streamId, period);
+    if (asked !== null) this.answers = asked;
+    if (kind === "jump") this.#dropBefore = period;
     this.#current = { period, initPeriod };
     this.#init = init;
   }

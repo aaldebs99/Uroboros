@@ -16,6 +16,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { notify } from "@/components/ui/sonner";
 import { formatDuration } from "@/downloads/format";
 import { hasNativeHls } from "@/library/playable";
 
@@ -84,30 +85,47 @@ function Badges({ view }: { view: StreamView }) {
   return view.state === "ended" ? <Badge tone="muted">Ended</Badge> : null;
 }
 
-/** A video on demand's jump: sent, and shown until the new period plays. */
-function useJump(view: StreamView) {
-  const client = useQueryClient();
-  const [jumping, setJumping] = useState<{ at: number; from: number } | null>(null);
-  const period = view.period?.n ?? 0;
-  if (jumping !== null && period !== jumping.from) setJumping(null);
-  const jump = (at: number) => {
-    setJumping({ at, from: period });
-    void jumpStream(view.id, at).then((next) => {
-      client.setQueryData(streamKey(view.id), next);
-    });
-  };
-  return { jumping, jump };
+interface Jumping {
+  at: number;
+  /** The period playing when it was asked for: another one playing means it landed. */
+  from: number;
 }
 
-function Playing({ view }: { view: StreamView }) {
+/** A video on demand's jump: sent, and shown until the new period plays, or why it failed. */
+function useJump(id: string) {
+  const client = useQueryClient();
+  const [jumping, setJumping] = useState<Jumping | null>(null);
+  const jump = (at: number, from: number) => {
+    setJumping({ at, from });
+    jumpStream(id, at)
+      .then((next) => {
+        client.setQueryData(streamKey(id), next);
+      })
+      .catch((err: unknown) => {
+        setJumping(null);
+        notify.error(streamErrorText(err));
+      });
+  };
+  /** Called with the period playing: the jump is over once it changed. */
+  const settle = (period: number) => {
+    if (jumping !== null && period !== jumping.from) setJumping(null);
+  };
+  return { jumping, jump, settle };
+}
+
+interface JumpProps {
+  jumping: Jumping | null;
+  onJump: (at: number) => void;
+}
+
+function Playing({ view, jumping, onJump }: { view: StreamView } & JumpProps) {
   const native = hasNativeHls();
-  const { jumping, jump } = useJump(view);
   if (view.mode === "live") {
     return <LivePlayer src={view.masterUrl ?? ""} title={view.title ?? view.url} native={native} />;
   }
   return (
     <div className="grid gap-2">
-      <OnDemandPlayer key={view.period?.n ?? 0} view={view} native={native} onJump={jump} />
+      <OnDemandPlayer key={view.period?.n ?? 0} view={view} native={native} onJump={onJump} />
       {jumping === null ? null : (
         <p className="text-sm text-muted-foreground">Jumping to {formatDuration(jumping.at)}…</p>
       )}
@@ -116,7 +134,7 @@ function Playing({ view }: { view: StreamView }) {
 }
 
 /** What the page shows for the view's state. */
-function Body({ view }: { view: StreamView }) {
+function Body({ view, ...jump }: { view: StreamView } & JumpProps) {
   switch (view.state) {
     case "probing":
       return <Waiting text="Checking the link…" />;
@@ -128,7 +146,7 @@ function Body({ view }: { view: StreamView }) {
       return view.masterUrl === null ? (
         <Waiting text="Starting the stream…" />
       ) : (
-        <Playing view={view} />
+        <Playing view={view} {...jump} />
       );
     case "upcoming":
       return (
@@ -172,8 +190,11 @@ function Body({ view }: { view: StreamView }) {
  * it failed. Asking about it keeps it watched; leaving the page leaves it.
  */
 export function StreamPage({ viewId }: { viewId: string }) {
-  const stream = useStream(viewId);
+  const { jumping, jump, settle } = useJump(viewId);
+  const stream = useStream(viewId, { fast: jumping !== null });
   useLeave(viewId);
+  const period = stream.data?.period?.n ?? 0;
+  settle(period);
   if (stream.isPending) return <Waiting text="Checking the link…" />;
   if (stream.isError) {
     const gone = stream.error instanceof ApiError && stream.error.status === 404;
@@ -188,8 +209,14 @@ export function StreamPage({ viewId }: { viewId: string }) {
   }
   const view = stream.data;
   return (
-    <div className="mx-auto grid w-full max-w-320 gap-4">
-      <Body view={view} />
+    <div className="grid w-full gap-4">
+      <Body
+        view={view}
+        jumping={jumping}
+        onJump={(at) => {
+          jump(at, period);
+        }}
+      />
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-xl font-bold">{view.title ?? view.url}</h1>

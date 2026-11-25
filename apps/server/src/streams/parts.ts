@@ -11,13 +11,20 @@ import type { ListedSegment } from "./playlist.ts";
 /** Seconds to the microsecond: sums of floats come out without their noise. */
 const micro = (s: number): number => Math.round(s * 1e6) / 1e6;
 
-/** The newest period: a video on demand's jump starts a new one, and its playlist lists only it. */
-async function latestPeriod(db: Kysely<Database>, streamId: string) {
+/**
+ * The period of the newest part kept: what plays now. A jump's period takes over with its first
+ * part, so until that is stored the period it left goes on playing.
+ */
+async function playingPeriod(db: Kysely<Database>, streamId: string) {
   return db
-    .selectFrom("stream_periods")
-    .select(["period", "start_s", "init_period"])
-    .where("stream_id", "=", streamId)
-    .orderBy("period", "desc")
+    .selectFrom("stream_segments as g")
+    .innerJoin("stream_periods as p", (j) =>
+      j.onRef("p.stream_id", "=", "g.stream_id").onRef("p.period", "=", "g.period"),
+    )
+    .select(["p.period", "p.start_s", "p.init_period"])
+    .where("g.stream_id", "=", streamId)
+    .where("g.evicted_at", "is", null)
+    .orderBy("g.n", "desc")
     .limit(1)
     .executeTakeFirst();
 }
@@ -37,17 +44,7 @@ export async function playlistParts(
   streamId: string,
   mode: StreamMode,
 ): Promise<PlaylistParts | null> {
-  const newest = await db
-    .selectFrom("stream_segments as g")
-    .innerJoin("stream_periods as p", (j) =>
-      j.onRef("p.stream_id", "=", "g.stream_id").onRef("p.period", "=", "g.period"),
-    )
-    .select(["p.init_period", "p.period"])
-    .where("g.stream_id", "=", streamId)
-    .where("g.evicted_at", "is", null)
-    .orderBy("g.n", "desc")
-    .limit(1)
-    .executeTakeFirst();
+  const newest = await playingPeriod(db, streamId);
   if (newest === undefined) return null;
   const rows = await db
     .selectFrom("stream_segments as g")
@@ -69,7 +66,7 @@ export async function playlistParts(
 
 /** Where a view's stream has got to: its current period and what is pulled and kept. */
 export async function streamProgress(db: Kysely<Database>, streamId: string, mode: StreamMode) {
-  const latest = mode === "on_demand" ? await latestPeriod(db, streamId) : undefined;
+  const latest = mode === "on_demand" ? await playingPeriod(db, streamId) : undefined;
   const span = await db
     .selectFrom("stream_segments")
     .select([

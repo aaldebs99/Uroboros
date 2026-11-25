@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createAppRouter } from "../router";
@@ -15,8 +16,17 @@ vi.mock("./LivePlayer", () => ({
   LivePlayer: (p: { src: string }) => <div data-testid="live-player" data-src={p.src} />,
 }));
 vi.mock("./OnDemandPlayer", () => ({
-  OnDemandPlayer: (p: { view: StreamView }) => (
-    <div data-testid="on-demand-player" data-period={String(p.view.period?.n)} />
+  OnDemandPlayer: (p: { view: StreamView; onJump: (at: number) => void }) => (
+    <div data-testid="on-demand-player" data-period={String(p.view.period?.n)}>
+      <button
+        type="button"
+        onClick={() => {
+          p.onJump(1800);
+        }}
+      >
+        Jump to 30:00
+      </button>
+    </div>
   ),
 }));
 
@@ -57,7 +67,17 @@ function setup(view: StreamView | null, routes: Record<string, Handler> = {}) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  // Sonner replays toasts still showing to the next test's Toaster.
+  toast.dismiss();
 });
+
+const onDemand = (n: number, startS: number) =>
+  streamView({
+    mode: "on_demand",
+    duration: 3600,
+    period: { n, startS },
+    pulled: { startS, endS: startS + 30 },
+  });
 
 describe("StreamPage", () => {
   it("says it is checking the link while the probe runs", async () => {
@@ -93,6 +113,12 @@ describe("StreamPage", () => {
     expect(screen.getByText("LIVE")).toBeInTheDocument();
   });
 
+  it("fills the page's width rather than a centered column", async () => {
+    setup(streamView());
+    const heading = await screen.findByRole("heading", { name: "Somebody's stream" });
+    expect(heading.closest(".mx-auto")).toBeNull();
+  });
+
   it("says a live stream ended, its replay still playing", async () => {
     setup(streamView({ state: "ended" }));
     expect(await screen.findByTestId("live-player")).toBeInTheDocument();
@@ -110,6 +136,41 @@ describe("StreamPage", () => {
     );
     expect(await screen.findByTestId("on-demand-player")).toHaveAttribute("data-period", "2");
     expect(screen.queryByText("LIVE")).not.toBeInTheDocument();
+  });
+
+  it("looks again within seconds of a jump, playing the new period once it is there", async () => {
+    let jumped = false;
+    const { calls } = setup(null, {
+      [`GET /api/streams/${ID}`]: () => Response.json(jumped ? onDemand(1, 1798) : onDemand(0, 0)),
+      [`POST /api/streams/${ID}/jump`]: () => {
+        jumped = true;
+        // The jump's period takes over only once its first part is stored.
+        return Response.json(onDemand(0, 0));
+      },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Jump to 30:00" }));
+    expect(await screen.findByText("Jumping to 30:00…")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ at: 1800 });
+    await waitFor(
+      () => {
+        expect(screen.getByTestId("on-demand-player")).toHaveAttribute("data-period", "1");
+      },
+      { timeout: 3000 },
+    );
+    expect(screen.queryByText("Jumping to 30:00…")).not.toBeInTheDocument();
+  });
+
+  it("says why a jump failed, and stops saying it is jumping", async () => {
+    setup(onDemand(0, 0), {
+      [`POST /api/streams/${ID}/jump`]: () =>
+        Response.json(
+          { code: "conflict", message: "This stream can't jump right now." },
+          { status: 409 },
+        ),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Jump to 30:00" }));
+    expect(await screen.findByText("This stream can't jump right now.")).toBeInTheDocument();
+    expect(screen.queryByText("Jumping to 30:00…")).not.toBeInTheDocument();
   });
 
   it("says why a stream failed, and tries again with a new stream", async () => {

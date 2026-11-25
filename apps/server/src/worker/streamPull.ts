@@ -4,6 +4,7 @@ import { sql } from "kysely";
 import type { StreamPullJob } from "../downloads/queues.ts";
 import { RequeueError } from "../jobs/errors.ts";
 import { planStream, type StreamPlan } from "../streams/plan.ts";
+import { isOffline } from "../streams/offline.ts";
 import { clearStream, stopIfUnwatched } from "../streams/stop.ts";
 import { streamWatched } from "../streams/views.ts";
 import type { WorkerDeps } from "./deps.ts";
@@ -90,6 +91,8 @@ async function liveStatus(ctx: RunContext): Promise<"live" | "over" | "unknown">
     const outcome = planStream(info, stream.quality);
     return outcome.kind === "stream" && outcome.mode === "live" ? "live" : "over";
   } catch (err) {
+    // A channel that went offline makes yt-dlp fail rather than answer: its broadcast is over.
+    if (isOffline(err)) return "over";
     deps.logger.info(
       { err, streamId: stream.id },
       "could not ask whether a live stream is still on",
@@ -98,11 +101,17 @@ async function liveStatus(ctx: RunContext): Promise<"live" | "over" | "unknown">
   }
 }
 
-/** How the pull goes on after a break: a live one on its timeline, a video on demand where it got to. */
+/**
+ * How the pull goes on after a break, or as it starts with parts already stored: a live one on its
+ * timeline; a video on demand where it got to, unless a jump asked for since is still to be made
+ * (no pull ran when it came, or its first run broke before a part).
+ */
 function goOn(ctx: RunContext, wanted: number): RunStart {
-  return ctx.stream.mode === "live"
-    ? { kind: "restart", from: 0, offset: ctx.writer.end, wanted }
-    : { kind: "resume", from: ctx.writer.periodEnd, offset: 0, wanted };
+  if (ctx.stream.mode === "live") {
+    return { kind: "restart", from: 0, offset: ctx.writer.end, wanted };
+  }
+  if (ctx.writer.answers !== wanted) return { kind: "jump", from: wanted, offset: 0, wanted };
+  return { kind: "resume", from: ctx.writer.periodEnd, offset: 0, wanted };
 }
 
 const failureMessage = (result: RunResult): string => {
@@ -168,6 +177,10 @@ async function afterEnded(
   if (ctx.stream.mode === "live" && (await liveStatus(ctx)) !== "over") {
     return retry(ctx, result, failures, wanted, timings);
   }
+  return markEnded(ctx);
+}
+
+async function markEnded(ctx: RunContext): Promise<Step> {
   await setState(ctx.deps, ctx.stream.id, { state: "ended", ended_at: new Date() });
   return "done";
 }
@@ -200,6 +213,8 @@ async function after(
         { err: result.error, streamId: ctx.stream.id, end: result.end },
         "a stream's pull broke",
       );
+      // A live run often breaks as its broadcast ends: then it is over, not failed.
+      if (ctx.stream.mode === "live" && (await liveStatus(ctx)) === "over") return markEnded(ctx);
       return retry(ctx, result, failures, start.wanted, timings);
   }
 }
@@ -247,7 +262,7 @@ async function pullStream(
   await writer.begin();
   let step: Step = { next: firstRun(ctx, job, row.wanted_from), failures: 0 };
   while (step !== "done") {
-    writer.startRun(step.next.kind);
+    writer.startRun(step.next.kind, step.next.wanted);
     const result = await runPull(ctx, step.next);
     step = await after(ctx, result, step.next, step.failures, timings);
   }

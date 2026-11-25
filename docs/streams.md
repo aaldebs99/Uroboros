@@ -69,9 +69,12 @@ How a run ends decides what follows:
 
 - **The source ended.** On demand, the stream is `ended`. Live, yt-dlp is asked again: still live
   means starting again on the timeline (`-output_ts_offset` at the end of the parts) after a short
-  wait; otherwise `ended`, its replay still there to watch.
-- **It broke** (yt-dlp's or ffmpeg's failure, or 30 s without a byte). It starts again (live on its
-  timeline, on demand where it got to); three runs in a row that store nothing fail the stream.
+  wait; otherwise `ended`, its replay still there to watch. A channel that went offline (yt-dlp
+  failing with "not currently live" or the like, `src/streams/offline.ts`) is over too.
+- **It broke** (yt-dlp's or ffmpeg's failure, or 30 s without a byte). A live one is asked about
+  first, and ends if its broadcast is over. Otherwise it starts again (live on its timeline, on
+  demand where it got to, or at a jump still to be made); three runs in a row that store nothing
+  fail the stream.
 - **A jump** (on demand): the pull starts again where it lands.
 - **Nobody watches.** The stream is `stopped` and its parts deleted.
 - **The replica shuts down.** The job goes back to the queue as it was, for another replica.
@@ -97,9 +100,13 @@ yt-dlp's ffmpeg, `-copyts` and `frag_discont` for ours), so a part's start is wh
 video. Its playlist is an EVENT playlist of its current period, growing until the pull ends. The
 page draws the video's whole length under the player, what has been pulled shaded: a spot inside it
 seeks; any other spot jumps (`POST /api/streams/{id}/jump {at}`). The pull starts again there
-(`--download-sections "*<at>-inf"`, starting at the keyframe before it) as a new period, the old
-period's parts dropped, and the page reloads its player on the new playlist, mapping the player's
-time onto the video's through the period's start. A jump on a pull that had ended starts it again.
+(`--download-sections "*<at>-inf"`, starting at the keyframe before it) as a new period. The old
+period plays on until the new one's first part is stored, and only then are its parts dropped. The
+page asks every second until the new period plays, then reloads its player on the new playlist,
+mapping the player's time onto the video's through the period's start; a jump the server refuses
+says why in a toast. A jump on a pull that had ended starts it again. Each period records the start
+it answers (`wanted_s`), so a jump asked for while no pull ran, or whose first run broke before a
+part, is still made when the pull goes on.
 
 ## Watching and stopping
 

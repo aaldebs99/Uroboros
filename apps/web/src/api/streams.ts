@@ -18,9 +18,10 @@ export const jumpStream = (id: string, at: number) =>
 
 /**
  * A stream's state: polled while it gets ready, then pinged so the server keeps pulling it, in the
- * background too (a paused stream in another tab still holds its place).
+ * background too (a paused stream in another tab still holds its place). `fast` polls a playing
+ * one as often as a starting one (after a jump, until its period plays).
  */
-export function useStream(id: string) {
+export function useStream(id: string, { fast = false }: { fast?: boolean } = {}) {
   return useQuery({
     queryKey: streamKey(id),
     queryFn: ({ signal }) => getJson(`/api/streams/${id}`, StreamView, { signal }),
@@ -28,7 +29,7 @@ export function useStream(id: string) {
     refetchIntervalInBackground: true,
     refetchInterval: (query) => {
       const state = query.state.data?.state;
-      if (state === "running" || state === "ended") return ALIVE_PING_MS;
+      if (state === "running" || state === "ended") return fast ? WAITING_POLL_MS : ALIVE_PING_MS;
       if (
         state === "probing" ||
         state === "upcoming" ||

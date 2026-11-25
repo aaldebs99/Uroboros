@@ -38,6 +38,12 @@ describe("StreamTimeline", () => {
     expect(screen.getByText("30:00 / 1:00:00")).toBeInTheDocument();
   });
 
+  it("gives a finger a 44px target around its thin bar", () => {
+    const { slider } = renderTimeline();
+    expect(slider).toHaveClass("h-11");
+    expect(screen.getByTestId("track")).toHaveClass("h-2");
+  });
+
   it("shades what has been pulled", () => {
     renderTimeline();
     const pulled = screen.getByTestId("pulled");

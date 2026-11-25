@@ -88,6 +88,9 @@ export function pull(
     const ffmpegExit = ffmpeg.exited.finally(() => {
       ytdlp.stop();
     });
+    // An ffmpeg that never started rejects this before anything awaits it: handled here, the pull
+    // still throws its spawn_failed below rather than the process dying of an unhandled rejection.
+    ffmpegExit.catch(() => undefined);
     try {
       await consume(ffmpeg.stdout);
     } catch (err) {
