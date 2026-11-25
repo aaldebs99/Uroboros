@@ -50,6 +50,7 @@ export function workerDeps(shared: SharedResources, config: Config, logger: Logg
     generatePreviews: config.worker.generatePreviews,
     previewMethod: config.worker.previewMethod,
     sponsorBlock: sponsorBlockClient({ baseUrl: SPONSORBLOCK_API }),
+    streams: config.worker.streams,
   };
 }
 

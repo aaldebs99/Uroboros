@@ -1,0 +1,194 @@
+import { pull, type PullPlan } from "@uroboros/ytdlp";
+import type { StreamQuality } from "@uroboros/contract";
+import type { StreamMode } from "../db/streamsSchema.ts";
+import { GrowingSegmenter } from "../streams/growingSegmenter.ts";
+import type { StreamPlan } from "../streams/plan.ts";
+import { streamWatched } from "../streams/views.ts";
+import { Fmp4Reader, type Fragment, type Init, presentationTime } from "../transcode/fmp4.ts";
+import type { WorkerDeps } from "./deps.ts";
+import { withLoginsOf } from "./logins.ts";
+import { ytdlpOptions } from "./probe.ts";
+import { FencedError } from "./sessionWriter.ts";
+import type { RunKind, StreamWriter } from "./streamWriter.ts";
+
+/** One run of a stream's pull (docs/streams.md): yt-dlp into ffmpeg, its parts stored as cut. */
+
+/** Why a run ended other than by failing. */
+export type RunEnd = "ended" | "unwatched" | "jump" | "stalled" | "fenced" | "shutdown" | "lost";
+
+export interface RunResult {
+  end: RunEnd | "failed";
+  error?: unknown;
+  /** Parts this run stored. */
+  stored: number;
+}
+
+export interface RunStart {
+  kind: RunKind;
+  /** A video on demand: where to start (a jump's spot, or where a resume goes on from). */
+  from: number;
+  /** A live restart: where on the timeline its parts go on. */
+  offset: number;
+  /** A video on demand's wanted start when the run began: another means a jump. */
+  wanted: number;
+}
+
+export interface PullStream {
+  id: string;
+  url: string;
+  mode: StreamMode;
+  quality: StreamQuality;
+  startedBy: string | null;
+  plan: StreamPlan;
+}
+
+export interface RunContext {
+  deps: WorkerDeps;
+  stream: PullStream;
+  writer: StreamWriter;
+  timings: { checkMs: number; watchdogMs: number; target: number };
+  /** The job's lease (lost: another run has it) and the replica's shutdown. */
+  jobSignal: AbortSignal;
+  shutdown: AbortSignal;
+}
+
+class Stop extends Error {
+  constructor(readonly end: RunEnd) {
+    super(end);
+  }
+}
+
+/** A fragment this close before a resume's start still counts as at it. */
+const EPSILON = 0.001;
+
+/** The track a stream's parts are cut on: its video, or its audio when it has none. */
+function referenceTrack(init: Init, plan: StreamPlan): number {
+  const kind = plan.hasVideo ? "vide" : "soun";
+  const found = [...init.tracks].find(([, t]) => t.kind === kind);
+  return found?.[0] ?? [...init.tracks.keys()][0] ?? 1;
+}
+
+/** Cuts the run's fMP4 into parts and stores each; a resume skips what was stored already. */
+function consumer(ctx: RunContext, start: RunStart, stopped: () => boolean, onBytes: () => void) {
+  let stored = 0;
+  const consume = async (fmp4: AsyncIterable<Buffer>) => {
+    const reader = new Fmp4Reader();
+    let init: Init | null = null;
+    let segmenter: GrowingSegmenter | null = null;
+    let skipping = start.kind === "resume";
+    const keep = async (f: Fragment) => {
+      if (init === null || segmenter === null) return;
+      const t = presentationTime(f, referenceTrack(init, ctx.stream.plan));
+      if (skipping && (t === null || t + EPSILON < start.from)) return;
+      skipping = false;
+      for (const seg of segmenter.push(f)) {
+        await ctx.writer.part(init.bytes, seg);
+        stored++;
+      }
+    };
+    for await (const chunk of fmp4) {
+      onBytes();
+      for (const box of reader.push(chunk)) {
+        if (box.kind === "init") {
+          init = box;
+          segmenter = new GrowingSegmenter({
+            trackId: referenceTrack(box, ctx.stream.plan),
+            target: ctx.timings.target,
+          });
+        } else {
+          await keep(box);
+        }
+      }
+    }
+    const last = stopped() ? null : (segmenter?.end() ?? null);
+    if (last !== null && init !== null) {
+      await ctx.writer.part(init.bytes, last);
+      stored++;
+    }
+  };
+  return { consume, stored: () => stored };
+}
+
+function planOf(stream: PullStream, start: RunStart): PullPlan {
+  return {
+    quality: stream.quality,
+    live: stream.mode === "live",
+    from: stream.mode === "live" ? 0 : start.from,
+    offset: stream.mode === "live" ? start.offset : 0,
+    copyAudio: stream.plan.copyAudio,
+  };
+}
+
+/**
+ * Runs the pull once, until the source ends, nobody watches, a jump moves it, it stalls (nothing
+ * for the watchdog's while), another pull takes the stream, the job is lost, or the replica stops.
+ */
+export async function runPull(ctx: RunContext, start: RunStart): Promise<RunResult> {
+  const controller = new AbortController();
+  const stop = (end: RunEnd) => {
+    if (!controller.signal.aborted) controller.abort(new Stop(end));
+  };
+  const onLost = () => {
+    stop("lost");
+  };
+  const onShutdown = () => {
+    stop("shutdown");
+  };
+  ctx.jobSignal.addEventListener("abort", onLost, { once: true });
+  ctx.shutdown.addEventListener("abort", onShutdown, { once: true });
+  let lastBytes = Date.now();
+  const watch = setInterval(() => {
+    void check(ctx, start, lastBytes, stop);
+  }, ctx.timings.checkMs);
+  const run = consumer(
+    ctx,
+    start,
+    () => controller.signal.aborted,
+    () => {
+      lastBytes = Date.now();
+    },
+  );
+  const reason = () => (controller.signal.reason as Stop).end;
+  try {
+    const { timeoutMs: _timeout, ...options } = ytdlpOptions(
+      ctx.stream.startedBy === null ? ctx.deps : await withLoginsOf(ctx.deps, ctx.stream.startedBy),
+    );
+    await pull(
+      ctx.stream.url,
+      planOf(ctx.stream, start),
+      { ...options, ffmpeg: ctx.deps.ffmpeg, signal: controller.signal },
+      run.consume,
+    );
+    return { end: controller.signal.aborted ? reason() : "ended", stored: run.stored() };
+  } catch (err) {
+    if (err instanceof FencedError) return { end: "fenced", stored: run.stored() };
+    if (controller.signal.aborted) return { end: reason(), stored: run.stored() };
+    return { end: "failed", error: err, stored: run.stored() };
+  } finally {
+    clearInterval(watch);
+    ctx.jobSignal.removeEventListener("abort", onLost);
+    ctx.shutdown.removeEventListener("abort", onShutdown);
+  }
+}
+
+/** The run's periodic look: is it still watched, still sending, not jumped? */
+async function check(
+  ctx: RunContext,
+  start: RunStart,
+  lastBytes: number,
+  stop: (end: RunEnd) => void,
+) {
+  if (Date.now() - lastBytes > ctx.timings.watchdogMs) stop("stalled");
+  try {
+    if (!(await streamWatched(ctx.deps.db, ctx.stream.id))) stop("unwatched");
+    if (ctx.stream.mode !== "on_demand") return;
+    const row = await ctx.deps.db
+      .selectFrom("streams")
+      .select("wanted_from")
+      .where("id", "=", ctx.stream.id)
+      .executeTakeFirst();
+    if (row !== undefined && row.wanted_from !== start.wanted) stop("jump");
+  } catch (err) {
+    ctx.deps.logger.warn({ err, streamId: ctx.stream.id }, "could not check on a stream's pull");
+  }
+}

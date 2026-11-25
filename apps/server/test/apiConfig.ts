@@ -40,6 +40,7 @@ export function apiConfig(databaseUrl: string, over: Partial<Config> = {}): Conf
       subtitles: { langs: null, automatic: false },
       concurrency: 2,
       ytdlpPath: "yt-dlp",
+      streams: { concurrency: 0, replayBytes: 4_000_000_000 },
       transcode: {
         concurrency: 0,
         hwaccel: "none",

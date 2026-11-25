@@ -13,6 +13,7 @@ import { previewProcessor } from "./previewRun.ts";
 import { refetchSkipsProcessor } from "./refetchSkips.ts";
 import { SCRATCH_SWEEP_EVERY_MS, sweepScratch } from "./scratch.ts";
 import { streamProbeProcessor } from "./streamProbe.ts";
+import { streamPullProcessor } from "./streamPull.ts";
 import { subtitlesProcessor } from "./subtitlesJob.ts";
 import type { ProbeJob, SkipsJob, StreamProbeJob, SubtitlesJob } from "../downloads/queues.ts";
 
@@ -88,6 +89,7 @@ export async function startDownloadWorkers(
   const skips = refetchSkipsProcessor(deps);
   const subtitles = subtitlesProcessor(deps);
   const streamProbes = streamProbeProcessor(deps);
+  const pulls = streamPullProcessor(deps);
   // One queue, four kinds of job: a pasted link's probe, a SponsorBlock refetch (`skips`), the
   // subtitles a rate limit held back (`subtitles`), or a stream link's probe (`stream`).
   const probeQueue = (job: {
@@ -121,6 +123,16 @@ export async function startDownloadWorkers(
       process: uploads.process as Consumer["process"],
     },
     ...automation.consumers,
+    // Streams' pulls: long and network-bound, so on a queue of their own (docs/streams.md).
+    ...(deps.streams.concurrency > 0
+      ? [
+          {
+            queue: "stream" as const,
+            concurrency: deps.streams.concurrency,
+            process: pulls.process as Consumer["process"],
+          },
+        ]
+      : []),
     // Copies and previews are made where playback sessions are: replicas with a transcoder to spare.
     ...(deps.transcodeConcurrency > 0
       ? [
@@ -146,6 +158,7 @@ export async function startDownloadWorkers(
       uploads.abortAll();
       exports.abortAll();
       previews.abortAll();
+      pulls.abortAll();
       automation.abortRunning();
     },
     close() {

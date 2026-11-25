@@ -65,9 +65,13 @@ export interface StreamProbeJob {
   viewId: string;
 }
 
-/** Pull a stream while anyone watches it (`stream` queue; docs/streams.md). */
+/**
+ * Pull a stream while anyone watches it (`stream` queue; docs/streams.md); `from`: a video on
+ * demand's jump, queued while no pull ran.
+ */
 export interface StreamPullJob {
   streamId: string;
+  from?: number;
 }
 
 /** One push to all of a person's devices (`notify` queue; docs/push.md). */

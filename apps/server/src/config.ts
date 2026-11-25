@@ -72,6 +72,13 @@ export interface WorkerSettings {
   concurrency: number;
   /** The yt-dlp to run: `YTDLP_PATH` (set in the image), else `yt-dlp` on PATH. */
   ytdlpPath: string;
+  /** Streams (docs/streams.md). */
+  streams: {
+    /** Pulls run at once by this process (`UROBOROS_STREAM_CONCURRENCY`; 0: none here). */
+    concurrency: number;
+    /** A live stream's replay window, in bytes (`UROBOROS_STREAM_REPLAY_GB`, gigabytes of 10⁹). */
+    replayBytes: number;
+  };
   /** Playback sessions (docs/transcoding.md). */
   transcode: {
     /** Sessions run at once by this process (`UROBOROS_TRANSCODE_CONCURRENCY`; 0: none here). */
@@ -211,6 +218,20 @@ const workerEnvSchema = z.object({
   ),
   UROBOROS_MCP_ENABLED: unsetIfEmpty(
     z.enum(["true", "false"], { error: "UROBOROS_MCP_ENABLED must be true or false" }).optional(),
+  ),
+  UROBOROS_STREAM_CONCURRENCY: unsetIfEmpty(
+    z
+      .string()
+      .regex(/^(0|[1-9]\d*)$/, "UROBOROS_STREAM_CONCURRENCY must be 0 or a positive integer")
+      .transform(Number)
+      .prefault("4"),
+  ),
+  UROBOROS_STREAM_REPLAY_GB: unsetIfEmpty(
+    z
+      .string()
+      .regex(/^\d+(\.\d+)?$/, "UROBOROS_STREAM_REPLAY_GB must be a number of gigabytes, 0 or more")
+      .transform(Number)
+      .prefault("4"),
   ),
   UROBOROS_TRANSCODE_CONCURRENCY: unsetIfEmpty(
     z
@@ -362,6 +383,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       },
       concurrency: e.UROBOROS_WORKER_CONCURRENCY,
       ytdlpPath: e.YTDLP_PATH ?? "yt-dlp",
+      streams: {
+        concurrency: e.UROBOROS_STREAM_CONCURRENCY,
+        replayBytes: Math.round(e.UROBOROS_STREAM_REPLAY_GB * 1e9),
+      },
       transcode: {
         concurrency: e.UROBOROS_TRANSCODE_CONCURRENCY,
         hwaccel: e.UROBOROS_TRANSCODE_HWACCEL,

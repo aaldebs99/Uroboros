@@ -55,6 +55,11 @@ export interface WorkerDeps extends DownloadContext {
   previewMethod: "download" | "transcode";
   /** SponsorBlock's API, asked for YouTube videos' segments (docs/automation.md#sponsorblock). */
   sponsorBlock: SponsorBlockClient;
+  /**
+   * Streams (docs/streams.md): the pulls this process runs at once (0: it takes none), and the
+   * bytes a live stream's replay window keeps.
+   */
+  streams: { concurrency: number; replayBytes: number };
 }
 
 export interface Transcoder {

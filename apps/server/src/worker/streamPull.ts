@@ -1,0 +1,276 @@
+import { randomUUID } from "node:crypto";
+import { probe, YtDlpError } from "@uroboros/ytdlp";
+import { sql } from "kysely";
+import type { StreamPullJob } from "../downloads/queues.ts";
+import { RequeueError } from "../jobs/errors.ts";
+import { planStream, type StreamPlan } from "../streams/plan.ts";
+import { clearStream, stopIfUnwatched } from "../streams/stop.ts";
+import { streamWatched } from "../streams/views.ts";
+import type { WorkerDeps } from "./deps.ts";
+import { withLoginsOf } from "./logins.ts";
+import { ytdlpOptions } from "./probe.ts";
+import {
+  runPull,
+  type PullStream,
+  type RunContext,
+  type RunResult,
+  type RunStart,
+} from "./streamRun.ts";
+import { StreamWriter } from "./streamWriter.ts";
+
+/**
+ * A stream's pull (docs/streams.md): the `stream` queue's job runs it while anyone watches. A
+ * live stream that drops is started again on its timeline while yt-dlp says it is still live; a
+ * video on demand goes on where it got to, or starts again where a jump lands. Three runs in a
+ * row that store nothing fail it; nobody watching stops it and deletes its parts.
+ */
+
+export interface StreamTimings {
+  /** How often a run looks whether it is still watched, still sending, not jumped. */
+  checkMs: number;
+  /** A run that sends nothing this long has stalled. */
+  watchdogMs: number;
+  /** Waits before starting a run again, by the failures in a row so far. */
+  restartDelaysMs: number[];
+  /** How long a dropped part is kept for players still holding a playlist naming it. */
+  evictGraceMs: number;
+  /** The shortest part, in seconds. */
+  target: number;
+}
+
+export const DEFAULT_STREAM_TIMINGS: StreamTimings = {
+  checkMs: 2000,
+  watchdogMs: 30_000,
+  restartDelaysMs: [2000, 5000, 15_000],
+  evictGraceMs: 60_000,
+  target: 6,
+};
+
+/** Runs in a row that store nothing before the stream fails. */
+const MAX_FAILURES = 3;
+const PULLABLE = new Set(["queued", "starting", "running"]);
+
+class ShutdownCut extends Error {}
+
+interface PullJob {
+  data: StreamPullJob;
+  signal: AbortSignal;
+}
+
+type Step = { next: RunStart; failures: number } | "done";
+
+const setState = (deps: WorkerDeps, id: string, set: Record<string, unknown>) =>
+  deps.db.updateTable("streams").set(set).where("id", "=", id).execute();
+
+/** Waits `ms`, unless the replica stops first (false). */
+function pause(ms: number, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve(true);
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/** Whether yt-dlp says the live stream is still on (`unknown` when it couldn't say). */
+async function liveStatus(ctx: RunContext): Promise<"live" | "over" | "unknown"> {
+  const { deps, stream } = ctx;
+  try {
+    const who = stream.startedBy === null ? deps : await withLoginsOf(deps, stream.startedBy);
+    const info = await probe(stream.url, { ...ytdlpOptions(who), stream: stream.quality });
+    const outcome = planStream(info, stream.quality);
+    return outcome.kind === "stream" && outcome.mode === "live" ? "live" : "over";
+  } catch (err) {
+    deps.logger.info(
+      { err, streamId: stream.id },
+      "could not ask whether a live stream is still on",
+    );
+    return "unknown";
+  }
+}
+
+/** How the pull goes on after a break: a live one on its timeline, a video on demand where it got to. */
+function goOn(ctx: RunContext, wanted: number): RunStart {
+  return ctx.stream.mode === "live"
+    ? { kind: "restart", from: 0, offset: ctx.writer.end, wanted }
+    : { kind: "resume", from: ctx.writer.periodEnd, offset: 0, wanted };
+}
+
+const failureMessage = (result: RunResult): string => {
+  if (result.end === "stalled") return "the stream stopped sending";
+  if (result.error instanceof YtDlpError || result.error instanceof Error)
+    return result.error.message;
+  return "the stream failed";
+};
+
+/** After a run that broke (or a live one that ended while still on): try again, or fail. */
+async function retry(
+  ctx: RunContext,
+  result: RunResult,
+  failures: number,
+  wanted: number,
+  timings: StreamTimings,
+): Promise<Step> {
+  const count = result.stored > 0 ? 0 : failures + 1;
+  if (count >= MAX_FAILURES) {
+    await setState(ctx.deps, ctx.stream.id, {
+      state: "failed",
+      error_message: failureMessage(result),
+      stopped_at: new Date(),
+    });
+    return "done";
+  }
+  const delay = timings.restartDelaysMs[Math.min(count, timings.restartDelaysMs.length - 1)] ?? 0;
+  if (!(await pause(delay, ctx.shutdown))) throw await requeue(ctx);
+  if (!(await streamWatched(ctx.deps.db, ctx.stream.id))) return stopOrGoOn(ctx, wanted, count);
+  return { next: goOn(ctx, wanted), failures: count };
+}
+
+/** Back to the queue for another replica, as it was: no failure, nothing spent. */
+async function requeue(ctx: RunContext): Promise<RequeueError> {
+  await setState(ctx.deps, ctx.stream.id, { state: "queued" });
+  return new RequeueError(1000);
+}
+
+/** Nobody watches: stop and delete the parts, unless someone came back meanwhile. */
+async function stopOrGoOn(ctx: RunContext, wanted: number, failures: number): Promise<Step> {
+  if (!(await stopIfUnwatched(ctx.deps.db, ctx.stream.id)))
+    return { next: goOn(ctx, wanted), failures };
+  await clearStream(ctx.deps, ctx.stream.id);
+  return "done";
+}
+
+async function wantedFrom(ctx: RunContext): Promise<number> {
+  const row = await ctx.deps.db
+    .selectFrom("streams")
+    .select("wanted_from")
+    .where("id", "=", ctx.stream.id)
+    .executeTakeFirst();
+  return row?.wanted_from ?? 0;
+}
+
+async function afterEnded(
+  ctx: RunContext,
+  result: RunResult,
+  failures: number,
+  wanted: number,
+  timings: StreamTimings,
+): Promise<Step> {
+  if (ctx.stream.mode === "live" && (await liveStatus(ctx)) !== "over") {
+    return retry(ctx, result, failures, wanted, timings);
+  }
+  await setState(ctx.deps, ctx.stream.id, { state: "ended", ended_at: new Date() });
+  return "done";
+}
+
+/** What follows a run. */
+async function after(
+  ctx: RunContext,
+  result: RunResult,
+  start: RunStart,
+  failures: number,
+  timings: StreamTimings,
+): Promise<Step> {
+  switch (result.end) {
+    case "fenced":
+    case "lost":
+      return "done";
+    case "shutdown":
+      throw await requeue(ctx);
+    case "unwatched":
+      return stopOrGoOn(ctx, start.wanted, failures);
+    case "jump": {
+      const wanted = await wantedFrom(ctx);
+      return { next: { kind: "jump", from: wanted, offset: 0, wanted }, failures: 0 };
+    }
+    case "ended":
+      return afterEnded(ctx, result, failures, start.wanted, timings);
+    case "stalled":
+    case "failed":
+      ctx.deps.logger.warn(
+        { err: result.error, streamId: ctx.stream.id, end: result.end },
+        "a stream's pull broke",
+      );
+      return retry(ctx, result, failures, start.wanted, timings);
+  }
+}
+
+/** The first run: a jump it was queued for, the stream's start, or going on after a requeue. */
+function firstRun(ctx: RunContext, job: PullJob, wanted: number): RunStart {
+  if (job.data.from !== undefined) return { kind: "jump", from: job.data.from, offset: 0, wanted };
+  if (!ctx.writer.hasPeriods) return { kind: "start", from: wanted, offset: 0, wanted };
+  return goOn(ctx, wanted);
+}
+
+async function pullStream(
+  deps: WorkerDeps,
+  timings: StreamTimings,
+  job: PullJob,
+  shutdown: AbortSignal,
+) {
+  const row = await deps.db
+    .selectFrom("streams")
+    .select(["id", "url", "mode", "quality", "started_by", "plan", "state", "wanted_from"])
+    .where("id", "=", job.data.streamId)
+    .executeTakeFirst();
+  if (row === undefined || !PULLABLE.has(row.state)) return;
+  const stream: PullStream = {
+    id: row.id,
+    url: row.url,
+    mode: row.mode,
+    quality: row.quality,
+    startedBy: row.started_by,
+    plan: row.plan as StreamPlan,
+  };
+  const token = randomUUID();
+  await sql`
+    INSERT INTO stream_live (stream_id, run_id) VALUES (${row.id}, ${token})
+    ON CONFLICT (stream_id) DO UPDATE SET run_id = excluded.run_id`.execute(deps.db);
+  const writer = new StreamWriter(deps, stream, token, timings.evictGraceMs);
+  const ctx: RunContext = { deps, stream, writer, timings, jobSignal: job.signal, shutdown };
+  if (!(await streamWatched(deps.db, row.id))) {
+    await stopOrGoOn(ctx, row.wanted_from, 0);
+    return;
+  }
+  await setState(deps, row.id, {
+    state: sql`CASE WHEN state = 'queued' THEN 'starting' ELSE state END`,
+  });
+  await writer.begin();
+  let step: Step = { next: firstRun(ctx, job, row.wanted_from), failures: 0 };
+  while (step !== "done") {
+    writer.startRun(step.next.kind);
+    const result = await runPull(ctx, step.next);
+    step = await after(ctx, result, step.next, step.failures, timings);
+  }
+}
+
+/** The `stream` queue's consumer, and the cut that sends every running pull back for shutdown. */
+export function streamPullProcessor(
+  deps: WorkerDeps,
+  timings: StreamTimings = DEFAULT_STREAM_TIMINGS,
+) {
+  const running = new Set<AbortController>();
+  return {
+    abortAll: (): void => {
+      for (const cut of running) cut.abort(new ShutdownCut("the replica is shutting down"));
+    },
+    process: async (job: PullJob): Promise<void> => {
+      const shutdown = new AbortController();
+      running.add(shutdown);
+      try {
+        await pullStream(deps, timings, job, shutdown.signal);
+      } finally {
+        running.delete(shutdown);
+      }
+    },
+  };
+}

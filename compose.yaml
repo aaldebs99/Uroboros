@@ -89,6 +89,10 @@ x-server-env: &server-env
   # place, never copied) and the tmpfs below with S3.
   UROBOROS_WORK_DIR: ${UROBOROS_WORK_DIR:-}
   UROBOROS_WORKER_CONCURRENCY: ${UROBOROS_WORKER_CONCURRENCY:-}
+  # Streams (docs/streams.md): pulls each replica runs at once (default 4; 0: none here), and the
+  # replay a live stream keeps, in gigabytes (default 4).
+  UROBOROS_STREAM_CONCURRENCY: ${UROBOROS_STREAM_CONCURRENCY:-}
+  UROBOROS_STREAM_REPLAY_GB: ${UROBOROS_STREAM_REPLAY_GB:-}
   # The key people's saved site logins (Settings › Logins) are sealed with: 32 random bytes in
   # base64 (openssl rand -base64 32). Unset, saving logins is off; changing it voids saved ones.
   UROBOROS_SECRETS_KEY: ${UROBOROS_SECRETS_KEY:-}

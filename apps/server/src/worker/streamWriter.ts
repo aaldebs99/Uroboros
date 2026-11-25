@@ -1,0 +1,181 @@
+import { sql } from "kysely";
+import type { StreamMode } from "../db/streamsSchema.ts";
+import { dropPeriodsBefore, markOverLimit, sweepEvicted } from "../streams/evict.ts";
+import type { GrowingSegment } from "../streams/growingSegmenter.ts";
+import { initKey, segmentKey } from "../streams/keys.ts";
+import type { WorkerDeps } from "./deps.ts";
+import { FencedError } from "./sessionWriter.ts";
+
+/**
+ * How a run of a stream's pull began: its first (`start`), a live pull started again on its
+ * timeline (`restart`), a video on demand's jump (`jump`), or a video on demand going on where it
+ * got to after a break (`resume`).
+ */
+export type RunKind = "start" | "restart" | "jump" | "resume";
+
+interface Current {
+  period: number;
+  initPeriod: number;
+}
+
+/**
+ * Stores a stream's parts for one pull (docs/streams.md): each write first checks the pull still
+ * holds the stream's token, so one that lost it never writes over the next. A run's first part
+ * opens its period (a new init stored only when its bytes changed); a live stream then drops what
+ * its replay window can't keep, and every stream deletes the parts dropped a minute ago.
+ */
+export class StreamWriter {
+  readonly #deps: WorkerDeps;
+  readonly #streamId: string;
+  readonly #mode: StreamMode;
+  readonly #token: string;
+  readonly #graceMs: number;
+  #nextN = 0;
+  #nextPeriod = 0;
+  #current: Current | null = null;
+  #init: Buffer | null = null;
+  #pending: RunKind | null = null;
+  /** Where the stored parts end on the stream's timeline: all of them, and the current period's. */
+  end = 0;
+  periodEnd = 0;
+
+  constructor(
+    deps: WorkerDeps,
+    stream: { id: string; mode: StreamMode },
+    token: string,
+    graceMs: number,
+  ) {
+    this.#deps = deps;
+    this.#streamId = stream.id;
+    this.#mode = stream.mode;
+    this.#token = token;
+    this.#graceMs = graceMs;
+  }
+
+  get hasPeriods(): boolean {
+    return this.#current !== null;
+  }
+
+  /** Picks up where the stream's stored parts are: a pull after a requeue goes on from them. */
+  async begin(): Promise<void> {
+    const { db } = this.#deps;
+    const latest = await db
+      .selectFrom("stream_periods")
+      .select(["period", "init_period", "start_s"])
+      .where("stream_id", "=", this.#streamId)
+      .orderBy("period", "desc")
+      .limit(1)
+      .executeTakeFirst();
+    const span = await db
+      .selectFrom("stream_segments")
+      .select([
+        sql<number | null>`max(n)`.as("last"),
+        sql<number | null>`max(start_s + duration_s)`.as("end"),
+        sql<
+          number | null
+        >`max(start_s + duration_s) FILTER (WHERE period = ${latest?.period ?? -1})`.as(
+          "period_end",
+        ),
+      ])
+      .where("stream_id", "=", this.#streamId)
+      .executeTakeFirstOrThrow();
+    this.#nextN = (span.last ?? -1) + 1;
+    this.end = span.end ?? 0;
+    if (latest === undefined) return;
+    this.#nextPeriod = latest.period + 1;
+    this.#current = { period: latest.period, initPeriod: latest.init_period };
+    this.periodEnd = span.period_end ?? latest.start_s;
+    this.#init = await this.#storedInit(latest.init_period);
+  }
+
+  /** A run begins: its first part decides its period. */
+  startRun(kind: RunKind): void {
+    this.#pending = kind;
+  }
+
+  /** Stores one finished part of the run, under `init`. */
+  async part(init: Buffer, seg: GrowingSegment): Promise<void> {
+    await this.#fence();
+    if (this.#pending !== null) await this.#settlePeriod(this.#pending, init, seg.start);
+    const current = this.#current as Current;
+    const n = this.#nextN++;
+    await this.#deps.store.putBytes(segmentKey(this.#streamId, n), seg.bytes, "video/mp4");
+    await this.#deps.db
+      .insertInto("stream_segments")
+      .values({
+        stream_id: this.#streamId,
+        n,
+        period: current.period,
+        start_s: seg.start,
+        duration_s: seg.duration,
+        size_bytes: seg.bytes.length,
+      })
+      .execute();
+    await this.#deps.db
+      .updateTable("streams")
+      .set({
+        target_seconds: sql<number>`greatest(target_seconds, ${Math.max(1, Math.ceil(seg.duration - 0.001))})`,
+        state: sql`CASE WHEN state = 'starting' THEN 'running' ELSE state END`,
+      })
+      .where("id", "=", this.#streamId)
+      .execute();
+    this.end = Math.max(this.end, seg.start + seg.duration);
+    this.periodEnd = seg.start + seg.duration;
+    await this.#evict();
+  }
+
+  async #evict(): Promise<void> {
+    if (this.#mode === "live") {
+      await markOverLimit(this.#deps.db, this.#streamId, this.#deps.streams.replayBytes);
+    }
+    await sweepEvicted(this.#deps.db, this.#deps.store, this.#streamId, this.#graceMs);
+  }
+
+  /** A video on demand resumed under the same init goes on in its period; else a new one opens. */
+  async #settlePeriod(kind: RunKind, init: Buffer, startS: number): Promise<void> {
+    this.#pending = null;
+    const same = this.#init !== null && this.#init.equals(init);
+    if (kind === "resume" && same && this.#current !== null) return;
+    await this.#openPeriod(kind === "resume" ? "restart" : kind, init, startS, same);
+  }
+
+  async #openPeriod(kind: RunKind, init: Buffer, startS: number, same: boolean): Promise<void> {
+    const period = this.#nextPeriod++;
+    const initPeriod = same && this.#current !== null ? this.#current.initPeriod : period;
+    if (initPeriod === period) {
+      await this.#deps.store.putBytes(initKey(this.#streamId, period), init, "video/mp4");
+    }
+    await this.#deps.db
+      .insertInto("stream_periods")
+      .values({
+        stream_id: this.#streamId,
+        period,
+        kind: kind === "resume" ? "restart" : kind,
+        start_s: startS,
+        first_n: this.#nextN,
+        init_period: initPeriod,
+      })
+      .execute();
+    if (kind === "jump") await dropPeriodsBefore(this.#deps.db, this.#streamId, period);
+    this.#current = { period, initPeriod };
+    this.#init = init;
+  }
+
+  async #storedInit(period: number): Promise<Buffer | null> {
+    try {
+      const opened = await this.#deps.store.open(initKey(this.#streamId, period));
+      return Buffer.from(await new Response(opened.body).arrayBuffer());
+    } catch {
+      return null;
+    }
+  }
+
+  async #fence(): Promise<void> {
+    const row = await this.#deps.db
+      .selectFrom("stream_live")
+      .select("run_id")
+      .where("stream_id", "=", this.#streamId)
+      .executeTakeFirst();
+    if (row?.run_id !== this.#token) throw new FencedError("another pull has the stream");
+  }
+}
