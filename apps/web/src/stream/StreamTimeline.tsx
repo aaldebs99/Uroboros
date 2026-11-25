@@ -54,7 +54,7 @@ export function StreamTimeline(p: {
         onClick={onClick}
         onKeyDown={onKeyDown}
       >
-        {/* The bar is thin; the slider around it is a finger's height (44px). */}
+        {/* The bar is thin; the slider around it is a finger's height (h-11). */}
         <div
           data-testid="track"
           className="relative h-2 w-full rounded-full bg-raised group-focus-visible:ring-[0.1875rem] group-focus-visible:ring-ring/45"
