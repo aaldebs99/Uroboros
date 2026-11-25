@@ -82,9 +82,10 @@ describe("pull", () => {
   it("fails with ffmpeg's reason when ffmpeg fails, and stops yt-dlp", async () => {
     const dir = await scratch();
     const ytdlp = await fake({ steps: [{ hang: true }], pidFile: join(dir, "ytdlp.pid") });
+    // ffmpeg fails only once yt-dlp is up (its pid written), however loaded the machine is.
     const ffmpeg = await fake({
       steps: [
-        { sleepMs: 300 },
+        { waitForFile: join(dir, "ytdlp.pid") },
         { stderr: "[mpegts @ 0x5c2a] Invalid data found when processing input\n" },
       ],
       exitCode: 1,
@@ -121,8 +122,11 @@ describe("pull", () => {
     const ytdlp = await fake({ steps: [{ hang: true }], pidFile: join(dir, "ytdlp.pid") });
     const ffmpeg = await fake({ steps: [{ stdoutBase64: "AAEC" }, { hang: true }] });
     const failure = pull(URL, plan, { ...ytdlp.options, ffmpeg: ffmpeg.options }, async (fmp4) => {
-      for await (const chunk of fmp4)
+      for await (const chunk of fmp4) {
+        // Only once yt-dlp is up (its pid written): killed before, it would never write it.
+        await readWhenWritten(join(dir, "ytdlp.pid"));
         if (chunk.length > 0) throw new Error("the writer was fenced");
+      }
     });
     await expect(failure).rejects.toThrow("the writer was fenced");
     expect(await waitDead(Number(await readWhenWritten(join(dir, "ytdlp.pid"))))).toBe(true);
