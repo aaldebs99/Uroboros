@@ -1,0 +1,90 @@
+import { FRAGMENTS } from "./ffmpegArgs.ts";
+
+/**
+ * A stream's pull (docs/streams.md): yt-dlp writes the video as MPEG-TS on stdout, and ffmpeg
+ * copies it into fragmented MP4 that the server cuts into HLS parts. Nothing is encoded but audio
+ * that isn't AAC.
+ */
+
+/** What a person picks for a stream: the highest video height, or the audio alone. */
+export type StreamQuality = "1080" | "720" | "480" | "audio";
+
+export interface PullPlan {
+  quality: StreamQuality;
+  /** A live stream, followed at its live edge; otherwise a video on demand. */
+  live: boolean;
+  /** On demand: the second this period starts at (0: from the start). */
+  from: number;
+  /** Live: seconds added to every timestamp, so a restarted pull continues one timeline. */
+  offset: number;
+  /** Whether the source's audio is AAC, and copied; otherwise it is encoded to AAC. */
+  copyAudio: boolean;
+}
+
+/** Seconds as an argument: at most three decimals, no trailing zeros. */
+const seconds = (s: number): string => String(Math.round(s * 1000) / 1000);
+
+/**
+ * yt-dlp's own arguments for a pull. Its ffmpeg downloader writes MPEG-TS on stdout (its native
+ * ones would write the raw format); a video on demand keeps the source's timestamps, so a period
+ * that starts part-way in sits where it belongs on the video's timeline.
+ */
+export function pullYtdlpArgs(p: PullPlan): string[] {
+  const video = p.quality !== "audio";
+  return [
+    "--output",
+    "-",
+    "--downloader",
+    "ffmpeg",
+    "--no-playlist",
+    "--no-progress",
+    "--format",
+    video ? "bv*+ba/b" : "ba/b",
+    video ? `--format-sort=res:${p.quality},vcodec:h264,acodec:aac` : "--format-sort=acodec:aac",
+    ...(p.live ? [] : ["--downloader-args", "ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0"]),
+    ...(!p.live && p.from > 0 ? ["--download-sections", `*${seconds(p.from)}-inf`] : []),
+  ];
+}
+
+/**
+ * ffmpeg's arguments for a pull: it reads only MPEG-TS from the pipe (docs/downloads.md "What a
+ * download can reach") and writes fragmented MP4, a fragment from every keyframe (every 2 s of
+ * audio alone), bit-exact so a restarted pull's init comes out the same.
+ */
+export function pullFfmpegArgs(p: PullPlan): string[] {
+  const video = p.quality !== "audio";
+  return [
+    "-hide_banner",
+    "-v",
+    "error",
+    ...(p.live ? [] : ["-copyts"]),
+    "-format_whitelist",
+    "mpegts",
+    "-protocol_whitelist",
+    "pipe",
+    "-f",
+    "mpegts",
+    "-i",
+    "pipe:0",
+    ...(video ? ["-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy"] : ["-map", "0:a:0"]),
+    ...(p.copyAudio
+      ? ["-c:a", "copy", "-bsf:a", "aac_adtstoasc"]
+      : ["-c:a", "aac", "-b:a", "160k", "-ac", "2"]),
+    ...(p.offset > 0 ? ["-output_ts_offset", seconds(p.offset)] : []),
+    "-avoid_negative_ts",
+    "disabled",
+    "-f",
+    "mp4",
+    "-movflags",
+    video ? `+frag_keyframe${FRAGMENTS}` : FRAGMENTS,
+    ...(video ? [] : ["-frag_duration", "2000000"]),
+    "-use_editlist",
+    "0",
+    "-fflags",
+    "+bitexact",
+    ...(video ? ["-flags:v", "+bitexact"] : []),
+    "-flags:a",
+    "+bitexact",
+    "pipe:1",
+  ];
+}

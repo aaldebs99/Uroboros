@@ -38,7 +38,8 @@ export const AUDIO_PREROLL_SECONDS = 0.25;
 /** A remux seeks just past its keyframe, so rounding never lands it on the one before. */
 const KEYFRAME_NUDGE = 0.0005;
 
-const FRAGMENTS = "+empty_moov+default_base_moof+frag_discont+negative_cts_offsets+skip_trailer";
+export const FRAGMENTS =
+  "+empty_moov+default_base_moof+frag_discont+negative_cts_offsets+skip_trailer";
 const NETWORK = [
   "-reconnect",
   "1",

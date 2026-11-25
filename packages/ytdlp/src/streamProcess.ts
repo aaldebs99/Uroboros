@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { pipeline } from "node:stream/promises";
 import { YtDlpError } from "./errors.ts";
 import { LineSplitter, LineTail } from "./lines.ts";
 import { DEFAULT_KILL_GRACE_MS, DEFAULT_STDERR_TAIL_LINES } from "./process.ts";
@@ -17,6 +18,10 @@ export interface StreamOptions {
   signal?: AbortSignal;
   killGraceMs?: number;
   stderrTailLines?: number;
+  /** What the process reads on stdin (another process's stdout, say); none when unset. */
+  stdin?: AsyncIterable<Buffer> | NodeJS.ReadableStream;
+  /** Strings scrubbed from every kept stderr line (saved passwords). */
+  secrets?: readonly string[];
 }
 
 export interface StreamExit {
@@ -50,12 +55,18 @@ export function spawnStream(o: StreamOptions): StreamProcess {
     env: { ...process.env, ...o.env },
     detached: true,
     shell: false,
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["pipe", "pipe", "pipe"],
   });
+  if (o.stdin === undefined) {
+    child.stdin.end();
+  } else {
+    // A process that exits before its input ends breaks the pipe: that is its exit to report.
+    pipeline(o.stdin, child.stdin).catch(() => undefined);
+  }
   const lines = new LineSplitter();
   const tail = new LineTail(o.stderrTailLines ?? DEFAULT_STDERR_TAIL_LINES);
   const keep = (line: string) => {
-    tail.push(redactLine(line));
+    tail.push(redactLine(line, o.secrets));
   };
   child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
     lines.push(chunk).forEach(keep);
