@@ -51,6 +51,13 @@ export function pullYtdlpArgs(p: PullPlan): string[] {
 }
 
 /**
+ * The init waits for the first packets (`delay_moov`): copied AAC's AudioSpecificConfig comes from
+ * `aac_adtstoasc` reading the first ADTS packet, and an init written before it has none, which
+ * browsers refuse (Chrome's MSE: "stream parsing failed").
+ */
+const PULL_FRAGMENTS = `+delay_moov${FRAGMENTS}`;
+
+/**
  * ffmpeg's arguments for a pull: it reads only MPEG-TS from the pipe (docs/downloads.md "What a
  * download can reach") and writes fragmented MP4, a fragment from every keyframe (every 2 s of
  * audio alone), bit-exact so a restarted pull's init comes out the same.
@@ -80,7 +87,7 @@ export function pullFfmpegArgs(p: PullPlan): string[] {
     "-f",
     "mp4",
     "-movflags",
-    video ? `+frag_keyframe${FRAGMENTS}` : FRAGMENTS,
+    video ? `+frag_keyframe${PULL_FRAGMENTS}` : PULL_FRAGMENTS,
     ...(video ? [] : ["-frag_duration", "2000000"]),
     "-use_editlist",
     "0",

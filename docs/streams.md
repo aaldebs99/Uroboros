@@ -43,7 +43,8 @@ A pull (`src/worker/streamPull.ts`, `streamRun.ts`) runs yt-dlp with its ffmpeg 
 MPEG-TS from the pipe and copies it into fragmented MP4 (`packages/ytdlp/src/pull.ts`,
 `pullArgs.ts`): `-c:v copy`, the audio copied with `-bsf:a aac_adtstoasc` (or encoded), a fragment
 at every keyframe (every 2 s of audio alone), bit-exact so a restarted pull's init comes out the
-same. Each replica runs `UROBOROS_STREAM_CONCURRENCY` pulls at once on a queue of their own: they
+same. The init waits for the first packets (`delay_moov`): copied AAC's config comes from its first
+ADTS packet, and browsers refuse an init without it. Each replica runs `UROBOROS_STREAM_CONCURRENCY` pulls at once on a queue of their own: they
 last hours and wait on the network, so they neither starve downloads nor take transcoding slots.
 
 The fMP4 is cut into parts as it comes (`src/streams/growingSegmenter.ts`): a part starts at a

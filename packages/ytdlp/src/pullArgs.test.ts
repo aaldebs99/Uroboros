@@ -6,7 +6,7 @@ import { pullFfmpegArgs, pullYtdlpArgs, type PullPlan } from "./pullArgs.ts";
 const live: PullPlan = { quality: "1080", live: true, from: 0, offset: 0, copyAudio: true };
 const onDemand: PullPlan = { ...live, quality: "720", live: false };
 const FRAGMENTED =
-  "+frag_keyframe+empty_moov+default_base_moof+frag_discont+negative_cts_offsets+skip_trailer";
+  "+frag_keyframe+delay_moov+empty_moov+default_base_moof+frag_discont+negative_cts_offsets+skip_trailer";
 const INPUT = ["-format_whitelist", "mpegts", "-protocol_whitelist", "pipe"];
 
 describe("pullYtdlpArgs", () => {
@@ -127,6 +127,15 @@ describe("pullFfmpegArgs", () => {
       "2",
     ]);
     expect(args).not.toContain("aac_adtstoasc");
+  });
+
+  it("writes the init once the first packets are in, so copied AAC carries its config", () => {
+    // aac_adtstoasc makes the AudioSpecificConfig from the first ADTS packet; an init written
+    // before it has none, and browsers refuse to play the stream (Chrome: stream parsing failed).
+    for (const quality of ["1080", "audio"] as const) {
+      const args = pullFfmpegArgs({ ...live, quality });
+      expect(args[args.indexOf("-movflags") + 1]).toContain("+delay_moov");
+    }
   });
 
   it("makes 2 s fragments of an audio stream", () => {
