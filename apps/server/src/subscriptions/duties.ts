@@ -8,13 +8,15 @@ import { reconcileSessions, SESSION_DUTY_EVERY_MS } from "../transcode/sessionDu
 import { sweepUploads, UPLOAD_SWEEP_EVERY_MS } from "../uploads/sweep.ts";
 import { EXPORT_SWEEP_EVERY_MS, sweepExports } from "../exports/sweep.ts";
 import { PREVIEW_SWEEP_EVERY_MS, sweepPreviews } from "../previews/sweep.ts";
+import { reconcileStreams, STREAM_DUTY_EVERY_MS } from "../streams/duties.ts";
 import { checkDueSubscriptions, DUE_EVERY_MS } from "./due.ts";
 import { applyRetention, RETENTION_EVERY_MS } from "./retention.ts";
 
 /**
  * The leader's automation duties: queue due checks every few seconds, apply retention hourly, run the reaper
  * every 15 minutes, measure stored files without a size every minute (docs/library.md "Stats"),
- * and look after playback sessions (lost runs, abandoned and ended sessions),
+ * and look after playback sessions (lost runs, abandoned and ended sessions), streams (lost pulls
+ * and probes, unwatched and ended streams),
  * uploads (lost jobs, abandoned and old uploads), copies to save (lost jobs), captions still to read
  * for search every minute and, unless they are off, the hover previews still to make every minute.
  */
@@ -59,6 +61,12 @@ export function automationDuties(
     () => reconcileSessions(ctx),
     ctx.logger,
   );
+  const streams = periodicDuty(
+    "streams",
+    STREAM_DUTY_EVERY_MS,
+    () => reconcileStreams(ctx, store),
+    ctx.logger,
+  );
   const uploads = periodicDuty(
     "uploads",
     UPLOAD_SWEEP_EVERY_MS,
@@ -95,6 +103,7 @@ export function automationDuties(
       reaper(signal),
       sizes(signal),
       sessions(signal),
+      streams(signal),
       uploads(signal),
       exports(signal),
       captions(signal),
