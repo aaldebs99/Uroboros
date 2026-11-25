@@ -110,6 +110,21 @@ describe("starting a stream", () => {
     );
   });
 
+  it("doesn't count a view whose stream stopped toward the limit", async () => {
+    const me = await user();
+    for (let i = 0; i < 3; i++) {
+      const { streamId } = await watching(me, { mode: "live", periods: [], parts: [] });
+      await t.db
+        .updateTable("streams")
+        .set({ state: "stopped" })
+        .where("id", "=", streamId)
+        .execute();
+    }
+    expect((await send(me, "POST", "/api/streams", { url: "https://x.example/v" })).status).toBe(
+      201,
+    );
+  });
+
   it("refuses a link that isn't http(s) (400)", async () => {
     expect(
       (await send(await user(), "POST", "/api/streams", { url: "ftp://x.example/v" })).status,
@@ -207,7 +222,7 @@ describe("a stream's playlists and parts", () => {
 
   it("lists a video on demand's current period as an EVENT", async () => {
     const me = await user();
-    const { viewId } = await watching(me, {
+    const { viewId, streamId } = await watching(me, {
       mode: "on_demand",
       periods: [
         { period: 0, startS: 0, firstN: 0 },
@@ -224,6 +239,15 @@ describe("a stream's playlists and parts", () => {
       period: { n: 1, startS: 1798 },
       pulled: { startS: 1798, endS: 1804 },
     });
+    // Sums of seconds come out to the microsecond, without float noise.
+    await t.db
+      .updateTable("stream_segments")
+      .set({ start_s: 0.1, duration_s: 0.2 })
+      .where("stream_id", "=", streamId)
+      .where("n", "=", 3)
+      .execute();
+    const noisy = StreamView.parse(await (await send(me, "GET", `/api/streams/${viewId}`)).json());
+    expect(noisy.pulled).toEqual({ startS: 0.1, endS: 0.3 });
   });
 
   it("serves its parts, unchanging, and nothing else", async () => {

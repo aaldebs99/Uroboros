@@ -1,4 +1,4 @@
-import { probe, type ProbeResult } from "@uroboros/ytdlp";
+import { probe, type ProbeResult, YtDlpError } from "@uroboros/ytdlp";
 import type { StreamQuality } from "@uroboros/contract";
 import { toDownloadError } from "../downloads/errors.ts";
 import type { StreamProbeJob } from "../downloads/queues.ts";
@@ -31,6 +31,20 @@ interface ViewToProbe {
   quality: StreamQuality;
 }
 
+/** How sites say a channel isn't live: Twitch, YouTube's /live of a channel that isn't. */
+const OFFLINE = /not currently live|channel is offline|is not live|isn't live|not live now/i;
+
+/** A channel that isn't live right now, said plainly; null for any other failure. */
+function offline(err: unknown) {
+  if (!(err instanceof YtDlpError) || !err.stderrTail.some((line) => OFFLINE.test(line)))
+    return null;
+  return {
+    kind: "not_a_stream" as const,
+    message: "This channel isn't live right now.",
+    stderrTail: err.stderrTail,
+  };
+}
+
 /** The view's link probed with its person's logins; a failure fails the view (null). */
 async function probeView(deps: WorkerDeps, view: ViewToProbe): Promise<ProbeResult | null> {
   try {
@@ -39,9 +53,8 @@ async function probeView(deps: WorkerDeps, view: ViewToProbe): Promise<ProbeResu
       stream: view.quality,
     });
   } catch (err) {
-    const failure = toDownloadError(err);
     deps.logger.info({ err, viewId: view.id }, "a stream's probe failed");
-    await failView(deps.db, view.id, failure);
+    await failView(deps.db, view.id, offline(err) ?? toDownloadError(err));
     return null;
   }
 }

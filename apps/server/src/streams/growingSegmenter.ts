@@ -29,6 +29,8 @@ export interface GrowingSegmenterOptions {
 export class GrowingSegmenter {
   readonly #o: GrowingSegmenterOptions;
   #start: number | null = null;
+  /** The last reference fragment's start, and where it ends. */
+  #lastT = 0;
   #end = 0;
   #parts: Buffer[] = [];
 
@@ -43,11 +45,17 @@ export class GrowingSegmenter {
       if (this.#start !== null) this.#parts.push(f.bytes);
       return [];
     }
-    const done = this.#start !== null && t + EPSILON >= this.#start + this.#o.target;
-    const finished = done ? this.#finish(t) : null;
+    // A timeline that goes back closes the part where it ended, so no part stays open for good.
+    const back = this.#start !== null && t + EPSILON < this.#lastT;
+    const done = back || (this.#start !== null && t + EPSILON >= this.#start + this.#o.target);
+    const finished = done ? this.#finish(back ? Math.max(this.#end, this.#start ?? t) : t) : null;
     if (this.#start === null) this.#start = t;
     this.#parts.push(f.bytes);
-    this.#end = t + (fragmentDuration(f, this.#o.trackId) ?? 0);
+    this.#lastT = t;
+    // A last fragment's duration is only a claim (an abrupt end can leave a wild one): held to a
+    // couple of targets.
+    const duration = Math.min(fragmentDuration(f, this.#o.trackId) ?? 0, 2 * this.#o.target);
+    this.#end = t + duration;
     return finished === null ? [] : [finished];
   }
 

@@ -38,6 +38,10 @@ const hasCodec = (codec: string | null): codec is string => codec !== null && co
 const isH264 = (vcodec: string) => vcodec.startsWith("avc1") || vcodec === "h264";
 const isAac = (acodec: string) => acodec.startsWith("mp4a") || acodec === "aac";
 
+/** A format with audio: a known codec, or an audio-only format whose codec yt-dlp doesn't know. */
+const carriesAudio = (f: Format): boolean =>
+  (f.acodec !== null && f.acodec !== "none") || (f.vcodec === "none" && f.acodec === null);
+
 /** The formats yt-dlp chose (`401+251`), from the info's list. */
 function chosen(info: Extract<ProbeResult, { kind: "video" }>): Format[] {
   const ids = (info.formatId ?? "").split("+");
@@ -57,8 +61,10 @@ function videoCodec(video: Format | undefined, quality: StreamQuality): string |
 
 /** The chosen audio: copied when it is AAC (named as it is), else encoded to AAC. */
 function audioCodec(audio: Format | undefined): { copy: boolean; codec: string | null } {
-  const acodec = audio?.acodec ?? null;
-  if (acodec === null) return { copy: true, codec: null };
+  if (audio === undefined) return { copy: true, codec: null };
+  const acodec = audio.acodec;
+  // An audio format whose codec yt-dlp doesn't know (YouTube's live audio) is encoded, to be safe.
+  if (acodec === null) return { copy: false, codec: AAC };
   if (!isAac(acodec)) return { copy: false, codec: AAC };
   return { copy: true, codec: acodec === "aac" ? AAC : acodec };
 }
@@ -69,7 +75,7 @@ function planFor(formats: Format[], quality: StreamQuality): StreamPlan | string
   const video = formats.find((f) => hasCodec(f.vcodec));
   const vcodec = videoCodec(video, quality);
   if (vcodec instanceof Error) return vcodec.message;
-  const audio = audioCodec(formats.find((f) => hasCodec(f.acodec)));
+  const audio = audioCodec(formats.find(carriesAudio));
   const tbr = formats.reduce((sum, f) => sum + (f.tbr ?? 0), 0);
   return {
     hasVideo: vcodec !== null,

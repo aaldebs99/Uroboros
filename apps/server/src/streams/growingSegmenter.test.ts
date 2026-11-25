@@ -109,6 +109,20 @@ describe("GrowingSegmenter", () => {
     ]);
   });
 
+  it("closes the part when the timeline goes back, rather than keep it open for good", () => {
+    const frags = fragments([0, 2, 4, 6, 8]);
+    const back = fragments([1, 3])[0] as Fragment;
+    const parts = cut([...frags.slice(0, 2), back]);
+    expect(spans(parts)).toEqual([
+      [0, 4],
+      [1, 2],
+    ]);
+  });
+
+  it("holds the last part to twice the target, whatever its last fragment claims", () => {
+    expect(spans(cut(fragments([0, 2, 4], 500)))).toEqual([[0, 16]]);
+  });
+
   it("has nothing to end before any part began", () => {
     expect(new GrowingSegmenter({ trackId: VIDEO, target: 6 }).end()).toBeNull();
   });

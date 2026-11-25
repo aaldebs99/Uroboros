@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { fragment, initSegment } from "../../test/fmp4.ts";
-import { Fmp4Reader, type Fragment, fragmentDuration, presentationTime } from "./fmp4.ts";
+import {
+  Fmp4Reader,
+  type Fragment,
+  fragmentDuration,
+  presentationTime,
+  shiftFragment,
+} from "./fmp4.ts";
 
 const tracks = [
   { id: 1, kind: "vide" as const, timescale: 12288 },
@@ -98,6 +104,24 @@ describe("Fmp4Reader", () => {
     const f = out[1] as Fragment;
     expect(fragmentDuration(f, 1)).toBe(1024 / 12288);
     expect(fragmentDuration(f, 2)).toBe(2048 / 48000);
+  });
+
+  it("shifts a fragment's decode times on every track, in its bytes too", () => {
+    const out = read([
+      initSegment(tracks),
+      fragment(1, [
+        { trackId: 1, decodeTime: 73728n },
+        { trackId: 2, decodeTime: 288000n },
+      ]),
+    ]);
+    const f = out[1] as Fragment;
+    const back = shiftFragment(f, -2.5);
+    expect(presentationTime(back, 1)).toBe(3.5);
+    expect(presentationTime(back, 2)).toBe(3.5);
+    expect(presentationTime(f, 1)).toBe(6);
+    const reread = read([initSegment(tracks), back.bytes])[1] as Fragment;
+    expect(presentationTime(reread, 1)).toBe(3.5);
+    expect(presentationTime(shiftFragment(f, -100), 1)).toBe(0);
   });
 
   it("refuses a fragment before any init", () => {

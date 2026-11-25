@@ -162,4 +162,16 @@ describe("a stream link's probe", () => {
     });
     expect(await viewRow(private_)).toMatchObject({ state: "failed", error_kind: "private" });
   });
+
+  it("says so plainly when a channel isn't live right now", async () => {
+    const offline = await probeAs(await user(), {
+      steps: [{ stderr: "ERROR: [twitch:stream] somebody: The channel is not currently live\n" }],
+      exitCode: 1,
+    });
+    expect(await viewRow(offline)).toMatchObject({
+      state: "failed",
+      error_kind: "not_a_stream",
+      error_message: "This channel isn't live right now.",
+    });
+  });
 });

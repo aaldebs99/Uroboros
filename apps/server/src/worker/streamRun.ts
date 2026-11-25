@@ -2,6 +2,7 @@ import { pull, type PullPlan } from "@uroboros/ytdlp";
 import type { StreamQuality } from "@uroboros/contract";
 import type { StreamMode } from "../db/streamsSchema.ts";
 import { GrowingSegmenter } from "../streams/growingSegmenter.ts";
+import { LiveTimeline } from "../streams/liveTimeline.ts";
 import type { StreamPlan } from "../streams/plan.ts";
 import { streamWatched } from "../streams/views.ts";
 import { Fmp4Reader, type Fragment, type Init, presentationTime } from "../transcode/fmp4.ts";
@@ -60,6 +61,8 @@ class Stop extends Error {
 
 /** A fragment this close before a resume's start still counts as at it. */
 const EPSILON = 0.001;
+/** A live source's timestamps jumping further than this from where they were are taken out. */
+const MAX_JUMP_SECONDS = 10;
 
 /** The track a stream's parts are cut on: its video, or its audio when it has none. */
 function referenceTrack(init: Init, plan: StreamPlan): number {
@@ -75,9 +78,11 @@ function consumer(ctx: RunContext, start: RunStart, stopped: () => boolean, onBy
     const reader = new Fmp4Reader();
     let init: Init | null = null;
     let segmenter: GrowingSegmenter | null = null;
+    let timeline: LiveTimeline | null = null;
     let skipping = start.kind === "resume";
-    const keep = async (f: Fragment) => {
+    const keep = async (raw: Fragment) => {
       if (init === null || segmenter === null) return;
+      const f = timeline === null ? raw : timeline.fix(raw);
       const t = presentationTime(f, referenceTrack(init, ctx.stream.plan));
       if (skipping && (t === null || t + EPSILON < start.from)) return;
       skipping = false;
@@ -91,6 +96,13 @@ function consumer(ctx: RunContext, start: RunStart, stopped: () => boolean, onBy
       for (const box of reader.push(chunk)) {
         if (box.kind === "init") {
           init = box;
+          timeline =
+            ctx.stream.mode === "live"
+              ? new LiveTimeline({
+                  trackId: referenceTrack(box, ctx.stream.plan),
+                  maxJump: MAX_JUMP_SECONDS,
+                })
+              : null;
           segmenter = new GrowingSegmenter({
             trackId: referenceTrack(box, ctx.stream.plan),
             target: ctx.timings.target,

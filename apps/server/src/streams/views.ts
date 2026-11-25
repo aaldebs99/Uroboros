@@ -39,10 +39,17 @@ export async function liveViewCount(db: Kysely<Database>, userId: string): Promi
   const row = await db
     .selectFrom("stream_views as v")
     .innerJoin("stream_view_live as l", "l.view_id", "v.id")
+    .leftJoin("streams as s", "s.id", "v.stream_id")
     .select((eb) => eb.fn.countAll<string>().as("n"))
     .where("v.user_id", "=", userId)
-    .where("v.state", "not in", ["failed", "stopped"])
     .where("l.alive_until", ">", sql<Date>`now()`)
+    // A view still being probed, or watching a stream that goes on.
+    .where((eb) =>
+      eb.or([
+        eb("v.state", "in", ["probing", "upcoming"]),
+        eb.and([eb("v.state", "=", "linked"), eb("s.state", "not in", ["stopped", "failed"])]),
+      ]),
+    )
     .executeTakeFirstOrThrow();
   return Number(row.n);
 }

@@ -114,6 +114,12 @@ describe("a stream's pull", () => {
     ]);
     expect(await store.stat(segmentKey(streamId, 3))).not.toBeNull();
     expect(await stream(streamId)).toMatchObject({ state: "ended", target_seconds: 6 });
+    // The master playlist names what the parts carry, as ffprobe reads the first one.
+    expect((await stream(streamId)).plan).toMatchObject({
+      codecs: ["avc1.f4000d", "mp4a.40.2"],
+      width: 320,
+      height: 240,
+    });
     expect(await h.lastArgv()).toContain("ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0");
   });
 
@@ -130,6 +136,24 @@ describe("a stream's pull", () => {
     );
     expect(await stream(streamId)).toMatchObject({ state: "ended" });
     expect(await h.lastArgv()).not.toContain("ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0");
+  });
+
+  it("takes a jump in a live source's timestamps out of its timeline", async () => {
+    const { streamId } = await watched("live");
+    const ytdlp: Scenario = {
+      steps: [],
+      variants: [
+        { whenArg: "--dump-single-json", steps: [{ stdout: await probeJson("was_live") }] },
+      ],
+    };
+    const jumping = {
+      stdoutBase64: fmp4Stream([0, 2, 4, 7972, 7974, 7976, 7978]).toString("base64"),
+    };
+    await streamPullProcessor(await deps(ytdlp, { steps: [jumping] }), FAST).process(job(streamId));
+    expect((await parts(streamId)).map((p) => [p.start_s, p.duration_s])).toEqual([
+      [0, 7],
+      [7, 5],
+    ]);
   });
 
   it("starts a live pull again on its own timeline while yt-dlp says it is still live", async () => {

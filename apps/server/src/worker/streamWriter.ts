@@ -1,9 +1,14 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { ffprobe } from "@uroboros/ytdlp";
 import { sql } from "kysely";
 import type { StreamMode } from "../db/streamsSchema.ts";
 import { dropPeriodsBefore, markOverLimit, sweepEvicted } from "../streams/evict.ts";
 import type { GrowingSegment } from "../streams/growingSegmenter.ts";
 import { initKey, segmentKey } from "../streams/keys.ts";
+import { renditionFacts } from "../transcode/facts.ts";
 import type { WorkerDeps } from "./deps.ts";
+import { openScratch } from "./scratch.ts";
 import { FencedError } from "./sessionWriter.ts";
 
 /**
@@ -96,7 +101,10 @@ export class StreamWriter {
   /** Stores one finished part of the run, under `init`. */
   async part(init: Buffer, seg: GrowingSegment): Promise<void> {
     await this.#fence();
-    if (this.#pending !== null) await this.#settlePeriod(this.#pending, init, seg.start);
+    if (this.#pending !== null && (await this.#settlePeriod(this.#pending, init, seg.start))) {
+      // Before the part is listed, so the master playlist never names codecs the parts don't carry.
+      await this.#learnCodecs(init, seg.bytes);
+    }
     const current = this.#current as Current;
     const n = this.#nextN++;
     await this.#deps.store.putBytes(segmentKey(this.#streamId, n), seg.bytes, "video/mp4");
@@ -131,12 +139,49 @@ export class StreamWriter {
     await sweepEvicted(this.#deps.db, this.#deps.store, this.#streamId, this.#graceMs);
   }
 
-  /** A video on demand resumed under the same init goes on in its period; else a new one opens. */
-  async #settlePeriod(kind: RunKind, init: Buffer, startS: number): Promise<void> {
+  /**
+   * A video on demand resumed under the same init goes on in its period; else a new one opens.
+   * True when a new init was stored.
+   */
+  async #settlePeriod(kind: RunKind, init: Buffer, startS: number): Promise<boolean> {
     this.#pending = null;
     const same = this.#init !== null && this.#init.equals(init);
-    if (kind === "resume" && same && this.#current !== null) return;
+    if (kind === "resume" && same && this.#current !== null) return false;
     await this.#openPeriod(kind === "resume" ? "restart" : kind, init, startS, same);
+    return !same;
+  }
+
+  /**
+   * What the parts really carry, from ffprobe on the init and the first part: the probe only
+   * guessed (yt-dlp may not know a format's codec). A failure leaves the guess.
+   */
+  async #learnCodecs(init: Buffer, first: Buffer): Promise<void> {
+    const scratch = await openScratch(this.#deps.workDir, `stream-${this.#streamId}`);
+    try {
+      const file = join(scratch.dir, "first.mp4");
+      await writeFile(file, Buffer.concat([init, first]));
+      const facts = renditionFacts(
+        await ffprobe(file, {
+          binary: this.#deps.ffprobe.binary,
+          ...(this.#deps.ffprobe.env === undefined ? {} : { env: this.#deps.ffprobe.env }),
+        }),
+      );
+      const codecs = [facts.video_codecs, facts.audio_codecs].filter(
+        (c): c is string => c !== null,
+      );
+      if (codecs.length === 0) return;
+      await this.#deps.db
+        .updateTable("streams")
+        .set({
+          plan: sql`plan || ${JSON.stringify({ codecs, width: facts.width, height: facts.height, hasVideo: facts.video_codecs !== null })}::jsonb`,
+        })
+        .where("id", "=", this.#streamId)
+        .execute();
+    } catch (err) {
+      this.#deps.logger.warn({ err, streamId: this.#streamId }, "could not read a stream's codecs");
+    } finally {
+      await scratch.dispose();
+    }
   }
 
   async #openPeriod(kind: RunKind, init: Buffer, startS: number, same: boolean): Promise<void> {

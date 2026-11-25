@@ -164,6 +164,38 @@ export function fragmentDuration(f: Fragment, trackId: number): number | null {
   return traf.duration / timescale;
 }
 
+/** Writes a track's decode time into its tfdt (v1: 64 bits, v0: 32 bits, held to them). */
+function writeDecodeTime(buf: Buffer, tfdt: Box, value: bigint): void {
+  if (buf[tfdt.body] === 1) buf.writeBigInt64BE(value, tfdt.body + 4);
+  else buf.writeUInt32BE(Number(value > 0xffffffffn ? 0xffffffffn : value), tfdt.body + 4);
+}
+
+/**
+ * The fragment moved by `seconds` on the timeline (never before 0): every track's decode time,
+ * in its bytes too, since a player places a part by the times inside it. A live stream's pull
+ * uses it to take out a jump in its source's timestamps (docs/streams.md).
+ */
+export function shiftFragment(f: Fragment, seconds: number): Fragment {
+  const bytes = Buffer.from(f.bytes);
+  const trafs = new Map(f.trafs);
+  const moofEnd = bytes.readUInt32BE(0);
+  for (const traf of children(bytes, 8, moofEnd)) {
+    if (traf.type !== "traf") continue;
+    const tfhd = child(bytes, traf, "tfhd");
+    const tfdt = child(bytes, traf, "tfdt");
+    if (!tfhd || !tfdt) continue;
+    const trackId = bytes.readUInt32BE(tfhd.body + 4);
+    const timing = trafs.get(trackId);
+    const timescale = f.timescales.get(trackId);
+    if (timing === undefined || timescale === undefined) continue;
+    const moved = timing.decodeTime + BigInt(Math.round(seconds * timescale));
+    const decodeTime = moved < 0n ? 0n : moved;
+    writeDecodeTime(bytes, tfdt, decodeTime);
+    trafs.set(trackId, { ...timing, decodeTime });
+  }
+  return { ...f, bytes, trafs };
+}
+
 /** Splits a fragmented MP4 byte stream into its init and fragments, whatever the chunking. */
 export class Fmp4Reader {
   #chunks: Buffer[] = [];

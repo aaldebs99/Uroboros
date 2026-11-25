@@ -8,6 +8,9 @@ import type { ListedSegment } from "./playlist.ts";
  * stream's replay window (every part not dropped), or a video on demand's current period.
  */
 
+/** Seconds to the microsecond: sums of floats come out without their noise. */
+const micro = (s: number): number => Math.round(s * 1e6) / 1e6;
+
 /** The newest period: a video on demand's jump starts a new one, and its playlist lists only it. */
 async function latestPeriod(db: Kysely<Database>, streamId: string) {
   return db
@@ -80,6 +83,8 @@ export async function streamProgress(db: Kysely<Database>, streamId: string, mod
   return {
     period: latest === undefined ? null : { n: latest.period, startS: latest.start_s },
     pulled:
-      span.start === null || span.end === null ? null : { startS: span.start, endS: span.end },
+      span.start === null || span.end === null
+        ? null
+        : { startS: micro(span.start), endS: micro(span.end) },
   };
 }

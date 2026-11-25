@@ -70,6 +70,27 @@ describe("planStream", () => {
     });
   });
 
+  it("counts an audio-only format of unknown codec as audio, encoded to AAC to be safe", async () => {
+    const raw = await video({
+      format_id: "232+234",
+      formats: [
+        {
+          format_id: "232",
+          vcodec: "avc1.4D401F",
+          acodec: "none",
+          height: 720,
+          width: 1280,
+          tbr: 2448,
+        },
+        { format_id: "234", vcodec: "none", acodec: null },
+      ],
+    });
+    expect(planStream(raw, "720")).toMatchObject({
+      kind: "stream",
+      plan: { copyAudio: false, codecs: ["avc1.4D401F", "mp4a.40.2"] },
+    });
+  });
+
   it("refuses a video yt-dlp found nothing to stream in", async () => {
     expect(planStream(await video({ formats: [], format_id: null }), "1080")).toEqual({
       kind: "unsupported",
