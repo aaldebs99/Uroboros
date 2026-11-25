@@ -3875,6 +3875,212 @@
         ],
         "type": "object"
       },
+      "StreamErrorKind": {
+        "enum": [
+          "unavailable",
+          "private",
+          "geo_blocked",
+          "age_restricted",
+          "login_required",
+          "login_failed",
+          "rate_limited",
+          "network",
+          "unsupported_url",
+          "unknown",
+          "invalid_url",
+          "invalid_arguments",
+          "cancelled",
+          "timed_out",
+          "spawn_failed",
+          "invalid_output",
+          "storage",
+          "not_a_feed",
+          "not_a_stream",
+          "unsupported_stream",
+          "lost"
+        ],
+        "type": "string"
+      },
+      "StreamJump": {
+        "properties": {
+          "at": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "StreamMode": {
+        "enum": [
+          "live",
+          "on_demand",
+          null
+        ],
+        "nullable": true,
+        "type": "string"
+      },
+      "StreamQuality": {
+        "enum": [
+          "480",
+          "720",
+          "1080",
+          "audio"
+        ],
+        "type": "string"
+      },
+      "StreamRequest": {
+        "properties": {
+          "quality": {
+            "$ref": "#/components/schemas/StreamQuality"
+          },
+          "url": {
+            "format": "uri",
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "StreamState": {
+        "enum": [
+          "probing",
+          "upcoming",
+          "queued",
+          "starting",
+          "running",
+          "ended",
+          "stopped",
+          "failed"
+        ],
+        "type": "string"
+      },
+      "StreamView": {
+        "properties": {
+          "channel": {
+            "nullable": true,
+            "type": "string"
+          },
+          "duration": {
+            "nullable": true,
+            "type": "number"
+          },
+          "error": {
+            "nullable": true,
+            "properties": {
+              "kind": {
+                "$ref": "#/components/schemas/StreamErrorKind"
+              },
+              "message": {
+                "type": "string"
+              },
+              "stderrTail": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "message",
+              "stderrTail"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "masterUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/StreamMode"
+          },
+          "period": {
+            "nullable": true,
+            "properties": {
+              "n": {
+                "type": "integer"
+              },
+              "startS": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "n",
+              "startS"
+            ],
+            "type": "object"
+          },
+          "pulled": {
+            "nullable": true,
+            "properties": {
+              "endS": {
+                "type": "number"
+              },
+              "startS": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "startS",
+              "endS"
+            ],
+            "type": "object"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/StreamQuality"
+          },
+          "releaseAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/StreamState"
+          },
+          "thumbnailUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "nullable": true,
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "viewers": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "quality",
+          "state",
+          "mode",
+          "title",
+          "channel",
+          "thumbnailUrl",
+          "releaseAt",
+          "duration",
+          "period",
+          "pulled",
+          "viewers",
+          "masterUrl",
+          "error"
+        ],
+        "type": "object"
+      },
       "Subscription": {
         "properties": {
           "autoDownload": {
@@ -10365,6 +10571,329 @@
         "summary": "Share with these people and groups the caller is in (an empty list stops sharing with people)",
         "tags": [
           "sharing"
+        ]
+      }
+    },
+    "/api/streams": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamView"
+                }
+              }
+            },
+            "description": "The stream, probing"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "The caller already watches 3 streams"
+          }
+        },
+        "summary": "Stream a link: probed, then pulled while the caller watches, live or on demand",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/streams/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Left"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          }
+        },
+        "summary": "Leave a stream: its pull stops once nobody watches it",
+        "tags": [
+          "streams"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamView"
+                }
+              }
+            },
+            "description": "The stream"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          }
+        },
+        "summary": "A stream's state; asking keeps it watched",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/streams/{id}/index.m3u8": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.apple.mpegurl": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The playlist"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No part stored yet"
+          }
+        },
+        "summary": "The stream's media playlist: a live replay window, or a video on demand's period",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/streams/{id}/jump": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamJump"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamView"
+                }
+              }
+            },
+            "description": "The stream, its pull moving"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not a video on demand being streamed"
+          }
+        },
+        "summary": "Jump a video on demand: its pull starts a new period there",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/streams/{id}/master.m3u8": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.apple.mpegurl": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The playlist"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No part stored yet"
+          }
+        },
+        "summary": "The stream's multivariant HLS playlist",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/streams/{id}/{file}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such file"
+          }
+        },
+        "summary": "init-P.mp4 or seg-N.m4s, as the playlist names them",
+        "tags": [
+          "streams"
         ]
       }
     },

@@ -1,0 +1,165 @@
+import type { StreamQuality } from "@uroboros/contract";
+import { fixture, type Scenario } from "@uroboros/ytdlp/testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { signedIn, type SignedIn } from "../../test/auth.ts";
+import { liveJobs } from "../../test/jobs.ts";
+import { TestDb } from "../../test/testDb.ts";
+import { workerHarness } from "../../test/workerDeps.ts";
+import { RequeueError } from "../jobs/errors.ts";
+import { liveStreamKey, pullJobKey } from "../streams/keys.ts";
+import { createView } from "../streams/views.ts";
+import { streamProbeProcessor } from "./streamProbe.ts";
+
+/** A stream link's probe (docs/streams.md): what it is, and the pull its view watches. */
+
+let t: TestDb;
+let h: Awaited<ReturnType<typeof workerHarness>>;
+let n = 0;
+
+beforeAll(async () => {
+  t = await TestDb.create();
+  h = await workerHarness(t.db);
+});
+afterAll(async () => {
+  await h.close();
+  await t.close();
+});
+
+const user = () => signedIn(t.db, { username: `sp${String(++n)}` });
+const URL = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
+
+/** yt-dlp answering with the probe fixture, `overrides` on top. */
+async function answering(overrides: Record<string, unknown>): Promise<Scenario> {
+  const raw = JSON.parse(await fixture("probe-video.json")) as Record<string, unknown>;
+  return { steps: [{ stdout: JSON.stringify({ ...raw, ...overrides }) }] };
+}
+const LIVE = { live_status: "is_live", format_id: "134+140" };
+const ON_DEMAND = { live_status: "not_live", format_id: "134+140" };
+
+async function probeAs(
+  who: SignedIn,
+  scenario: Scenario,
+  quality: StreamQuality = "1080",
+  url = URL,
+): Promise<string> {
+  const viewId = await createView(t.db, who.userId, url, quality);
+  await streamProbeProcessor(await h.deps(scenario))({ data: { viewId } });
+  return viewId;
+}
+
+const viewRow = (id: string) =>
+  t.db.selectFrom("stream_views").selectAll().where("id", "=", id).executeTakeFirstOrThrow();
+const streamRow = (id: string) =>
+  t.db.selectFrom("streams").selectAll().where("id", "=", id).executeTakeFirstOrThrow();
+
+describe("a stream link's probe", () => {
+  it("links a live stream's view to a new pull, shared by its key, and queues the pull", async () => {
+    const viewId = await probeAs(await user(), await answering(LIVE));
+    const view = await viewRow(viewId);
+    expect(view.state).toBe("linked");
+    const stream = await streamRow(view.stream_id ?? "");
+    expect(stream).toMatchObject({
+      mode: "live",
+      quality: "1080",
+      stream_key: liveStreamKey("youtube", "aqz-KE-bpKQ", "1080"),
+      url: URL,
+      title: "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
+      channel: "Blender",
+      state: "queued",
+      plan: { hasVideo: true, copyAudio: true, codecs: ["avc1.4D401E", "mp4a.40.2"] },
+    });
+    // What Save will file the stream as, without the formats' signed URLs.
+    expect(stream.info).toMatchObject({ id: "aqz-KE-bpKQ", liveStatus: "is_live" });
+    expect(stream.info).not.toHaveProperty("formats");
+    expect(await liveJobs(t.db, "stream")).toContainEqual(
+      expect.objectContaining({ key: pullJobKey(stream.id), data: { streamId: stream.id } }),
+    );
+    const argv = await h.lastArgv();
+    expect(argv).toEqual(expect.arrayContaining(["--ignore-no-formats-error", "--no-playlist"]));
+    expect(argv).toContain("--format-sort=res:1080,vcodec:h264,acodec:aac");
+  });
+
+  it("shares one live pull among everyone at one quality, and not across qualities", async () => {
+    const url = "https://www.youtube.com/watch?v=shared";
+    const scenario = await answering({ ...LIVE, id: "shared" });
+    const a = await viewRow(await probeAs(await user(), scenario, "720", url));
+    const b = await viewRow(await probeAs(await user(), scenario, "720", url));
+    const c = await viewRow(await probeAs(await user(), scenario, "480", url));
+    expect(a.stream_id).toBe(b.stream_id);
+    expect(c.stream_id).not.toBe(a.stream_id);
+  });
+
+  it("starts a new live pull when the one with its key stopped", async () => {
+    const scenario = await answering({ ...LIVE, id: "restarted" });
+    const first = await viewRow(await probeAs(await user(), scenario));
+    await t.db
+      .updateTable("streams")
+      .set({ state: "stopped" })
+      .where("id", "=", first.stream_id ?? "")
+      .execute();
+    const second = await viewRow(await probeAs(await user(), scenario));
+    expect(second.stream_id).not.toBe(first.stream_id);
+  });
+
+  it("gives each person's video on demand a pull of its own", async () => {
+    const scenario = await answering({ ...ON_DEMAND, id: "film" });
+    const a = await viewRow(await probeAs(await user(), scenario));
+    const b = await viewRow(await probeAs(await user(), scenario));
+    expect(a.stream_id).not.toBe(b.stream_id);
+    expect(await streamRow(a.stream_id ?? "")).toMatchObject({ mode: "on_demand", duration: 635 });
+  });
+
+  it("waits for a scheduled stream, probing again within a minute while it is watched", async () => {
+    const me = await user();
+    const viewId = await createView(t.db, me.userId, URL, "1080");
+    const scenario = await answering({
+      live_status: "is_upcoming",
+      formats: [],
+      format_id: null,
+      timestamp: null,
+      release_timestamp: Math.floor(Date.now() / 1000) + 3 * 86_400,
+    });
+    const run = streamProbeProcessor(await h.deps(scenario))({ data: { viewId } });
+    const err = await run.then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(RequeueError);
+    expect((err as RequeueError).delayMs).toBeLessThanOrEqual(60_000);
+    const view = await viewRow(viewId);
+    expect(view.state).toBe("upcoming");
+    expect(view.release_at?.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it("stops probing for a view nobody watches any more", async () => {
+    const me = await user();
+    const viewId = await createView(t.db, me.userId, URL, "1080");
+    await t.db
+      .updateTable("stream_view_live")
+      .set({ alive_until: new Date(0) })
+      .where("view_id", "=", viewId)
+      .execute();
+    await streamProbeProcessor(await h.deps(await answering(LIVE)))({ data: { viewId } });
+    expect((await viewRow(viewId)).state).toBe("stopped");
+  });
+
+  it("fails a playlist, a video without H.264, and what yt-dlp itself fails", async () => {
+    const playlist = await probeAs(await user(), {
+      steps: [{ stdout: await fixture("probe-playlist.json") }],
+    });
+    expect(await viewRow(playlist)).toMatchObject({ state: "failed", error_kind: "not_a_stream" });
+    const av1 = await probeAs(await user(), await answering({}), "720");
+    expect(await viewRow(av1)).toMatchObject({
+      state: "failed",
+      error_kind: "unsupported_stream",
+      error_message: "This video has no H.264 version at 720p.",
+    });
+    const private_ = await probeAs(await user(), {
+      steps: [
+        { stderr: "ERROR: [youtube] x: Private video. Sign in if you've been granted access\n" },
+      ],
+      exitCode: 1,
+    });
+    expect(await viewRow(private_)).toMatchObject({ state: "failed", error_kind: "private" });
+  });
+});

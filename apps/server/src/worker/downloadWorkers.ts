@@ -12,8 +12,9 @@ import { exportProcessor } from "./exportRun.ts";
 import { previewProcessor } from "./previewRun.ts";
 import { refetchSkipsProcessor } from "./refetchSkips.ts";
 import { SCRATCH_SWEEP_EVERY_MS, sweepScratch } from "./scratch.ts";
+import { streamProbeProcessor } from "./streamProbe.ts";
 import { subtitlesProcessor } from "./subtitlesJob.ts";
-import type { ProbeJob, SkipsJob, SubtitlesJob } from "../downloads/queues.ts";
+import type { ProbeJob, SkipsJob, StreamProbeJob, SubtitlesJob } from "../downloads/queues.ts";
 
 /** Pushes sent at once per replica. */
 const NOTIFY_CONCURRENCY = 4;
@@ -86,11 +87,16 @@ export async function startDownloadWorkers(
   const probes = probeProcessor(deps);
   const skips = refetchSkipsProcessor(deps);
   const subtitles = subtitlesProcessor(deps);
-  // One queue, three kinds of job: a pasted link's probe, a SponsorBlock refetch (`skips`), or the
-  // subtitles a rate limit held back (`subtitles`).
-  const probeQueue = (job: { name: string; data: ProbeJob | SkipsJob | SubtitlesJob }) => {
+  const streamProbes = streamProbeProcessor(deps);
+  // One queue, four kinds of job: a pasted link's probe, a SponsorBlock refetch (`skips`), the
+  // subtitles a rate limit held back (`subtitles`), or a stream link's probe (`stream`).
+  const probeQueue = (job: {
+    name: string;
+    data: ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob;
+  }) => {
     if (job.name === "skips") return skips(job as { data: SkipsJob });
     if (job.name === "subtitles") return subtitles(job as { data: SubtitlesJob });
+    if (job.name === "stream") return streamProbes(job as { data: StreamProbeJob });
     return probes(job as { data: ProbeJob });
   };
   const consumers: Consumer[] = [

@@ -28,6 +28,7 @@ import type { StorageConfig } from "../storage/config.ts";
 import type { MediaStore } from "../storage/index.ts";
 import { registerUploadRoutes } from "../uploads/routes.ts";
 import { registerExportRoutes, type ExportContext } from "../exports/routes.ts";
+import { registerStreamRoutes, type StreamContext } from "../streams/routes.ts";
 import { registerNoticeRoutes } from "../notices/routes.ts";
 import { registerMcpRoute } from "../mcp/route.ts";
 import { registerPreviewRoutes } from "../previews/routes.ts";
@@ -170,6 +171,12 @@ function exportContext(deps: Deps): ExportContext | undefined {
   return { ...deps.downloads, store: deps.store };
 }
 
+/** What streams need; without downloads or a store they answer 503. */
+function streamContext(deps: Deps): StreamContext | undefined {
+  if (deps.downloads === undefined || deps.store === undefined) return undefined;
+  return { ...deps.downloads, store: deps.store };
+}
+
 /** What playback sessions need; without downloads, a store or the bus they answer 503. */
 function playbackContext(deps: Deps): SessionContext | undefined {
   if (deps.downloads === undefined || deps.store === undefined || deps.playbackBus === undefined) {
@@ -303,6 +310,7 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   registerSubscriptionRoutes(app, deps.downloads);
   registerUploadRoutes(app, uploadContext(deps));
   registerExportRoutes(app, exportContext(deps));
+  registerStreamRoutes(app, streamContext(deps));
   const playback = playbackContext(deps);
   registerPlaybackSessionRoutes(app, playback);
   registerPublicRoutes(app, deps.db, deps.store, playback);

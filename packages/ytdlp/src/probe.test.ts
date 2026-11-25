@@ -60,6 +60,21 @@ describe("probe", () => {
     expect(argv.slice(-3)).toEqual(["--playlist-items=1:3", "--", URL]);
   });
 
+  it("probes a stream's link: one video, the quality's formats, a scheduled one's JSON too", async () => {
+    const run = await fake({ steps: [{ stdout: await fixture("probe-video.json") }] });
+    await probe(URL, { ...run.options, stream: "720" });
+    expect((await run.argv()).slice(-7)).toEqual([
+      "--no-playlist",
+      "--ignore-no-formats-error",
+      "--format",
+      "bv*+ba/b",
+      "--format-sort=res:720,vcodec:h264,acodec:aac",
+      "--",
+      URL,
+    ]);
+    expect(await run.argv()).toContain("--dump-single-json");
+  });
+
   it("classifies a recorded unavailable video and keeps its stderr", async () => {
     const recorded = JSON.parse(await fixture("probe-unavailable.json")) as {
       stderr: string;

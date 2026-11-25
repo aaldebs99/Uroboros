@@ -2,6 +2,7 @@ import { checkUrl, commandLine, DEFAULT_BINARY, runtimeArgs, type YtDlpOptions }
 import { YtDlpError } from "./errors.ts";
 import { normalizeExtraArgs } from "./flags.ts";
 import { parseInfo, type ProbeResult } from "./info.ts";
+import { streamFormatArgs, type StreamQuality } from "./pullArgs.ts";
 import {
   checkRun,
   DEFAULT_KILL_GRACE_MS,
@@ -17,6 +18,11 @@ export interface ProbeOptions extends YtDlpOptions {
    * page fetch instead of one per entry, at the cost of stub entries.
    */
   flat?: boolean;
+  /**
+   * Probe a stream's link (docs/streams.md): the one video, the formats a stream at this quality
+   * takes, and a scheduled stream's JSON though it has no formats yet.
+   */
+  stream?: StreamQuality;
 }
 
 function parseJson(text: string, result: RunResult): unknown {
@@ -45,6 +51,9 @@ export async function probe(url: string, options: ProbeOptions = {}): Promise<Pr
     ...runtimeArgs(options.jsRuntime),
   ];
   if (options.flat === true) own.push("--flat-playlist");
+  if (options.stream !== undefined) {
+    own.push("--no-playlist", "--ignore-no-formats-error", ...streamFormatArgs(options.stream));
+  }
   return withRunFiles(options, async (files) => {
     const result = await runProcess({
       binary: options.binary ?? DEFAULT_BINARY,

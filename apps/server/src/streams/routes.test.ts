@@ -1,0 +1,300 @@
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { OpenAPIHono } from "@hono/zod-openapi";
+import { StreamView } from "@uroboros/contract";
+import { sql } from "kysely";
+import { pino } from "pino";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
+import { downloadHarness } from "../../test/downloads.ts";
+import { liveJobs } from "../../test/jobs.ts";
+import { linkView, seedStream, type SeedPart } from "../../test/streams.ts";
+import { TestDb } from "../../test/testDb.ts";
+import { createApp } from "../api/app.ts";
+import { DEFAULT_LAYOUT } from "../storage/config.ts";
+import { createStore, type MediaStore } from "../storage/index.ts";
+
+/** The stream routes (docs/streams.md). */
+
+const logger = pino({ level: "silent" });
+let t: TestDb;
+let h: Awaited<ReturnType<typeof downloadHarness>>;
+let store: MediaStore;
+let n = 0;
+
+beforeAll(async () => {
+  t = await TestDb.create();
+  h = await downloadHarness(t.db);
+  store = createStore({
+    kind: "filesystem",
+    root: await mkdtemp(join(tmpdir(), "uroboros-streams-")),
+    layout: DEFAULT_LAYOUT,
+  });
+});
+afterAll(async () => {
+  await h.close();
+  await t.close();
+});
+
+const app = (s: SignedIn): OpenAPIHono =>
+  asUser(
+    createApp({ db: t.db, version: "t", logger, store, downloads: h.ctx }, { webDist: null }),
+    s,
+  );
+const user = () => signedIn(t.db, { username: `st${String(++n)}` });
+const send = (s: SignedIn, method: string, path: string, json?: unknown) =>
+  app(s).request(path, {
+    method,
+    headers: { "content-type": "application/json" },
+    ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+  });
+
+async function start(s: SignedIn, url = "https://www.twitch.tv/somebody"): Promise<StreamView> {
+  const res = await send(s, "POST", "/api/streams", { url });
+  expect(res.status).toBe(201);
+  return StreamView.parse(await res.json());
+}
+
+/** A view of `s`'s linked to a stream seeded with `o`. */
+async function watching(s: SignedIn, o: Parameters<typeof seedStream>[2]) {
+  const view = await start(s);
+  const streamId = await seedStream(t.db, store, o);
+  await linkView(t.db, view.id, streamId);
+  return { viewId: view.id, streamId };
+}
+
+const parts = (count: number, period = 0, from = 0): SeedPart[] =>
+  Array.from({ length: count }, (_, i) => ({
+    n: from + i,
+    period,
+    startS: (from + i) * 6,
+    durationS: 6,
+  }));
+
+const lines = async (res: Response) => (await res.text()).split("\n");
+
+describe("starting a stream", () => {
+  it("makes a probing view of the link and queues its probe", async () => {
+    const me = await user();
+    const view = await start(me, "https://www.youtube.com/watch?v=live1");
+    expect(view).toMatchObject({
+      url: "https://www.youtube.com/watch?v=live1",
+      quality: "1080",
+      state: "probing",
+      mode: null,
+      masterUrl: null,
+      error: null,
+    });
+    const probes = await liveJobs(t.db, "probe");
+    expect(probes).toContainEqual(
+      expect.objectContaining({ name: "stream", data: { viewId: view.id } }),
+    );
+  });
+
+  it("refuses a fourth stream at once (429), and counts one that failed out", async () => {
+    const me = await user();
+    const first = await start(me);
+    await start(me);
+    await start(me);
+    expect((await send(me, "POST", "/api/streams", { url: "https://x.example/v" })).status).toBe(
+      429,
+    );
+    await t.db
+      .updateTable("stream_views")
+      .set({ state: "failed" })
+      .where("id", "=", first.id)
+      .execute();
+    expect((await send(me, "POST", "/api/streams", { url: "https://x.example/v" })).status).toBe(
+      201,
+    );
+  });
+
+  it("refuses a link that isn't http(s) (400)", async () => {
+    expect(
+      (await send(await user(), "POST", "/api/streams", { url: "ftp://x.example/v" })).status,
+    ).toBe(400);
+  });
+});
+
+describe("following a stream", () => {
+  it("answers only its owner (404 for anyone else)", async () => {
+    const view = await start(await user());
+    expect((await send(await user(), "GET", `/api/streams/${view.id}`)).status).toBe(404);
+  });
+
+  it("keeps a view watched while asked about, and lets it go a few seconds after leaving", async () => {
+    const me = await user();
+    const view = await start(me);
+    const until = async () =>
+      Number(
+        (
+          await t.db
+            .selectFrom("stream_view_live")
+            .select(sql<string>`extract(epoch from alive_until - now())`.as("left"))
+            .where("view_id", "=", view.id)
+            .executeTakeFirstOrThrow()
+        ).left,
+      );
+    await t.db.updateTable("stream_view_live").set({ alive_until: new Date() }).execute();
+    expect((await send(me, "GET", `/api/streams/${view.id}`)).status).toBe(200);
+    expect(await until()).toBeGreaterThan(100);
+    expect((await send(me, "DELETE", `/api/streams/${view.id}`)).status).toBe(204);
+    expect(await until()).toBeLessThanOrEqual(15);
+  });
+
+  it("shows a linked live stream's state, what is pulled, viewers and its playlist", async () => {
+    const me = await user();
+    const { viewId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(3),
+    });
+    const view = StreamView.parse(await (await send(me, "GET", `/api/streams/${viewId}`)).json());
+    expect(view).toMatchObject({
+      state: "running",
+      mode: "live",
+      pulled: { startS: 0, endS: 18 },
+      viewers: 1,
+      period: null,
+      masterUrl: `/api/streams/${viewId}/master.m3u8`,
+    });
+  });
+});
+
+describe("a stream's playlists and parts", () => {
+  it("lists a live replay window, leaving out dropped parts, then ends it with the broadcast", async () => {
+    const me = await user();
+    const { viewId, streamId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: [{ ...parts(1)[0], evicted: true } as SeedPart, ...parts(3, 0, 1)],
+    });
+    const master = await lines(await send(me, "GET", `/api/streams/${viewId}/master.m3u8`));
+    expect(master).toContain(
+      '#EXT-X-STREAM-INF:BANDWIDTH=3500000,CODECS="avc1.4D401F,mp4a.40.2",RESOLUTION=1280x720',
+    );
+    const media = await lines(await send(me, "GET", `/api/streams/${viewId}/index.m3u8`));
+    expect(media).toContain("#EXT-X-MEDIA-SEQUENCE:1");
+    expect(media).toContain('#EXT-X-MAP:URI="init-0.mp4"');
+    expect(media.filter((l) => l.startsWith("seg-"))).toEqual([
+      "seg-1.m4s",
+      "seg-2.m4s",
+      "seg-3.m4s",
+    ]);
+    expect(media).not.toContain("#EXT-X-ENDLIST");
+    await t.db.updateTable("streams").set({ state: "ended" }).where("id", "=", streamId).execute();
+    expect(await lines(await send(me, "GET", `/api/streams/${viewId}/index.m3u8`))).toContain(
+      "#EXT-X-ENDLIST",
+    );
+  });
+
+  it("lists a live window from its newest init when a restart's init changed", async () => {
+    const me = await user();
+    const { viewId } = await watching(me, {
+      mode: "live",
+      periods: [
+        { period: 0, startS: 0, firstN: 0 },
+        { period: 1, startS: 12, firstN: 2, initPeriod: 0 },
+        { period: 2, startS: 24, firstN: 4 },
+      ],
+      parts: [...parts(2, 0), ...parts(2, 1, 2), ...parts(2, 2, 4)],
+    });
+    const media = await lines(await send(me, "GET", `/api/streams/${viewId}/index.m3u8`));
+    expect(media).toContain('#EXT-X-MAP:URI="init-2.mp4"');
+    expect(media.filter((l) => l.startsWith("seg-"))).toEqual(["seg-4.m4s", "seg-5.m4s"]);
+  });
+
+  it("lists a video on demand's current period as an EVENT", async () => {
+    const me = await user();
+    const { viewId } = await watching(me, {
+      mode: "on_demand",
+      periods: [
+        { period: 0, startS: 0, firstN: 0 },
+        { period: 1, kind: "jump", startS: 1798, firstN: 3 },
+      ],
+      parts: [...parts(3, 0), { n: 3, period: 1, startS: 1798, durationS: 6 }],
+    });
+    const media = await lines(await send(me, "GET", `/api/streams/${viewId}/index.m3u8`));
+    expect(media).toContain("#EXT-X-PLAYLIST-TYPE:EVENT");
+    expect(media).toContain('#EXT-X-MAP:URI="init-1.mp4"');
+    expect(media.filter((l) => l.startsWith("seg-"))).toEqual(["seg-3.m4s"]);
+    const view = StreamView.parse(await (await send(me, "GET", `/api/streams/${viewId}`)).json());
+    expect(view).toMatchObject({
+      period: { n: 1, startS: 1798 },
+      pulled: { startS: 1798, endS: 1804 },
+    });
+  });
+
+  it("serves its parts, unchanging, and nothing else", async () => {
+    const me = await user();
+    const { viewId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(1),
+    });
+    const seg = await send(me, "GET", `/api/streams/${viewId}/seg-0.m4s`);
+    expect(seg.status).toBe(200);
+    expect(seg.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+    expect(await seg.text()).toBe("seg-0");
+    expect(await (await send(me, "GET", `/api/streams/${viewId}/init-0.mp4`)).text()).toBe(
+      "init-0",
+    );
+    expect((await send(me, "GET", `/api/streams/${viewId}/seg-9.m4s`)).status).toBe(404);
+    expect((await send(me, "GET", `/api/streams/${viewId}/notes.txt`)).status).toBe(404);
+  });
+
+  it("has no playlist before its first part, or before it is linked (409)", async () => {
+    const me = await user();
+    const view = await start(me);
+    expect((await send(me, "GET", `/api/streams/${view.id}/index.m3u8`)).status).toBe(409);
+    const { viewId } = await watching(me, { mode: "live", periods: [], parts: [] });
+    expect((await send(me, "GET", `/api/streams/${viewId}/master.m3u8`)).status).toBe(409);
+  });
+});
+
+describe("jumping", () => {
+  it("moves a video on demand's pull to where it lands, starting it again if it had ended", async () => {
+    const me = await user();
+    const { viewId, streamId } = await watching(me, {
+      mode: "on_demand",
+      state: "ended",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(2),
+    });
+    const res = await send(me, "POST", `/api/streams/${viewId}/jump`, { at: 1800 });
+    expect(res.status).toBe(202);
+    const row = await t.db
+      .selectFrom("streams")
+      .select(["wanted_from", "state"])
+      .where("id", "=", streamId)
+      .executeTakeFirstOrThrow();
+    expect(row).toEqual({ wanted_from: 1800, state: "queued" });
+    expect(await liveJobs(t.db, "stream")).toContainEqual(
+      expect.objectContaining({ data: { streamId } }),
+    );
+  });
+
+  it("keeps a jump inside the video", async () => {
+    const me = await user();
+    const { viewId, streamId } = await watching(me, {
+      mode: "on_demand",
+      duration: 600,
+      periods: [],
+      parts: [],
+    });
+    await send(me, "POST", `/api/streams/${viewId}/jump`, { at: 5000 });
+    const row = await t.db
+      .selectFrom("streams")
+      .select("wanted_from")
+      .where("id", "=", streamId)
+      .executeTakeFirstOrThrow();
+    expect(row.wanted_from).toBe(599);
+  });
+
+  it("refuses to jump a live stream (409)", async () => {
+    const me = await user();
+    const { viewId } = await watching(me, { mode: "live", periods: [], parts: [] });
+    expect((await send(me, "POST", `/api/streams/${viewId}/jump`, { at: 10 })).status).toBe(409);
+  });
+});

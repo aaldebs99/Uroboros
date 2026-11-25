@@ -24,13 +24,19 @@ export interface PullPlan {
 /** Seconds as an argument: at most three decimals, no trailing zeros. */
 const seconds = (s: number): string => String(Math.round(s * 1000) / 1000);
 
+/** The formats a stream takes: the best H.264 and AAC up to the height, or the best audio. */
+export function streamFormatArgs(quality: StreamQuality): string[] {
+  return quality === "audio"
+    ? ["--format", "ba/b", "--format-sort=acodec:aac"]
+    : ["--format", "bv*+ba/b", `--format-sort=res:${quality},vcodec:h264,acodec:aac`];
+}
+
 /**
  * yt-dlp's own arguments for a pull. Its ffmpeg downloader writes MPEG-TS on stdout (its native
  * ones would write the raw format); a video on demand keeps the source's timestamps, so a period
  * that starts part-way in sits where it belongs on the video's timeline.
  */
 export function pullYtdlpArgs(p: PullPlan): string[] {
-  const video = p.quality !== "audio";
   return [
     "--output",
     "-",
@@ -38,9 +44,7 @@ export function pullYtdlpArgs(p: PullPlan): string[] {
     "ffmpeg",
     "--no-playlist",
     "--no-progress",
-    "--format",
-    video ? "bv*+ba/b" : "ba/b",
-    video ? `--format-sort=res:${p.quality},vcodec:h264,acodec:aac` : "--format-sort=acodec:aac",
+    ...streamFormatArgs(p.quality),
     ...(p.live ? [] : ["--downloader-args", "ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0"]),
     ...(!p.live && p.from > 0 ? ["--download-sections", `*${seconds(p.from)}-inf`] : []),
   ];
