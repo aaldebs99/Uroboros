@@ -12,6 +12,7 @@ import type {
   RenditionKeyframesTable,
 } from "./playbackSchema.ts";
 import type { CaptionSegmentsTable, SubtitlesTable } from "./captionsSchema.ts";
+import type { StreamsTables } from "./streamsSchema.ts";
 import type { ExportsTable } from "./exportsSchema.ts";
 import type { NoticesTable } from "./noticesSchema.ts";
 import type { UserPreferencesTable } from "./preferencesSchema.ts";
@@ -423,7 +424,7 @@ export interface SiteLoginsTable {
   updated_at: Defaulted<Date>;
 }
 
-export interface Database {
+export interface Database extends StreamsTables {
   push_devices: PushDevicesTable;
   vapid_keys: VapidKeysTable;
   users: UsersTable;

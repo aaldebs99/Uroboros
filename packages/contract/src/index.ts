@@ -174,6 +174,16 @@ export {
 } from "./preferences.ts";
 export { PreviewWork } from "./previews.ts";
 export {
+  STREAM_ERROR_KINDS,
+  StreamErrorKind,
+  StreamJump,
+  StreamMode,
+  StreamQuality,
+  StreamRequest,
+  StreamState,
+  StreamView,
+} from "./streams.ts";
+export {
   AdminGroup,
   GROUP_NAME_CHARS,
   GroupDetail,
