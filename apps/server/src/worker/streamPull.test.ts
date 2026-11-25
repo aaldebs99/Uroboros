@@ -173,8 +173,9 @@ describe("a stream's pull", () => {
     };
     await streamPullProcessor(await deps(ytdlp, { steps: [jumping] }), FAST).process(job(streamId));
     expect((await parts(streamId)).map((p) => [p.start_s, p.duration_s])).toEqual([
-      [0, 7],
-      [7, 5],
+      [0, 6],
+      [6, 6],
+      [12, 1],
     ]);
   });
 

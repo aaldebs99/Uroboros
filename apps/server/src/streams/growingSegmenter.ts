@@ -1,5 +1,8 @@
 import { type Fragment, fragmentDuration, presentationTime } from "../transcode/fmp4.ts";
 
+/** The longest a part may be, in targets: past it, its next fragment's start is not to be trusted. */
+const MAX_PART_TARGETS = 10;
+
 /** A keyframe this close before the target still cuts there (timestamp rounding). */
 const EPSILON = 0.001;
 
@@ -69,7 +72,8 @@ export class GrowingSegmenter {
     const start = this.#start as number;
     const segment = {
       start: micro(start),
-      duration: micro(at - start),
+      // A jump nothing caught can't make a part last for hours: a playlist's target follows it.
+      duration: micro(Math.min(at - start, MAX_PART_TARGETS * this.#o.target)),
       bytes: Buffer.concat(this.#parts),
     };
     this.#start = null;

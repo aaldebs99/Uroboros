@@ -34,17 +34,30 @@ function reader() {
 
 const times = (fs: Fragment[], track = VIDEO) => fs.map((f) => presentationTime(f, track));
 
+/** Every fragment the timeline lets out for `fs`, in order. */
+const through = (line: LiveTimeline, fs: Fragment[]) => fs.flatMap((f) => line.fix(f));
+
 describe("LiveTimeline", () => {
   it("leaves a continuous timeline as it is", () => {
     const at = reader();
     const line = new LiveTimeline({ trackId: VIDEO, maxJump: 10 });
-    expect(times([0, 2, 4.15, 6.15].map((t) => line.fix(at(t))))).toEqual([0, 2, 4.15, 6.15]);
+    expect(
+      times(
+        through(
+          line,
+          [0, 2, 4.15, 6.15].map((t) => at(t)),
+        ),
+      ),
+    ).toEqual([0, 2, 4.15, 6.15]);
   });
 
   it("takes out a jump forward, carrying on where the last fragment ended", () => {
     const at = reader();
     const line = new LiveTimeline({ trackId: VIDEO, maxJump: 10 });
-    const fixed = [28, 30, 7972, 7974].map((t) => line.fix(at(t)));
+    const fixed = through(
+      line,
+      [28, 30, 7972, 7974].map((t) => at(t)),
+    );
     expect(times(fixed)).toEqual([28, 30, 32, 34]);
     // The audio in the same fragments moves with it.
     expect(times(fixed, AUDIO)).toEqual([28, 30, 32, 34]);
@@ -53,30 +66,50 @@ describe("LiveTimeline", () => {
   it("takes out a jump back too, and moves audio between keyframes along", () => {
     const at = reader();
     const line = new LiveTimeline({ trackId: VIDEO, maxJump: 10 });
-    expect(times([100, 102, 3, 5].map((t) => line.fix(at(t))))).toEqual([100, 102, 104, 106]);
-    expect(presentationTime(line.fix(at(6, 0, true)), AUDIO)).toBe(107);
+    expect(
+      times(
+        through(
+          line,
+          [100, 102, 3, 5].map((t) => at(t)),
+        ),
+      ),
+    ).toEqual([100, 102, 104, 106]);
+    const [audio] = line.fix(at(6, 0, true));
+    expect(audio === undefined ? null : presentationTime(audio, AUDIO)).toBe(107);
   });
 
-  it("takes out a lone outlier whose neighbour's duration points at it (seen on Twitch)", () => {
+  it("drops a lone outlier between fragments that carry on (seen on Twitch)", () => {
     const at = reader();
     const line = new LiveTimeline({ trackId: VIDEO, maxJump: 10 });
-    // ffmpeg times a fragment's last sample by the next packet: the fragment before an outlier
-    // claims to last until it.
-    const fixed = [
-      line.fix(at(26)),
-      line.fix(at(28)),
-      line.fix(at(30, 8600.098)),
-      line.fix(at(8630.098, 1.873)),
-      line.fix(at(32.14)),
-      line.fix(at(34.14)),
-    ];
-    const t = times(fixed).map((x) => Math.round((x ?? 0) * 1000) / 1000);
-    expect(t).toEqual([26, 28, 30, 32, 33.873, 35.873]);
+    // ffmpeg times a fragment's last sample by the next packet: the one before an outlier claims
+    // to last until it, so durations can't be trusted here, only where fragments start.
+    const fixed = through(line, [
+      at(26),
+      at(28),
+      at(30, 8600.098),
+      at(8630.098, 1.873),
+      at(32.14),
+      at(34.14),
+    ]);
+    expect(times(fixed)).toEqual([26, 28, 30, 32.14, 34.14]);
+  });
+
+  it("drops an outlier right after a run's first fragment too", () => {
+    const at = reader();
+    const line = new LiveTimeline({ trackId: VIDEO, maxJump: 10 });
+    expect(times(through(line, [at(0, 8905), at(8905), at(2), at(4)]))).toEqual([0, 2, 4]);
   });
 
   it("keeps jumps within the limit, a stream's own small gaps", () => {
     const at = reader();
     const line = new LiveTimeline({ trackId: VIDEO, maxJump: 10 });
-    expect(times([0, 2, 9, 11].map((t) => line.fix(at(t))))).toEqual([0, 2, 9, 11]);
+    expect(
+      times(
+        through(
+          line,
+          [0, 2, 9, 11].map((t) => at(t)),
+        ),
+      ),
+    ).toEqual([0, 2, 9, 11]);
   });
 });

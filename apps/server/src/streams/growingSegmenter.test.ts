@@ -123,6 +123,10 @@ describe("GrowingSegmenter", () => {
     expect(spans(cut(fragments([0, 2, 4], 500)))).toEqual([[0, 16]]);
   });
 
+  it("holds any part to ten targets, whatever its next fragment's start says", () => {
+    expect(spans(cut(fragments([0, 2, 500])))[0]).toEqual([0, 60]);
+  });
+
   it("has nothing to end before any part began", () => {
     expect(new GrowingSegmenter({ trackId: VIDEO, target: 6 }).end()).toBeNull();
   });

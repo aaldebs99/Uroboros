@@ -81,8 +81,10 @@ function consumer(ctx: RunContext, start: RunStart, stopped: () => boolean, onBy
     let timeline: LiveTimeline | null = null;
     let skipping = start.kind === "resume";
     const keep = async (raw: Fragment) => {
+      for (const f of timeline === null ? [raw] : timeline.fix(raw)) await keepOne(f);
+    };
+    const keepOne = async (f: Fragment) => {
       if (init === null || segmenter === null) return;
-      const f = timeline === null ? raw : timeline.fix(raw);
       const t = presentationTime(f, referenceTrack(init, ctx.stream.plan));
       if (skipping && (t === null || t + EPSILON < start.from)) return;
       skipping = false;
