@@ -289,6 +289,8 @@ while the committed list differs from the image's yt-dlp, so a yt-dlp bump regen
 
 ## What a download can reach
 
+(A stream, [streams.md](streams.md), reaches the same.)
+
 yt-dlp fetches whatever http or https link a person pastes, follows its redirects, and does so
 from the server's own network. Nothing holds it to public addresses, so anyone who can download
 can make the server request an internal one: another container, a machine on the LAN, a cloud

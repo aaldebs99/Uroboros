@@ -1,0 +1,148 @@
+# Streams
+
+A stream is a link watched while the server pulls it, without saving it to the library. Someone
+picks Stream in the Add menu (the top bar's pill, or the phone's "+"), pastes a link and picks a
+quality: best up to 1080p, 720p, 480p, or audio only. The stream's page (`/stream/<id>`) plays it
+as soon as its first part is stored. Nothing is kept once nobody watches.
+
+A stream is one of two things, and yt-dlp's probe tells which before anything plays:
+
+- **Live** (`live_status: is_live`): followed at its live edge, with a replay window of the parts it
+  keeps, shared by everyone watching it at one quality.
+- **On demand** (anything else: `not_live`, `was_live`, `post_live`): watched start to finish, one
+  pull per person, jumping anywhere in it.
+
+## Starting
+
+`POST /api/streams {url, quality}` makes a person's **view** of the link and queues its probe, a
+`stream` job on the `probe` queue (`src/worker/streamProbe.ts`). A person watches at most three
+streams at once (429 beyond); a view whose stream stopped doesn't count. The probe asks yt-dlp for
+the one video (`--no-playlist`) at the formats a stream takes (`-f bv*+ba/b`,
+`--format-sort=res:<height>,vcodec:h264,acodec:aac`; audio alone `-f ba/b`), with
+`--ignore-no-formats-error` so a scheduled stream answers too, and the person's saved logins
+(`src/streams/plan.ts` decides):
+
+| yt-dlp says                              | The view                                                                                                               |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| a playlist, or a channel that isn't live | fails as `not_a_stream`; a channel that isn't live says "This channel isn't live right now."                           |
+| `is_upcoming`                            | waits, showing when it starts; the probe asks again within a minute (sooner as the start nears) while the page is open |
+| no H.264 video at that quality           | fails as `unsupported_stream`: video is never encoded                                                                  |
+| anything else                            | links to its pull, live or on demand                                                                                   |
+
+Audio that isn't AAC (or whose codec yt-dlp doesn't know, like YouTube's live audio) is encoded to
+AAC, which is cheap. A live view links to the one pull for its key,
+`stream|live|<extractor>|<video id>|<quality>`, made under the stream row's lock, so a pull that
+stops for want of viewers (it holds the row too) either sees the new view or is over before it; a
+video on demand gets a pull of its own (`stream|on_demand|<view id>`). Linking queues the pull, a
+job on the `stream` queue.
+
+## The pull
+
+A pull (`src/worker/streamPull.ts`, `streamRun.ts`) runs yt-dlp with its ffmpeg downloader
+(`-o - --downloader ffmpeg`), which writes MPEG-TS on stdout, piped into an ffmpeg that reads only
+MPEG-TS from the pipe and copies it into fragmented MP4 (`packages/ytdlp/src/pull.ts`,
+`pullArgs.ts`): `-c:v copy`, the audio copied with `-bsf:a aac_adtstoasc` (or encoded), a fragment
+at every keyframe (every 2 s of audio alone), bit-exact so a restarted pull's init comes out the
+same. Each replica runs `UROBOROS_STREAM_CONCURRENCY` pulls at once on a queue of their own: they
+last hours and wait on the network, so they neither starve downloads nor take transcoding slots.
+
+The fMP4 is cut into parts as it comes (`src/streams/growingSegmenter.ts`): a part starts at a
+keyframe and ends at the first one at least 6 s in (2 s keyframes make 6 s parts, YouTube live's
+5 s ones 10 s), and never lasts more than ten targets. Each part is stored under
+`.streams/<id>/seg-<n>.m4s` (`src/worker/streamWriter.ts`), every write fenced by the pull's token
+(`stream_live.run_id`) so a pull that lost the stream never writes over the next, and recorded in
+`stream_segments` with where it starts on the stream's timeline and how long it lasts. A run's
+first part opens its **period** (`stream_periods`): the stream's first, a live restart, or a jump.
+A period reuses the last init when the bytes match, else stores its own (`init-<period>.mp4`), and
+the codecs the master playlist names are read with ffprobe from the first part under each new
+init, before that part is listed: yt-dlp's guess can be wrong, and the browser builds its decoders
+from them. AAC whose profile ffprobe can't tell is named `mp4a.40.2`.
+
+A live source's timestamps can jump (Twitch switching from an ad to the broadcast). A player places
+each part by the times inside it, so a live pull keeps its timeline continuous
+(`src/streams/liveTimeline.ts`), trusting only where fragments start: one more than 10 s from the
+last is held until the next comes. A lone outlier between fragments that carry on is dropped; a
+real jump is moved, with everything after it, to carry on the timeline (its fragments' decode times
+rewritten in their bytes, `shiftFragment`).
+
+How a run ends decides what follows:
+
+- **The source ended.** On demand, the stream is `ended`. Live, yt-dlp is asked again: still live
+  means starting again on the timeline (`-output_ts_offset` at the end of the parts) after a short
+  wait; otherwise `ended`, its replay still there to watch.
+- **It broke** (yt-dlp's or ffmpeg's failure, or 30 s without a byte). It starts again (live on its
+  timeline, on demand where it got to); three runs in a row that store nothing fail the stream.
+- **A jump** (on demand): the pull starts again where it lands.
+- **Nobody watches.** The stream is `stopped` and its parts deleted.
+- **The replica shuts down.** The job goes back to the queue as it was, for another replica.
+
+## Live: the replay window
+
+A live stream keeps `UROBOROS_STREAM_REPLAY_GB` of parts (gigabytes of 10⁹ bytes, 4 by default):
+after each part the oldest past it are marked dropped (`evicted_at`), at least three always kept,
+and deleted a minute later, once no player still holds a playlist naming them, with any init no
+part left uses (`src/streams/evict.ts`). 4 GB is about two hours of 1080p YouTube (≈4.5 Mbit/s), one
+of 1080p60 Twitch (8 Mbit/s).
+
+Its media playlist (`GET /api/streams/{id}/index.m3u8`, `src/streams/playlist.ts`) is a sliding
+window: no playlist type, so players follow its live edge, the media sequence moving on as parts go,
+`ENDLIST` once the broadcast ends. Video.js's HLS engine takes one init per playlist, so a window
+that spans an init change lists from the newest one. The page plays it in Video.js's live player,
+whose Live button goes back to the edge, with a replay slider over the window under it.
+
+## On demand: periods and jumps
+
+A video on demand keeps the source's timestamps (`ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0` for
+yt-dlp's ffmpeg, `-copyts` and `frag_discont` for ours), so a part's start is where it sits in the
+video. Its playlist is an EVENT playlist of its current period, growing until the pull ends. The
+page draws the video's whole length under the player, what has been pulled shaded: a spot inside it
+seeks; any other spot jumps (`POST /api/streams/{id}/jump {at}`). The pull starts again there
+(`--download-sections "*<at>-inf"`, starting at the keyframe before it) as a new period, the old
+period's parts dropped, and the page reloads its player on the new playlist, mapping the player's
+time onto the video's through the period's start. A jump on a pull that had ended starts it again.
+
+## Watching and stopping
+
+A view is watched while its page asks about it: `GET /api/streams/{id}` (polled every second while
+the stream gets ready, every 20 s once it plays) and every playlist and part request push its
+deadline two minutes on (`stream_view_live`). Leaving the page sends `DELETE` with keepalive, which
+leaves it watched 15 s more, for a reload. A pull checks every 2 s whether any linked view is still
+watched, and stops once none is.
+
+The leader's duty (`src/streams/duties.ts`, every minute) gives a watched stream whose pull job went
+missing (a replica that died) its job back and stops an unwatched one; stops an ended live stream
+once nobody watches its replay; fails a view whose probe went missing as `lost`; and forgets streams
+stopped an hour ago (a trigger trashes each one's `.streams/<id>/` for the reaper) and views nobody
+has watched for a day.
+
+## Routes
+
+Every route answers only the view's owner (404 for anyone else); a read-only token can't start,
+leave or jump one.
+
+| Route                                               |                                                                |
+| --------------------------------------------------- | -------------------------------------------------------------- |
+| `POST /api/streams`                                 | start: 201 with the view, probing                              |
+| `GET /api/streams/{id}`                             | the view, its stream's state, what is pulled; keeps it watched |
+| `DELETE /api/streams/{id}`                          | leave it                                                       |
+| `POST /api/streams/{id}/jump`                       | a video on demand's jump (409 for a live stream)               |
+| `GET /api/streams/{id}/master.m3u8`, `index.m3u8`   | its playlists (409 before its first part)                      |
+| `GET /api/streams/{id}/init-<p>.mp4`, `seg-<n>.m4s` | its parts, unchanging (404 once deleted)                       |
+
+## What a stream can reach
+
+The same as a download ([downloads.md](downloads.md#what-a-download-can-reach)): yt-dlp fetches
+the link from the server's own network. Our ffmpeg reads only MPEG-TS from its pipe.
+
+## Saving later
+
+Not yet, but kept for it: a stream's row has the probe's video info (without the formats' signed
+URLs) and its facts, and `stream_segments` with `stream_periods` are its ordered, timed parts, so a
+saved stream is its init and parts joined with `ffmpeg -c copy`, filed as a media and rendition.
+
+## Not yet
+
+- saving a stream into the library;
+- Admin › Stats counting streams' storage;
+- an on-demand pull pausing when it is far ahead of its viewer;
+- requeuing pulls as soon as a replica starts draining (a live pull cut by shutdown misses ~20 s).

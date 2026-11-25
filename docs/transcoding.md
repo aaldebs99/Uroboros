@@ -263,3 +263,6 @@ Not built yet:
 - adaptive bitrate (one variant per session; the viewer picks the rung);
 - burned-in subtitles;
 - an admin view of running sessions.
+
+Streaming a link without saving it (live, or a video on demand) is in [streams.md](streams.md): it
+copies the source into HLS parts as it is pulled, and is no playback session.
