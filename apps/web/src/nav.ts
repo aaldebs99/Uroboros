@@ -93,6 +93,8 @@ export function inLibrary(pathname: string): boolean {
  */
 export function isWatchPage(pathname: string): boolean {
   const parts = pathname.split("/").filter(Boolean);
+  // A stream's page plays like an item's (docs/streams.md).
+  if (parts.length === 2 && parts[0] === "stream") return true;
   return (
     parts.length === 2 &&
     parts[0] === "library" &&

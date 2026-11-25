@@ -16,13 +16,14 @@ import { NeutralVideoSkin, Video, VideoPlayer } from "@videojs/react/video";
 import { SettingsMenuSlot } from "@videojs/react/video/settings-slot";
 import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 
-import { readVolume, storeVolume } from "@/lib/playerPrefs";
+import { storeVolume } from "@/lib/playerPrefs";
 
 import { AudioArtwork } from "./AudioArtwork";
 import { centerCaptions } from "./captions";
 import { HighlightJump } from "./HighlightJump";
 import { PlayerErrorWatch } from "./PlayerErrorWatch";
 import { PlayerHotkeys } from "./PlayerHotkeys";
+import { applyRememberedVolume, PLAYER_BRAND } from "./playerStyle";
 import { SponsorSkip } from "./SponsorSkip";
 import { useSubtitlePref } from "./subtitlePref";
 
@@ -65,22 +66,9 @@ export interface PlayerProps {
    * (AudioArtwork). Undefined for a video.
    */
   audio?: { thumbnailUrl: string | null };
+  /** Hears the video element, for a page that reads it (a stream's timeline); null as it goes. */
+  onVideo?: (video: HTMLVideoElement | null) => void;
 }
-
-/** The design system's tokens on the skin's styling hooks (docs: "Customize skins"). */
-const brand = {
-  "--media-accent-color": "var(--primary)",
-  "--media-accent-text-color": "var(--primary-foreground)",
-  "--media-border-radius": "0.75rem",
-  // The skin sizes its controls, icons and text from this unit (16 pixels by default); in rem they
-  // follow the UI's scale like everything else.
-  "--media-scale-unit": "1rem",
-  "--media-font-family": "inherit",
-  "--media-object-fit": "contain",
-  "--media-controls-before-start": "visible",
-  aspectRatio: "16 / 9",
-  width: "100%",
-} as CSSProperties;
 
 /** Stable: a new empty list each render would re-add SponsorSkip's track in a loop. */
 const NO_SEGMENTS: readonly SponsorSegment[] = [];
@@ -138,12 +126,15 @@ export function Player(p: PlayerProps) {
   }, [onError, src]);
   // The remembered volume, before anything plays.
   useEffect(() => {
-    const v = video.current;
-    const saved = readVolume();
-    if (v === null || saved === null) return;
-    v.volume = saved.volume;
-    v.muted = saved.muted;
+    applyRememberedVolume(video.current);
   }, []);
+  const { onVideo } = p;
+  useEffect(() => {
+    onVideo?.(video.current);
+    return () => {
+      onVideo?.(null);
+    };
+  }, [onVideo]);
   // Captions across the middle, whatever side the file pins them to.
   useEffect(() => {
     const v = video.current;
@@ -183,7 +174,7 @@ export function Player(p: PlayerProps) {
     tryPlay(v);
   }, []);
   const colors = p.sponsorColors ?? DEFAULT_SPONSORBLOCK_COLORS;
-  const style = useMemo(() => ({ ...brand, ...colorVariables(colors) }), [colors]);
+  const style = useMemo(() => ({ ...PLAYER_BRAND, ...colorVariables(colors) }), [colors]);
   const segments = p.sponsorSegments ?? NO_SEGMENTS;
   const highlight = p.sponsorHighlight ?? null;
   // The same element and props either way: a file, or an HLS copy.

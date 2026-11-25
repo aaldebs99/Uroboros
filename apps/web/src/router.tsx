@@ -22,6 +22,7 @@ import { AccountRoute, AdminGroupsRoute, AdminStatsRoute, AdminUsersRoute } from
 import { DownloadsRoute } from "./routes/downloads";
 import { GroupRoute } from "./routes/groups";
 import { AudioRoute, ChannelRoute, ItemRoute, LibraryRoute, PlaylistRoute } from "./routes/library";
+import { StreamRoute } from "./routes/stream";
 import { RootLayout } from "./routes/root";
 import { NewSubscriptionRoute, SubscriptionRoute } from "./routes/subscriptions";
 import { SubscriptionsPage } from "./subscriptions/SubscriptionsPage";
@@ -56,6 +57,7 @@ const routeTree = rootRoute.addChildren([
     component: PlaylistRoute,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: "/library/$entryId", component: ItemRoute }),
+  createRoute({ getParentRoute: () => rootRoute, path: "/stream/$viewId", component: StreamRoute }),
   createRoute({ getParentRoute: () => rootRoute, path: "/downloads", component: DownloadsRoute }),
   createRoute({
     getParentRoute: () => rootRoute,

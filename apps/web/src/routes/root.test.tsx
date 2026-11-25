@@ -249,7 +249,7 @@ describe("app shell", () => {
     expect(within(tabs).getByRole("button", { name: "Add" })).toBeInTheDocument();
   });
 
-  it("adds a video from the phone's + sheet: Download a link, or Upload a video", async () => {
+  it("adds a video from the phone's + sheet: Download a link, Stream one, or Upload a video", async () => {
     await renderAt("/");
 
     const tabs = screen.getByRole("navigation", { name: "Tabs" });
@@ -259,7 +259,7 @@ describe("app shell", () => {
       within(sheet)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Download", "Upload"]);
+    ).toEqual(["Download", "Stream", "Upload"]);
     await userEvent.click(within(sheet).getByRole("button", { name: "Upload" }));
     expect(await screen.findByRole("dialog", { name: "Upload a video" })).toBeInTheDocument();
     expect(screen.getByLabelText("Creator")).toHaveValue("Alice");
@@ -276,9 +276,19 @@ describe("app shell", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((i) => i.textContent),
-    ).toEqual(["Download", "Upload"]);
+    ).toEqual(["Download", "Stream", "Upload"]);
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Download" }));
     expect(await screen.findByRole("dialog", { name: "Download a link" })).toBeInTheDocument();
+  });
+
+  it("opens Stream a link from the Add menu", async () => {
+    await renderAt("/");
+
+    const tabs = screen.getByRole("navigation", { name: "Tabs" });
+    await userEvent.click(within(tabs).getByRole("button", { name: "Add" }));
+    const sheet = await screen.findByRole("dialog", { name: "Add" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "Stream" }));
+    expect(await screen.findByRole("dialog", { name: "Stream a link" })).toBeInTheDocument();
   });
 
   it("collapses the side navigation to the mini rail and remembers it", async () => {

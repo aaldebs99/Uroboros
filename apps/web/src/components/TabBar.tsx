@@ -34,10 +34,18 @@ function TabLink({ tab }: { tab: Tab }) {
 }
 
 /**
- * Phones' bottom tabs: Library, Downloads, a centred "+" (the Add sheet: Download or Upload),
+ * Phones' bottom tabs: Library, Downloads, a centred "+" (the Add sheet: Download, Stream or Upload),
  * Subscriptions, You.
  */
-export function TabBar({ onDownload, onUpload }: { onDownload: () => void; onUpload: () => void }) {
+export function TabBar({
+  onDownload,
+  onStream,
+  onUpload,
+}: {
+  onDownload: () => void;
+  onStream: () => void;
+  onUpload: () => void;
+}) {
   return (
     <nav
       aria-label="Tabs"
@@ -49,6 +57,7 @@ export function TabBar({ onDownload, onUpload }: { onDownload: () => void; onUpl
       <div className="flex flex-1 items-center justify-center">
         <AddMenu
           onDownload={onDownload}
+          onStream={onStream}
           onUpload={onUpload}
           trigger={
             <Button
