@@ -188,7 +188,7 @@ export function StreamPage({ viewId }: { viewId: string }) {
   }
   const view = stream.data;
   return (
-    <div className="mx-auto grid w-full max-w-[1280px] gap-4">
+    <div className="mx-auto grid w-full max-w-320 gap-4">
       <Body view={view} />
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-2">

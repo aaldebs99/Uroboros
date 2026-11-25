@@ -50,7 +50,7 @@ export function StreamTimeline(p: {
         aria-valuemax={p.duration}
         aria-valuenow={Math.round(p.position)}
         aria-valuetext={`${formatDuration(p.position)} of ${formatDuration(p.duration)}`}
-        className="relative h-2 cursor-pointer rounded-full bg-raised focus-visible:ring-[3px] focus-visible:ring-ring/45 focus-visible:outline-none"
+        className="relative h-2 cursor-pointer rounded-full bg-raised focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 focus-visible:outline-none"
         onClick={onClick}
         onKeyDown={onKeyDown}
       >
