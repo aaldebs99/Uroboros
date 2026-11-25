@@ -123,6 +123,28 @@ describe("a stream's pull", () => {
     expect(await h.lastArgv()).toContain("ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0");
   });
 
+  it("names AAC whose profile ffprobe can't tell as AAC-LC, which browsers take", async () => {
+    const { streamId } = await watched("live");
+    const probe = JSON.parse(await fixture("ffprobe-clip.json")) as {
+      streams: { codec_type: string; mime_codec_string?: string; profile?: string }[];
+    };
+    for (const s of probe.streams) {
+      if (s.codec_type === "audio")
+        Object.assign(s, { mime_codec_string: "mp4a.40.0", profile: "unknown" });
+    }
+    const ffprobe = await FakeRun.create({ steps: [{ stdout: JSON.stringify(probe) }] });
+    fakes.push(ffprobe);
+    const ytdlp: Scenario = {
+      steps: [],
+      variants: [
+        { whenArg: "--dump-single-json", steps: [{ stdout: await probeJson("was_live") }] },
+      ],
+    };
+    const d = { ...(await deps(ytdlp, { steps: [fragments(8)] })), ffprobe: ffprobe.options };
+    await streamPullProcessor(d, FAST).process(job(streamId));
+    expect((await stream(streamId)).plan).toMatchObject({ codecs: ["avc1.f4000d", "mp4a.40.2"] });
+  });
+
   it("ends a live stream once yt-dlp says it is over", async () => {
     const { streamId } = await watched("live");
     const ytdlp: Scenario = {

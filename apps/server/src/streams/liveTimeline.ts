@@ -17,6 +17,8 @@ export class LiveTimeline {
   readonly #maxJump: number;
   #shift = 0;
   #expected: number | null = null;
+  /** The last fragment duration that looked real, for one that doesn't. */
+  #lastDuration: number | null = null;
 
   constructor(o: { trackId: number; maxJump: number }) {
     this.#trackId = o.trackId;
@@ -32,7 +34,12 @@ export class LiveTimeline {
         this.#shift += this.#expected - at;
         at = this.#expected;
       }
-      const duration = fragmentDuration(f, this.#trackId);
+      // ffmpeg times a fragment's last sample by the next packet, so the fragment before an
+      // outlier claims to last until it: only a plausible duration says where the next starts.
+      const claimed = fragmentDuration(f, this.#trackId);
+      const plausible = claimed !== null && claimed <= this.#maxJump ? claimed : null;
+      if (plausible !== null) this.#lastDuration = plausible;
+      const duration = plausible ?? this.#lastDuration;
       this.#expected = duration === null ? null : at + duration;
     }
     return this.#shift === 0 ? f : shiftFragment(f, this.#shift);

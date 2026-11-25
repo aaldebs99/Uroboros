@@ -57,6 +57,23 @@ describe("LiveTimeline", () => {
     expect(presentationTime(line.fix(at(6, 0, true)), AUDIO)).toBe(107);
   });
 
+  it("takes out a lone outlier whose neighbour's duration points at it (seen on Twitch)", () => {
+    const at = reader();
+    const line = new LiveTimeline({ trackId: VIDEO, maxJump: 10 });
+    // ffmpeg times a fragment's last sample by the next packet: the fragment before an outlier
+    // claims to last until it.
+    const fixed = [
+      line.fix(at(26)),
+      line.fix(at(28)),
+      line.fix(at(30, 8600.098)),
+      line.fix(at(8630.098, 1.873)),
+      line.fix(at(32.14)),
+      line.fix(at(34.14)),
+    ];
+    const t = times(fixed).map((x) => Math.round((x ?? 0) * 1000) / 1000);
+    expect(t).toEqual([26, 28, 30, 32, 33.873, 35.873]);
+  });
+
   it("keeps jumps within the limit, a stream's own small gaps", () => {
     const at = reader();
     const line = new LiveTimeline({ trackId: VIDEO, maxJump: 10 });

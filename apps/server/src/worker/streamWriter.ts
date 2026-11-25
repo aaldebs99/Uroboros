@@ -18,6 +18,17 @@ import { FencedError } from "./sessionWriter.ts";
  */
 export type RunKind = "start" | "restart" | "jump" | "resume";
 
+/** The AAC profiles browsers know by their RFC 6381 strings: LC, HE and HE v2. */
+const KNOWN_AAC = /^mp4a\.40\.(?:2|5|29)$/;
+
+/**
+ * AAC as a browser takes it: ffprobe names one whose profile it can't tell `mp4a.40.0`, which no
+ * browser accepts; every AAC decoder plays it as `mp4a.40.2`.
+ */
+function aacNamed(codec: string | null, named: string | null): string | null {
+  return codec === "aac" && (named === null || !KNOWN_AAC.test(named)) ? "mp4a.40.2" : named;
+}
+
 interface Current {
   period: number;
   initPeriod: number;
@@ -166,7 +177,7 @@ export class StreamWriter {
           ...(this.#deps.ffprobe.env === undefined ? {} : { env: this.#deps.ffprobe.env }),
         }),
       );
-      const codecs = [facts.video_codecs, facts.audio_codecs].filter(
+      const codecs = [facts.video_codecs, aacNamed(facts.audio_codec, facts.audio_codecs)].filter(
         (c): c is string => c !== null,
       );
       if (codecs.length === 0) return;
