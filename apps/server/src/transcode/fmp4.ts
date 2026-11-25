@@ -20,6 +20,8 @@ export interface TrafTiming {
   decodeTime: bigint;
   /** The first sample's composition offset, in the track's timescale. */
   cts: number;
+  /** The samples' total duration in the track's timescale (0 when nothing says). */
+  duration: number;
 }
 
 export interface Fragment {
@@ -75,25 +77,52 @@ function readTracks(moov: Buffer): Map<number, TrackInfo> {
   return tracks;
 }
 
-/** The first sample's composition offset from a trun, or 0 without one. */
-function firstCts(buf: Buffer, trun: Box): number {
-  const flags = buf.readUInt32BE(trun.body) & 0xffffff;
-  if ((flags & 0x800) === 0 || buf.readUInt32BE(trun.body + 4) === 0) return 0;
-  let at = trun.body + 8;
-  for (const [flag, size] of [
-    [0x1, 4],
-    [0x4, 4],
-    [0x100, 4],
-    [0x200, 4],
-    [0x400, 4],
-  ] as const) {
-    if (flags & flag) at += size;
+/** Each track's default sample duration from the moov's trex boxes (mvex). */
+function readTrexDurations(moov: Buffer): Map<number, number> {
+  const durations = new Map<number, number>();
+  const mvex = [...children(moov, 8, moov.length)].find((b) => b.type === "mvex");
+  if (mvex === undefined) return durations;
+  for (const trex of children(moov, mvex.body, mvex.end)) {
+    if (trex.type !== "trex") continue;
+    durations.set(moov.readUInt32BE(trex.body + 4), moov.readUInt32BE(trex.body + 12));
   }
-  return buf[trun.body] === 1 ? buf.readInt32BE(at) : buf.readUInt32BE(at);
+  return durations;
+}
+
+/** tfhd's default sample duration (flag 0x08), after the optional fields before it. */
+function tfhdDuration(buf: Buffer, tfhd: Box): number | null {
+  const flags = buf.readUInt32BE(tfhd.body) & 0xffffff;
+  if ((flags & 0x08) === 0) return null;
+  const at = tfhd.body + 8 + (flags & 0x01 ? 8 : 0) + (flags & 0x02 ? 4 : 0);
+  return buf.readUInt32BE(at);
+}
+
+/** A trun's per-sample fields in order, with their flags; each is 4 bytes. */
+const SAMPLE_FIELDS = [0x100, 0x200, 0x400, 0x800] as const;
+
+/**
+ * A trun's first composition offset (0 without one) and its samples' total duration, or null
+ * when the trun carries no durations (the defaults then say).
+ */
+function readTrun(buf: Buffer, trun: Box): { cts: number; count: number; total: number | null } {
+  const flags = buf.readUInt32BE(trun.body) & 0xffffff;
+  const count = buf.readUInt32BE(trun.body + 4);
+  const start = trun.body + 8 + (flags & 0x1 ? 4 : 0) + (flags & 0x4 ? 4 : 0);
+  const fields = SAMPLE_FIELDS.filter((f) => (flags & f) !== 0);
+  const stride = fields.length * 4;
+  const ctsAt = fields.indexOf(0x800) * 4;
+  let cts = 0;
+  if (ctsAt >= 0 && count > 0) {
+    cts = buf[trun.body] === 1 ? buf.readInt32BE(start + ctsAt) : buf.readUInt32BE(start + ctsAt);
+  }
+  if ((flags & 0x100) === 0) return { cts, count, total: null };
+  let total = 0;
+  for (let i = 0; i < count; i++) total += buf.readUInt32BE(start + i * stride);
+  return { cts, count, total };
 }
 
 /** Every traf's timing; a negative decode time (encoder priming) is written back as 0. */
-function readTrafs(moof: Buffer): Map<number, TrafTiming> {
+function readTrafs(moof: Buffer, defaults: ReadonlyMap<number, number>): Map<number, TrafTiming> {
   const trafs = new Map<number, TrafTiming>();
   for (const traf of children(moof, 8, moof.length)) {
     if (traf.type !== "traf") continue;
@@ -110,11 +139,11 @@ function readTrafs(moof: Buffer): Map<number, TrafTiming> {
     } else {
       decodeTime = BigInt(moof.readUInt32BE(tfdt.body + 4));
     }
+    const trackId = moof.readUInt32BE(tfhd.body + 4);
     const trun = child(moof, traf, "trun");
-    trafs.set(moof.readUInt32BE(tfhd.body + 4), {
-      decodeTime,
-      cts: trun ? firstCts(moof, trun) : 0,
-    });
+    const run = trun ? readTrun(moof, trun) : { cts: 0, count: 0, total: 0 };
+    const each = tfhdDuration(moof, tfhd) ?? defaults.get(trackId) ?? 0;
+    trafs.set(trackId, { decodeTime, cts: run.cts, duration: run.total ?? run.count * each });
   }
   return trafs;
 }
@@ -127,12 +156,21 @@ export function presentationTime(f: Fragment, trackId: number): number | null {
   return (Number(traf.decodeTime) + traf.cts) / timescale;
 }
 
+/** A track's duration in a fragment, in seconds, or null if it has no samples there or none say. */
+export function fragmentDuration(f: Fragment, trackId: number): number | null {
+  const traf = f.trafs.get(trackId);
+  const timescale = f.timescales.get(trackId);
+  if (traf === undefined || timescale === undefined || traf.duration === 0) return null;
+  return traf.duration / timescale;
+}
+
 /** Splits a fragmented MP4 byte stream into its init and fragments, whatever the chunking. */
 export class Fmp4Reader {
   #chunks: Buffer[] = [];
   #length = 0;
   #initParts: Buffer[] = [];
   #timescales: Map<number, number> | null = null;
+  #defaultDurations = new Map<number, number>();
   #fragment: { parts: Buffer[]; trafs: Map<number, TrafTiming> } | null = null;
 
   push(chunk: Buffer): (Init | Fragment)[] {
@@ -175,10 +213,12 @@ export class Fmp4Reader {
       if (type !== "moov") return null;
       const tracks = readTracks(box);
       this.#timescales = new Map([...tracks].map(([id, t]) => [id, t.timescale]));
+      this.#defaultDurations = readTrexDurations(box);
       return { kind: "init", bytes: Buffer.concat(this.#initParts), tracks };
     }
-    if (type === "moof") this.#fragment = { parts: [box], trafs: readTrafs(box) };
-    else if (this.#fragment !== null) this.#fragment.parts.push(box);
+    if (type === "moof") {
+      this.#fragment = { parts: [box], trafs: readTrafs(box, this.#defaultDurations) };
+    } else if (this.#fragment !== null) this.#fragment.parts.push(box);
     if (type !== "mdat" || this.#fragment === null) return null;
     const { parts, trafs } = this.#fragment;
     this.#fragment = null;

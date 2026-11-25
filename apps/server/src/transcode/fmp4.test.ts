@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fragment, initSegment } from "../../test/fmp4.ts";
-import { Fmp4Reader, type Fragment, presentationTime } from "./fmp4.ts";
+import { Fmp4Reader, type Fragment, fragmentDuration, presentationTime } from "./fmp4.ts";
 
 const tracks = [
   { id: 1, kind: "vide" as const, timescale: 12288 },
@@ -70,6 +70,34 @@ describe("Fmp4Reader", () => {
     expect(presentationTime(f, 2)).toBe(0);
     const again = read([initSegment(tracks), f.bytes])[1] as Fragment;
     expect(presentationTime(again, 2)).toBe(0);
+  });
+
+  it("measures a fragment's duration per track from the trun's sample durations", () => {
+    const out = read([
+      initSegment(tracks),
+      fragment(1, [
+        { trackId: 1, decodeTime: 0n, durations: [512, 512, 1024] },
+        { trackId: 2, decodeTime: 0n, durations: [1024] },
+      ]),
+    ]);
+    const f = out[1] as Fragment;
+    expect(fragmentDuration(f, 1)).toBe(2048 / 12288);
+    expect(fragmentDuration(f, 2)).toBe(1024 / 48000);
+    expect(fragmentDuration(f, 3)).toBeNull();
+  });
+
+  it("takes tfhd's default sample duration, else trex's from the init", () => {
+    const [video, audio] = tracks as [(typeof tracks)[0], (typeof tracks)[1]];
+    const out = read([
+      initSegment([{ ...video, defaultDuration: 256 }, audio]),
+      fragment(1, [
+        { trackId: 1, decodeTime: 0n, defaulted: { count: 4 } },
+        { trackId: 2, decodeTime: 0n, defaulted: { count: 2, tfhd: 1024 } },
+      ]),
+    ]);
+    const f = out[1] as Fragment;
+    expect(fragmentDuration(f, 1)).toBe(1024 / 12288);
+    expect(fragmentDuration(f, 2)).toBe(2048 / 48000);
   });
 
   it("refuses a fragment before any init", () => {

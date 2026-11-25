@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { eventPlaylist, livePlaylist, type StreamPlaylistOptions } from "./playlist.ts";
+
+/** A stream's HLS media playlists (docs/streams.md). */
+
+const base: StreamPlaylistOptions = {
+  segments: [
+    { n: 42, duration: 6 },
+    { n: 43, duration: 6.02 },
+    { n: 44, duration: 4 },
+  ],
+  targetSeconds: 6,
+  ended: false,
+  initUrl: "init-1.mp4",
+  segmentUrl: (n) => `seg-${String(n)}.m4s`,
+};
+
+describe("livePlaylist", () => {
+  it("lists the replay window from its first part, without a type or an end", () => {
+    expect(livePlaylist(base)).toBe(
+      [
+        "#EXTM3U",
+        "#EXT-X-VERSION:7",
+        "#EXT-X-TARGETDURATION:7",
+        "#EXT-X-MEDIA-SEQUENCE:42",
+        "#EXT-X-INDEPENDENT-SEGMENTS",
+        '#EXT-X-MAP:URI="init-1.mp4"',
+        "#EXTINF:6.000000,",
+        "seg-42.m4s",
+        "#EXTINF:6.020000,",
+        "seg-43.m4s",
+        "#EXTINF:4.000000,",
+        "seg-44.m4s",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("ends once the broadcast has", () => {
+    expect(livePlaylist({ ...base, ended: true }).endsWith("seg-44.m4s\n#EXT-X-ENDLIST\n")).toBe(
+      true,
+    );
+  });
+
+  it("never lowers the target duration as long parts leave the window", () => {
+    const target = (o: StreamPlaylistOptions) => /TARGETDURATION:(\d+)/.exec(livePlaylist(o))?.[1];
+    expect(target({ ...base, segments: [{ n: 50, duration: 2 }], targetSeconds: 10 })).toBe("10");
+    expect(target({ ...base, segments: [{ n: 50, duration: 10.4 }] })).toBe("11");
+  });
+});
+
+describe("eventPlaylist", () => {
+  it("grows a video on demand's period as an EVENT, ending with the pull", () => {
+    const lines = eventPlaylist(base).split("\n");
+    expect(lines.slice(0, 7)).toEqual([
+      "#EXTM3U",
+      "#EXT-X-VERSION:7",
+      "#EXT-X-TARGETDURATION:7",
+      "#EXT-X-PLAYLIST-TYPE:EVENT",
+      "#EXT-X-MEDIA-SEQUENCE:42",
+      "#EXT-X-INDEPENDENT-SEGMENTS",
+      '#EXT-X-MAP:URI="init-1.mp4"',
+    ]);
+    expect(lines).not.toContain("#EXT-X-ENDLIST");
+    expect(eventPlaylist({ ...base, ended: true }).endsWith("#EXT-X-ENDLIST\n")).toBe(true);
+  });
+});
