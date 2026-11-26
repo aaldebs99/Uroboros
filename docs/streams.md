@@ -108,9 +108,8 @@ Both kinds of stream play through hls.js (`@videojs/hlsjs-video`), except on Saf
 which play HLS themselves (`hasNativeHls`; Chrome and Android claim HLS too, but Chrome's own player
 refuses a live stream's first part and gives a live stream no seekable range). Not through
 Video.js's own engine, which the library's playback sessions use: it gives up on its only origin for
-five minutes after one failed request (a server restarting answers 502 for a few seconds), waits at
-the smallest hole in what it buffered, and sets a live stream no seekable range. hls.js retries,
-jumps small holes, and keeps the live window seekable.
+five minutes after one failed request (a server restarting answers 502 for a few seconds), and waits
+at the smallest hole in what it buffered. hls.js retries and jumps small holes.
 
 ## On demand: periods and jumps
 
