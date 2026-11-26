@@ -121,6 +121,27 @@ describe("patches/@videojs__react.patch", () => {
   );
 
   it.each(["dev", "default"] as const)(
+    "shows what the timeline slot holds in place of the video skin's time slider and time (%s build)",
+    (build) => {
+      expect(presetFile(build, "timeline-slot.js")).toMatch(
+        /const VideoTimelineSlot = createContext\(null\);[\s\S]*export \{ VideoTimelineSlot \}/,
+      );
+      const controls = skinFile(build, "neutral-video/layout/controls.js");
+      expect(controls).toContain(
+        'import { VideoTimelineSlot } from "../../../../presets/video/timeline-slot.js";',
+      );
+      expect(controls).toMatch(
+        /function TimeSliderSlot\(props\) \{\s*const slot = useContext\(VideoTimelineSlot\);\s*return slot === null \? \/\* @__PURE__ \*\/ jsx\(TimeSlider, props\) : slot\.slider;/,
+      );
+      expect(controls).toMatch(
+        /function TimeSlot\(\) \{\s*const slot = useContext\(VideoTimelineSlot\);\s*return slot === null \? \/\* @__PURE__ \*\/ jsxs\(Group, \{/,
+      );
+      expect(controls).toMatch(/children: \/\* @__PURE__ \*\/ jsx\(TimeSliderSlot, \{/);
+      expect(controls).toMatch(/t7,\s*\/\* @__PURE__ \*\/ jsx\(TimeSlot, \{\}\)\s*\]/);
+    },
+  );
+
+  it.each(["dev", "default"] as const)(
     "draws the SponsorBlock segments' track (label \"skip\") as markers on the timeline, marking skipped ones and each one's category (%s build)",
     (build) => {
       const slider = timeSlider(build);

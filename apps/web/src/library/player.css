@@ -210,9 +210,8 @@
 
 /*
  * A live stream's replay bar (stream/LiveTimeline.tsx, in the live skin's timeline slot from
- * patches/@videojs__react.patch): the timeline's look, on its own row above the live skin's
- * buttons; the whole bar is the replay window, full at the live edge, and how far behind live
- * playback is shows at its end.
+ * patches/@videojs__react.patch), on its own row above the live skin's buttons: the whole bar is
+ * the replay window, full at the live edge, and how far behind live playback is shows at its end.
  */
 .uro-player .uro-live-timeline {
   flex: 0 0 100%;
@@ -223,46 +222,54 @@
   padding-inline: 0.25rem;
 }
 
-/* A tall hit area around the thin bar. */
-.uro-player .uro-live-timeline .media-slider {
+/*
+ * A stream's own slider in the timeline's look: the live replay bar, and a video on demand's
+ * timeline (stream/StreamTimeline.tsx, in the video skin's timeline slot, on the timeline's row).
+ * A tall hit area around the thin bar.
+ */
+.uro-player .uro-stream-slider {
   height: 1rem;
 }
 
-.uro-player .uro-live-timeline .media-slider-track {
+.uro-player .uro-stream-slider .media-slider-track {
   height: 0.1875rem;
   transition: height 0.1s ease-out;
 }
 
-.uro-player
-  .uro-live-timeline
-  .media-slider:is([data-pointing], [data-dragging])
-  .media-slider-track {
+.uro-player .uro-stream-slider:is([data-pointing], [data-dragging]) .media-slider-track {
   height: 0.3125rem;
 }
 
-.uro-player .uro-live-timeline .media-slider-track::before {
+/* Unplayed, pulled (a video on demand's, wherever on the video it is), played. */
+.uro-player .uro-stream-slider .media-slider-track::before {
   border-radius: 0;
   background-color: rgb(255 255 255 / 20%);
 }
 
-.uro-player .uro-live-timeline .media-slider-fill {
+.uro-player .uro-stream-pulled {
+  position: absolute;
+  inset-block: 0;
+  background-color: rgb(255 255 255 / 40%);
+}
+
+.uro-player .uro-stream-slider .media-slider-fill {
   width: var(--media-slider-fill);
 }
 
-.uro-player .uro-live-timeline .media-slider-fill::before {
+.uro-player .uro-stream-slider .media-slider-fill::before {
   border-radius: 0;
   background-color: var(--primary);
   box-shadow: 0 0 0.375rem color-mix(in oklch, var(--primary) 60%, transparent);
 }
 
 /* The round accent thumb shows on hover, drag or focus, as the timeline's does. */
-.uro-player .uro-live-timeline .media-slider-thumb {
+.uro-player .uro-stream-slider .media-slider-thumb {
   border-radius: 50%;
   background-color: var(--primary);
   opacity: 0;
 }
 
-.uro-player .uro-live-timeline .media-slider[data-interactive] .media-slider-thumb {
+.uro-player .uro-stream-slider[data-interactive] .media-slider-thumb {
   opacity: 1;
 }
 

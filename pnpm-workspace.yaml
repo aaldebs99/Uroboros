@@ -34,6 +34,8 @@ allowBuilds:
 #     fullscreen (the centre's gesture then covers the whole player), as on YouTube;
 #   - the settings menu shows what a slot holds (the app's Quality menu) in place of its own;
 #   - the timeline draws SponsorBlock's segments as markers;
-#   - the live skin shows what a slot holds (a stream's replay timeline) above its buttons.
+#   - the live skin shows what a slot holds (a stream's replay timeline) above its buttons;
+#   - the video skin shows what a slot holds (a video on demand's timeline and time) in place of
+#     its time slider and time.
 patchedDependencies:
   "@videojs/react": patches/@videojs__react.patch

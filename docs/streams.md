@@ -121,9 +121,12 @@ and gives a live stream no seekable range.
 
 A video on demand keeps the source's timestamps (`ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0` for
 yt-dlp's ffmpeg, `-copyts` and `frag_discont` for ours), so a part's start is where it sits in the
-video. Its playlist is an EVENT playlist of its current period, growing until the pull ends. The
-page draws the video's whole length under the player, what has been pulled shaded: a spot inside it
-seeks; any other spot jumps (`POST /api/streams/{id}/jump {at}`). The pull starts again there
+video. Its playlist is an EVENT playlist of its current period, growing until the pull ends, which
+is all the player knows: hls.js takes it for live, with no length, and its time counts from the
+period's start. So the page puts its own timeline and time in the player's controls in place of
+Video.js's (`StreamTimeline` and `StreamTime`, in a timeline slot the Video.js patch adds to the
+video skin): the video's whole length, what has been pulled shaded. A spot inside it seeks; any
+other spot jumps (`POST /api/streams/{id}/jump {at}`). The pull starts again there
 (`--download-sections "*<at>-inf"`, starting at the keyframe before it) as a new period. The old
 period plays on until the new one's first part is stored, and only then are its parts dropped. The
 page asks every second until the new period plays, then reloads its player on the new playlist,

@@ -77,6 +77,80 @@ index de9d004a07c24ee27f4e6054ecec121b5bfe25e9..45028dc191d17a71deb5f252c4908772
  				t5,
  				t11
  			]
+diff --git a/dist/default/internal/skins/neutral-video/layout/controls.js b/dist/default/internal/skins/neutral-video/layout/controls.js
+index 4a48460059e2c2ebd2a192f85217c94f3920b7e8..ca311086665d4528733ee5ec8a812fb2d1f2f98b 100644
+--- a/dist/default/internal/skins/neutral-video/layout/controls.js
++++ b/dist/default/internal/skins/neutral-video/layout/controls.js
+@@ -17,9 +17,37 @@ import { PlayButton } from "../components/buttons/play-button.js";
+ import { VolumePopover } from "../components/menus/volume-popover.js";
+ import { TimeSlider } from "../components/sliders/time-slider.js";
+ import { VideoSettingsMenu } from "../skins/shared/video/menus/settings-menu.js";
++import { VideoTimelineSlot } from "../../../../presets/video/timeline-slot.js";
+ import { c } from "react-compiler-runtime";
++import { useContext } from "react";
+ import { jsx, jsxs } from "react/jsx-runtime";
+ import { cn } from "@videojs/utils/style";
++//#region uroboros: patches/@videojs__react.patch
++/** The timeline slot's slider (uroboros), else the skin's time slider. */
++function TimeSliderSlot(props) {
++	const slot = useContext(VideoTimelineSlot);
++	return slot === null ? /* @__PURE__ */ jsx(TimeSlider, props) : slot.slider;
++}
++/** The timeline slot's time (uroboros), else the skin's current time and duration. */
++function TimeSlot() {
++	const slot = useContext(VideoTimelineSlot);
++	return slot === null ? /* @__PURE__ */ jsxs(Group, {
++		className: cn("media-time-group", "video-controls-time"),
++		children: [
++			/* @__PURE__ */ jsx(Value, {
++				className: "media-time-toggle",
++				type: "current",
++				toggle: true
++			}),
++			/* @__PURE__ */ jsx(Separator, { className: "media-time-separator" }),
++			/* @__PURE__ */ jsx(Value, {
++				className: "media-time-duration-value",
++				type: "duration"
++			})
++		]
++	}) : slot.time;
++}
++//#endregion
+ //#region src/internal/skins/neutral-video/layout/controls.tsx
+ /** @jsxImportSource react */
+ function NeutralVideoControls(t0) {
+@@ -86,21 +114,7 @@ function NeutralVideoControls(t0) {
+ 			children: [
+ 				t6,
+ 				t7,
+-				/* @__PURE__ */ jsxs(Group, {
+-					className: cn("media-time-group", "video-controls-time"),
+-					children: [
+-						/* @__PURE__ */ jsx(Value, {
+-							className: "media-time-toggle",
+-							type: "current",
+-							toggle: true
+-						}),
+-						/* @__PURE__ */ jsx(Separator, { className: "media-time-separator" }),
+-						/* @__PURE__ */ jsx(Value, {
+-							className: "media-time-duration-value",
+-							type: "duration"
+-						})
+-					]
+-				})
++				/* @__PURE__ */ jsx(TimeSlot, {})
+ 			]
+ 		});
+ 		$[8] = t8;
+@@ -109,7 +123,7 @@ function NeutralVideoControls(t0) {
+ 	if ($[9] !== renderThumbnail) {
+ 		t9 = /* @__PURE__ */ jsx(ControlsGroup, {
+ 			className: "video-time-slider-group",
+-			children: /* @__PURE__ */ jsx(TimeSlider, {
++			children: /* @__PURE__ */ jsx(TimeSliderSlot, {
+ 				previewOverflow: "clamp",
+ 				renderThumbnail
+ 			})
 diff --git a/dist/default/internal/skins/neutral-video/skins/shared/video/menus/settings-menu.js b/dist/default/internal/skins/neutral-video/skins/shared/video/menus/settings-menu.js
 index b07ba1786560ba13e2dafa973c1f0acd93fddb26..4e7ffa523f2408fde7020bb567c91b48928d9cf1 100644
 --- a/dist/default/internal/skins/neutral-video/skins/shared/video/menus/settings-menu.js
@@ -155,6 +229,22 @@ index 0000000000000000000000000000000000000000..8af83167e385e26da773fc66e14375cd
 +const SettingsMenuSlot = createContext(null);
 +//#endregion
 +export { SettingsMenuSlot };
+diff --git a/dist/default/presets/video/timeline-slot.js b/dist/default/presets/video/timeline-slot.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..766e0019351e370537054d699494fb81259c421f
+--- /dev/null
++++ b/dist/default/presets/video/timeline-slot.js
+@@ -0,0 +1,10 @@
++import { createContext } from "react";
++//#region uroboros: patches/@videojs__react.patch
++/**
++* What the video skin's control bar shows in place of its time slider (`slider`) and its time
++* (`time`): a video on demand's own timeline and time (Uroboros' stream/StreamTimeline.tsx), which
++* the player's playlist alone can't give. Null keeps the skin's own.
++*/
++const VideoTimelineSlot = createContext(null);
++//#endregion
++export { VideoTimelineSlot };
 diff --git a/dist/dev/internal/skins/neutral-live-video/layout/controls.js b/dist/dev/internal/skins/neutral-live-video/layout/controls.js
 index eb92fd08389a5ba179073b182b8d3b258ada22e8..acf56d2190e084b69faee26646b0cdeddced182c 100644
 --- a/dist/dev/internal/skins/neutral-live-video/layout/controls.js
@@ -234,6 +324,80 @@ index 8e48d9aa92cdff3cbd7c0bba865d665174cabf7a..32aee6968cc7da9c3eaeb8b269da2495
  				t5,
  				t11
  			]
+diff --git a/dist/dev/internal/skins/neutral-video/layout/controls.js b/dist/dev/internal/skins/neutral-video/layout/controls.js
+index 57d46d8c06e41a0026bc90bfacf1b0abd14ae164..c22dd7c6942dd16ab31fecb1a2247a18abb9e5e4 100644
+--- a/dist/dev/internal/skins/neutral-video/layout/controls.js
++++ b/dist/dev/internal/skins/neutral-video/layout/controls.js
+@@ -17,9 +17,37 @@ import { PlayButton } from "../components/buttons/play-button.js";
+ import { VolumePopover } from "../components/menus/volume-popover.js";
+ import { TimeSlider } from "../components/sliders/time-slider.js";
+ import { VideoSettingsMenu } from "../skins/shared/video/menus/settings-menu.js";
++import { VideoTimelineSlot } from "../../../../presets/video/timeline-slot.js";
+ import { c } from "react-compiler-runtime";
++import { useContext } from "react";
+ import { jsx, jsxs } from "react/jsx-runtime";
+ import { cn } from "@videojs/utils/style";
++//#region uroboros: patches/@videojs__react.patch
++/** The timeline slot's slider (uroboros), else the skin's time slider. */
++function TimeSliderSlot(props) {
++	const slot = useContext(VideoTimelineSlot);
++	return slot === null ? /* @__PURE__ */ jsx(TimeSlider, props) : slot.slider;
++}
++/** The timeline slot's time (uroboros), else the skin's current time and duration. */
++function TimeSlot() {
++	const slot = useContext(VideoTimelineSlot);
++	return slot === null ? /* @__PURE__ */ jsxs(Group, {
++		className: cn("media-time-group", "video-controls-time"),
++		children: [
++			/* @__PURE__ */ jsx(Value, {
++				className: "media-time-toggle",
++				type: "current",
++				toggle: true
++			}),
++			/* @__PURE__ */ jsx(Separator, { className: "media-time-separator" }),
++			/* @__PURE__ */ jsx(Value, {
++				className: "media-time-duration-value",
++				type: "duration"
++			})
++		]
++	}) : slot.time;
++}
++//#endregion
+ //#region src/internal/skins/neutral-video/layout/controls.tsx
+ /** @jsxImportSource react */
+ function NeutralVideoControls(t0) {
+@@ -86,21 +114,7 @@ function NeutralVideoControls(t0) {
+ 			children: [
+ 				t6,
+ 				t7,
+-				/* @__PURE__ */ jsxs(Group, {
+-					className: cn("media-time-group", "video-controls-time"),
+-					children: [
+-						/* @__PURE__ */ jsx(Value, {
+-							className: "media-time-toggle",
+-							type: "current",
+-							toggle: true
+-						}),
+-						/* @__PURE__ */ jsx(Separator, { className: "media-time-separator" }),
+-						/* @__PURE__ */ jsx(Value, {
+-							className: "media-time-duration-value",
+-							type: "duration"
+-						})
+-					]
+-				})
++				/* @__PURE__ */ jsx(TimeSlot, {})
+ 			]
+ 		});
+ 		$[8] = t8;
+@@ -109,7 +123,7 @@ function NeutralVideoControls(t0) {
+ 	if ($[9] !== renderThumbnail) {
+ 		t9 = /* @__PURE__ */ jsx(ControlsGroup, {
+ 			className: "video-time-slider-group",
+-			children: /* @__PURE__ */ jsx(TimeSlider, {
++			children: /* @__PURE__ */ jsx(TimeSliderSlot, {
+ 				previewOverflow: "clamp",
+ 				renderThumbnail
+ 			})
 diff --git a/dist/dev/internal/skins/neutral-video/skins/shared/video/menus/settings-menu.js b/dist/dev/internal/skins/neutral-video/skins/shared/video/menus/settings-menu.js
 index f7af89b6d7e9125f524bf3714bbf20097d71ea2d..8c88cd408dc375d89d5fd54c4f7325e2e10f6868 100644
 --- a/dist/dev/internal/skins/neutral-video/skins/shared/video/menus/settings-menu.js
@@ -336,3 +500,34 @@ index 0000000000000000000000000000000000000000..8af83167e385e26da773fc66e14375cd
 +const SettingsMenuSlot = createContext(null);
 +//#endregion
 +export { SettingsMenuSlot };
+diff --git a/dist/dev/presets/video/timeline-slot.d.ts b/dist/dev/presets/video/timeline-slot.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a106e4a128ee96ba3247a36723d483ae52b5eff5
+--- /dev/null
++++ b/dist/dev/presets/video/timeline-slot.d.ts
+@@ -0,0 +1,9 @@
++import type { Context, ReactNode } from "react";
++/**
++ * What the video skin's control bar shows in place of its time slider (`slider`) and its time
++ * (`time`) (uroboros: patches/@videojs__react.patch). Null keeps the skin's own.
++ */
++export declare const VideoTimelineSlot: Context<{
++    slider: ReactNode;
++    time: ReactNode;
++} | null>;
+diff --git a/dist/dev/presets/video/timeline-slot.js b/dist/dev/presets/video/timeline-slot.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..766e0019351e370537054d699494fb81259c421f
+--- /dev/null
++++ b/dist/dev/presets/video/timeline-slot.js
+@@ -0,0 +1,10 @@
++import { createContext } from "react";
++//#region uroboros: patches/@videojs__react.patch
++/**
++* What the video skin's control bar shows in place of its time slider (`slider`) and its time
++* (`time`): a video on demand's own timeline and time (Uroboros' stream/StreamTimeline.tsx), which
++* the player's playlist alone can't give. Null keeps the skin's own.
++*/
++const VideoTimelineSlot = createContext(null);
++//#endregion
++export { VideoTimelineSlot };

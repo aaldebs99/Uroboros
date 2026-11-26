@@ -1,80 +1,101 @@
-import type { KeyboardEvent, MouseEvent } from "react";
+import { Slider } from "@videojs/react";
+import { usePlayer } from "@videojs/react/video";
+import { useRef, useState } from "react";
 
 import { formatDuration } from "@/downloads/format";
 
-/** How far the arrow keys step, in seconds. */
+/** The arrow keys step 5 s, Page Up and Down a minute. */
 const STEP = 5;
+const LARGE_STEP = 60;
+
+type Pulled = { startS: number; endS: number } | null;
+
+/** A spot on the video's timeline, kept within it: a seek inside what is pulled, else a jump. */
+export function seekOrJump(
+  at: number,
+  duration: number,
+  pulled: Pulled,
+): { seek: number } | { jump: number } {
+  const t = Math.min(Math.max(at, 0), duration);
+  return pulled !== null && t >= pulled.startS && t <= pulled.endS ? { seek: t } : { jump: t };
+}
+
+/** A share of the video's length, as a CSS percentage. */
+const share = (s: number, duration: number) =>
+  `${String((Math.min(Math.max(s, 0), duration) / duration) * 100)}%`;
 
 /**
- * A video on demand's whole length (docs/streams.md), drawn under its player: what has been pulled
- * is shaded, and the playhead sits where playback is. A spot inside what is pulled seeks there; any
- * other spot jumps, and the server starts the pull again where it lands.
+ * A video on demand's timeline (docs/streams.md), in the video skin's timeline slot in place of its
+ * time slider, which knows only the period's playlist: the video's whole length, what has been
+ * pulled shaded. Dragging shows where it would land, and letting go there seeks inside what is
+ * pulled or jumps anywhere else, the server starting the pull again where it lands.
  */
 export function StreamTimeline(p: {
   duration: number;
-  pulled: { startS: number; endS: number } | null;
+  pulled: Pulled;
   position: number;
   onSeek: (at: number) => void;
   onJump: (at: number) => void;
 }) {
-  const pct = (s: number) =>
-    `${String((Math.min(Math.max(s, 0), p.duration) / p.duration) * 100)}%`;
-  const go = (at: number) => {
-    const t = Math.min(Math.max(at, 0), p.duration);
-    const inside = p.pulled !== null && t >= p.pulled.startS && t <= p.pulled.endS;
-    (inside ? p.onSeek : p.onJump)(t);
-  };
-  const onClick = (e: MouseEvent<HTMLDivElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    if (box.width <= 0) return;
-    go(Math.round(((e.clientX - box.left) / box.width) * p.duration * 10) / 10);
-  };
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const to: Record<string, number> = {
-      ArrowRight: p.position + STEP,
-      ArrowLeft: p.position - STEP,
-      Home: 0,
-    };
-    const at = to[e.key];
-    if (at === undefined) return;
-    e.preventDefault();
-    go(at);
-  };
+  const store = usePlayer();
+  const [dragged, setDragged] = useState<number | null>(null);
+  const unlock = useRef<(() => void) | null>(null);
+  // Nothing to draw on until the video has a length.
+  if (p.duration <= 0) return null;
   return (
-    <div className="grid gap-1.5">
-      <div
-        role="slider"
-        tabIndex={0}
-        aria-label="Position"
-        aria-valuemin={0}
-        aria-valuemax={p.duration}
-        aria-valuenow={Math.round(p.position)}
-        aria-valuetext={`${formatDuration(p.position)} of ${formatDuration(p.duration)}`}
-        className="group flex h-11 cursor-pointer items-center focus-visible:outline-none"
-        onClick={onClick}
-        onKeyDown={onKeyDown}
-      >
-        {/* The bar is thin; the slider around it is a finger's height (h-11). */}
-        <div
-          data-testid="track"
-          className="relative h-2 w-full rounded-full bg-raised group-focus-visible:ring-[0.1875rem] group-focus-visible:ring-ring/45"
-        >
-          {p.pulled === null ? null : (
-            <div
-              data-testid="pulled"
-              className="absolute inset-y-0 rounded-full bg-muted-foreground/40"
-              style={{ left: pct(p.pulled.startS), width: pct(p.pulled.endS - p.pulled.startS) }}
-            />
-          )}
+    <Slider.Root
+      className="media-slider uro-stream-slider"
+      label="Position"
+      min={0}
+      max={p.duration}
+      step={STEP}
+      largeStep={LARGE_STEP}
+      value={dragged ?? Math.min(p.position, p.duration)}
+      onValueChange={setDragged}
+      onValueCommit={(at) => {
+        setDragged(null);
+        const to = seekOrJump(at, p.duration, p.pulled);
+        if ("seek" in to) p.onSeek(to.seek);
+        else p.onJump(to.jump);
+      }}
+      // The controls stay up while a drag lasts, however long.
+      onDragStart={() => {
+        unlock.current = store.requestControlsLock();
+      }}
+      onDragEnd={() => {
+        unlock.current?.();
+        unlock.current = null;
+      }}
+    >
+      <Slider.Track className="media-slider-track">
+        {p.pulled === null ? null : (
           <div
-            className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary"
-            style={{ left: pct(p.position) }}
+            className="uro-stream-pulled"
+            style={{
+              left: share(p.pulled.startS, p.duration),
+              width: share(p.pulled.endS - p.pulled.startS, p.duration),
+            }}
           />
-        </div>
-      </div>
-      <p className="text-sm text-muted-foreground tabular-nums">
-        {formatDuration(p.position)} / {formatDuration(p.duration)}
-      </p>
-    </div>
+        )}
+        <Slider.Fill className="media-slider-fill" />
+      </Slider.Track>
+      <Slider.Thumb className="media-slider-thumb" />
+    </Slider.Root>
+  );
+}
+
+/**
+ * Where playback is in the whole video, in the video skin's timeline slot in place of its time,
+ * dressed in its classes so it looks the same.
+ */
+export function StreamTime(p: { position: number; duration: number }) {
+  return (
+    <span className="media-time-group video-controls-time">
+      <time className="tabular-nums">{formatDuration(p.position)}</time>
+      <span className="media-time-separator" aria-hidden="true">
+        /
+      </span>
+      <time className="media-time-duration-value">{formatDuration(p.duration)}</time>
+    </span>
   );
 }

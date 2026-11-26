@@ -14,6 +14,7 @@ import { HlsJsVideo } from "@videojs/react/media/hlsjs-video";
 import { NativeHlsVideo } from "@videojs/react/media/native-hls-video";
 import { NeutralVideoSkin, Video, VideoPlayer } from "@videojs/react/video";
 import { SettingsMenuSlot } from "@videojs/react/video/settings-slot";
+import { VideoTimelineSlot } from "@videojs/react/video/timeline-slot";
 import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 
 import { storeVolume } from "@/lib/playerPrefs";
@@ -66,6 +67,11 @@ export interface PlayerProps {
   audio?: { thumbnailUrl: string | null };
   /** Hears the video element, for a page that reads it (a stream's timeline); null as it goes. */
   onVideo?: (video: HTMLVideoElement | null) => void;
+  /**
+   * Shown in the control bar in place of the skin's time slider and time: a video on demand's own,
+   * since its playlist is only a stretch of the video (stream/StreamTimeline.tsx).
+   */
+  timeline?: { slider: ReactNode; time: ReactNode };
 }
 
 /** Stable: a new empty list each render would re-add SponsorSkip's track in a loop. */
@@ -180,54 +186,58 @@ export function Player(p: PlayerProps) {
   return (
     <VideoPlayer>
       <SettingsMenuSlot.Provider value={p.settings ?? null}>
-        {p.chapters.length > 0 ? <ChapterTrack chapters={p.chapters} /> : null}
-        {segments.length === 0 && highlight === null ? null : (
-          <SponsorSkip video={video} segments={segments} highlight={highlight} />
-        )}
-        {/* data-own-swipe: a sideways drag over the player is the player's, never the phone's
+        <VideoTimelineSlot.Provider value={p.timeline ?? null}>
+          {p.chapters.length > 0 ? <ChapterTrack chapters={p.chapters} /> : null}
+          {segments.length === 0 && highlight === null ? null : (
+            <SponsorSkip video={video} segments={segments} highlight={highlight} />
+          )}
+          {/* data-own-swipe: a sideways drag over the player is the player's, never the phone's
           navigation drawer (components/useDrawerDrag.ts). */}
-        <NeutralVideoSkin
-          style={style}
-          className="uro-player overflow-hidden rounded-[0.75rem] bg-black"
-          data-own-swipe=""
-        >
-          {p.audio === undefined ? null : <AudioArtwork src={p.audio.thumbnailUrl} />}
-          <Media
-            ref={video}
-            src={p.src}
-            // Named for screen readers; a `title` would hang a tooltip over the picture.
-            aria-label={p.title}
-            playsInline
-            preload="metadata"
-            onTimeUpdate={(e) => {
-              p.onTime(...at(e.currentTarget));
-            }}
-            onPause={(e) => {
-              p.onPause(...at(e.currentTarget));
-            }}
-            onEnded={(e) => {
-              p.onEnded(...at(e.currentTarget));
-            }}
-            onError={report}
-            onVolumeChange={(e) => {
-              storeVolume({ volume: e.currentTarget.volume, muted: e.currentTarget.muted });
-            }}
+          <NeutralVideoSkin
+            style={style}
+            className="uro-player overflow-hidden rounded-[0.75rem] bg-black"
+            data-own-swipe=""
           >
-            {p.subtitles.map((s, i) => (
-              <track
-                key={s.id}
-                src={s.url}
-                kind="subtitles"
-                srcLang={s.lang}
-                label={s.name ?? `${s.lang}${s.automatic ? " (auto)" : ""}`}
-                ref={i === picked ? pickedTrack : undefined}
-              />
-            ))}
-          </Media>
-          <PlayerHotkeys video={video} />
-          {highlight === null ? null : <HighlightJump video={video} at={highlight} onJump={jump} />}
-          <PlayerErrorWatch onError={report} />
-        </NeutralVideoSkin>
+            {p.audio === undefined ? null : <AudioArtwork src={p.audio.thumbnailUrl} />}
+            <Media
+              ref={video}
+              src={p.src}
+              // Named for screen readers; a `title` would hang a tooltip over the picture.
+              aria-label={p.title}
+              playsInline
+              preload="metadata"
+              onTimeUpdate={(e) => {
+                p.onTime(...at(e.currentTarget));
+              }}
+              onPause={(e) => {
+                p.onPause(...at(e.currentTarget));
+              }}
+              onEnded={(e) => {
+                p.onEnded(...at(e.currentTarget));
+              }}
+              onError={report}
+              onVolumeChange={(e) => {
+                storeVolume({ volume: e.currentTarget.volume, muted: e.currentTarget.muted });
+              }}
+            >
+              {p.subtitles.map((s, i) => (
+                <track
+                  key={s.id}
+                  src={s.url}
+                  kind="subtitles"
+                  srcLang={s.lang}
+                  label={s.name ?? `${s.lang}${s.automatic ? " (auto)" : ""}`}
+                  ref={i === picked ? pickedTrack : undefined}
+                />
+              ))}
+            </Media>
+            <PlayerHotkeys video={video} />
+            {highlight === null ? null : (
+              <HighlightJump video={video} at={highlight} onJump={jump} />
+            )}
+            <PlayerErrorWatch onError={report} />
+          </NeutralVideoSkin>
+        </VideoTimelineSlot.Provider>
       </SettingsMenuSlot.Provider>
     </VideoPlayer>
   );

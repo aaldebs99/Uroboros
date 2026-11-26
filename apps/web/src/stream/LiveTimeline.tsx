@@ -61,7 +61,7 @@ export function LiveTimeline() {
   return (
     <div className="uro-live-timeline">
       <Slider.Root
-        className="media-slider"
+        className="media-slider uro-stream-slider"
         label="Replay"
         min={span.start}
         max={span.edge}
