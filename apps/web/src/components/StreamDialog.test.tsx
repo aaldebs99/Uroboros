@@ -90,12 +90,27 @@ describe("StreamDialog", () => {
     ]);
   });
 
-  it("asks for an http or https link before sending anything", async () => {
+  it("adds https:// to a link typed without it", async () => {
+    const { calls } = setup({
+      "POST /api/streams": () => Response.json(streamView({ id: VIEW }), { status: 201 }),
+    });
+    await openStream();
+    await userEvent.type(screen.getByRole("textbox", { name: "Link" }), "twitch.tv/x");
+    await userEvent.click(screen.getByRole("button", { name: "Stream" }));
+    await waitFor(() => {
+      expect(calls.find((c) => c.method === "POST" && c.path === "/api/streams")?.body).toEqual({
+        url: "https://twitch.tv/x",
+        quality: "best",
+      });
+    });
+  });
+
+  it("asks for a web link before sending anything", async () => {
     const { calls } = setup();
     await openStream();
     await userEvent.type(screen.getByRole("textbox", { name: "Link" }), "not a link");
     await userEvent.click(screen.getByRole("button", { name: "Stream" }));
-    expect(await screen.findByText("Paste an http or https link.")).toBeInTheDocument();
+    expect(await screen.findByText("Paste a web link.")).toBeInTheDocument();
     expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 

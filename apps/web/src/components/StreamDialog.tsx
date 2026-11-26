@@ -76,7 +76,7 @@ function StreamForm({ onDone }: { onDone: () => void }) {
     if (body.success) start.mutate(body.data);
   };
   const error = invalid
-    ? "Paste an http or https link."
+    ? "Paste a web link."
     : start.error === null
       ? undefined
       : streamErrorText(start.error);

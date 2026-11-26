@@ -3,9 +3,10 @@
 A stream is a link watched while the server pulls it, without saving it to the library. Someone
 picks Stream in the Add menu (the top bar's pill, or the phone's "+"), pastes a link and picks a
 quality: the best available (the default), best up to 1080p, 720p, 480p, or audio only. Or they
-paste the link into the Ctrl+K palette and pick "Stream this link", at the best available. The
-stream's page (`/stream/<id>`) plays it as soon as its first part is stored. Nothing is kept once
-nobody watches.
+paste the link into the Ctrl+K palette and pick "Stream this link", at the best available. A link
+typed without a scheme is read as https, as a download's is (`WebLink`). The stream's page
+(`/stream/<id>`) plays it as soon as its first part is stored. Nothing is kept once nobody
+watches.
 
 A stream is one of two things, and yt-dlp's probe tells which before anything plays:
 

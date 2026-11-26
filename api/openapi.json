@@ -3954,7 +3954,6 @@
             "$ref": "#/components/schemas/StreamQuality"
           },
           "url": {
-            "format": "uri",
             "maxLength": 2048,
             "type": "string"
           }

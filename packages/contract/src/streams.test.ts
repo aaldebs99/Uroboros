@@ -35,7 +35,15 @@ describe("streams contract", () => {
       "audio",
     );
     expect(() => StreamRequest.parse({ url: "ftp://x.example/v" })).toThrow();
+    expect(() => StreamRequest.parse({ url: "not a link" })).toThrow();
     expect(() => StreamRequest.parse({ url: "https://x.example/v", quality: "2160" })).toThrow();
+  });
+
+  it("takes a link typed without https:// as https, as a download does", () => {
+    expect(StreamRequest.parse({ url: "twitch.tv/somebody" }).url).toBe(
+      "https://twitch.tv/somebody",
+    );
+    expect(StreamRequest.parse({ url: "  https://x.example/v  " }).url).toBe("https://x.example/v");
   });
 
   it("parses a running live view, and an upcoming one with its start", () => {

@@ -1,5 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import { DOWNLOAD_ERROR_KINDS } from "./downloads.ts";
+import { WebLink } from "./links.ts";
 
 /**
  * Streams (docs/streams.md): a link watched while the server pulls it. A live stream follows its
@@ -15,7 +16,7 @@ export type StreamQuality = z.infer<typeof StreamQuality>;
 
 export const StreamRequest = z
   .object({
-    url: z.url({ protocol: /^https?$/ }).max(2048),
+    url: WebLink,
     quality: StreamQuality.default("best"),
   })
   .openapi("StreamRequest");
