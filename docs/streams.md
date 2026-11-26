@@ -2,9 +2,10 @@
 
 A stream is a link watched while the server pulls it, without saving it to the library. Someone
 picks Stream in the Add menu (the top bar's pill, or the phone's "+"), pastes a link and picks a
-quality: best up to 1080p, 720p, 480p, or audio only. Or they paste the link into the Ctrl+K palette
-and pick "Stream this link", at best up to 1080p. The stream's page (`/stream/<id>`) plays it as
-soon as its first part is stored. Nothing is kept once nobody watches.
+quality: the best available (the default), best up to 1080p, 720p, 480p, or audio only. Or they
+paste the link into the Ctrl+K palette and pick "Stream this link", at the best available. The
+stream's page (`/stream/<id>`) plays it as soon as its first part is stored. Nothing is kept once
+nobody watches.
 
 A stream is one of two things, and yt-dlp's probe tells which before anything plays:
 
@@ -19,9 +20,11 @@ A stream is one of two things, and yt-dlp's probe tells which before anything pl
 `stream` job on the `probe` queue (`src/worker/streamProbe.ts`). A person watches at most three
 streams at once (429 beyond); a view whose stream stopped doesn't count. The probe asks yt-dlp for
 the one video (`--no-playlist`) at the formats a stream takes (`-f bv*+ba/b`,
-`--format-sort=res:<height>,vcodec:h264,acodec:aac`; audio alone `-f ba/b`), with
-`--ignore-no-formats-error` so a scheduled stream answers too, and the person's saved logins
-(`src/streams/plan.ts` decides):
+`--format-sort=vcodec:h264,res:<height>,acodec:aac`, or `res` uncapped for the best available; audio
+alone `-f ba/b`; H.264 sorts first, since video is copied, never encoded, so the tallest H.264
+format wins over a taller VP9 or AV1 one, 1440p on a Twitch channel that sends it, 1080p on
+YouTube), with `--ignore-no-formats-error` so a scheduled stream answers too, and the person's saved
+logins (`src/streams/plan.ts` decides):
 
 | yt-dlp says                              | The view                                                                                                               |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |

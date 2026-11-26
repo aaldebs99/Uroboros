@@ -8,13 +8,15 @@ import { DOWNLOAD_ERROR_KINDS } from "./downloads.ts";
  */
 
 /** What a person picks: the highest video height (H.264, never encoded), or the audio alone. */
-export const StreamQuality = z.enum(["1080", "720", "480", "audio"]).openapi("StreamQuality");
+export const StreamQuality = z
+  .enum(["best", "1080", "720", "480", "audio"])
+  .openapi("StreamQuality");
 export type StreamQuality = z.infer<typeof StreamQuality>;
 
 export const StreamRequest = z
   .object({
     url: z.url({ protocol: /^https?$/ }).max(2048),
-    quality: StreamQuality.default("1080"),
+    quality: StreamQuality.default("best"),
   })
   .openapi("StreamRequest");
 export type StreamRequest = z.infer<typeof StreamRequest>;

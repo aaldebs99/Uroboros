@@ -23,11 +23,14 @@ const running = {
 };
 
 describe("streams contract", () => {
-  it("takes an http(s) link and a quality, best up to 1080p by default", () => {
+  it("takes an http(s) link and a quality, the best available by default", () => {
     expect(StreamRequest.parse({ url: "https://www.twitch.tv/somebody" })).toEqual({
       url: "https://www.twitch.tv/somebody",
-      quality: "1080",
+      quality: "best",
     });
+    expect(StreamRequest.parse({ url: "https://x.example/v", quality: "1080" }).quality).toBe(
+      "1080",
+    );
     expect(StreamRequest.parse({ url: "https://x.example/v", quality: "audio" }).quality).toBe(
       "audio",
     );

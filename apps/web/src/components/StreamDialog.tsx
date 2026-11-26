@@ -16,8 +16,12 @@ import {
 } from "@/components/ui/dialog";
 import { Field, SelectField } from "@/components/ui/field";
 
-/** The qualities a stream offers, best first: video is never encoded, so H.264 up to each height. */
+/**
+ * The qualities a stream offers, best first: video is never encoded, so the tallest H.264 there is,
+ * or up to each height.
+ */
 const QUALITIES: { value: StreamQuality; label: string }[] = [
+  { value: "best", label: "Best available" },
   { value: "1080", label: "Best up to 1080p" },
   { value: "720", label: "720p" },
   { value: "480", label: "480p" },

@@ -80,7 +80,7 @@ describe("starting a stream", () => {
     const view = await start(me, "https://www.youtube.com/watch?v=live1");
     expect(view).toMatchObject({
       url: "https://www.youtube.com/watch?v=live1",
-      quality: "1080",
+      quality: "best",
       state: "probing",
       mode: null,
       masterUrl: null,

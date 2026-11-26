@@ -1,5 +1,7 @@
+import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TestDb } from "../../test/testDb.ts";
+import type { StreamQualityColumn } from "../db/streamsSchema.ts";
 import { JobQueue } from "../jobs/queues.ts";
 
 /** The streams tables (migrations/20261125214353_streams.sql, docs/streams.md). */
@@ -14,13 +16,17 @@ afterAll(async () => {
 
 let n = 0;
 /** A stream row in `state` under `key`: just the columns a stream can't go without. */
-const stream = (key: string, state: "running" | "stopped" | "ended" = "running") =>
+const stream = (
+  key: string,
+  state: "running" | "stopped" | "ended" = "running",
+  quality: StreamQualityColumn = "1080",
+) =>
   t.db
     .insertInto("streams")
     .values({
       stream_key: key,
       mode: "live",
-      quality: "1080",
+      quality,
       url: `https://www.twitch.tv/s${String(++n)}`,
       extractor: "twitch:stream",
       video_id: String(n),
@@ -50,6 +56,16 @@ describe("the streams tables", () => {
       .execute();
     await expect(stream(key)).resolves.toBeDefined();
     await expect(stream(key, "ended")).rejects.toThrow(/streams_active_key/);
+  });
+
+  it("take the best available quality, as views and pulls", async () => {
+    await expect(
+      stream("stream|live|twitch:stream|best|best", "running", "best"),
+    ).resolves.toBeDefined();
+    const { rows } = await sql<{ def: string }>`
+      SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+      WHERE conname = 'stream_views_quality_check'`.execute(t.db);
+    expect(rows[0]?.def).toContain("'best'");
   });
 
   it("let the job queue take stream pulls", async () => {

@@ -24,6 +24,7 @@ export type StreamOutcome =
 
 /** The bandwidth a stream is taken to need when its formats don't say, by height. */
 const GUESSED_BANDWIDTH: Record<StreamQuality, number> = {
+  best: 9_000_000,
   "1080": 6_000_000,
   "720": 3_500_000,
   "480": 1_500_000,
@@ -53,7 +54,7 @@ function videoCodec(video: Format | undefined, quality: StreamQuality): string |
   const vcodec = video?.vcodec ?? null;
   if (vcodec === null) return null;
   if (!isH264(vcodec)) {
-    const where = quality === "audio" ? "any quality" : `${quality}p`;
+    const where = quality === "audio" || quality === "best" ? "any quality" : `${quality}p`;
     return new Error(`This video has no H.264 version at ${where}.`);
   }
   return vcodec === "h264" ? H264 : vcodec;

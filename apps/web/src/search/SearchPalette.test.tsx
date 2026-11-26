@@ -343,7 +343,7 @@ describe("the search palette", () => {
     expect(screen.queryByRole("dialog", { name: "Search or download" })).not.toBeInTheDocument();
   });
 
-  it("streams a link the library doesn't have, at the best quality up to 1080p, and opens it", async () => {
+  it("streams a link the library doesn't have, at the best quality available, and opens it", async () => {
     const { calls, router } = setup(
       { byLink: [] },
       {
@@ -359,7 +359,7 @@ describe("the search palette", () => {
     });
     expect(calls.find((c) => c.method === "POST" && c.path === "/api/streams")?.body).toEqual({
       url: BUNNY,
-      quality: "1080",
+      quality: "best",
     });
     expect(screen.queryByRole("dialog", { name: "Search or download" })).not.toBeInTheDocument();
   });

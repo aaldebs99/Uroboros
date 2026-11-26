@@ -20,7 +20,7 @@ describe("pullYtdlpArgs", () => {
       "--no-progress",
       "--format",
       "bv*+ba/b",
-      "--format-sort=res:1080,vcodec:h264,acodec:aac",
+      "--format-sort=vcodec:h264,res:1080,acodec:aac",
     ]);
   });
 
@@ -34,9 +34,18 @@ describe("pullYtdlpArgs", () => {
       "--no-progress",
       "--format",
       "bv*+ba/b",
-      "--format-sort=res:720,vcodec:h264,acodec:aac",
+      "--format-sort=vcodec:h264,res:720,acodec:aac",
       "--downloader-args",
       "ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0",
+    ]);
+  });
+
+  it("takes the best H.264 there is for the best quality, whatever its height", () => {
+    // H.264 first: a 1440p H.264 variant wins, a 4K VP9 one (never copied) doesn't.
+    expect(pullYtdlpArgs({ ...live, quality: "best" }).slice(6, 9)).toEqual([
+      "--format",
+      "bv*+ba/b",
+      "--format-sort=vcodec:h264,res,acodec:aac",
     ]);
   });
 

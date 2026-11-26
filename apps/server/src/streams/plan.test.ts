@@ -49,6 +49,13 @@ describe("planStream", () => {
     });
   });
 
+  it("refuses video with no H.264 at all for the best quality", async () => {
+    expect(planStream(await video({}), "best")).toEqual({
+      kind: "unsupported",
+      message: "This video has no H.264 version at any quality.",
+    });
+  });
+
   it("takes the audio alone for an audio stream", async () => {
     expect(planStream(await video({ format_id: "140" }), "audio")).toMatchObject({
       kind: "stream",

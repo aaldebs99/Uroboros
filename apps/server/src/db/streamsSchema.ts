@@ -10,7 +10,7 @@ type Json = ColumnType<unknown, string, string>;
 type Bytes = ColumnType<string, number | string, number | string>;
 
 export type StreamMode = "live" | "on_demand";
-export type StreamQualityColumn = "1080" | "720" | "480" | "audio";
+export type StreamQualityColumn = "best" | "1080" | "720" | "480" | "audio";
 export type StreamRowState = "queued" | "starting" | "running" | "ended" | "stopped" | "failed";
 export type StreamViewRowState = "probing" | "upcoming" | "linked" | "failed" | "stopped";
 

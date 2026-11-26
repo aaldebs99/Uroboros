@@ -76,7 +76,7 @@ describe("a stream link's probe", () => {
     );
     const argv = await h.lastArgv();
     expect(argv).toEqual(expect.arrayContaining(["--ignore-no-formats-error", "--no-playlist"]));
-    expect(argv).toContain("--format-sort=res:1080,vcodec:h264,acodec:aac");
+    expect(argv).toContain("--format-sort=vcodec:h264,res:1080,acodec:aac");
   });
 
   it("shares one live pull among everyone at one quality, and not across qualities", async () => {

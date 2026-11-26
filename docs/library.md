@@ -89,7 +89,7 @@ The web's **search palette** (Ctrl+K or ⌘K anywhere, or the phone's search but
 YouTube for …" ([downloads.md](downloads.md#flow)), whose results download from the palette one by
 one; a link the library doesn't have offers "Download this link" (the default profile), "Choose
 a format…" (the Download a link dialog, with the link filled in), or "Stream this link" (watched
-without saving it, best up to 1080p, [streams.md](streams.md)).
+without saving it, at the best quality available, [streams.md](streams.md)).
 
 ## Videos and audio
 

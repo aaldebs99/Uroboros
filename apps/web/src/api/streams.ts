@@ -12,7 +12,7 @@ const WAITING_POLL_MS = 1000;
 const ALIVE_PING_MS = 20_000;
 
 /** The quality a stream starts at unless picked: the Stream dialog's first, and the palette's. */
-export const DEFAULT_STREAM_QUALITY: StreamQuality = "1080";
+export const DEFAULT_STREAM_QUALITY: StreamQuality = "best";
 
 export const startStream = (body: StreamRequest) => postJson("/api/streams", StreamView, body);
 

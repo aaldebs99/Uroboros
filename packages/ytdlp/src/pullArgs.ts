@@ -7,7 +7,7 @@ import { FRAGMENTS } from "./ffmpegArgs.ts";
  */
 
 /** What a person picks for a stream: the highest video height, or the audio alone. */
-export type StreamQuality = "1080" | "720" | "480" | "audio";
+export type StreamQuality = "best" | "1080" | "720" | "480" | "audio";
 
 export interface PullPlan {
   quality: StreamQuality;
@@ -24,11 +24,15 @@ export interface PullPlan {
 /** Seconds as an argument: at most three decimals, no trailing zeros. */
 const seconds = (s: number): string => String(Math.round(s * 1000) / 1000);
 
-/** The formats a stream takes: the best H.264 and AAC up to the height, or the best audio. */
+/**
+ * The formats a stream takes: the best H.264 and AAC up to the height (any height for `best`), or
+ * the best audio. H.264 sorts before the height, since video is copied, never encoded: a taller
+ * VP9 or AV1 format would only be refused, so the tallest H.264 one wins.
+ */
 export function streamFormatArgs(quality: StreamQuality): string[] {
-  return quality === "audio"
-    ? ["--format", "ba/b", "--format-sort=acodec:aac"]
-    : ["--format", "bv*+ba/b", `--format-sort=res:${quality},vcodec:h264,acodec:aac`];
+  if (quality === "audio") return ["--format", "ba/b", "--format-sort=acodec:aac"];
+  const height = quality === "best" ? "res" : `res:${quality}`;
+  return ["--format", "bv*+ba/b", `--format-sort=vcodec:h264,${height},acodec:aac`];
 }
 
 /**

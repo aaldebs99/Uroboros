@@ -68,7 +68,7 @@ describe("probe", () => {
       "--ignore-no-formats-error",
       "--format",
       "bv*+ba/b",
-      "--format-sort=res:720,vcodec:h264,acodec:aac",
+      "--format-sort=vcodec:h264,res:720,acodec:aac",
       "--",
       URL,
     ]);

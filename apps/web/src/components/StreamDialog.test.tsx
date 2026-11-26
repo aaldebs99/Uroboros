@@ -76,11 +76,13 @@ describe("StreamDialog", () => {
     expect(screen.queryByRole("dialog", { name: "Stream a link" })).not.toBeInTheDocument();
   });
 
-  it("offers best up to 1080p first, then 720p, 480p and audio alone", async () => {
+  it("offers the best available first and picks it, then 1080p down to audio alone", async () => {
     setup();
     await openStream();
     const quality = screen.getByRole("combobox", { name: "Quality" });
+    expect(quality).toHaveValue("best");
     expect([...quality.querySelectorAll("option")].map((o) => o.textContent)).toEqual([
+      "Best available",
       "Best up to 1080p",
       "720p",
       "480p",
