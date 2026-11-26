@@ -50,8 +50,8 @@ export function canPlayOriginal(f: FileFacts, probe: HTMLVideoElement = element(
 /**
  * Whether the browser plays HLS itself: Apple's own HLS (Safari, iOS, told by its AirPlay API), or
  * any browser's where there is no MSE. Chrome and Android claim HLS too, but where MSE is they get
- * Video.js's engine: Chrome's player refuses a live stream's first part ("could not parse") and
- * gives a live stream no seekable range.
+ * hls.js: Chrome's player refuses a live stream's first part ("could not parse") and gives a live
+ * stream no seekable range.
  */
 export function hasNativeHls(probe: HTMLVideoElement = element()): boolean {
   if (probe.canPlayType(HLS) === "") return false;

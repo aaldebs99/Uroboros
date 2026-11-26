@@ -104,12 +104,10 @@ on, one init per playlist. The page plays it in Video.js's live player, whose Li
 to the edge, with a replay slider over the window under it (live within 30 s of the edge: the
 player holds three parts back).
 
-Both kinds of stream play through hls.js (`@videojs/hlsjs-video`), except on Safari and iPhones,
-which play HLS themselves (`hasNativeHls`; Chrome and Android claim HLS too, but Chrome's own player
-refuses a live stream's first part and gives a live stream no seekable range). Not through
-Video.js's own engine, which the library's playback sessions use: it gives up on its only origin for
-five minutes after one failed request (a server restarting answers 502 for a few seconds), and waits
-at the smallest hole in what it buffered. hls.js retries and jumps small holes.
+Both kinds of stream play through hls.js, like every HLS the app plays, except on Safari and iPhones,
+which play HLS themselves (`hasNativeHls`; [transcoding.md](transcoding.md#sessions) says why).
+Chrome and Android claim HLS too, but Chrome's own player refuses a live stream's first part and
+gives a live stream no seekable range.
 
 ## On demand: periods and jumps
 
