@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { WebLink } from "./links.ts";
 
 /**
  * Why a download or probe failed: every yt-dlp wrapper error kind, plus `storage` for a file that
@@ -125,7 +126,8 @@ export type DefaultProfileBody = z.infer<typeof DefaultProfileBody>;
 
 export const NewDownloadBody = z
   .object({
-    url: z.url({ protocol: /^https?$/ }).max(2048),
+    /** `https://` is assumed when the link has no scheme. */
+    url: WebLink,
     /** Omitted: the default profile. */
     profileId: Id.optional(),
     /**
@@ -290,6 +292,14 @@ export const Download = z
      * docs/downloads.md "Rate limits"): when it tries again. Null otherwise.
      */
     retryAt: z.iso.datetime().nullable(),
+    /**
+     * While the download waits, queued, for its owner's OK because yt-dlp expects it to be larger
+     * than the server's limit (docs/downloads.md "Large downloads"): that estimate and the limit,
+     * in bytes. `POST /api/downloads/{id}/confirm` lets it go ahead. Null otherwise.
+     */
+    sizeHold: z
+      .object({ expectedBytes: z.number().int(), limitBytes: z.number().int() })
+      .nullable(),
     createdAt: z.iso.datetime(),
     startedAt: z.iso.datetime().nullable(),
     finishedAt: z.iso.datetime().nullable(),
