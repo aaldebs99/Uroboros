@@ -19,6 +19,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { notify } from "@/components/ui/sonner";
 import { formatDuration } from "@/downloads/format";
 import { hasNativeHls } from "@/library/playable";
+import { Suggestions } from "@/library/Suggestions";
 
 // The players come with hls.js, half a megabyte only streams use: loaded when a stream first plays.
 const LivePlayer = lazy(() => import("./LivePlayer").then((m) => ({ default: m.LivePlayer })));
@@ -192,7 +193,9 @@ function Body({ view, ...jump }: { view: StreamView } & JumpProps) {
 /**
  * A stream's page (docs/streams.md): its state while the link is probed, a scheduled stream's start,
  * a live stream's player (with its replay) or a video on demand's (with its whole timeline), or why
- * it failed. Asking about it keeps it watched; leaving the page leaves it.
+ * it failed. Laid out like the watch page: the player in 65% of the page, the library's videos in a
+ * column beside it (under it on a narrow page). Asking about it keeps it watched; leaving the page
+ * leaves it.
  */
 export function StreamPage({ viewId }: { viewId: string }) {
   const { jumping, jump, settle } = useJump(viewId);
@@ -214,22 +217,29 @@ export function StreamPage({ viewId }: { viewId: string }) {
   }
   const view = stream.data;
   return (
-    <div className="grid w-full gap-4">
-      <Body
-        view={view}
-        jumping={jumping}
-        onJump={(at) => {
-          jump(at, period);
-        }}
-      />
-      <div className="grid gap-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-bold">{view.title ?? view.url}</h1>
-          <Badges view={view} />
-        </div>
-        {view.channel === null ? null : (
-          <p className="text-sm text-muted-foreground">{view.channel}</p>
-        )}
+    <div className="@container w-full">
+      <div className="grid gap-6 @6xl:grid-cols-[minmax(0,13fr)_minmax(18rem,7fr)]">
+        <article className="grid min-w-0 content-start gap-4">
+          <Body
+            view={view}
+            jumping={jumping}
+            onJump={(at) => {
+              jump(at, period);
+            }}
+          />
+          <div className="grid gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-bold">{view.title ?? view.url}</h1>
+              <Badges view={view} />
+            </div>
+            {view.channel === null ? null : (
+              <p className="text-sm text-muted-foreground">{view.channel}</p>
+            )}
+          </div>
+        </article>
+        <aside aria-label="Suggestions" className="min-w-0">
+          <Suggestions />
+        </aside>
       </div>
     </div>
   );

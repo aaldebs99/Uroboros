@@ -30,4 +30,12 @@ describe("Suggestions", () => {
     expect(thumbnail).toHaveClass("w-[40%]", "min-w-42", "max-w-80", "@6xl:max-w-none");
     expect(thumbnail?.nextElementSibling).toHaveClass("flex-1");
   });
+
+  it("lists every video when none is playing (beside a stream)", async () => {
+    fakeApi({
+      "GET /api/library": () => Response.json({ entries: [itemFixture], nextCursor: null }),
+    });
+    await renderInRouter(<Suggestions />);
+    expect(within(await screen.findByRole("list")).getAllByRole("listitem")).toHaveLength(1);
+  });
 });

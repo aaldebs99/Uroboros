@@ -1,13 +1,14 @@
 import type { StreamView } from "@uroboros/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createAppRouter } from "../router";
 import { fakeApi, type Handler } from "../test/fakeApi";
+import { itemFixture } from "../test/libraryItem";
 import { streamView } from "../test/streams";
 
 /** A stream's page (docs/streams.md): its state, its player, and leaving it. */
@@ -117,6 +118,20 @@ describe("StreamPage", () => {
     setup(streamView());
     const heading = await screen.findByRole("heading", { name: "Somebody's stream" });
     expect(heading.closest(".mx-auto")).toBeNull();
+  });
+
+  it("lays out like a watch page: the player in 65% of it, the library's videos beside", async () => {
+    setup(streamView(), {
+      "GET /api/library": () => Response.json({ entries: [itemFixture], nextCursor: null }),
+    });
+    const player = await screen.findByTestId("live-player");
+    expect(player.closest("article")?.parentElement).toHaveClass(
+      "@6xl:grid-cols-[minmax(0,13fr)_minmax(18rem,7fr)]",
+    );
+    const aside = screen.getByRole("complementary", { name: "Suggestions" });
+    expect(
+      await within(aside).findByRole("link", { name: new RegExp(itemFixture.title) }),
+    ).toBeInTheDocument();
   });
 
   it("says a live stream ended, its replay still playing", async () => {
