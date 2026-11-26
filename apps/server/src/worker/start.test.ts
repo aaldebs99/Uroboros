@@ -27,8 +27,15 @@ afterEach(async () => {
   await t.close();
 });
 
-/** Consumers of the download queue, one job at a time, with `process` and a cut that counts. */
-function consumers(process: Consumer["process"], onCut: () => void = () => undefined) {
+/**
+ * Consumers of the download queue, one job at a time, with `process`, a cut that counts, and the
+ * hand-back of streams' pulls.
+ */
+function consumers(
+  process: Consumer["process"],
+  onCut: () => void = () => undefined,
+  onHandBack: () => void = () => undefined,
+) {
   return (): Promise<DownloadWorkers> => {
     const jobs = startJobWorker({
       db: t.db,
@@ -37,7 +44,12 @@ function consumers(process: Consumer["process"], onCut: () => void = () => undef
       consumers: [{ queue: "download", concurrency: 1, process }],
       pollMs: 100,
     });
-    return Promise.resolve({ jobs, abortRunning: onCut, close: () => Promise.resolve() });
+    return Promise.resolve({
+      jobs,
+      abortRunning: onCut,
+      handBack: onHandBack,
+      close: () => Promise.resolve(),
+    });
   };
 }
 
@@ -175,6 +187,40 @@ describe("startWorker", () => {
     // Past the moment the cut would have come.
     await new Promise((r) => setTimeout(r, 800));
     expect(cuts).toBe(0);
+  });
+
+  it("hands the streams' pulls back the moment it starts closing, long before the cut", async () => {
+    let handedBack = 0;
+    let cutAt = 0;
+    const cut = new AbortController();
+    const w = await startWorker({
+      logger: silent,
+      shutdownGraceMs: 5600,
+      consumers: consumers(
+        () =>
+          new Promise<void>((resolve) => {
+            cut.signal.addEventListener("abort", () => {
+              resolve();
+            });
+          }),
+        () => {
+          cutAt = Date.now();
+        },
+        () => {
+          handedBack = Date.now();
+        },
+      ),
+    });
+    await add("long");
+    await running();
+    const closing = Date.now();
+    const closed = w.close();
+    // A pull has nothing to finish: it goes back at once, for another replica to take on.
+    expect(handedBack).toBeGreaterThanOrEqual(closing);
+    expect(handedBack - closing).toBeLessThan(100);
+    cut.abort();
+    await closed;
+    expect(cutAt).toBe(0);
   });
 
   it("gives up a start whose consumers are still preparing when it is aborted", async () => {

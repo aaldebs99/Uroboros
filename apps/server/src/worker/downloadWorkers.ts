@@ -31,6 +31,11 @@ export interface DownloadWorkers {
   jobs: JobWorker;
   /** Cuts every running fetch, upload, copy and playback run for shutdown; each goes back to its queue. */
   abortRunning(): void;
+  /**
+   * Puts back, as a shutdown starts, the work that has nothing to finish: streams' pulls, which go
+   * back to their queue at once for another replica (or this one restarted) to take on.
+   */
+  handBack(): void;
   /** Stops listening for cancels (the job worker is drained by the caller first). */
   close(): Promise<void>;
 }
@@ -160,6 +165,9 @@ export async function startDownloadWorkers(
       previews.abortAll();
       pulls.abortAll();
       automation.abortRunning();
+    },
+    handBack() {
+      pulls.abortAll();
     },
     close() {
       stopSweeping();

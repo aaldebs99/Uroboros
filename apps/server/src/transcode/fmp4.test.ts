@@ -6,6 +6,7 @@ import {
   fragmentDuration,
   presentationTime,
   shiftFragment,
+  steadyInit,
 } from "./fmp4.ts";
 
 const tracks = [
@@ -122,6 +123,20 @@ describe("Fmp4Reader", () => {
     const reread = read([initSegment(tracks), back.bytes])[1] as Fragment;
     expect(presentationTime(reread, 1)).toBe(3.5);
     expect(presentationTime(shiftFragment(f, -100), 1)).toBe(0);
+  });
+
+  it("zeroes the bitrates an init states, so a restarted pull's init comes out the same", () => {
+    const at = (bitrate: number) =>
+      initSegment([
+        { id: 1, kind: "vide", timescale: 90000, bitrate: bitrate * 25 },
+        { id: 2, kind: "soun", timescale: 48000, bitrate },
+      ]);
+    const [first, restarted] = [at(161_234), at(158_765)];
+    expect(first.equals(restarted)).toBe(false);
+    expect(steadyInit(first).equals(steadyInit(restarted))).toBe(true);
+    // Nothing else moves: the init is the one that states no bitrate at all.
+    expect(steadyInit(first)).toEqual(at(0));
+    expect(read([steadyInit(first)])[0]).toMatchObject({ kind: "init" });
   });
 
   it("refuses a fragment before any init", () => {

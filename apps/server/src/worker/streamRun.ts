@@ -5,7 +5,13 @@ import { GrowingSegmenter } from "../streams/growingSegmenter.ts";
 import { LiveTimeline } from "../streams/liveTimeline.ts";
 import type { StreamPlan } from "../streams/plan.ts";
 import { streamWatched } from "../streams/views.ts";
-import { Fmp4Reader, type Fragment, type Init, presentationTime } from "../transcode/fmp4.ts";
+import {
+  Fmp4Reader,
+  type Fragment,
+  type Init,
+  presentationTime,
+  steadyInit,
+} from "../transcode/fmp4.ts";
 import type { WorkerDeps } from "./deps.ts";
 import { withLoginsOf } from "./logins.ts";
 import { ytdlpOptions } from "./probe.ts";
@@ -97,12 +103,14 @@ function consumer(ctx: RunContext, start: RunStart, stopped: () => boolean, onBy
       onBytes();
       for (const box of reader.push(chunk)) {
         if (box.kind === "init") {
-          init = box;
+          // Its stated bitrates differ on every run: without them, a restart's init is the stored one.
+          init = { ...box, bytes: steadyInit(box.bytes) };
           timeline =
             ctx.stream.mode === "live"
               ? new LiveTimeline({
                   trackId: referenceTrack(box, ctx.stream.plan),
                   maxJump: MAX_JUMP_SECONDS,
+                  ...(start.kind === "restart" ? { carryOn: start.offset } : {}),
                 })
               : null;
           segmenter = new GrowingSegmenter({

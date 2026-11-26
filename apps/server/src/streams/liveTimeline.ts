@@ -14,6 +14,10 @@ const DEFAULT_GAP = 2;
  * it was a lone outlier and is dropped (seen on Twitch); if it carries on from the held one, the
  * stream really jumped, and both, with every fragment after them, are moved to carry on the
  * timeline.
+ *
+ * A restarted run is given `carryOn`, where the stored parts end: its first fragment is moved
+ * exactly there. ffmpeg's offset only comes near it (the source's lead-in differs on every run),
+ * and the player's engine stalls at the smallest gap.
  */
 export class LiveTimeline {
   readonly #trackId: number;
@@ -23,16 +27,23 @@ export class LiveTimeline {
   #last: number | null = null;
   #gap = DEFAULT_GAP;
   #held: { f: Fragment; at: number } | null = null;
+  /** Where the first fragment goes, for a run that carries on stored parts. */
+  #carryOn: number | null;
 
-  constructor(o: { trackId: number; maxJump: number }) {
+  constructor(o: { trackId: number; maxJump: number; carryOn?: number }) {
     this.#trackId = o.trackId;
     this.#maxJump = o.maxJump;
+    this.#carryOn = o.carryOn ?? null;
   }
 
   /** The fragments to go on with, on the kept timeline: none while one is held, or two at once. */
   fix(f: Fragment): Fragment[] {
     const t = presentationTime(f, this.#trackId);
     if (t === null) return [this.#moved(f)];
+    if (this.#carryOn !== null) {
+      this.#shift = this.#carryOn - t;
+      this.#carryOn = null;
+    }
     const at = t + this.#shift;
     if (this.#held !== null) return this.#settle(this.#held, f, at);
     if (this.#last !== null && Math.abs(at - this.#last) > this.#maxJump) {

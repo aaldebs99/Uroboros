@@ -38,6 +38,15 @@ const times = (fs: Fragment[], track = VIDEO) => fs.map((f) => presentationTime(
 const through = (line: LiveTimeline, fs: Fragment[]) => fs.flatMap((f) => line.fix(f));
 
 describe("LiveTimeline", () => {
+  it("carries a restarted run on exactly where the stored parts end, every track alike", () => {
+    const at = reader();
+    // ffmpeg's offset put the run near 66.192, and the source's own lead-in a little past it.
+    const line = new LiveTimeline({ trackId: VIDEO, maxJump: 10, carryOn: 66.192 });
+    const out = through(line, [at(66.38), at(68.38), at(70.38)]);
+    expect(times(out).map((t) => t?.toFixed(3))).toEqual(["66.192", "68.192", "70.192"]);
+    expect(times(out, AUDIO)[0]?.toFixed(3)).toBe("66.192");
+  });
+
   it("leaves a continuous timeline as it is", () => {
     const at = reader();
     const line = new LiveTimeline({ trackId: VIDEO, maxJump: 10 });

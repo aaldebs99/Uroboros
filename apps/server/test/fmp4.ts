@@ -10,6 +10,12 @@ function u32(n: number): Buffer {
   return b;
 }
 
+function u16(n: number): Buffer {
+  const b = Buffer.alloc(2);
+  b.writeUInt16BE(n);
+  return b;
+}
+
 function box(type: string, ...payload: Buffer[]): Buffer {
   const body = Buffer.concat(payload);
   return Buffer.concat([u32(body.length + 8), Buffer.from(type, "latin1"), body]);
@@ -25,6 +31,74 @@ export interface TestTrack {
   timescale: number;
   /** A sample duration for the moov's trex, which a trun without durations falls back on. */
   defaultDuration?: number;
+  /**
+   * Writes a sample description that states this bitrate (an esds and a btrt for audio, a btrt for
+   * video), as ffmpeg's delay_moov does, measured on the first fragment.
+   */
+  bitrate?: number;
+}
+
+/** An MPEG-4 descriptor, its size in the 4-byte form ffmpeg writes. */
+function descriptor(tag: number, ...payload: Buffer[]): Buffer {
+  const body = Buffer.concat(payload);
+  return Buffer.concat([Buffer.from([tag, 0x80, 0x80, 0x80, body.length]), body]);
+}
+
+/** stsd with one AAC or H.264 sample entry stating `bitrate`. */
+function stsd(kind: "vide" | "soun", bitrate: number): Buffer {
+  const btrt = box("btrt", u32(bitrate >> 3), u32(bitrate), u32(bitrate));
+  const entry =
+    kind === "soun"
+      ? box(
+          "mp4a",
+          // reserved, data reference index, reserved, channels, sample size, 2 more, sample rate
+          Buffer.alloc(6),
+          u16(1),
+          Buffer.alloc(8),
+          u16(2),
+          u16(16),
+          u32(0),
+          u32(48000 * 65536),
+          fullBox(
+            "esds",
+            0,
+            0,
+            descriptor(
+              0x03,
+              u16(2),
+              Buffer.from([0]),
+              descriptor(
+                0x04,
+                Buffer.from([0x40, 0x15]),
+                u32(bitrate >> 3).subarray(1),
+                u32(bitrate),
+                u32(bitrate),
+                descriptor(0x05, Buffer.from([0x11, 0x90])),
+              ),
+              descriptor(0x06, Buffer.from([0x02])),
+            ),
+          ),
+          btrt,
+        )
+      : box(
+          "avc1",
+          // reserved, data reference index, 16 more, width, height, resolutions, 4, frame
+          // count, compressor name, depth, pre-defined
+          Buffer.alloc(6),
+          u16(1),
+          Buffer.alloc(16),
+          u16(1280),
+          u16(720),
+          u32(0x00480000),
+          u32(0x00480000),
+          u32(0),
+          u16(1),
+          Buffer.alloc(32),
+          u16(0x18),
+          u16(0xffff),
+          btrt,
+        );
+  return fullBox("stsd", 0, 0, u32(1), entry);
 }
 
 function trak(t: TestTrack): Buffer {
@@ -33,7 +107,8 @@ function trak(t: TestTrack): Buffer {
   // mdhd v0: creation, modification, timescale, duration, language + pre_defined.
   const mdhd = fullBox("mdhd", 0, 0, u32(0), u32(0), u32(t.timescale), u32(0), u32(0));
   const hdlr = fullBox("hdlr", 0, 0, u32(0), Buffer.from(t.kind, "latin1"), Buffer.alloc(13));
-  return box("trak", tkhd, box("mdia", mdhd, hdlr));
+  const minf = t.bitrate === undefined ? [] : [box("minf", box("stbl", stsd(t.kind, t.bitrate)))];
+  return box("trak", tkhd, box("mdia", mdhd, hdlr, ...minf));
 }
 
 /** ftyp + moov for these tracks. */
@@ -122,12 +197,14 @@ export function fragment(seq: number, trafs: TestTraf[], payload = Buffer.from("
 
 /**
  * A whole fragmented MP4 as ffmpeg would write it to stdout: the init (video at timescale 1000,
- * audio at 48000), then one fragment per keyframe time (seconds), audio alongside.
+ * audio at 48000; its sample descriptions stating `bitrate`, if given), then one fragment per
+ * keyframe time (seconds), audio alongside.
  */
-export function fmp4Stream(keyframes: number[]): Buffer {
+export function fmp4Stream(keyframes: number[], o: { bitrate?: number } = {}): Buffer {
+  const rate = o.bitrate === undefined ? {} : { bitrate: o.bitrate };
   const init = initSegment([
-    { id: 1, kind: "vide", timescale: 1000 },
-    { id: 2, kind: "soun", timescale: 48000 },
+    { id: 1, kind: "vide", timescale: 1000, ...rate },
+    { id: 2, kind: "soun", timescale: 48000, ...rate },
   ]);
   const frags = keyframes.map((t, i) =>
     fragment(i + 1, [

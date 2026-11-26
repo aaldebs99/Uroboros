@@ -64,7 +64,12 @@ each part by the times inside it, so a live pull keeps its timeline continuous
 (`src/streams/liveTimeline.ts`), trusting only where fragments start: one more than 10 s from the
 last is held until the next comes. A lone outlier between fragments that carry on is dropped; a
 real jump is moved, with everything after it, to carry on the timeline (its fragments' decode times
-rewritten in their bytes, `shiftFragment`).
+rewritten in their bytes, `shiftFragment`). A restarted run carries on exactly where the stored
+parts end: ffmpeg's `-output_ts_offset` only comes near it (the source's lead-in differs on every
+run), so its first fragment is moved onto that end, and a player meets no hole there. Its init comes
+out the same as the stored one too: the bitrates an init states (esds, btrt), which `delay_moov`
+measures on the first fragment, are zeroed (`steadyInit`), so a restart keeps its period's init
+rather than starting a window of its own.
 
 How a run ends decides what follows:
 
@@ -78,7 +83,11 @@ How a run ends decides what follows:
   fail the stream.
 - **A jump** (on demand): the pull starts again where it lands.
 - **Nobody watches.** The stream is `stopped` and its parts deleted.
-- **The replica shuts down.** The job goes back to the queue as it was, for another replica.
+- **The replica shuts down.** The job goes back to the queue as it was, as soon as the shutdown
+  starts, for another replica (or this one, restarted). A stream with parts stays `running`
+  meanwhile, so its pages keep their players, which play on from what they buffered; one without
+  goes back to `queued`. A replica that dies instead leaves its pull's 20 s lease to lapse, and the
+  leader puts it back within about 35 s.
 
 ## Live: the replay window
 
@@ -90,9 +99,18 @@ of 1080p60 Twitch (8 Mbit/s).
 
 Its media playlist (`GET /api/streams/{id}/index.m3u8`, `src/streams/playlist.ts`) is a sliding
 window: no playlist type, so players follow its live edge, the media sequence moving on as parts go,
-`ENDLIST` once the broadcast ends. Video.js's HLS engine takes one init per playlist, so a window
-that spans an init change lists from the newest one. The page plays it in Video.js's live player,
-whose Live button goes back to the edge, with a replay slider over the window under it.
+`ENDLIST` once the broadcast ends. A window that spans an init change lists from the newest init
+on, one init per playlist. The page plays it in Video.js's live player, whose Live button goes back
+to the edge, with a replay slider over the window under it (live within 30 s of the edge: the
+player holds three parts back).
+
+Both kinds of stream play through hls.js (`@videojs/hlsjs-video`), except on Safari and iPhones,
+which play HLS themselves (`hasNativeHls`; Chrome and Android claim HLS too, but Chrome's own player
+refuses a live stream's first part and gives a live stream no seekable range). Not through
+Video.js's own engine, which the library's playback sessions use: it gives up on its only origin for
+five minutes after one failed request (a server restarting answers 502 for a few seconds), waits at
+the smallest hole in what it buffered, and sets a live stream no seekable range. hls.js retries,
+jumps small holes, and keeps the live window seekable.
 
 ## On demand: periods and jumps
 
@@ -152,5 +170,4 @@ saved stream is its init and parts joined with `ffmpeg -c copy`, filed as a medi
 
 - saving a stream into the library;
 - Admin › Stats counting streams' storage;
-- an on-demand pull pausing when it is far ahead of its viewer;
-- requeuing pulls as soon as a replica starts draining (a live pull cut by shutdown misses ~20 s).
+- an on-demand pull pausing when it is far ahead of its viewer.

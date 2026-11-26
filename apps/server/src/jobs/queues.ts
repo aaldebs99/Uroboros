@@ -25,7 +25,8 @@ export const QUEUES = {
   upload: { leaseMs: 60_000, maxStalls: 2 },
   export: { leaseMs: 60_000, maxStalls: 1 },
   preview: { leaseMs: 60_000, maxStalls: 1 },
-  stream: { leaseMs: 60_000, maxStalls: 1 },
+  // A short lease: a pull whose replica died is taken on again within a sweep of it, while viewers wait.
+  stream: { leaseMs: 20_000, maxStalls: 1 },
 } as const satisfies Record<string, QueueSpec>;
 
 export type QueueName = keyof typeof QUEUES;

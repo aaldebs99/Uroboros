@@ -144,9 +144,15 @@ async function retry(
   return { next: goOn(ctx, wanted), failures: count };
 }
 
-/** Back to the queue for another replica, as it was: no failure, nothing spent. */
+/**
+ * Back to the queue for another replica, as it was: no failure, nothing spent. A stream with parts
+ * stays running, so its pages keep their players while the pull moves; one without goes back to
+ * queued.
+ */
 async function requeue(ctx: RunContext): Promise<RequeueError> {
-  await setState(ctx.deps, ctx.stream.id, { state: "queued" });
+  await setState(ctx.deps, ctx.stream.id, {
+    state: sql`CASE WHEN state = 'running' THEN 'running' ELSE 'queued' END`,
+  });
   return new RequeueError(1000);
 }
 

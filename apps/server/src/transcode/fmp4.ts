@@ -196,6 +196,71 @@ export function shiftFragment(f: Fragment, seconds: number): Fragment {
   return { ...f, bytes, trafs };
 }
 
+/** Where a sample entry's boxes start in its body, after its fields: audio's 28 bytes, video's 78. */
+const ENTRY_FIELDS: Partial<Record<string, number>> = { soun: 28, vide: 78 };
+
+/** An MPEG-4 descriptor at `at` (ISO 14496-1): its tag, and where its body starts and ends. */
+function descriptor(buf: Buffer, at: number): { tag: number; body: number; end: number } {
+  let size = 0;
+  let p = at + 1;
+  for (let i = 0; i < 4; i++) {
+    const b = buf[p++] ?? 0;
+    size = (size << 7) | (b & 0x7f);
+    if ((b & 0x80) === 0) break;
+  }
+  return { tag: buf[at] ?? 0, body: p, end: p + size };
+}
+
+/** Zeroes an esds's DecoderConfigDescriptor's buffer size and bitrates. */
+function zeroEsdsRates(buf: Buffer, esds: Box): void {
+  const es = descriptor(buf, esds.body + 4);
+  if (es.tag !== 0x03) return;
+  const flags = buf[es.body + 2] ?? 0;
+  let at = es.body + 3;
+  if (flags & 0x80) at += 2; // dependsOn_ES_ID
+  if (flags & 0x40) at += 1 + (buf[at] ?? 0); // a URL
+  if (flags & 0x20) at += 2; // OCR_ES_Id
+  const config = descriptor(buf, at);
+  // objectTypeIndication, streamType, then bufferSizeDB (3), maxBitrate (4), avgBitrate (4).
+  if (config.tag === 0x04 && config.body + 13 <= config.end)
+    buf.fill(0, config.body + 2, config.body + 13);
+}
+
+/** Each sample entry of a trak, with where its boxes start. */
+function* sampleEntries(buf: Buffer, trak: Box): Generator<{ entry: Box; boxes: number }> {
+  const mdia = child(buf, trak, "mdia");
+  const hdlr = mdia && child(buf, mdia, "hdlr");
+  const minf = mdia && child(buf, mdia, "minf");
+  const stbl = minf && child(buf, minf, "stbl");
+  const stsd = stbl && child(buf, stbl, "stsd");
+  if (!hdlr || !stsd) return;
+  const fields = ENTRY_FIELDS[buf.toString("latin1", hdlr.body + 8, hdlr.body + 12)];
+  if (fields === undefined) return;
+  for (const entry of children(buf, stsd.body + 8, stsd.end))
+    yield { entry, boxes: entry.body + fields };
+}
+
+/**
+ * The init with the bitrates its tracks state zeroed (esds, btrt), which are only informative:
+ * ffmpeg's delay_moov measures them on the first fragment, so a restarted pull's init would never
+ * match the stored one and every restart would start an init of its own (docs/streams.md).
+ */
+export function steadyInit(init: Buffer): Buffer {
+  const out = Buffer.from(init);
+  const traks = [...children(out, 0, out.length)]
+    .filter((b) => b.type === "moov")
+    .flatMap((moov) => [...children(out, moov.body, moov.end)].filter((b) => b.type === "trak"));
+  for (const trak of traks) {
+    for (const { entry, boxes } of sampleEntries(out, trak)) {
+      for (const b of children(out, boxes, entry.end)) {
+        if (b.type === "btrt") out.fill(0, b.body, Math.min(b.body + 12, b.end));
+        if (b.type === "esds") zeroEsdsRates(out, b);
+      }
+    }
+  }
+  return out;
+}
+
 /** Splits a fragmented MP4 byte stream into its init and fragments, whatever the chunking. */
 export class Fmp4Reader {
   #chunks: Buffer[] = [];

@@ -53,12 +53,14 @@ the `job_limits` row its claims update.
 
 **Stalls.** A worker that crashed leaves its jobs running with leases that lapse. Every 15 s the
 leader puts them back, giving each run's attempt back and counting a stall. A job past its queue's
-stalls is dropped, and the leader's reconcilers re-add the downloads and playback sessions that
-still need one.
+stalls is dropped, and the leader's reconcilers re-add the downloads, playback sessions and
+watched streams that still need one. Streams' pulls hold a 20 s lease rather than a minute, so a
+dead replica's pulls are taken on again within about 35 s.
 
-**Shutdown.** A stopping replica stops claiming and lets its running jobs end, cutting fetches and
-playback runs 5 s before its grace so they go back to the queue. Past the grace it puts the jobs
-still running back at once, as stalls.
+**Shutdown.** A stopping replica stops claiming and puts streams' pulls back at once (they have
+nothing to finish). It lets its other running jobs end, cutting fetches and playback runs 5 s before
+its grace so they go back to the queue. Past the grace it puts the jobs still running back at once,
+as stalls.
 
 ## Messages between replicas
 
