@@ -57,6 +57,18 @@ export const job = (streamId: string, from?: number) => ({
   signal: new AbortController().signal,
 });
 
+/** `ffmpeg`, every way it may run, reading its input to its end before anything else. */
+function readingFirst(ffmpeg: Scenario): Scenario {
+  const first = (steps: Scenario["steps"]): Scenario["steps"] => [{ pipeStdin: true }, ...steps];
+  return {
+    ...ffmpeg,
+    steps: first(ffmpeg.steps),
+    ...(ffmpeg.variants === undefined
+      ? {}
+      : { variants: ffmpeg.variants.map((v) => ({ ...v, steps: first(v.steps) })) }),
+  };
+}
+
 /** A database, worker deps and fakes for one test file, made before and closed after its tests. */
 export function pullHarness() {
   let t: TestDb;
@@ -81,9 +93,13 @@ export function pullHarness() {
     fakes.push(run);
     return run;
   };
-  /** Deps whose yt-dlp replays `ytdlp` and whose ffmpeg (the pull's) replays `ffmpeg`. */
+  /**
+   * Deps whose yt-dlp replays `ytdlp` and whose ffmpeg (the pull's) replays `ffmpeg`, after reading
+   * what yt-dlp sends until it ends, as ffmpeg does: the pull stops yt-dlp once ffmpeg exits, so a
+   * fake ffmpeg that didn't wait could stop a yt-dlp still starting, before it ran at all.
+   */
   const depsWith = async (ytdlp: Scenario, ffmpeg: Scenario) => {
-    const run = await fake(ffmpeg);
+    const run = await fake(readingFirst(ffmpeg));
     return { d: { ...(await h.deps(ytdlp)), ffmpeg: run.options } as WorkerDeps, ffmpeg: run };
   };
   /** A watched stream seeded with `o`; its view's id too. */

@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fixture, type Scenario } from "@uroboros/ytdlp/testing";
 import { describe, expect, it } from "vitest";
 import { eventually } from "../../test/eventually.ts";
@@ -92,6 +95,17 @@ describe("a stream's pull", () => {
     );
     expect(await p.lastArgv()).toEqual(expect.arrayContaining(["--download-sections", "*250-inf"]));
     expect((await periods(streamId)).map((p) => p.kind)).toEqual(["jump"]);
+  });
+
+  it("lets yt-dlp start, however slowly, before the fake ffmpeg ends and so stops it", async () => {
+    const { streamId } = await watched("on_demand");
+    const d = await deps({ steps: [] }, { steps: [fragments(6)] });
+    // A loaded replica (a busy CI run): yt-dlp takes 250 ms to start, under the 400 ms watchdog.
+    const slow = join(await mkdtemp(join(tmpdir(), "uroboros-slow-start-")), "slow.cjs");
+    await writeFile(slow, "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);");
+    const ytdlp = { ...d.ytdlp, env: { ...d.ytdlp.env, NODE_OPTIONS: `--require ${slow}` } };
+    await streamPullProcessor({ ...d, ytdlp }, FAST).process(job(streamId, 250));
+    expect(await p.lastArgv()).toEqual(expect.arrayContaining(["--download-sections", "*250-inf"]));
   });
 
   it("makes a jump asked for while no pull ran, on a stream whose pull had ended", async () => {
