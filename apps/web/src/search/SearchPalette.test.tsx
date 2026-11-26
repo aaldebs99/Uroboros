@@ -12,8 +12,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createAppRouter } from "../router";
 import { fakeApi, type Handler } from "../test/fakeApi";
+import { streamView } from "../test/streams";
 
 const REQUEST = "0190a3f2-7c1e-7000-8000-0000000000b1";
+const VIEW = "0190a3f2-7c1e-7000-8000-0000000000d1";
 const BUNNY = "https://youtu.be/aqz-KE-bpKQ";
 
 const entry = (n: number, title: string): LibraryEntry => ({
@@ -127,7 +129,7 @@ describe("the search palette", () => {
     const field = await openPalette();
     expect(field).toHaveFocus();
     expect(
-      screen.getByText("Search your library, or paste a link to download it."),
+      screen.getByText("Search your library, or paste a link to download or stream it."),
     ).toBeInTheDocument();
     await userEvent.keyboard("{Control>}k{/Control}");
     await waitFor(() => {
@@ -319,7 +321,7 @@ describe("the search palette", () => {
     const field = await openPalette();
     await userEvent.type(field, `  ${BUNNY}  `);
     expect(await screen.findByText("That video isn’t in your library yet.")).toBeInTheDocument();
-    expect(options()).toEqual(["Download this link", "Choose a format…"]);
+    expect(options()).toEqual(["Download this link", "Choose a format…", "Stream this link"]);
 
     await userEvent.keyboard("{ArrowDown}{Enter}");
     const dialog = await screen.findByRole("dialog", { name: "Download a link" });
@@ -339,5 +341,46 @@ describe("the search palette", () => {
       { method: "POST", path: "/api/downloads", body: { url: BUNNY } },
     ]);
     expect(screen.queryByRole("dialog", { name: "Search or download" })).not.toBeInTheDocument();
+  });
+
+  it("streams a link the library doesn't have, at the best quality up to 1080p, and opens it", async () => {
+    const { calls, router } = setup(
+      { byLink: [] },
+      {
+        "POST /api/streams": () => Response.json(streamView({ id: VIEW }), { status: 201 }),
+        [`GET /api/streams/${VIEW}`]: () => Response.json(streamView({ id: VIEW })),
+      },
+    );
+    await userEvent.type(await openPalette(), BUNNY);
+    await screen.findByText("That video isn’t in your library yet.");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/stream/${VIEW}`);
+    });
+    expect(calls.find((c) => c.method === "POST" && c.path === "/api/streams")?.body).toEqual({
+      url: BUNNY,
+      quality: "1080",
+    });
+    expect(screen.queryByRole("dialog", { name: "Search or download" })).not.toBeInTheDocument();
+  });
+
+  it("says why a stream won't start, and stays open", async () => {
+    setup(
+      { byLink: [] },
+      {
+        "POST /api/streams": () =>
+          Response.json(
+            { code: "too_many_requests", message: "you can watch 3 streams at once" },
+            { status: 429 },
+          ),
+      },
+    );
+    await userEvent.type(await openPalette(), BUNNY);
+    await screen.findByText("That video isn’t in your library yet.");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    expect(
+      await screen.findByText("You're already watching 3 streams: close one to start another."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Search or download" })).toBeInTheDocument();
   });
 });

@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { LoaderCircle } from "lucide-react";
 import { type SyntheticEvent, useState } from "react";
 
-import { startStream, streamErrorText } from "@/api/streams";
+import { DEFAULT_STREAM_QUALITY, startStream, streamErrorText } from "@/api/streams";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -56,7 +56,7 @@ export function StreamDialog({
 function StreamForm({ onDone }: { onDone: () => void }) {
   const navigate = useNavigate();
   const [url, setUrl] = useState("");
-  const [quality, setQuality] = useState<StreamQuality>("1080");
+  const [quality, setQuality] = useState<StreamQuality>(DEFAULT_STREAM_QUALITY);
   const [invalid, setInvalid] = useState(false);
   const start = useMutation({
     mutationFn: startStream,

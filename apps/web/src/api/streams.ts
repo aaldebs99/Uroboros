@@ -1,4 +1,4 @@
-import { StreamView, type StreamRequest } from "@uroboros/contract";
+import { StreamView, type StreamQuality, type StreamRequest } from "@uroboros/contract";
 import { useQuery } from "@tanstack/react-query";
 
 import { ApiError, deleteJson, errorText, getJson, postJson } from "./client";
@@ -10,6 +10,9 @@ export const streamKey = (id: string) => ["api", "streams", id] as const;
 /** How often to look while a stream gets ready, and to keep a playing one watched. */
 const WAITING_POLL_MS = 1000;
 const ALIVE_PING_MS = 20_000;
+
+/** The quality a stream starts at unless picked: the Stream dialog's first, and the palette's. */
+export const DEFAULT_STREAM_QUALITY: StreamQuality = "1080";
 
 export const startStream = (body: StreamRequest) => postJson("/api/streams", StreamView, body);
 

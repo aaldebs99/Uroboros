@@ -87,8 +87,9 @@ The web's **search palette** (Ctrl+K or ⌘K anywhere, or the phone's search but
 `apps/web/src/search/`) asks this route as the field is typed in: words with `q` and `limit=8`
 (once typing rests for 200 ms, and from 3 characters), a pasted link with `url` and `limit=5`. Words also offer "Search
 YouTube for …" ([downloads.md](downloads.md#flow)), whose results download from the palette one by
-one; a link the library doesn't have offers "Download this link" (the default profile) or "Choose
-a format…" (the Download a link dialog, with the link filled in).
+one; a link the library doesn't have offers "Download this link" (the default profile), "Choose
+a format…" (the Download a link dialog, with the link filled in), or "Stream this link" (watched
+without saving it, best up to 1080p, [streams.md](streams.md)).
 
 ## Videos and audio
 
