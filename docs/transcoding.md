@@ -50,7 +50,8 @@ A line under the player says how it plays:
 
 `POST {playbackUrl}` takes `{quality, start, copyVideo, copyAudio}`. The page sets `copyVideo` and
 `copyAudio` by asking whether this browser decodes the file's codecs from fragmented MP4: MSE's
-`isTypeSupported`, or `canPlayType` where it plays HLS natively. The server plans the session from
+`isTypeSupported`, or `canPlayType` where it plays HLS natively (Safari and iPhones; Chrome and
+Android claim HLS too, but go through MSE, `hasNativeHls`). The server plans the session from
 the stored rendition (`src/transcode/sessionPlan.ts`):
 
 - **remux** when the quality is Original, the browser decodes the video, and fragmented MP4 carries

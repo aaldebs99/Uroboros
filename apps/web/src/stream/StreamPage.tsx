@@ -2,7 +2,7 @@ import type { StreamView } from "@uroboros/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { CircleAlert, CircleStop, Clock, LoaderCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import { ApiError, errorText } from "@/api/client";
 import {
@@ -20,8 +20,11 @@ import { notify } from "@/components/ui/sonner";
 import { formatDuration } from "@/downloads/format";
 import { hasNativeHls } from "@/library/playable";
 
-import { LivePlayer } from "./LivePlayer";
-import { OnDemandPlayer } from "./OnDemandPlayer";
+// The players come with hls.js, half a megabyte only streams use: loaded when a stream first plays.
+const LivePlayer = lazy(() => import("./LivePlayer").then((m) => ({ default: m.LivePlayer })));
+const OnDemandPlayer = lazy(() =>
+  import("./OnDemandPlayer").then((m) => ({ default: m.OnDemandPlayer })),
+);
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -146,7 +149,9 @@ function Body({ view, ...jump }: { view: StreamView } & JumpProps) {
       return view.masterUrl === null ? (
         <Waiting text="Starting the stream…" />
       ) : (
-        <Playing view={view} {...jump} />
+        <Suspense fallback={<Waiting text="Starting the stream…" />}>
+          <Playing view={view} {...jump} />
+        </Suspense>
       );
     case "upcoming":
       return (

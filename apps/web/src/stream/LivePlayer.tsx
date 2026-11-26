@@ -2,8 +2,7 @@ import "@videojs/react/live-video/neutral-skin.css";
 import "@/library/player.css";
 
 import { LiveVideoPlayer, NeutralLiveVideoSkin } from "@videojs/react/live-video";
-import { HlsVideo } from "@videojs/react/media/hls-video";
-import { NativeHlsVideo } from "@videojs/react/media/native-hls-video";
+import { HlsJsVideo } from "@videojs/react/media/hlsjs-video";
 import { useEffect, useRef } from "react";
 
 import { storeVolume } from "@/lib/playerPrefs";
@@ -13,15 +12,16 @@ import { DvrSlider } from "./DvrSlider";
 
 /**
  * A live stream (docs/streams.md): Video.js's live player (the Neutral live skin, whose Live button
- * goes back to the edge), its HLS played natively on Safari and iOS or through Video.js's engine
- * elsewhere, with the replay slider under it. Starts at the live edge.
+ * goes back to the edge), its HLS played natively on Safari and iOS or through hls.js elsewhere,
+ * with the replay slider under it. Starts at the live edge. hls.js rather than Video.js's own
+ * engine, which gives up on its one origin for minutes after a single failed request and waits at
+ * the smallest hole in what it buffered.
  */
 export function LivePlayer(p: { src: string; title: string; native: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     applyRememberedVolume(video.current);
   }, []);
-  const Media = p.native ? NativeHlsVideo : HlsVideo;
   return (
     <div className="grid gap-3">
       <LiveVideoPlayer>
@@ -30,9 +30,9 @@ export function LivePlayer(p: { src: string; title: string; native: boolean }) {
           className="uro-player overflow-hidden rounded-[0.75rem] bg-black"
           data-own-swipe=""
         >
-          <Media
+          <HlsJsVideo
             ref={video}
-            src={p.src}
+            source={{ src: p.src, preferPlayback: p.native ? "native" : "mse" }}
             aria-label={p.title}
             playsInline
             autoPlay

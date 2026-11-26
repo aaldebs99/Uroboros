@@ -1,4 +1,5 @@
 import type { StreamView } from "@uroboros/contract";
+import { HlsJsVideo } from "@videojs/react/media/hlsjs-video";
 import { useState } from "react";
 
 import { Player } from "@/library/Player";
@@ -32,7 +33,7 @@ export function OnDemandPlayer(p: {
       <Player
         onVideo={setVideo}
         src={`${p.view.masterUrl ?? ""}?p=${String(p.view.period?.n ?? 0)}`}
-        hls={{ native: p.native }}
+        hls={{ native: p.native, hlsJs: HlsJsVideo }}
         title={p.view.title ?? p.view.url}
         start={0}
         autoPlay

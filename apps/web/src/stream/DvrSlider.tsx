@@ -2,8 +2,11 @@ import { type RefObject, useEffect, useState } from "react";
 
 import { formatDuration } from "@/downloads/format";
 
-/** Within this many seconds of the window's end, playback counts as live. */
-const LIVE_WITHIN = 15;
+/**
+ * Within this many seconds of the window's end, playback counts as live: hls.js holds three parts
+ * back from the edge, and a part lasts up to 10 s (YouTube live's).
+ */
+const LIVE_WITHIN = 30;
 
 interface Span {
   start: number;

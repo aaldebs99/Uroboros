@@ -39,6 +39,16 @@ describe("DvrSlider", () => {
     expect(screen.getByText("2:30 behind live")).toBeInTheDocument();
   });
 
+  it("says Live where the player holds back from the edge: three parts, of up to 10 s", () => {
+    const ref = createRef<HTMLVideoElement>();
+    (ref as { current: HTMLVideoElement }).current = video(100, 400, 372);
+    render(<DvrSlider video={ref} onSeek={vi.fn()} />);
+    act(() => {
+      ref.current?.dispatchEvent(new Event("timeupdate"));
+    });
+    expect(screen.getByText("Live")).toBeInTheDocument();
+  });
+
   it("moves playback where it is dragged", () => {
     const ref = createRef<HTMLVideoElement>();
     (ref as { current: HTMLVideoElement }).current = video(100, 400, 390);
