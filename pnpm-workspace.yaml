@@ -27,11 +27,13 @@ allowBuilds:
 
 # Local patches to dependencies, keyed by name so every version gets them and an upgrade the patch
 # no longer applies to fails the install instead of silently dropping it.
-# - @videojs/react, two changes to the Neutral video skin, in both builds (dist/dev and
-#   dist/default), neither of which has a prop or CSS setting
-#   (apps/web/src/library/playerSkin.test.ts checks both applied):
+# - @videojs/react, changes to the Neutral skins, in both builds (dist/dev and dist/default), none
+#   of which has a prop or CSS setting (apps/web/src/library/playerSkin.test.ts checks each applied):
 #   - the volume slider opens as soon as the pointer reaches the mute button, not 200 ms later;
 #   - a double tap at the sides seeks 10 s by touch only, so on desktop a double-click anywhere is
-#     fullscreen (the centre's gesture then covers the whole player), as on YouTube.
+#     fullscreen (the centre's gesture then covers the whole player), as on YouTube;
+#   - the settings menu shows what a slot holds (the app's Quality menu) in place of its own;
+#   - the timeline draws SponsorBlock's segments as markers;
+#   - the live skin shows what a slot holds (a stream's replay timeline) above its buttons.
 patchedDependencies:
   "@videojs/react": patches/@videojs__react.patch

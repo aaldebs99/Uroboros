@@ -37,6 +37,12 @@ const presetFile = (build: "dev" | "default", name: string) =>
     ),
     "utf8",
   );
+/** A file of the packaged live video preset or skin, in one of the package's two builds. */
+const liveFile = (build: "dev" | "default", path: string) =>
+  readFileSync(
+    join(dirname(require.resolve("@videojs/react/video")), "../../..", build, path),
+    "utf8",
+  );
 const ourCss = readFileSync(resolve(import.meta.dirname, "player.css"), "utf8");
 const qualityMenu = readFileSync(resolve(import.meta.dirname, "QualityMenu.tsx"), "utf8");
 
@@ -92,6 +98,25 @@ describe("patches/@videojs__react.patch", () => {
         /function QualitySlot\(\) \{\s*return useContext\(SettingsMenuSlot\) \?\? \/\* @__PURE__ \*\/ jsx\(QualityMenu, \{\}\);/,
       );
       expect(menu).toContain("t2 = /* @__PURE__ */ jsx(QualitySlot, {});");
+    },
+  );
+
+  it.each(["dev", "default"] as const)(
+    "shows what the timeline slot holds above the live skin's buttons (%s build)",
+    (build) => {
+      expect(liveFile(build, "presets/live-video/timeline-slot.js")).toMatch(
+        /const LiveTimelineSlot = createContext\(null\);[\s\S]*export \{ LiveTimelineSlot \}/,
+      );
+      const controls = liveFile(build, "internal/skins/neutral-live-video/layout/controls.js");
+      expect(controls).toContain(
+        'import { LiveTimelineSlot } from "../../../../presets/live-video/timeline-slot.js";',
+      );
+      expect(controls).toMatch(
+        /function TimelineSlot\(\) \{\s*return useContext\(LiveTimelineSlot\);/,
+      );
+      expect(controls).toMatch(
+        /children: \[\s*\/\* @__PURE__ \*\/ jsx\(TimelineSlot, \{\}\),\s*t3,/,
+      );
     },
   );
 

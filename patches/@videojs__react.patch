@@ -1,3 +1,30 @@
+diff --git a/dist/default/internal/skins/neutral-live-video/layout/controls.js b/dist/default/internal/skins/neutral-live-video/layout/controls.js
+index e4e1eaa7cfa0c453da386d216dfa05973a6dd973..eefc69f4a57cd6d444ac62c86b25bba05cb5a748 100644
+--- a/dist/default/internal/skins/neutral-live-video/layout/controls.js
++++ b/dist/default/internal/skins/neutral-live-video/layout/controls.js
+@@ -13,8 +13,14 @@ import { PiPButton } from "../components/buttons/pip-button.js";
+ import { PlayButton } from "../components/buttons/play-button.js";
+ import { CaptionsMenu } from "../components/menus/captions-menu.js";
+ import { VolumePopover } from "../components/menus/volume-popover.js";
++import { LiveTimelineSlot } from "../../../../presets/live-video/timeline-slot.js";
+ import { c } from "react-compiler-runtime";
++import { useContext } from "react";
+ import { jsx, jsxs } from "react/jsx-runtime";
++/** The timeline slot's content (uroboros), above the buttons; nothing unless given. */
++function TimelineSlot() {
++	return useContext(LiveTimelineSlot);
++}
+ import { cn } from "@videojs/utils/style";
+ //#region src/internal/skins/neutral-live-video/layout/controls.tsx
+ /** @jsxImportSource react */
+@@ -110,6 +116,7 @@ function NeutralLiveVideoControls() {
+ 			/* @__PURE__ */ jsx(ControlsContent, {
+ 				className: t2,
+ 				children: /* @__PURE__ */ jsxs(TooltipProvider, { children: [
++					/* @__PURE__ */ jsx(TimelineSlot, {}),
+ 					t3,
+ 					t4,
+ 					/* @__PURE__ */ jsxs(ControlsGroup, {
 diff --git a/dist/default/internal/skins/neutral-video/components/menus/volume-popover.js b/dist/default/internal/skins/neutral-video/components/menus/volume-popover.js
 index 02dfa37fc053a390bc94cc35d8d5e9bafd8cdcbf..27f1c8cc719a795f9d0fa6e98a509a0b1c665cc5 100644
 --- a/dist/default/internal/skins/neutral-video/components/menus/volume-popover.js
@@ -12,7 +39,7 @@ index 02dfa37fc053a390bc94cc35d8d5e9bafd8cdcbf..27f1c8cc719a795f9d0fa6e98a509a0b
  			side,
  			...props,
 diff --git a/dist/default/internal/skins/neutral-video/components/sliders/time-slider.js b/dist/default/internal/skins/neutral-video/components/sliders/time-slider.js
-index de9d004a07c24ee27f4e6054ecec121b5bfe25e9..4a96c0e5f99ce7ef81d8b8419d63a67a20dfb8c7 100644
+index de9d004a07c24ee27f4e6054ecec121b5bfe25e9..45028dc191d17a71deb5f252c490877247f9bad0 100644
 --- a/dist/default/internal/skins/neutral-video/components/sliders/time-slider.js
 +++ b/dist/default/internal/skins/neutral-video/components/sliders/time-slider.js
 @@ -8,6 +8,7 @@ import { SliderTrack } from "../../../../../ui/slider/track.js";
@@ -98,6 +125,21 @@ index 171d55b0f784a91f19e7e4ffe2816642da6dd71a..430859c9e8bbd6d21242a5e8f1d9d979
  				region: "right"
  			})
  		] });
+diff --git a/dist/default/presets/live-video/timeline-slot.js b/dist/default/presets/live-video/timeline-slot.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..be5927c122754a5212c6931c670bbb121793ff89
+--- /dev/null
++++ b/dist/default/presets/live-video/timeline-slot.js
+@@ -0,0 +1,9 @@
++import { createContext } from "react";
++//#region uroboros: patches/@videojs__react.patch
++/**
++* What the live video skin shows above its control buttons: a live stream's replay timeline
++* (Uroboros' stream/LiveTimeline.tsx). Null shows nothing.
++*/
++const LiveTimelineSlot = createContext(null);
++//#endregion
++export { LiveTimelineSlot };
 diff --git a/dist/default/presets/video/settings-slot.js b/dist/default/presets/video/settings-slot.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..8af83167e385e26da773fc66e14375cd5b07ffce
@@ -113,6 +155,33 @@ index 0000000000000000000000000000000000000000..8af83167e385e26da773fc66e14375cd
 +const SettingsMenuSlot = createContext(null);
 +//#endregion
 +export { SettingsMenuSlot };
+diff --git a/dist/dev/internal/skins/neutral-live-video/layout/controls.js b/dist/dev/internal/skins/neutral-live-video/layout/controls.js
+index eb92fd08389a5ba179073b182b8d3b258ada22e8..acf56d2190e084b69faee26646b0cdeddced182c 100644
+--- a/dist/dev/internal/skins/neutral-live-video/layout/controls.js
++++ b/dist/dev/internal/skins/neutral-live-video/layout/controls.js
+@@ -13,8 +13,14 @@ import { PiPButton } from "../components/buttons/pip-button.js";
+ import { PlayButton } from "../components/buttons/play-button.js";
+ import { CaptionsMenu } from "../components/menus/captions-menu.js";
+ import { VolumePopover } from "../components/menus/volume-popover.js";
++import { LiveTimelineSlot } from "../../../../presets/live-video/timeline-slot.js";
+ import { c } from "react-compiler-runtime";
++import { useContext } from "react";
+ import { jsx, jsxs } from "react/jsx-runtime";
++/** The timeline slot's content (uroboros), above the buttons; nothing unless given. */
++function TimelineSlot() {
++	return useContext(LiveTimelineSlot);
++}
+ import { cn } from "@videojs/utils/style";
+ //#region src/internal/skins/neutral-live-video/layout/controls.tsx
+ /** @jsxImportSource react */
+@@ -110,6 +116,7 @@ function NeutralLiveVideoControls() {
+ 			/* @__PURE__ */ jsx(ControlsContent, {
+ 				className: t2,
+ 				children: /* @__PURE__ */ jsxs(TooltipProvider, { children: [
++					/* @__PURE__ */ jsx(TimelineSlot, {}),
+ 					t3,
+ 					t4,
+ 					/* @__PURE__ */ jsxs(ControlsGroup, {
 diff --git a/dist/dev/internal/skins/neutral-video/components/menus/volume-popover.js b/dist/dev/internal/skins/neutral-video/components/menus/volume-popover.js
 index cf103ec4b511eaaf5bf99386a48c3c5f4db60981..89b99266d6a0a14daeb654028ed90f047967aee8 100644
 --- a/dist/dev/internal/skins/neutral-video/components/menus/volume-popover.js
@@ -127,7 +196,7 @@ index cf103ec4b511eaaf5bf99386a48c3c5f4db60981..89b99266d6a0a14daeb654028ed90f04
  			side,
  			...props,
 diff --git a/dist/dev/internal/skins/neutral-video/components/sliders/time-slider.js b/dist/dev/internal/skins/neutral-video/components/sliders/time-slider.js
-index 8e48d9aa92cdff3cbd7c0bba865d665174cabf7a..85c2e2182b15df84e1b104fd442d654857cf15e1 100644
+index 8e48d9aa92cdff3cbd7c0bba865d665174cabf7a..32aee6968cc7da9c3eaeb8b269da24954479bfb1 100644
 --- a/dist/dev/internal/skins/neutral-video/components/sliders/time-slider.js
 +++ b/dist/dev/internal/skins/neutral-video/components/sliders/time-slider.js
 @@ -8,6 +8,7 @@ import { SliderTrack } from "../../../../../ui/slider/track.js";
@@ -213,6 +282,33 @@ index cbb482da7db1f59a70f7f5cb7ccc6f81cfa91220..3f2b3491975c7c323069cf84a911a4f8
  				region: "right"
  			})
  		] });
+diff --git a/dist/dev/presets/live-video/timeline-slot.d.ts b/dist/dev/presets/live-video/timeline-slot.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2f2cdaa46eabde76cdebf7f89dc3177067b5c9b4
+--- /dev/null
++++ b/dist/dev/presets/live-video/timeline-slot.d.ts
+@@ -0,0 +1,6 @@
++import type { Context, ReactNode } from "react";
++/**
++ * What the live video skin shows above its control buttons, a replay timeline (uroboros:
++ * patches/@videojs__react.patch). Null shows nothing.
++ */
++export declare const LiveTimelineSlot: Context<ReactNode>;
+diff --git a/dist/dev/presets/live-video/timeline-slot.js b/dist/dev/presets/live-video/timeline-slot.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..be5927c122754a5212c6931c670bbb121793ff89
+--- /dev/null
++++ b/dist/dev/presets/live-video/timeline-slot.js
+@@ -0,0 +1,9 @@
++import { createContext } from "react";
++//#region uroboros: patches/@videojs__react.patch
++/**
++* What the live video skin shows above its control buttons: a live stream's replay timeline
++* (Uroboros' stream/LiveTimeline.tsx). Null shows nothing.
++*/
++const LiveTimelineSlot = createContext(null);
++//#endregion
++export { LiveTimelineSlot };
 diff --git a/dist/dev/presets/video/settings-slot.d.ts b/dist/dev/presets/video/settings-slot.d.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..273bfa4ae122c414d35f8b42a770f44de39ecf9c

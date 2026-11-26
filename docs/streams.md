@@ -2,9 +2,9 @@
 
 A stream is a link watched while the server pulls it, without saving it to the library. Someone
 picks Stream in the Add menu (the top bar's pill, or the phone's "+"), pastes a link and picks a
-quality: best up to 1080p, 720p, 480p, or audio only. Or they paste the link into the Ctrl+K
-palette and pick "Stream this link", at best up to 1080p. The stream's page (`/stream/<id>`) plays it
-as soon as its first part is stored. Nothing is kept once nobody watches.
+quality: best up to 1080p, 720p, 480p, or audio only. Or they paste the link into the Ctrl+K palette
+and pick "Stream this link", at best up to 1080p. The stream's page (`/stream/<id>`) plays it as
+soon as its first part is stored. Nothing is kept once nobody watches.
 
 A stream is one of two things, and yt-dlp's probe tells which before anything plays:
 
@@ -39,14 +39,15 @@ job on the `stream` queue.
 
 ## The pull
 
-A pull (`src/worker/streamPull.ts`, `streamRun.ts`) runs yt-dlp with its ffmpeg downloader
-(`-o - --downloader ffmpeg`), which writes MPEG-TS on stdout, piped into an ffmpeg that reads only
-MPEG-TS from the pipe and copies it into fragmented MP4 (`packages/ytdlp/src/pull.ts`,
-`pullArgs.ts`): `-c:v copy`, the audio copied with `-bsf:a aac_adtstoasc` (or encoded), a fragment
-at every keyframe (every 2 s of audio alone), bit-exact so a restarted pull's init comes out the
-same. The init waits for the first packets (`delay_moov`): copied AAC's config comes from its first
-ADTS packet, and browsers refuse an init without it. Each replica runs `UROBOROS_STREAM_CONCURRENCY` pulls at once on a queue of their own: they
-last hours and wait on the network, so they neither starve downloads nor take transcoding slots.
+A pull (`src/worker/streamPull.ts`, `streamRun.ts`) runs yt-dlp with its ffmpeg downloader (`-o -
+--downloader ffmpeg`), which writes MPEG-TS on stdout, piped into an ffmpeg that reads only MPEG-TS
+from the pipe and copies it into fragmented MP4 (`packages/ytdlp/src/pull.ts`, `pullArgs.ts`): `-c:v
+copy`, the audio copied with `-bsf:a aac_adtstoasc` (or encoded), a fragment at every keyframe
+(every 2 s of audio alone), bit-exact so a restarted pull's init comes out the same. The init waits
+for the first packets (`delay_moov`): copied AAC's config comes from its first ADTS packet, and
+browsers refuse an init without it. Each replica runs `UROBOROS_STREAM_CONCURRENCY` pulls at once on
+a queue of their own: they last hours and wait on the network, so they neither starve downloads nor
+take transcoding slots.
 
 The fMP4 is cut into parts as it comes (`src/streams/growingSegmenter.ts`): a part starts at a
 keyframe and ends at the first one at least 6 s in (2 s keyframes make 6 s parts, YouTube live's
@@ -100,15 +101,18 @@ of 1080p60 Twitch (8 Mbit/s).
 
 Its media playlist (`GET /api/streams/{id}/index.m3u8`, `src/streams/playlist.ts`) is a sliding
 window: no playlist type, so players follow its live edge, the media sequence moving on as parts go,
-`ENDLIST` once the broadcast ends. A window that spans an init change lists from the newest init
-on, one init per playlist. The page plays it in Video.js's live player, whose Live button goes back
-to the edge, with a replay slider over the window under it (live within 30 s of the edge: the
-player holds three parts back).
+`ENDLIST` once the broadcast ends. A window that spans an init change lists from the newest init on,
+one init per playlist. The page plays it in Video.js's live player, whose Live button goes back to
+the edge, with a replay bar in its controls above the buttons (`LiveTimeline`, in a timeline slot
+the Video.js patch adds to the live skin). A live stream has no length to show, so the whole bar is
+the replay window, from the oldest part kept to the newest, and full while playback counts as live
+(Video.js's Live button's rule: within 5 s of where the player says live begins). Dragging back
+seeks within the window, and the bar's end says how far behind live playback is.
 
-Both kinds of stream play through hls.js, like every HLS the app plays, except on Safari and iPhones,
-which play HLS themselves (`hasNativeHls`; [transcoding.md](transcoding.md#sessions) says why).
-Chrome and Android claim HLS too, but Chrome's own player refuses a live stream's first part and
-gives a live stream no seekable range.
+Both kinds of stream play through hls.js, like every HLS the app plays, except on Safari and
+iPhones, which play HLS themselves (`hasNativeHls`; [transcoding.md](transcoding.md#sessions) says
+why). Chrome and Android claim HLS too, but Chrome's own player refuses a live stream's first part
+and gives a live stream no seekable range.
 
 ## On demand: periods and jumps
 
