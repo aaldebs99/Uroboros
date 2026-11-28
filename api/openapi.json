@@ -3614,6 +3614,19 @@
         ],
         "type": "object"
       },
+      "RenameClipBody": {
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "Replica": {
         "properties": {
           "current": {
@@ -3753,6 +3766,41 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "SavedClip": {
+        "properties": {
+          "end": {
+            "type": "number"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/LibraryEntry"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "savedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "start": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "end",
+          "name",
+          "savedAt",
+          "entry"
+        ],
         "type": "object"
       },
       "SearchMatch": {
@@ -7615,6 +7663,112 @@
         ]
       }
     },
+    "/api/library/clips": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SavedClip"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The clips"
+          }
+        },
+        "summary": "The caller's saved clips with their videos, newest first",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/api/library/clips/{clipId}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clipId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such clip of the caller's"
+          }
+        },
+        "summary": "Remove a saved clip (its video stays)",
+        "tags": [
+          "library"
+        ]
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clipId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameClipBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedClip"
+                }
+              }
+            },
+            "description": "The clip"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such clip of the caller's"
+          }
+        },
+        "summary": "Name a saved clip, apart from its video's title (null or empty: no name)",
+        "tags": [
+          "library"
+        ]
+      }
+    },
     "/api/library/{id}": {
       "delete": {
         "parameters": [
@@ -7734,6 +7888,87 @@
           }
         },
         "summary": "Add a video shared with the caller to their own library (instant: same file)",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/api/library/{id}/clips": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClipRange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedClip"
+                }
+              }
+            },
+            "description": "The clip, already saved"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedClip"
+                }
+              }
+            },
+            "description": "The clip, saved"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "The clip is past the video's end, too short, or of a file whose length isn't known"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such entry of the caller's"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Clips are off on this server (UROBOROS_CLIPS_ENABLED)"
+          }
+        },
+        "summary": "Save a clip of the caller's own entry (the same range again answers the one saved)",
         "tags": [
           "library"
         ]

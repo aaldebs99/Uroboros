@@ -1,9 +1,10 @@
-import type { PeopleShareBody, PublicLinkBody, ShareState } from "@uroboros/contract";
+import type { ClipRange, PeopleShareBody, PublicLinkBody, ShareState } from "@uroboros/contract";
 import type { Kysely } from "kysely";
 import type { Database, ShareMode } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
 import { clipOf, clipTitle } from "../exports/clip.ts";
 import { eff } from "../library/edits.ts";
+import { keepSharedClip } from "../library/savedClips.ts";
 import { thumbnailUrl } from "../library/thumbnailUrl.ts";
 import { newCode } from "./codes.ts";
 import { checkGroups, checkPeople, reached, replacePeople, toLink, toPeople } from "./people.ts";
@@ -22,7 +23,7 @@ export async function clipFacts(
   db: Db,
   ownerId: string,
   exportId: string,
-): Promise<TargetFacts & { entryId: string }> {
+): Promise<TargetFacts & { entryId: string; clip: ClipRange }> {
   const row = await db
     .selectFrom("exports as x")
     .innerJoin("library_entries as e", (j) =>
@@ -58,6 +59,7 @@ export async function clipFacts(
     count: null,
     coverEntryId: null,
     entryId: row.entry_id,
+    clip,
   };
 }
 
@@ -106,7 +108,7 @@ export async function setClipPeople(
   exportId: string,
   body: PeopleShareBody,
 ): Promise<{ state: ShareState; shareId: string | null; newlyReached: string[] }> {
-  const { entryId } = await clipFacts(db, ownerId, exportId);
+  const { entryId, clip } = await clipFacts(db, ownerId, exportId);
   const { userIds, groups } = await checkPeople(db, ownerId, body);
   const result = await db.transaction().execute(async (tx) => {
     await checkGroups(tx, ownerId, groups);
@@ -149,6 +151,8 @@ export async function setClipPeople(
     after.delete(ownerId);
     return { shareId, newlyReached: [...after].filter((u) => !before.has(u)) };
   });
+  // Shared, so saved (Library › Clips); an empty list shares nothing.
+  if (result.shareId !== null) await keepSharedClip(db, ownerId, entryId, clip);
   return { ...result, state: await clipShareState(db, ownerId, exportId) };
 }
 
@@ -159,7 +163,7 @@ export async function setClipLink(
   exportId: string,
   body: PublicLinkBody,
 ): Promise<ShareState> {
-  const { entryId } = await clipFacts(db, ownerId, exportId);
+  const { entryId, clip } = await clipFacts(db, ownerId, exportId);
   const expiresAt = body.expiresAt === null ? null : new Date(body.expiresAt);
   const existing = await clipShareRow(db, ownerId, exportId, "link");
   if (existing === undefined) {
@@ -182,6 +186,8 @@ export async function setClipLink(
       .where("id", "=", existing.id)
       .execute();
   }
+  // Shared, so saved (Library › Clips).
+  await keepSharedClip(db, ownerId, entryId, clip);
   return clipShareState(db, ownerId, exportId);
 }
 

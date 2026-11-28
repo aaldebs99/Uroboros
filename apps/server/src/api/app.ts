@@ -11,6 +11,7 @@ import { authGuard, type ResolveToken } from "../auth/guard.ts";
 import { createLimiter } from "../auth/limiter.ts";
 import type { DownloadContext } from "../downloads/dispatch.ts";
 import { registerLibraryRoutes } from "../downloads/libraryRoutes.ts";
+import { registerSavedClipRoutes } from "../library/savedClipRoutes.ts";
 import { registerProfileRoutes } from "../downloads/profileRoutes.ts";
 import { registerDownloadRoutes } from "../downloads/routes.ts";
 import { registerEventRoutes, type EventHub } from "../downloads/sse.ts";
@@ -311,6 +312,8 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   registerDownloadRoutes(app, deps.downloads);
   registerEventRoutes(app, deps.downloads, deps.downloadEvents);
   registerLibraryRoutes(app, deps.db, deps.store);
+  // Before the item routes: `/api/library/clips` is the clips, not an entry.
+  registerSavedClipRoutes(app, deps.db, clipsOn(opts));
   registerItemRoutes(
     app,
     deps.db,

@@ -24,6 +24,7 @@ import { listDirectory } from "./directory.ts";
 import { listMyShares, setLink, setPeople, shareState, stopSharing } from "./manage.ts";
 import { noticeShared, sharedNotice } from "./notices.ts";
 import { listSharedWithMe, saveShared, sharedDetail, sharedEntries } from "./shared.ts";
+import { keepSharedClip } from "../library/savedClips.ts";
 
 const json = <S extends z.ZodType>(schema: S, description: string) => ({
   description,
@@ -196,6 +197,10 @@ export function registerSharingRoutes(
       throw new ApiError("bad_request", "only a video is shared opened at a clip");
     }
     const result = await setPeople(db, me(c), t.kind, t.id, sent);
+    // The whole video shared opened at a clip: the clip is saved (Library › Clips).
+    if (clip !== undefined && result.shareId !== null) {
+      await keepSharedClip(db, me(c), t.id, clip);
+    }
     if (notify !== undefined && result.shareId !== null && result.newlyReached.length > 0) {
       const owner = await db
         .selectFrom("users")
