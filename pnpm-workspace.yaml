@@ -35,6 +35,8 @@ allowBuilds:
 #     fullscreen (the centre's gesture then covers the whole player), as on YouTube;
 #   - the timeline draws the SponsorBlock segments' track as marks;
 #   - slots the app fills: the settings menu's Quality submenu (presets/video/settings-slot.js) and
-#     a layer over the timeline's marks (time-slider-slot.js, a clip's range and its handles).
+#     a layer over the timeline's marks (time-slider-slot.js, a clip's range and its handles);
+#   - the player's extension registrar, exported (presets/video/extensions.js), for the app's own
+#     extension: a saved clip's window over the timeline.
 patchedDependencies:
   "@videojs/react": patches/@videojs__react.patch
