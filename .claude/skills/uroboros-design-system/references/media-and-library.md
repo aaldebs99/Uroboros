@@ -151,7 +151,9 @@ custom properties (accent, radius, font) and, for the timeline only, `library/pl
   top-left corner says its range and length, coming and going with the controls. A range a link
   opens at is the band alone. With a clip picked, Save's menu starts with "This clip
   (1:02–1:30)", and the Share dialog opens on a radio group (Only the clip, The whole video opened
-  at it) with a help line under each choice (`components/ui/radio.tsx`).
+  at it) with a help line under each choice (`components/ui/radio.tsx`). On the person's own video,
+  a **Save clip** icon button (`BookmarkPlus`) sits beside the pressed Clip; it reports in a toast
+  ("Saved to Clips." or "Already in Clips.", with View).
 - The settings menu's **Quality** submenu is ours (`library/QualityMenu.tsx`, in the slot the
   patch adds): Original, then the rungs a video offers, in the skin's own menu classes
   (`playerSkin.test.ts` checks they exist). Under the player, one muted 12px line says how it plays
@@ -199,6 +201,19 @@ A video tile that looks like a stack, with a count on the thumbnail:
 - Two layers peek above the thumbnail: 12px and 6px tall, inset, `bg-raised` at 60% and 85%.
 - A count badge at the bottom right (`bg-overlay`, a `ListVideo` icon and "14 videos").
 - Below: the title, "Channel · Playlist" muted, and a "View full playlist" link.
+
+## Clip tile
+
+Library › Clips (`library/ClipsPage.tsx`): a saved clip as a video tile, opening its video at the
+clip.
+
+- The video's thumbnail, its badge the clip's length with a `Scissors` icon (`0:28`), not the
+  video's.
+- Below: the avatar, the clip's own name (else the video's title), the video's title as a muted line
+  when the clip has a name of its own, then "1:02–1:30 · Channel" muted.
+- ⋮ holds Rename (a dialog with one outlined Name field, its help saying empty uses the video's
+  title) and Remove, which asks first.
+- None yet: `EmptyState` with `Scissors`, "No clips yet." and how a clip gets there.
 
 ## Download progress
 

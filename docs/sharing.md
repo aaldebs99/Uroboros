@@ -163,14 +163,24 @@ a start and an end, at least a second apart. Nothing is stored until it is saved
     the clip, the player marks it and pauses at its end, and the viewer can watch the rest. The
     people it newly reaches hear of the clip (`PeopleShareBody.clip`); for people it already reaches,
     the dialog copies the range link to send them.
+- **Saved clips** (Library › Clips, [library.md](library.md#clips)): a clip is kept, as a bookmark
+  of its range in `saved_clips`, when the person presses **Save clip** under their own video
+  (`POST /api/library/{id}/clips`, checked against the file's length as a copy's range is; the same
+  range again answers the one saved, with `created` false) or shares it: only the clip, with people
+  or by a link (the server keeps its copy's range), or the whole video opened at it, with people
+  (the server keeps the range the people-share carries) or by copying its link or address (the web
+  app keeps it then, as the server never sees that). Save › This clip, which makes a file to
+  download, keeps none. A shared range that doesn't fit the video keeps nothing, never failing the
+  share. Clips shared on their own before saved clips existed were kept when the table was made.
 - **Rollout**: `clip_shares` is apart from `shares` because the release before reads every `shares`
   row as a video, playlist or YouTube playlist; it never reads `clip_shares`, so on it a clip link is
   a dead link and the lists leave clips out.
 - **Off** (`UROBOROS_CLIPS_ENABLED=false`, read at start; `/api/info` says `clips`): the player has
   no Clip button and a range link opens at `t` only; asking for a clip copy, sharing a clip and a
   people-share with a `clip` are 409; clip links and `/api/clips/*` are 404, and With me and the
-  group pages leave clips out. Copies already made still list and save, and owners still see and
-  stop their clips' shares under By me.
+  group pages leave clips out. Library › Clips and Save clip are hidden, and saving a clip is 409.
+  Copies already made still list and save, saved clips still list, rename and remove (through the
+  API), and owners still see and stop their clips' shares under By me.
 
 ## Notifications
 
