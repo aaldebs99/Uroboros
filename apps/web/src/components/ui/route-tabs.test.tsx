@@ -1,4 +1,6 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { renderInRouter } from "@/test/render";
@@ -35,6 +37,32 @@ describe("RouteTabs", () => {
     await renderInRouter(<RouteTabs label="Views" tabs={TABS} />);
     expect(screen.getByRole("link", { name: "Here" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("navigation", { name: "Views" }).scrollLeft).toBe(100);
+  });
+
+  it("brings the current tab into view when it arrives after the row (a view the server turns on)", async () => {
+    layOut(350);
+    function Later() {
+      const [all, setAll] = useState(false);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              setAll(true);
+            }}
+          >
+            Info in
+          </button>
+          <RouteTabs label="Views" tabs={all ? TABS : TABS.slice(0, 3)} />
+        </>
+      );
+    }
+    await renderInRouter(<Later />);
+    const row = screen.getByRole("navigation", { name: "Views" });
+    expect(row.scrollLeft).toBe(0);
+    await userEvent.click(screen.getByRole("button", { name: "Info in" }));
+    expect(screen.getByRole("link", { name: "Here" })).toHaveAttribute("aria-current", "page");
+    expect(row.scrollLeft).toBe(100);
   });
 
   it("leaves the row alone when the current tab already shows", async () => {
