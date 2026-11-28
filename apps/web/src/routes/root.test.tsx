@@ -123,13 +123,11 @@ describe("app shell", () => {
     const nav = screen.getByRole("navigation", { name: "Primary" });
     const views = within(nav).getByRole("list", { name: "Library views" });
     await waitFor(() => {
-      expect(within(views).getAllByRole("link").map((link) => link.textContent)).toEqual([
-        "Videos",
-        "Audio",
-        "Channels",
-        "Playlists",
-        "Clips",
-      ]);
+      expect(
+        within(views)
+          .getAllByRole("link")
+          .map((link) => link.textContent),
+      ).toEqual(["Videos", "Audio", "Channels", "Playlists", "Clips"]);
     });
     expect(within(views).getByRole("link", { name: "Clips" })).toHaveAttribute(
       "aria-current",
