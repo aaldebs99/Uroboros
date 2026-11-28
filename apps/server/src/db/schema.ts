@@ -24,6 +24,7 @@ import type { ReplicasTable } from "./healthSchema.ts";
 import type { RateLimitEventsTable, SiteCooldownsTable } from "./rateLimitsSchema.ts";
 import type { MediaEditsTable } from "./editsSchema.ts";
 import type { SaveLinksTable } from "./saveLinksSchema.ts";
+import type { SavedClipsTable } from "./savedClipsSchema.ts";
 import type { GroupMembersTable, GroupsTable } from "./groupsSchema.ts";
 import type {
   ClipSharesTable,
@@ -459,6 +460,7 @@ export interface Database {
   share_people: SharePeopleTable;
   clip_shares: ClipSharesTable;
   clip_share_people: SharePeopleTable;
+  saved_clips: SavedClipsTable;
   groups: GroupsTable;
   group_members: GroupMembersTable;
   notification_prefs: NotificationPrefsTable;
