@@ -3743,6 +3743,21 @@
         ],
         "type": "string"
       },
+      "SaveClipAnswer": {
+        "properties": {
+          "clip": {
+            "$ref": "#/components/schemas/SavedClip"
+          },
+          "created": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "clip",
+          "created"
+        ],
+        "type": "object"
+      },
       "SaveLink": {
         "properties": {
           "expiresAt": {
@@ -7921,21 +7936,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SavedClip"
+                  "$ref": "#/components/schemas/SaveClipAnswer"
                 }
               }
             },
-            "description": "The clip, already saved"
+            "description": "The clip, saved before (`created` false)"
           },
           "201": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SavedClip"
+                  "$ref": "#/components/schemas/SaveClipAnswer"
                 }
               }
             },
-            "description": "The clip, saved"
+            "description": "The clip, saved now (`created` true)"
           },
           "400": {
             "content": {

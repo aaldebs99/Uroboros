@@ -25,6 +25,12 @@ export const SavedClip = z
   .openapi("SavedClip");
 export type SavedClip = z.infer<typeof SavedClip>;
 
+/** What saving a clip answers: the clip, and whether this save made it (false: saved before). */
+export const SaveClipAnswer = z
+  .object({ clip: SavedClip, created: z.boolean() })
+  .openapi("SaveClipAnswer");
+export type SaveClipAnswer = z.infer<typeof SaveClipAnswer>;
+
 /** `POST /api/library/{id}/clips`: the range to save. */
 export const SaveClipBody = ClipRange;
 export type SaveClipBody = z.infer<typeof SaveClipBody>;

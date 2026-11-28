@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { CLIP_NAME_CHARS, RenameClipBody, SavedClip, SaveClipBody } from "./index.ts";
+import {
+  CLIP_NAME_CHARS,
+  RenameClipBody,
+  SavedClip,
+  SaveClipAnswer,
+  SaveClipBody,
+} from "./index.ts";
 
 const entry = {
   id: "0190a3f2-7c1e-7000-8000-000000000001",
@@ -35,6 +41,18 @@ describe("saved clips", () => {
     };
     expect(SavedClip.parse(clip)).toEqual(clip);
     expect(SavedClip.parse({ ...clip, name: "The bunny wakes" }).name).toBe("The bunny wakes");
+  });
+
+  it("answers a save with the clip and whether that save made it", () => {
+    const clip = {
+      id: "0190a3f2-7c1e-7000-8000-0000000000c1",
+      start: 62,
+      end: 90,
+      name: null,
+      savedAt: "2026-11-28T00:00:00.000Z",
+      entry,
+    };
+    expect(SaveClipAnswer.parse({ clip, created: false })).toEqual({ clip, created: false });
   });
 
   it("saves a range at least a second long", () => {

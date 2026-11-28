@@ -1,5 +1,5 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import { LibraryItem, SavedClip } from "@uroboros/contract";
+import { LibraryItem, SavedClip, SaveClipAnswer } from "@uroboros/contract";
 import { pino } from "pino";
 import { z } from "zod";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -43,6 +43,8 @@ const clips = async (s: SignedIn) => {
   return z.array(SavedClip).parse(await res.json());
 };
 const saved = async (res: Response) => SavedClip.parse(await res.json());
+/** A save's answer: the clip, and whether this save made it. */
+const answered = async (res: Response) => SaveClipAnswer.parse(await res.json());
 
 describe("saving a clip", () => {
   it("keeps a range of the person's own video, listed with its video", async () => {
@@ -50,7 +52,8 @@ describe("saving a clip", () => {
     const e = await seedEntry(t.db, alice.userId, { title: "Holiday" });
     const res = await save(alice, e.entryId, { start: 62, end: 90 });
     expect(res.status).toBe(201);
-    const clip = await saved(res);
+    const { clip, created } = await answered(res);
+    expect(created).toBe(true);
     expect(clip).toMatchObject({ start: 62, end: 90, name: null });
     expect(await clips(alice)).toEqual([
       expect.objectContaining({
@@ -66,10 +69,10 @@ describe("saving a clip", () => {
   it("answers the clip already saved for the same range", async () => {
     const alice = await person();
     const e = await seedEntry(t.db, alice.userId);
-    const first = await saved(await save(alice, e.entryId, { start: 10, end: 20.0004 }));
+    const first = (await answered(await save(alice, e.entryId, { start: 10, end: 20.0004 }))).clip;
     const again = await save(alice, e.entryId, { start: 10, end: 20 });
     expect(again.status).toBe(200);
-    expect((await saved(again)).id).toBe(first.id);
+    expect(await answered(again)).toEqual({ clip: first, created: false });
     expect(await clips(alice)).toHaveLength(1);
   });
 
@@ -78,7 +81,7 @@ describe("saving a clip", () => {
     const e = await seedEntry(t.db, alice.userId);
     const res = await save(alice, e.entryId, { start: 90, end: 100.5 });
     expect(res.status).toBe(201);
-    expect((await saved(res)).end).toBe(100);
+    expect((await answered(res)).clip.end).toBe(100);
     expect((await save(alice, e.entryId, { start: 90, end: 102 })).status).toBe(400);
     expect((await save(alice, e.entryId, { start: 10, end: 10.5 })).status).toBe(400);
   });
@@ -96,8 +99,8 @@ describe("the person's clips", () => {
   it("are their own alone, newest first", async () => {
     const [alice, bob] = [await person(), await person()];
     const e = await seedEntry(t.db, alice.userId);
-    const older = await saved(await save(alice, e.entryId, { start: 1, end: 5 }));
-    const newer = await saved(await save(alice, e.entryId, { start: 6, end: 9 }));
+    const older = (await answered(await save(alice, e.entryId, { start: 1, end: 5 }))).clip;
+    const newer = (await answered(await save(alice, e.entryId, { start: 6, end: 9 }))).clip;
     await save(bob, (await seedEntry(t.db, bob.userId)).entryId, { start: 1, end: 5 });
     expect((await clips(alice)).map((c) => c.id)).toEqual([newer.id, older.id]);
   });
@@ -113,7 +116,7 @@ describe("the person's clips", () => {
   it("are renamed apart from their video's title, and back to it", async () => {
     const [alice, bob] = [await person(), await person()];
     const e = await seedEntry(t.db, alice.userId, { title: "Holiday" });
-    const clip = await saved(await save(alice, e.entryId, { start: 1, end: 5 }));
+    const { clip } = await answered(await save(alice, e.entryId, { start: 1, end: 5 }));
     const rename = (s: SignedIn, name: unknown) =>
       send(app(s), "PATCH", `/api/library/clips/${clip.id}`, { name });
     const named = await rename(alice, "  The beach  ");
@@ -138,7 +141,7 @@ describe("the person's clips", () => {
   it("are removed one at a time, by their owner alone", async () => {
     const [alice, bob] = [await person(), await person()];
     const e = await seedEntry(t.db, alice.userId);
-    const clip = await saved(await save(alice, e.entryId, { start: 1, end: 5 }));
+    const { clip } = await answered(await save(alice, e.entryId, { start: 1, end: 5 }));
     const remove = (s: SignedIn) => send(app(s), "DELETE", `/api/library/clips/${clip.id}`);
     expect((await remove(bob)).status).toBe(404);
     expect((await remove(alice)).status).toBe(204);

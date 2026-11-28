@@ -1,5 +1,11 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import { ApiErrorBody, RenameClipBody, SavedClip, SaveClipBody } from "@uroboros/contract";
+import {
+  ApiErrorBody,
+  RenameClipBody,
+  SavedClip,
+  SaveClipAnswer,
+  SaveClipBody,
+} from "@uroboros/contract";
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
@@ -37,8 +43,8 @@ const saveRoute = createRoute({
   summary: "Save a clip of the caller's own entry (the same range again answers the one saved)",
   request: { params: z.object({ id }), ...body(SaveClipBody) },
   responses: {
-    200: json(SavedClip, "The clip, already saved"),
-    201: json(SavedClip, "The clip, saved"),
+    200: json(SaveClipAnswer, "The clip, saved before (`created` false)"),
+    201: json(SaveClipAnswer, "The clip, saved now (`created` true)"),
     400: error(
       "The clip is past the video's end, too short, or of a file whose length isn't known",
     ),
@@ -74,13 +80,8 @@ export function registerSavedClipRoutes(
   app.openapi(listRoute, async (c) => c.json(await listClips(db, me(c)), 200));
   app.openapi(saveRoute, async (c) => {
     if (!clipsEnabled) throw new ApiError("conflict", "clips are off on this server");
-    const { clip, created } = await saveClip(
-      db,
-      me(c),
-      c.req.valid("param").id,
-      c.req.valid("json"),
-    );
-    return created ? c.json(clip, 201) : c.json(clip, 200);
+    const answer = await saveClip(db, me(c), c.req.valid("param").id, c.req.valid("json"));
+    return answer.created ? c.json(answer, 201) : c.json(answer, 200);
   });
   app.openapi(renameRoute, async (c) =>
     c.json(await renameClip(db, me(c), c.req.valid("param").clipId, c.req.valid("json").name), 200),
