@@ -3,6 +3,7 @@ import { Share2 } from "lucide-react";
 import { useState } from "react";
 
 import { errorText } from "@/api/client";
+import { useKeepClip } from "@/api/savedClips";
 import { useDirectory, useShareState } from "@/api/sharing";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,6 +46,7 @@ export function ShareDialog({
   const clipped = kind === "entry" ? clip : null;
   const state = useShareState(kind, id, open);
   const directory = useDirectory(open);
+  const keep = useKeepClip();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-3rem)] overflow-y-auto sm:w-[min(32rem,calc(100vw-3rem))]">
@@ -72,6 +74,14 @@ export function ShareDialog({
                   id={id}
                   link={state.data.link}
                   query={clipped === null ? undefined : rangeQuery(clipped)}
+                  // The whole video's link at the clip, copied: the clip is shared, so kept.
+                  onCopy={
+                    clipped === null
+                      ? undefined
+                      : () => {
+                          keep(id, clipped);
+                        }
+                  }
                 />
                 {clipped === null ? null : <ClipAddress entryId={id} clip={clipped} />}
               </>

@@ -190,4 +190,58 @@ describe("sharing with a clip picked", () => {
       });
     });
   });
+
+  it("keeps the clip in Clips when the whole video's link or address at it is copied", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: () => Promise.resolve() },
+    });
+    const saved = {
+      id: id(3),
+      ...CLIP,
+      name: null,
+      savedAt: "2026-11-28T00:00:00.000Z",
+      entry: {
+        id: ENTRY,
+        mediaId: id(4),
+        title: "Holiday",
+        channel: null,
+        uploadDate: null,
+        duration: 600,
+        thumbnailUrl: null,
+        previewUrl: null,
+        hasVideo: true,
+        profileName: null,
+        origin: "download",
+        sizeBytes: 1,
+        container: "mp4",
+        addedAt: "2026-11-26T00:00:00.000Z",
+        progress: null,
+        tags: [],
+        kept: false,
+        subscription: null,
+        channelKey: null,
+      },
+    };
+    try {
+      const calls = await open({
+        "GET /api/exports": () => Response.json([]),
+        [`POST /api/library/${ENTRY}/clips`]: () =>
+          Response.json({ clip: saved, created: true }, { status: 201 }),
+      });
+      await userEvent.click(
+        await screen.findByRole("radio", { name: /The whole video, opened at the clip/ }),
+      );
+      await userEvent.click(await screen.findByRole("button", { name: "Copy link" }));
+      await userEvent.click(screen.getByRole("button", { name: "Copy address" }));
+      await waitFor(() => {
+        expect(calls.filter((c) => c.method === "POST").map((c) => [c.path, c.body])).toEqual([
+          [`/api/library/${ENTRY}/clips`, CLIP],
+          [`/api/library/${ENTRY}/clips`, CLIP],
+        ]);
+      });
+    } finally {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
 });

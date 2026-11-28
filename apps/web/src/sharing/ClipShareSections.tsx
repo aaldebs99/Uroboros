@@ -1,5 +1,6 @@
 import type { ClipRange, Directory } from "@uroboros/contract";
 
+import { useKeepClip } from "@/api/savedClips";
 import { useShareState } from "@/api/sharing";
 import { Button } from "@/components/ui/button";
 import { RadioChoice } from "@/components/ui/radio";
@@ -94,6 +95,7 @@ export function ClipShareSections({
  */
 export function ClipAddress({ entryId, clip }: { entryId: string; clip: ClipRange }) {
   const base = useLinkBase();
+  const keep = useKeepClip();
   const url = `${base}/library/${entryId}?${rangeQuery(clip)}`;
   return (
     <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
@@ -103,6 +105,8 @@ export function ClipAddress({ entryId, clip }: { entryId: string; clip: ClipRang
         size="compact"
         onClick={() => {
           copyLink(url);
+          // Sent to people the share already reaches: the clip is shared, so kept.
+          keep(entryId, clip);
         }}
       >
         Copy address

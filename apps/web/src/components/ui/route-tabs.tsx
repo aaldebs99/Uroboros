@@ -10,6 +10,7 @@ export interface RouteTab {
     | "/library/audio"
     | "/library/channels"
     | "/library/playlists"
+    | "/library/clips"
     | "/shared"
     | "/shared/by-me"
     | "/settings"

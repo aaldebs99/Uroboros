@@ -1,11 +1,12 @@
 import type { ClipRange, LibraryItem } from "@uroboros/contract";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { LibraryBig, ListPlus, Scissors, type LucideIcon } from "lucide-react";
+import { BookmarkPlus, LibraryBig, ListPlus, Scissors, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { errorText } from "@/api/client";
 import { useRemoveEntry } from "@/api/library";
+import { saveClip, savedClipsKey } from "@/api/savedClips";
 import { addToLibrary } from "@/api/sharing";
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
@@ -174,10 +175,48 @@ function ClipAction({ clip = null, onClip, canClip = false }: ActionsProps) {
 }
 
 /**
- * The person's own actions on their entry, icon buttons each named in its tooltip: Clip, Save, Save
- * to playlist, Share, and the ⋮ menu (`ItemMenu`), which holds Edit details (for everyone on their
- * upload, docs/uploads.md; for them alone on any other video, docs/library.md#your-own-details) and
- * Remove.
+ * Save clip (docs/sharing.md#clips): while a clip is picked, keeps it in Library › Clips. Saving the
+ * same range again says it is there already.
+ */
+function SaveClipAction({ item, clip }: { item: LibraryItem; clip: ClipRange | null }) {
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const save = useMutation({
+    mutationFn: (range: ClipRange) => saveClip(item.id, range),
+    onSettled: () => client.invalidateQueries({ queryKey: savedClipsKey }),
+  });
+  if (clip === null) return null;
+  return (
+    <IconAction
+      label="Save clip"
+      icon={BookmarkPlus}
+      disabled={save.isPending}
+      onClick={() => {
+        save.mutate(clip, {
+          onSuccess: ({ created }) => {
+            notify.success(created ? "Saved to Clips." : "Already in Clips.", {
+              action: {
+                label: "View",
+                onClick: () => {
+                  void navigate({ to: "/library/clips" });
+                },
+              },
+            });
+          },
+          onError: (err) => {
+            notify.error(`Could not save the clip: ${errorText(err)}`);
+          },
+        });
+      }}
+    />
+  );
+}
+
+/**
+ * The person's own actions on their entry, icon buttons each named in its tooltip: Clip (and, with
+ * one picked, Save clip), Save, Save to playlist, Share, and the ⋮ menu (`ItemMenu`), which holds
+ * Edit details (for everyone on their upload, docs/uploads.md; for them alone on any other video,
+ * docs/library.md#your-own-details) and Remove.
  */
 function OwnActions(props: ActionsProps) {
   const { item, onStartOver, clip = null } = props;
@@ -194,6 +233,7 @@ function OwnActions(props: ActionsProps) {
     <>
       <div className={actionRow}>
         <ClipAction {...props} />
+        <SaveClipAction item={item} clip={clip} />
         <SaveFile item={item} clip={clip} />
         <IconAction
           label="Save to playlist"

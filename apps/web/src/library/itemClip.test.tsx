@@ -47,8 +47,8 @@ const shell = (clips: boolean): Record<string, Handler> => ({
   [`GET /api/library/${ID}`]: () => Response.json(item),
 });
 
-function open(path: string, clips: boolean) {
-  fakeApi(shell(clips));
+function open(path: string, clips: boolean, routes: Record<string, Handler> = {}) {
+  fakeApi({ ...shell(clips), ...routes });
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -105,5 +105,51 @@ describe("the Clip button beside Save and Share", () => {
     // Save is the file itself here: no clip, and nothing skipped to cut.
     await screen.findByRole("link", { name: "Save" });
     expect(screen.queryByRole("button", { name: "Clip" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save clip" })).toBeNull();
+  });
+});
+
+describe("Save clip", () => {
+  const saved = {
+    id: "0190a3f2-7c1e-7000-8000-0000000000d1",
+    start: 30,
+    end: 60,
+    name: null,
+    savedAt: "2026-11-28T00:00:00.000Z",
+    entry: item,
+  };
+
+  it("keeps the picked clip in Clips, and says when that range is there already", async () => {
+    const posted: unknown[] = [];
+    open(`/library/${ID}`, true, {
+      [`POST /api/library/${ID}/clips`]: (init) => {
+        posted.push(JSON.parse(init?.body as string));
+        const created = posted.length === 1;
+        return Response.json({ clip: saved, created }, { status: created ? 201 : 200 });
+      },
+    });
+    const player = await screen.findByTestId("player");
+    const clip = await screen.findByRole("button", { name: "Clip" });
+    // Nothing to save until a clip is picked.
+    expect(screen.queryByRole("button", { name: "Save clip" })).toBeNull();
+    await userEvent.click(within(player).getByRole("button", { name: "play to 0:30" }));
+    await userEvent.click(clip);
+    await userEvent.click(screen.getByRole("button", { name: "Save clip" }));
+    expect(await screen.findByText("Saved to Clips.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save clip" }));
+    expect(await screen.findByText("Already in Clips.")).toBeInTheDocument();
+    expect(posted).toEqual([
+      { start: 30, end: 60 },
+      { start: 30, end: 60 },
+    ]);
+  });
+
+  it("isn't offered on a video shared with you, which isn't yours to keep clips of", async () => {
+    open(`/library/${ID}`, true, {
+      [`GET /api/library/${ID}`]: () => Response.json({ ...item, sharedBy: "Bob" }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Clip" }));
+    expect(screen.getByRole("button", { name: "Clip" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Save clip" })).toBeNull();
   });
 });

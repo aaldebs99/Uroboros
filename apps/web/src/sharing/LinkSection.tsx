@@ -36,6 +36,7 @@ export function copyLink(url: string): void {
  * The public link: on or off (off kills the code for good), the address with Copy, Allow
  * downloads, and an expiry. `query` goes on the address (a video opened at a clip's range); with
  * `prepare`, the thing is made first (a clip's copy; docs/sharing.md#clips), answering its id.
+ * `onCopy` hears each copy of the address.
  */
 export function LinkSection({
   kind,
@@ -43,12 +44,14 @@ export function LinkSection({
   link,
   query,
   prepare,
+  onCopy,
 }: {
   kind: ShareKind;
   id: string;
   link: PublicLink | null;
   query?: string | undefined;
   prepare?: (() => Promise<string>) | undefined;
+  onCopy?: (() => void) | undefined;
 }) {
   const set = useShareAction(setLink);
   const stop = useShareAction(stopLink);
@@ -100,6 +103,7 @@ export function LinkSection({
               aria-label="Copy link"
               onClick={() => {
                 copyLink(address);
+                onCopy?.();
               }}
             >
               <Copy aria-hidden /> Copy

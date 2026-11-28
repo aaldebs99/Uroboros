@@ -96,7 +96,7 @@ describe("Library › Clips", () => {
     show({
       "GET /api/library/clips": () => Response.json([beach]),
       [`PATCH /api/library/clips/${BEACH}`]: (init) => {
-        const body = JSON.parse(String(init?.body)) as { name: string | null };
+        const body = JSON.parse(init?.body as string) as { name: string | null };
         sent.push(body);
         return Response.json({ ...beach, name: body.name });
       },
