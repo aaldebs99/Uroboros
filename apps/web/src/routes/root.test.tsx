@@ -111,6 +111,33 @@ describe("app shell", () => {
     expect(within(nav).queryByRole("list", { name: "Library views" })).not.toBeInTheDocument();
   });
 
+  it("lists Clips after Playlists while the server has clips on, and opens it", async () => {
+    stubApi({
+      ...SHELL,
+      "/api/info": () =>
+        Response.json({ name: "uroboros", version: "0.0.0", publicBaseUrl: null, clips: true }),
+      "/api/library/clips": () => Response.json([]),
+    });
+    await renderAt("/library/clips");
+
+    const nav = screen.getByRole("navigation", { name: "Primary" });
+    const views = within(nav).getByRole("list", { name: "Library views" });
+    await waitFor(() => {
+      expect(within(views).getAllByRole("link").map((link) => link.textContent)).toEqual([
+        "Videos",
+        "Audio",
+        "Channels",
+        "Playlists",
+        "Clips",
+      ]);
+    });
+    expect(within(views).getByRole("link", { name: "Clips" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(await screen.findByRole("heading", { name: "No clips yet." })).toBeInTheDocument();
+  });
+
   it("opens the Audio view with the side navigation, marking it current", async () => {
     await renderAt("/library/audio");
 

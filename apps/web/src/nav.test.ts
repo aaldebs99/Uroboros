@@ -9,6 +9,7 @@ describe("isWatchPage", () => {
     ["/library/audio", false],
     ["/library/channels", false],
     ["/library/playlists", false],
+    ["/library/clips", false],
     ["/library/channels/Blender", false],
     ["/library/playlists/0190a3f2-7c1e-7000-8000-000000000300", false],
     ["/", false],

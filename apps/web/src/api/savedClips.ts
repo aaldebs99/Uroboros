@@ -1,0 +1,31 @@
+import { type ClipRange, SavedClip, SaveClipAnswer } from "@uroboros/contract";
+import { useQuery } from "@tanstack/react-query";
+import { z } from "zod";
+
+import { deleteJson, getJson, patchJson, postJson } from "./client";
+
+/**
+ * Saved clips (docs/sharing.md#clips): ranges of the person's own videos, kept to open again from
+ * Library › Clips.
+ */
+export const savedClipsKey = ["api", "library", "clips"] as const;
+
+const clipPath = (id: string) => `/api/library/clips/${encodeURIComponent(id)}`;
+
+/** The person's clips, newest first. */
+export function useSavedClips() {
+  return useQuery({
+    queryKey: savedClipsKey,
+    queryFn: ({ signal }) => getJson("/api/library/clips", z.array(SavedClip), { signal }),
+  });
+}
+
+/** Saves `range` of the person's own entry; `created` false when it was saved already. */
+export const saveClip = (entryId: string, range: ClipRange) =>
+  postJson(`/api/library/${encodeURIComponent(entryId)}/clips`, SaveClipAnswer, range);
+
+/** Names a clip, apart from its video's title; null goes back to the title. */
+export const renameClip = (id: string, name: string | null) =>
+  patchJson(clipPath(id), SavedClip, { name });
+
+export const removeClip = (id: string) => deleteJson(clipPath(id));

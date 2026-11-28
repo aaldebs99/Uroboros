@@ -8,6 +8,7 @@ import {
   inSettings,
   inShared,
   LIBRARY_VIEWS,
+  libraryViews,
   NAV_ITEMS,
   SETTINGS_VIEWS,
   SHARED_VIEWS,
@@ -57,10 +58,11 @@ export function SidebarNav({
       >
         {NAV_ITEMS.map((item) => {
           const section = SECTIONS[item.to];
-          return section === undefined ? (
-            <NavLink key={item.to} item={item} mini={mini} />
-          ) : (
-            <SectionLinks key={item.to} item={item} section={section} mini={mini} />
+          if (section === undefined) return <NavLink key={item.to} item={item} mini={mini} />;
+          // The library's Clips view only while the server has clips on.
+          const views = item.to === "/" ? libraryViews(info.data?.clips === true) : section.views;
+          return (
+            <SectionLinks key={item.to} item={item} section={{ ...section, views }} mini={mini} />
           );
         })}
         {isAdmin ? (
