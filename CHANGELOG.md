@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.1.9](https://github.com/aaldebs99/Uroboros/compare/0.1.8...0.1.9) (2026-11-29)
+
+
+### Features
+
+* **npm:** update package eslint (10.12.0 → 10.15.0) ([ed12ca1](https://github.com/aaldebs99/Uroboros/commit/ed12ca111d63f16c81ba78e1fd148f9dfa5030eb))
+* **server:** a saved_clips table, with clips already shared on their own saved ([9edfb1b](https://github.com/aaldebs99/Uroboros/commit/9edfb1b0ce7ae87c37090e7d0745dacdb24923bf))
+* **server:** save clips, list, rename and remove them, and save shared ones ([e7eaf55](https://github.com/aaldebs99/Uroboros/commit/e7eaf5570fff59102bfbd7e79844847434fe1c13))
+* **server:** a clip's save says whether it saved it or found it saved ([4fb14e8](https://github.com/aaldebs99/Uroboros/commit/4fb14e8469b672765fc67d470da6d9ef5894c77c))
+* **web:** Library › Clips, the person's saved clips, each opening its video at it ([34ad73b](https://github.com/aaldebs99/Uroboros/commit/34ad73bbc2b23b105ebbe0a5d1e6894a14ecbc37))
+* **web:** Save clip under a video, and sharing a clip keeps it in Clips ([a072d7c](https://github.com/aaldebs99/Uroboros/commit/a072d7c7420c5c27b1abc47d5e80f88cb99448a0))
+* **web:** a saved clip plays on its own, with Show full video in Clip's place ([a9cea31](https://github.com/aaldebs99/Uroboros/commit/a9cea31890a90856f0967286b94ec3f41199ca14))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1177.0 → 3.1178.0) ([1274098](https://github.com/aaldebs99/Uroboros/commit/1274098b1c71d63c8439e56b674f0f979fcc5898))
+* **npm:** update package @videojs/hlsjs-video (10.5.0 → 10.7.0) ([2fc325f](https://github.com/aaldebs99/Uroboros/commit/2fc325f48f2bee107f06ecd94d95cd5d3eefc815))
+* **npm:** update package swagger-ui-dist (5.35.0 → 5.36.0) ([ea8555d](https://github.com/aaldebs99/Uroboros/commit/ea8555d5e6ebeca37135dd77b5356498423d120c))
+* **npm:** update package @vitejs/plugin-react (6.1.2 → 6.3.0) ([0d1adf8](https://github.com/aaldebs99/Uroboros/commit/0d1adf84901be73ea2f015f2542ef9206b9990c9))
+* **npm:** update package @videojs/react (10.5.0 → 10.7.0) ([7ed1bb3](https://github.com/aaldebs99/Uroboros/commit/7ed1bb3abf5c4bbabdefe28b45d262640d344cc8))
+
+
+### Bug Fixes
+
+* **npm:** update package cron-parser (5.10.6 → 5.10.7) ([607972e](https://github.com/aaldebs99/Uroboros/commit/607972eb5d1a4a5d9b12b48c80aa5bee8e1ef145))
+* **web:** a phone's tab row shows the current tab that arrives after it ([194df63](https://github.com/aaldebs99/Uroboros/commit/194df63c58f33d6f3ffa57236761981a47e6b1ec))
+* **server:** a share keeps its clip when it is made, not each time it is edited ([51af6af](https://github.com/aaldebs99/Uroboros/commit/51af6aff2f871216e592fcd821260d46518c07cb))
+* **npm:** update package eslint-plugin-sonarjs (4.2.2 → 4.2.3) ([fe34d5b](https://github.com/aaldebs99/Uroboros/commit/fe34d5be75d9bdad5baef4e2166ea63820c0ebc1))
+* **npm:** update react monorepo ([30ce3a4](https://github.com/aaldebs99/Uroboros/commit/30ce3a4d4c0bbf79addb8fc0fb72302057c6f161))
+
+
+### Documentation
+
+* saved clips, Library › Clips and Save clip ([8e36826](https://github.com/aaldebs99/Uroboros/commit/8e36826939ad6ee9f39effca48d1e1f3a29f5c18))
+* a saved clip played on its own, and Show full video ([e737172](https://github.com/aaldebs99/Uroboros/commit/e73717222b1d125c2ccbf4207e441946ad48200d))
+* rewrap a line of the saved clips notes ([aa0e508](https://github.com/aaldebs99/Uroboros/commit/aa0e508c9735343449678d3eecdc646c601d7675))
+
+
+### Styles
+
+* **web:** format the Clips view's navigation test ([8b60493](https://github.com/aaldebs99/Uroboros/commit/8b604933025264740fe02808109c09d042cdd3f7))
+
+
+### Build System
+
+* **web:** expose the video player's extension registrar in the skin patch ([6eee501](https://github.com/aaldebs99/Uroboros/commit/6eee501c5925203db3afba7879053bfbb7b798d8))
+
+
+### Miscellaneous Chores
+
+* **mise:** Update tool lefthook (2.2.3 → 2.2.4) ([d7c59fc](https://github.com/aaldebs99/Uroboros/commit/d7c59fc62dea27fc90fe5b45e034fff6b1e61bfa))
 ## [0.1.8](https://github.com/aaldebs99/Uroboros/compare/0.1.7...0.1.8) (2026-11-28)
 
 
