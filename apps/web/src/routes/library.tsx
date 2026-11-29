@@ -82,7 +82,8 @@ export function PlaylistRoute() {
  * A watch page; `?list=<playlist id>` plays one of the person's playlists in order from it,
  * `?share=<share id>` a playlist shared with them, and `?t=<seconds>` starts there (a search
  * match's moment) instead of where the person left off. With `&end=<seconds>` too, the video opens
- * at a clip (docs/sharing.md#clips), which the player marks.
+ * at a clip (docs/sharing.md#clips), which the player marks. `?clip=<saved clip id>` plays one of
+ * the person's saved clips on its own (Library › Clips).
  */
 export function ItemRoute() {
   const entryId = itemRoute.useParams({ select: (p: { entryId: string }) => p.entryId });
@@ -90,7 +91,18 @@ export function ItemRoute() {
   const startAt = itemRoute.useSearch({ select: startOf });
   const end = itemRoute.useSearch({ select: (s: { end?: unknown }) => startOf({ t: s.end }) });
   const range = useMemo(() => rangeOf({ t: startAt, end }), [startAt, end]);
-  return <ItemPage entryId={entryId} queue={queue} startAt={startAt} range={range} />;
+  const savedClipId = itemRoute.useSearch({
+    select: (s: { clip?: unknown }) => (typeof s.clip === "string" ? s.clip : null),
+  });
+  return (
+    <ItemPage
+      entryId={entryId}
+      queue={queue}
+      startAt={startAt}
+      range={range}
+      savedClipId={savedClipId}
+    />
+  );
 }
 
 /** `?t=`: seconds, 0 or more (the router reads `?t=754` as a number); anything else is none. */

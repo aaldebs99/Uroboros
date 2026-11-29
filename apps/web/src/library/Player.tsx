@@ -14,6 +14,7 @@ import { useCreateTextTrack } from "@videojs/react";
 import { HlsJsVideo } from "@videojs/react/media/hlsjs-video";
 import { NativeHlsVideo } from "@videojs/react/media/native-hls-video";
 import { NeutralVideoSkin, Video, VideoPlayer } from "@videojs/react/video";
+import { useExtensionRegistrar } from "@videojs/react/video/extensions";
 import { SettingsMenuSlot } from "@videojs/react/video/settings-slot";
 import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 
@@ -21,6 +22,7 @@ import { readVolume, storeVolume } from "@/lib/playerPrefs";
 
 import { AudioArtwork } from "./AudioArtwork";
 import { centerCaptions } from "./captions";
+import { ClipWindowExtension, windowChapters } from "./clipWindow";
 import { type ClipControl, ClipOverlay, ClipSlots } from "./ClipControls";
 import { HighlightJump } from "./HighlightJump";
 import { PlayerErrorWatch } from "./PlayerErrorWatch";
@@ -77,6 +79,12 @@ export interface PlayerProps {
   clip?: ClipControl | undefined;
   /** A range only to show (a link opening the whole video at a clip): drawn, paused at its end. */
   range?: ClipRange | null;
+  /**
+   * A saved clip played on its own (docs/sharing.md#clips): the timeline, time and seeking are the
+   * clip's, 0:00 to its length (ClipWindowExtension), and playback stays inside it. Chapters show
+   * the ones it overlaps; SponsorBlock's marks and skips, and a clip to pick, don't apply.
+   */
+  clipWindow?: ClipRange | null;
 }
 
 /** The design system's tokens on the skin's styling hooks (docs: "Customize skins"). */
@@ -117,6 +125,32 @@ function ChapterTrack({ chapters }: { chapters: Chapter[] }) {
     [chapters],
   );
   useCreateTextTrack(track);
+  return null;
+}
+
+/**
+ * What the player draws and skips: a saved clip on its own (`clipWindow`) has nothing of
+ * SponsorBlock's, no clip to pick and no range to mark, its timeline being the clip.
+ */
+function windowParts(p: PlayerProps) {
+  const windowed = p.clipWindow ?? null;
+  if (windowed !== null) {
+    return { windowed, segments: NO_SEGMENTS, highlight: null, clip: undefined, range: null };
+  }
+  return {
+    windowed,
+    segments: p.sponsorSegments ?? NO_SEGMENTS,
+    highlight: p.sponsorHighlight ?? null,
+    clip: p.clip,
+    range: p.range ?? null,
+  };
+}
+
+/** Registers a saved clip's window with the surrounding player for as long as it shows. */
+function ClipWindow({ range }: { range: ClipRange }) {
+  const register = useExtensionRegistrar();
+  const { start, end } = range;
+  useEffect(() => register?.(new ClipWindowExtension({ start, end })), [register, start, end]);
   return null;
 }
 
@@ -200,18 +234,21 @@ export function Player(p: PlayerProps) {
   }, []);
   const colors = p.sponsorColors ?? DEFAULT_SPONSORBLOCK_COLORS;
   const style = useMemo(() => ({ ...brand, ...colorVariables(colors) }), [colors]);
-  const segments = p.sponsorSegments ?? NO_SEGMENTS;
-  const highlight = p.sponsorHighlight ?? null;
+  const { windowed, segments, highlight, clip, range } = windowParts(p);
+  const chapters = useMemo(
+    () => (windowed === null ? p.chapters : windowChapters(p.chapters, windowed)),
+    [p.chapters, windowed],
+  );
   // The same element and props either way: a file, or an HLS copy.
   const Media = p.hls === undefined ? Video : p.hls.native ? NativeHlsVideo : HlsJsVideo;
-  const range = p.range ?? null;
   return (
     // The skin's own title line over the picture's top left (player.css), from this config: no
     // `title` attribute anywhere, so no tooltip.
     <VideoPlayer title={p.title}>
       <SettingsMenuSlot.Provider value={p.settings ?? null}>
-        <ClipSlots clip={p.clip} range={range}>
-          {p.chapters.length > 0 ? <ChapterTrack chapters={p.chapters} /> : null}
+        <ClipSlots clip={clip} range={range}>
+          {windowed === null ? null : <ClipWindow range={windowed} />}
+          {chapters.length > 0 ? <ChapterTrack chapters={chapters} /> : null}
           {/* data-own-swipe: a sideways drag over the player is the player's, never the phone's
           navigation drawer (components/useDrawerDrag.ts). */}
           <NeutralVideoSkin
@@ -261,7 +298,7 @@ export function Player(p: PlayerProps) {
               <HighlightJump video={video} at={highlight} onJump={jump} />
             )}
             <PlayerErrorWatch onError={report} />
-            <ClipOverlay video={video} clip={p.clip} range={range} />
+            <ClipOverlay video={video} clip={clip} range={range} />
           </NeutralVideoSkin>
         </ClipSlots>
       </SettingsMenuSlot.Provider>

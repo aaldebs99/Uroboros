@@ -106,6 +106,15 @@ describe("player.css against the Neutral video skin", () => {
 describe("patches/@videojs__react.patch", () => {
   // pnpm applies it on install (patchedDependencies); this proves the installed skin has it.
   it.each(["dev", "default"] as const)(
+    "exposes the player's extension registrar, through which a saved clip windows the timeline (%s build)",
+    (build) => {
+      expect(presetFile(build, "extensions.js")).toContain(
+        'export { useExtensionRegistrar } from "../../player/context.js";',
+      );
+    },
+  );
+
+  it.each(["dev", "default"] as const)(
     "opens the volume slider as soon as the pointer reaches the mute button (%s build)",
     (build) => {
       expect(volumePopover(build)).toMatch(/openOnHover: true,\s*delay: 0,/);

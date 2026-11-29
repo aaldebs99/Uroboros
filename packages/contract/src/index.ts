@@ -186,6 +186,13 @@ export {
   roundClip,
 } from "./clips.ts";
 export { ClipItem } from "./clipItem.ts";
+export {
+  CLIP_NAME_CHARS,
+  RenameClipBody,
+  SavedClip,
+  SaveClipAnswer,
+  SaveClipBody,
+} from "./savedClips.ts";
 export { MarkNoticesReadBody, Notice, NoticeKind, NoticeList } from "./notices.ts";
 export {
   DEFAULT_SPONSORBLOCK,

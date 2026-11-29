@@ -106,6 +106,19 @@ index 171d55b0f784a91f19e7e4ffe2816642da6dd71a..430859c9e8bbd6d21242a5e8f1d9d979
  				region: "right"
  			})
  		] });
+diff --git a/dist/default/presets/video/extensions.js b/dist/default/presets/video/extensions.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..9c5b44c12f7674b1a7f7d786d1453d0a2ccf05b5
+--- /dev/null
++++ b/dist/default/presets/video/extensions.js
+@@ -0,0 +1,7 @@
++//#region uroboros: patches/@videojs__react.patch
++/**
++* The surrounding player's extension registrar, for an app's own player extension: a saved clip's
++* window over the timeline, whose media overrides the store sees. Undefined outside a Player.
++*/
++export { useExtensionRegistrar } from "../../player/context.js";
++//#endregion
 diff --git a/dist/default/presets/video/settings-slot.js b/dist/default/presets/video/settings-slot.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..8af83167e385e26da773fc66e14375cd5b07ffce
@@ -244,6 +257,33 @@ index cbb482da7db1f59a70f7f5cb7ccc6f81cfa91220..3f2b3491975c7c323069cf84a911a4f8
  				region: "right"
  			})
  		] });
+diff --git a/dist/dev/presets/video/extensions.d.ts b/dist/dev/presets/video/extensions.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..84c188b0f60cc2cff2cd43c67d636d10526af615
+--- /dev/null
++++ b/dist/dev/presets/video/extensions.d.ts
+@@ -0,0 +1,8 @@
++import type { PlayerExtension } from "@videojs/core/dom";
++/**
++ * The surrounding player's extension registrar (uroboros: patches/@videojs__react.patch), for an
++ * app's own player extension: register it, and call what it answers to release it. Undefined
++ * outside a Player.
++ */
++export declare function useExtensionRegistrar(): ((extension: PlayerExtension) => () => void) | undefined;
++export type { PlayerExtension };
+diff --git a/dist/dev/presets/video/extensions.js b/dist/dev/presets/video/extensions.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..9c5b44c12f7674b1a7f7d786d1453d0a2ccf05b5
+--- /dev/null
++++ b/dist/dev/presets/video/extensions.js
+@@ -0,0 +1,7 @@
++//#region uroboros: patches/@videojs__react.patch
++/**
++* The surrounding player's extension registrar, for an app's own player extension: a saved clip's
++* window over the timeline, whose media overrides the store sees. Undefined outside a Player.
++*/
++export { useExtensionRegistrar } from "../../player/context.js";
++//#endregion
 diff --git a/dist/dev/presets/video/settings-slot.d.ts b/dist/dev/presets/video/settings-slot.d.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..273bfa4ae122c414d35f8b42a770f44de39ecf9c

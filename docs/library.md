@@ -175,6 +175,29 @@ Under the switches, a color picker per category and one for the highlight
 (`sponsorBlockColors`, SponsorBlock's own until changed) saves once the picking stops; the player
 reads the colors straight from the preferences, so nothing is fetched again.
 
+## Clips
+
+Library › Clips (`/library/clips`, a view while clips are on; [sharing.md](sharing.md#clips)) lists
+the person's saved clips, newest first (`GET /api/library/clips`, `src/library/savedClips.ts`):
+ranges of videos in their own library, kept to open again. A clip is a bookmark, not a file. Its
+tile shows its video's thumbnail with the clip's length on the badge, the clip's own name (else
+the video's title; a named clip shows the video's title under it), its range and the channel, and
+plays the clip on its own (`/library/{id}?clip=<clip id>`). Its ⋮ menu renames it (`PATCH
+/api/library/clips/{id}`: the clip's own name, up to 200 characters, apart from the video's title,
+which Edit details changes; empty goes back to the title) or removes it, asking first (`DELETE`).
+Removing the video from the library removes its clips.
+
+Played on its own, a clip is the player's whole timeline: the time, the seek bar and seeking count
+the clip, from 0:00 to its length, and playback stays inside it, pausing at its end and playing it
+again from its start. The real file plays on its own timeline underneath (a player extension,
+`library/clipWindow.ts`, through the registrar the skin patch exports), so watch progress, captions
+and the page's seeks stay in the video's times, and a playback session is windowed as a file is.
+The player calls it by its own name and shows the chapters it overlaps, and nothing of
+SponsorBlock's. Under the video's title, "Clip 1:02–1:30" says where it lies. **Show full video**
+stands in for the Clip button and goes on to the whole video from where playback is, in place of
+the clip's page in the tab's history, so the back link still leads to Clips; Save and Share offer
+the clip. A clip no longer saved opens the whole video.
+
 ## The item page
 
 `GET /api/library/{id}` gives an entry with its description, chapters, subtitles, playlists (its
@@ -216,6 +239,8 @@ by key (the arrows a second, Shift or the page keys ten, Home and End to the bou
 the timeline or reaching the player's shortcuts; Escape or the button again drops the clip. A label
 over the picture says the range and its length, and playback pauses at its end. Save then offers
 **This clip** first, and Share asks whether to share only the clip or the whole video opened at it.
+On the person's own video, **Save clip** beside the pressed Clip button keeps the clip in
+Library › Clips ([Clips](#clips)) and says so, or that it is there already.
 Above the player, a back link names the page the video was opened from and returns to it as the
 browser's Back would, past the videos played since, so its search and filters are as they were; a
 page opened from outside the app (a link, a notification) leads to the Library

@@ -47,8 +47,8 @@ const shell = (clips: boolean): Record<string, Handler> => ({
   [`GET /api/library/${ID}`]: () => Response.json(item),
 });
 
-function open(path: string, clips: boolean) {
-  fakeApi(shell(clips));
+function open(path: string, clips: boolean, routes: Record<string, Handler> = {}) {
+  fakeApi({ ...shell(clips), ...routes });
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -105,5 +105,102 @@ describe("the Clip button beside Save and Share", () => {
     // Save is the file itself here: no clip, and nothing skipped to cut.
     await screen.findByRole("link", { name: "Save" });
     expect(screen.queryByRole("button", { name: "Clip" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save clip" })).toBeNull();
+  });
+});
+
+describe("Save clip", () => {
+  const saved = {
+    id: "0190a3f2-7c1e-7000-8000-0000000000d1",
+    start: 30,
+    end: 60,
+    name: null,
+    savedAt: "2026-11-28T00:00:00.000Z",
+    entry: item,
+  };
+
+  it("keeps the picked clip in Clips, and says when that range is there already", async () => {
+    const posted: unknown[] = [];
+    open(`/library/${ID}`, true, {
+      [`POST /api/library/${ID}/clips`]: (init) => {
+        posted.push(JSON.parse(init?.body as string));
+        const created = posted.length === 1;
+        return Response.json({ clip: saved, created }, { status: created ? 201 : 200 });
+      },
+    });
+    const player = await screen.findByTestId("player");
+    const clip = await screen.findByRole("button", { name: "Clip" });
+    // Nothing to save until a clip is picked.
+    expect(screen.queryByRole("button", { name: "Save clip" })).toBeNull();
+    await userEvent.click(within(player).getByRole("button", { name: "play to 0:30" }));
+    await userEvent.click(clip);
+    await userEvent.click(screen.getByRole("button", { name: "Save clip" }));
+    expect(await screen.findByText("Saved to Clips.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save clip" }));
+    expect(await screen.findByText("Already in Clips.")).toBeInTheDocument();
+    expect(posted).toEqual([
+      { start: 30, end: 60 },
+      { start: 30, end: 60 },
+    ]);
+  });
+
+  it("isn't offered on a video shared with you, which isn't yours to keep clips of", async () => {
+    open(`/library/${ID}`, true, {
+      [`GET /api/library/${ID}`]: () => Response.json({ ...item, sharedBy: "Bob" }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Clip" }));
+    expect(screen.getByRole("button", { name: "Clip" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Save clip" })).toBeNull();
+  });
+});
+
+describe("a saved clip, played on its own", () => {
+  const CLIP_ID = "0190a3f2-7c1e-7000-8000-0000000000d2";
+  const beach = {
+    id: CLIP_ID,
+    start: 62,
+    end: 90,
+    name: "The beach",
+    savedAt: "2026-11-28T00:00:00.000Z",
+    entry: item,
+  };
+  const withClips = (clips: unknown[]) => ({
+    "GET /api/library/clips": () => Response.json(clips),
+  });
+
+  it("shows the clip alone, says where it is in the video, and offers the full video in Clip's place", async () => {
+    open(`/library/${ID}?clip=${CLIP_ID}`, true, withClips([beach]));
+    const player = await screen.findByTestId("player");
+    expect(player).toHaveAttribute("data-window", "62-90");
+    expect(player).toHaveAttribute("data-start", "62");
+    // Its own name over the picture; nothing to pick, and no band over a timeline that is the clip.
+    expect(player).toHaveAttribute("data-title", "The beach");
+    expect(player).toHaveAttribute("data-clip", "");
+    expect(player).toHaveAttribute("data-range", "");
+    expect(screen.getByText("Clip 1:02–1:30")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show full video" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clip" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save clip" })).toBeNull();
+  });
+
+  it("goes on to the whole video from the moment it was at", async () => {
+    open(`/library/${ID}?clip=${CLIP_ID}`, true, withClips([beach]));
+    const player = await screen.findByTestId("player");
+    await userEvent.click(within(player).getByRole("button", { name: "play to 0:30" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show full video" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("player")).toHaveAttribute("data-window", "");
+    });
+    expect(screen.getByTestId("player")).toHaveAttribute("data-start", "30");
+    expect(screen.getByTestId("player")).toHaveAttribute("data-title", "Big Buck Bunny");
+    expect(await screen.findByRole("button", { name: "Clip" })).toBeInTheDocument();
+    expect(screen.queryByText("Clip 1:02–1:30")).toBeNull();
+  });
+
+  it("opens the whole video when the clip is no longer saved", async () => {
+    open(`/library/${ID}?clip=${CLIP_ID}`, true, withClips([]));
+    const player = await screen.findByTestId("player");
+    expect(player).toHaveAttribute("data-window", "");
+    expect(await screen.findByRole("button", { name: "Clip" })).toBeInTheDocument();
   });
 });
