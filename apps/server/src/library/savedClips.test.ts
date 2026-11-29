@@ -157,13 +157,14 @@ describe("sharing a clip saves it", () => {
   });
 
   it("when the whole video is shared with people opened at it", async () => {
-    const [alice, bob] = [await person(), await person()];
+    const [alice, bob, carol] = [await person(), await person(), await person()];
     const e = await seedEntry(t.db, alice.userId);
     const path = `/api/shares/entry/${e.entryId}/people`;
     expect((await send(app(alice), "PUT", path, people(bob))).status).toBe(200);
     expect(await clips(alice)).toEqual([]);
+    // Shared opened at the clip with someone new (Bob, reached already, is sent its address).
     const clip = { start: 62, end: 90 };
-    const res = await send(app(alice), "PUT", path, { ...people(bob), clip });
+    const res = await send(app(alice), "PUT", path, { ...people(bob, carol), clip });
     expect(res.status).toBe(200);
     expect((await clips(alice)).map((c) => [c.entry.id, c.start, c.end])).toEqual([
       [e.entryId, 62, 90],
@@ -200,5 +201,45 @@ describe("sharing a clip saves it", () => {
         [byLink.entryId, 62, 90],
       ].sort(),
     );
+  });
+
+  it("not again when a share the person kept is only edited, after they removed the clip", async () => {
+    const [alice, bob, carol] = [await person(), await person(), await person()];
+    const removeAll = async () => {
+      for (const c of await clips(alice)) {
+        await send(app(alice), "DELETE", `/api/library/clips/${c.id}`);
+      }
+    };
+    // Only the clip, with people: made, removed from Clips, then edited.
+    const byPeople = await seedClip(t.db, alice.userId);
+    const peoplePath = `/api/shares/clip/${byPeople.exportId}/people`;
+    await send(app(alice), "PUT", peoplePath, people(bob));
+    await removeAll();
+    await send(app(alice), "PUT", peoplePath, people(bob, carol));
+    await send(app(alice), "PUT", peoplePath, {
+      ...people(bob),
+      expiresAt: "2099-01-01T00:00:00.000Z",
+    });
+    expect(await clips(alice)).toEqual([]);
+    // Only the clip, by a link: turned on, removed from Clips, then its settings changed.
+    const byLink = await seedClip(t.db, alice.userId);
+    const linkPath = `/api/shares/clip/${byLink.exportId}/link`;
+    await send(app(alice), "PUT", linkPath, { allowDownload: false, expiresAt: null });
+    await removeAll();
+    await send(app(alice), "PUT", linkPath, { allowDownload: true, expiresAt: null });
+    expect(await clips(alice)).toEqual([]);
+    // The whole video at the clip: shared, removed from Clips, then edited reaching nobody new.
+    const e = await seedEntry(t.db, alice.userId);
+    const wholePath = `/api/shares/entry/${e.entryId}/people`;
+    const clip = { start: 62, end: 90 };
+    await send(app(alice), "PUT", wholePath, { ...people(bob), clip });
+    await removeAll();
+    await send(app(alice), "PUT", wholePath, { ...people(bob), clip });
+    expect(await clips(alice)).toEqual([]);
+    // Reaching someone new is sharing it again.
+    await send(app(alice), "PUT", wholePath, { ...people(bob, carol), clip });
+    expect((await clips(alice)).map((c) => [c.entry.id, c.start, c.end])).toEqual([
+      [e.entryId, 62, 90],
+    ]);
   });
 });

@@ -170,8 +170,10 @@ a start and an end, at least a second apart. Nothing is stored until it is saved
   or by a link (the server keeps its copy's range), or the whole video opened at it, with people
   (the server keeps the range the people-share carries) or by copying its link or address (the web
   app keeps it then, as the server never sees that). Save › This clip, which makes a file to
-  download, keeps none. A shared range that doesn't fit the video keeps nothing, never failing the
-  share. Clips shared on their own before saved clips existed were kept when the table was made.
+  download, keeps none. A share keeps its clip when it is made (a clip shared with its first people,
+  its link turned on, the whole video at it reaching someone new), never when it is only edited, so
+  a clip removed from Clips stays removed. A shared range that doesn't fit the video keeps nothing,
+  never failing the share. Clips shared on their own before saved clips existed were kept when the table was made.
 - **Rollout**: `clip_shares` is apart from `shares` because the release before reads every `shares`
   row as a video, playlist or YouTube playlist; it never reads `clip_shares`, so on it a clip link is
   a dead link and the lists leave clips out.
