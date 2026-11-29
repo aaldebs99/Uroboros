@@ -8,7 +8,7 @@ import { renderInRouter } from "@/test/render";
 
 import { ClipsPage } from "./ClipsPage";
 
-/** Library › Clips (docs/sharing.md#clips): the person's saved clips, each opening its video at it. */
+/** Library › Clips (docs/sharing.md#clips): the person's saved clips, each playing on its own. */
 
 const entry = (id: string, title: string) => ({
   id,
@@ -72,10 +72,10 @@ afterEach(() => {
 });
 
 describe("Library › Clips", () => {
-  it("lists each clip by its own name or its video's title, with its range, opening the video at it", async () => {
+  it("lists each clip by its own name or its video's title, with its range, opening it on its own", async () => {
     show({ "GET /api/library/clips": () => Response.json([beach, unnamed]) });
     const named = await screen.findByRole("link", { name: "The beach" });
-    expect(named).toHaveAttribute("href", `/library/${VIDEO}?t=62&end=90`);
+    expect(named).toHaveAttribute("href", `/library/${VIDEO}?clip=${BEACH}`);
     const row = named.closest("li") as HTMLElement;
     expect(row).toHaveTextContent("1:02–1:30 · Blender");
     // A named clip still says which video it is of; its badge is the clip's length.

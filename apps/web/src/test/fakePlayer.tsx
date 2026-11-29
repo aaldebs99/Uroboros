@@ -15,6 +15,7 @@ type Settings = ReactElement<{
 
 export function Player(props: {
   src: string;
+  title: string;
   hls?: { native: boolean };
   start: number;
   seek: { time: number; pause?: boolean } | null;
@@ -26,6 +27,8 @@ export function Player(props: {
   /** The page's clip control (the Clip button), and a range only to show. */
   clip?: { value: { start: number; end: number } | null } | undefined;
   range?: { start: number; end: number } | null;
+  /** A saved clip played on its own: the timeline the player shows. */
+  clipWindow?: { start: number; end: number } | null;
 }) {
   return (
     <div
@@ -45,6 +48,12 @@ export function Player(props: {
       data-range={
         props.range == null ? "" : `${String(props.range.start)}-${String(props.range.end)}`
       }
+      data-window={
+        props.clipWindow == null
+          ? ""
+          : `${String(props.clipWindow.start)}-${String(props.clipWindow.end)}`
+      }
+      data-title={props.title}
     >
       {props.settings?.props.quality?.options.map((o) => (
         <button

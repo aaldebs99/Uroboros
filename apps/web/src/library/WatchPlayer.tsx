@@ -67,7 +67,15 @@ interface Choice {
  * the viewer is. The settings menu's Stats row shows a panel over the picture that says how it
  * plays (PlaybackStats).
  */
-export function WatchPlayer({ item, ...shared }: Shared & { item: PlayableItem }) {
+export function WatchPlayer({
+  item,
+  title,
+  ...shared
+}: Shared & {
+  item: PlayableItem;
+  /** What the player calls it in place of the video's title (a saved clip's own name). */
+  title?: string;
+}) {
   const direct = useMemo(() => canPlayOriginal(item), [item]);
   const caps = useMemo(() => capabilities(item), [item]);
   const native = useMemo(() => hasNativeHls(), []);
@@ -120,7 +128,7 @@ export function WatchPlayer({ item, ...shared }: Shared & { item: PlayableItem }
   const props = {
     ...shared,
     onTime: track,
-    title: item.title,
+    title: title ?? item.title,
     chapters: item.chapters,
     sponsorSegments: item.sponsorSegments,
     sponsorHighlight: item.sponsorHighlight,

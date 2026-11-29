@@ -21,12 +21,12 @@ import { RenameClipDialog } from "./RenameClipDialog";
 import { tileGrid, tileMeta, tileTitle } from "./VideoTile";
 import { ViewTabs } from "./ViewTabs";
 
-/** Where a clip opens: its video, at the clip, which the player marks and pauses at the end of. */
+/** Where a clip opens: its video's page, playing the clip on its own (with Show full video). */
 const linkTo = (clip: SavedClip) =>
   ({
     to: "/library/$entryId",
     params: { entryId: clip.entry.id },
-    search: { t: clip.start, end: clip.end },
+    search: { clip: clip.id },
   }) as const;
 
 /** The video's thumbnail with the clip's length, not the video's, on its badge. */
@@ -113,8 +113,8 @@ function ClipTile({
 }
 
 /**
- * Library › Clips (docs/sharing.md#clips): the person's saved clips, newest first, each opening its
- * video at the clip. A clip is saved by Save clip under a video, or by sharing it.
+ * Library › Clips (docs/sharing.md#clips): the person's saved clips, newest first, each playing on
+ * its own. A clip is saved by Save clip under a video, or by sharing it.
  */
 export function ClipsPage() {
   const clips = useSavedClips();

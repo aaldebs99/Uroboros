@@ -153,3 +153,54 @@ describe("Save clip", () => {
     expect(screen.queryByRole("button", { name: "Save clip" })).toBeNull();
   });
 });
+
+describe("a saved clip, played on its own", () => {
+  const CLIP_ID = "0190a3f2-7c1e-7000-8000-0000000000d2";
+  const beach = {
+    id: CLIP_ID,
+    start: 62,
+    end: 90,
+    name: "The beach",
+    savedAt: "2026-11-28T00:00:00.000Z",
+    entry: item,
+  };
+  const withClips = (clips: unknown[]) => ({
+    "GET /api/library/clips": () => Response.json(clips),
+  });
+
+  it("shows the clip alone, says where it is in the video, and offers the full video in Clip's place", async () => {
+    open(`/library/${ID}?clip=${CLIP_ID}`, true, withClips([beach]));
+    const player = await screen.findByTestId("player");
+    expect(player).toHaveAttribute("data-window", "62-90");
+    expect(player).toHaveAttribute("data-start", "62");
+    // Its own name over the picture; nothing to pick, and no band over a timeline that is the clip.
+    expect(player).toHaveAttribute("data-title", "The beach");
+    expect(player).toHaveAttribute("data-clip", "");
+    expect(player).toHaveAttribute("data-range", "");
+    expect(screen.getByText("Clip 1:02–1:30")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show full video" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clip" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save clip" })).toBeNull();
+  });
+
+  it("goes on to the whole video from the moment it was at", async () => {
+    open(`/library/${ID}?clip=${CLIP_ID}`, true, withClips([beach]));
+    const player = await screen.findByTestId("player");
+    await userEvent.click(within(player).getByRole("button", { name: "play to 0:30" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show full video" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("player")).toHaveAttribute("data-window", "");
+    });
+    expect(screen.getByTestId("player")).toHaveAttribute("data-start", "30");
+    expect(screen.getByTestId("player")).toHaveAttribute("data-title", "Big Buck Bunny");
+    expect(await screen.findByRole("button", { name: "Clip" })).toBeInTheDocument();
+    expect(screen.queryByText("Clip 1:02–1:30")).toBeNull();
+  });
+
+  it("opens the whole video when the clip is no longer saved", async () => {
+    open(`/library/${ID}?clip=${CLIP_ID}`, true, withClips([]));
+    const player = await screen.findByTestId("player");
+    expect(player).toHaveAttribute("data-window", "");
+    expect(await screen.findByRole("button", { name: "Clip" })).toBeInTheDocument();
+  });
+});

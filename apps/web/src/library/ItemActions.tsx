@@ -1,7 +1,7 @@
 import type { ClipRange, LibraryItem } from "@uroboros/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { BookmarkPlus, LibraryBig, ListPlus, Scissors, type LucideIcon } from "lucide-react";
+import { BookmarkPlus, Film, LibraryBig, ListPlus, Scissors, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { errorText } from "@/api/client";
@@ -152,6 +152,11 @@ interface ActionsProps {
   onClip?: (() => void) | undefined;
   /** Whether a clip can be picked yet (the video's length is known). */
   canClip?: boolean;
+  /**
+   * A saved clip played on its own (docs/sharing.md#clips): Show full video stands in for Clip,
+   * and Save and Share offer the clip.
+   */
+  viewing?: { range: ClipRange; onFullVideo: () => void } | undefined;
 }
 
 /**
@@ -171,6 +176,30 @@ function ClipAction({ clip = null, onClip, canClip = false }: ActionsProps) {
       disabled={!canClip}
       onClick={onClip}
     />
+  );
+}
+
+/** Show full video: a saved clip played on its own goes on to the whole video. */
+function FullVideoAction({ onClick }: { onClick: () => void }) {
+  return (
+    <Button variant="icon" size="icon" className="w-auto gap-2 px-4" onClick={onClick}>
+      <Film aria-hidden /> Show full video
+    </Button>
+  );
+}
+
+/**
+ * Clip and Save clip; or, for a saved clip played on its own, Show full video in their place. The
+ * clip that Save and Share then offer: the one picked, or the saved clip playing.
+ */
+function ClipActions(props: ActionsProps & { canSave: boolean }) {
+  const { item, clip = null, viewing, canSave } = props;
+  if (viewing !== undefined) return <FullVideoAction onClick={viewing.onFullVideo} />;
+  return (
+    <>
+      <ClipAction {...props} />
+      {canSave ? <SaveClipAction item={item} clip={clip} /> : null}
+    </>
   );
 }
 
@@ -219,7 +248,8 @@ function SaveClipAction({ item, clip }: { item: LibraryItem; clip: ClipRange | n
  * docs/library.md#your-own-details) and Remove.
  */
 function OwnActions(props: ActionsProps) {
-  const { item, onStartOver, clip = null } = props;
+  const { item, onStartOver } = props;
+  const clip = props.viewing?.range ?? props.clip ?? null;
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const removal = useRemoval(item);
@@ -232,8 +262,7 @@ function OwnActions(props: ActionsProps) {
   return (
     <>
       <div className={actionRow}>
-        <ClipAction {...props} />
-        <SaveClipAction item={item} clip={clip} />
+        <ClipActions {...props} canSave />
         <SaveFile item={item} clip={clip} />
         <IconAction
           label="Save to playlist"
@@ -260,7 +289,8 @@ function OwnActions(props: ActionsProps) {
  * who shared it, Save and Add to my library.
  */
 export function ItemActions(props: ActionsProps) {
-  const { item, onStartOver, clip = null } = props;
+  const { item, onStartOver } = props;
+  const clip = props.viewing?.range ?? props.clip ?? null;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <ChannelLine item={item} />
@@ -270,7 +300,7 @@ export function ItemActions(props: ActionsProps) {
         <>
           <span className="text-sm text-muted-foreground">Shared by {item.sharedBy}</span>
           <div className={actionRow}>
-            <ClipAction {...props} />
+            <ClipActions {...props} canSave={false} />
             <SaveFile item={item} clip={clip} />
             <AddToMine item={item} />
             <ItemMenu item={item} onStartOver={onStartOver} />

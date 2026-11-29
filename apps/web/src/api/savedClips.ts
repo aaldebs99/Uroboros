@@ -12,10 +12,11 @@ export const savedClipsKey = ["api", "library", "clips"] as const;
 
 const clipPath = (id: string) => `/api/library/clips/${encodeURIComponent(id)}`;
 
-/** The person's clips, newest first. */
-export function useSavedClips() {
+/** The person's clips, newest first; `enabled` false asks nothing yet. */
+export function useSavedClips(enabled = true) {
   return useQuery({
     queryKey: savedClipsKey,
+    enabled,
     queryFn: ({ signal }) => getJson("/api/library/clips", z.array(SavedClip), { signal }),
   });
 }
