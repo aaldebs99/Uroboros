@@ -153,7 +153,10 @@ custom properties (accent, radius, font) and, for the timeline only, `library/pl
   (1:02–1:30)", and the Share dialog opens on a radio group (Only the clip, The whole video opened
   at it) with a help line under each choice (`components/ui/radio.tsx`). On the person's own video,
   a **Save clip** icon button (`BookmarkPlus`) sits beside the pressed Clip; it reports in a toast
-  ("Saved to Clips." or "Already in Clips.", with View).
+  ("Saved to Clips." or "Already in Clips.", with View). A saved clip played on its own fills the
+  timeline (0:00 to its length), its name over the picture and "Clip 1:02–1:30" muted under the
+  video's title; **Show full video** (the icon buttons' fill, labeled, with `Film`) stands where
+  Clip was.
 - The settings menu's **Quality** submenu is ours (`library/QualityMenu.tsx`, in the slot the
   patch adds): Original, then the rungs a video offers, in the skin's own menu classes
   (`playerSkin.test.ts` checks they exist). Under the player, one muted 12px line says how it plays
@@ -204,8 +207,8 @@ A video tile that looks like a stack, with a count on the thumbnail:
 
 ## Clip tile
 
-Library › Clips (`library/ClipsPage.tsx`): a saved clip as a video tile, opening its video at the
-clip.
+Library › Clips (`library/ClipsPage.tsx`): a saved clip as a video tile, playing the clip on its
+own.
 
 - The video's thumbnail, its badge the clip's length with a `Scissors` icon (`0:28`), not the
   video's.

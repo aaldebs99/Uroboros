@@ -182,11 +182,21 @@ the person's saved clips, newest first (`GET /api/library/clips`, `src/library/s
 ranges of videos in their own library, kept to open again. A clip is a bookmark, not a file. Its
 tile shows its video's thumbnail with the clip's length on the badge, the clip's own name (else
 the video's title; a named clip shows the video's title under it), its range and the channel, and
-opens the video at the clip (`/library/{id}?t=&end=`), which the player marks and pauses at the end
-of; the watch page's back link leads to Clips. Its ⋮ menu renames it (`PATCH
+plays the clip on its own (`/library/{id}?clip=<clip id>`). Its ⋮ menu renames it (`PATCH
 /api/library/clips/{id}`: the clip's own name, up to 200 characters, apart from the video's title,
 which Edit details changes; empty goes back to the title) or removes it, asking first (`DELETE`).
 Removing the video from the library removes its clips.
+
+Played on its own, a clip is the player's whole timeline: the time, the seek bar and seeking count
+the clip, from 0:00 to its length, and playback stays inside it, pausing at its end and playing it
+again from its start. The real file plays on its own timeline underneath (a player extension,
+`library/clipWindow.ts`, through the registrar the skin patch exports), so watch progress, captions
+and the page's seeks stay in the video's times, and a playback session is windowed as a file is.
+The player calls it by its own name and shows the chapters it overlaps, and nothing of
+SponsorBlock's. Under the video's title, "Clip 1:02–1:30" says where it lies. **Show full video**
+stands in for the Clip button and goes on to the whole video from where playback is, in place of
+the clip's page in the tab's history, so the back link still leads to Clips; Save and Share offer
+the clip. A clip no longer saved opens the whole video.
 
 ## The item page
 
