@@ -16,15 +16,17 @@ import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { TileSkeleton } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/sonner";
+import { tileGrid } from "@/library/VideoTile";
 
 import { EditChannelDialog } from "./EditChannelDialog";
-import { type ChannelActions, StreamChannelRow } from "./StreamChannelRow";
+import { type ChannelActions, StreamChannelTile } from "./StreamChannelTile";
 
 /** After Check now, when to look again: a check that changed nothing sends no nudge. */
 const RECHECK_AFTER_MS = 5000;
 
-/** The row actions: watching, checking now, editing and removing, each refreshing the list. */
+/** The tile actions: watching, checking now, editing and removing, each refreshing the list. */
 function useChannelActions(): ChannelActions & { dialogs: ReactNode } {
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -80,8 +82,9 @@ function useChannelActions(): ChannelActions & { dialogs: ReactNode } {
 }
 
 /**
- * Streams (docs/streams.md#channels): the live channels the person saved, those live now first,
- * each checked in the background at its own rate; opening one watches it.
+ * Streams (docs/streams.md#channels): the live channels the person saved, as tiles laid out as the
+ * Library's videos are, those live now first, each checked in the background at its own rate;
+ * opening one watches it.
  */
 export function StreamChannelsPage() {
   const channels = useStreamChannels();
@@ -98,22 +101,28 @@ export function StreamChannelsPage() {
     </Button>
   );
   return (
-    <section className="grid w-full gap-6">
+    <section className="grid w-full grid-cols-1 gap-6">
       <PageHeader
         title="Streams"
         description="Live channels you follow, and who's live now."
         action={list.length > 0 ? add : undefined}
       />
       {channels.isError ? <p className="text-destructive">{errorText(channels.error)}</p> : null}
-      {channels.isSuccess && list.length === 0 ? (
+      {channels.isPending ? (
+        <div aria-busy="true" aria-label="Loading your channels" className={tileGrid}>
+          {Array.from({ length: 4 }, (_, i) => (
+            <TileSkeleton key={i} />
+          ))}
+        </div>
+      ) : channels.isSuccess && list.length === 0 ? (
         <EmptyState icon={Radio} title="No channels yet" action={add}>
           Paste a live stream or a channel's link: Uroboros checks whether it's live, and tells you
           when it goes live.
         </EmptyState>
       ) : (
-        <ul className="grid gap-1" aria-label="Channels">
+        <ul className={tileGrid} aria-label="Channels">
           {list.map((ch) => (
-            <StreamChannelRow key={ch.id} channel={ch} actions={actions} />
+            <StreamChannelTile key={ch.id} channel={ch} actions={actions} />
           ))}
         </ul>
       )}

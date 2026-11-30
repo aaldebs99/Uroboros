@@ -72,6 +72,34 @@ describe("StreamChannelsPage", () => {
     expect(within(broken).getByText("This channel does not exist.")).toBeInTheDocument();
   });
 
+  it("shows tile placeholders until the list comes", async () => {
+    let answer: (r: Response) => void = () => undefined;
+    fakeApi({
+      "GET /api/stream-channels": () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await renderInRouter(<StreamChannelsPage />);
+    expect(await screen.findByLabelText("Loading your channels")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    answer(Response.json([streamChannel()]));
+    expect(await screen.findByText("Somebody")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Loading your channels")).not.toBeInTheDocument();
+  });
+
+  it("makes each a tile whose thumbnail is its initial and watches it", async () => {
+    fakeApi({ "GET /api/stream-channels": () => Response.json([live]) });
+    await renderInRouter(<StreamChannelsPage />);
+    const tile = (await screen.findByText("On air")).closest("li") as HTMLElement;
+    const thumbnail = tile.querySelector('a[aria-hidden="true"]');
+    expect(thumbnail).toHaveAttribute("href", `/streams/${live.id}/watch`);
+    expect(thumbnail).toHaveAttribute("tabindex", "-1");
+    expect(thumbnail).toHaveTextContent(/^OLIVE$/);
+  });
+
   it("checks one now from its menu", async () => {
     const calls = fakeApi({
       "GET /api/stream-channels": () => Response.json([streamChannel()]),

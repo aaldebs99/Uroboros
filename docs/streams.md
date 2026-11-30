@@ -351,8 +351,9 @@ A person's saved channels (`stream_channels`; Streams in the side navigation, `/
 checked in the background so they hear when it goes live. `POST /api/stream-channels {checkId, name,
 checkMinutes, notify}` saves the channel a check found, at the check's quality (409 when the person
 has it already under any of its keys, or the check found none). A channel live as it is saved counts
-that broadcast as told. The page lists them live first, each with what its last check saw; its name
-watches it, and its menu has Watch, Check now, Edit and Remove.
+that broadcast as told. The page shows them as tiles, as the Library shows videos, live first: each
+tile's thumbnail is the channel's initial with what its last check saw in the corner, its thumbnail
+and its name watch it, and its menu has Watch, Check now, Edit and Remove.
 
 **Checking.** Each channel is checked every `check_minutes` (1 to 1440; the app offers a minute to
 an hour, 5 unless said), or never (null: only Check now asks). The leader's live checks duty
