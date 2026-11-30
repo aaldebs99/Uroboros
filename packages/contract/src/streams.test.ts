@@ -19,6 +19,7 @@ const running = {
   pulled: { startS: 0, endS: 600 },
   viewers: 2,
   masterUrl: "/api/streams/0b5a7c1e-6f43-4f6e-9d1c-0a8b3a2c6e11/master.m3u8",
+  video: { codec: "h264", height: 1080 },
   error: null,
 };
 
@@ -27,6 +28,7 @@ describe("streams contract", () => {
     expect(StreamRequest.parse({ url: "https://www.twitch.tv/somebody" })).toEqual({
       url: "https://www.twitch.tv/somebody",
       quality: "best",
+      videoCodecs: [],
     });
     expect(StreamRequest.parse({ url: "https://x.example/v", quality: "1080" }).quality).toBe(
       "1080",
@@ -37,6 +39,23 @@ describe("streams contract", () => {
     expect(() => StreamRequest.parse({ url: "ftp://x.example/v" })).toThrow();
     expect(() => StreamRequest.parse({ url: "not a link" })).toThrow();
     expect(() => StreamRequest.parse({ url: "https://x.example/v", quality: "2160" })).toThrow();
+  });
+
+  it("takes the video codecs a browser decodes smoothly, none said meaning H.264 alone", () => {
+    const req = StreamRequest.parse({ url: "https://x.example/v", videoCodecs: ["av1", "vp9"] });
+    expect(req.videoCodecs).toEqual(["av1", "vp9"]);
+    expect(() =>
+      StreamRequest.parse({ url: "https://x.example/v", videoCodecs: ["hevc"] }),
+    ).toThrow();
+  });
+
+  it("says a stream's video codec and height, and none for audio alone", () => {
+    expect(StreamView.parse({ ...running, video: { codec: "av1", height: 2160 } }).video).toEqual({
+      codec: "av1",
+      height: 2160,
+    });
+    expect(StreamView.parse({ ...running, video: null }).video).toBeNull();
+    expect(() => StreamView.parse({ ...running, video: { codec: "vp8", height: 720 } })).toThrow();
   });
 
   it("takes a link typed without https:// as https, as a download does", () => {

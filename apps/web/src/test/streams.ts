@@ -18,6 +18,7 @@ export function streamView(over: Partial<StreamView> = {}): StreamView {
     pulled: { startS: 0, endS: 60 },
     viewers: 1,
     masterUrl: `/api/streams/${id}/master.m3u8`,
+    video: { codec: "h264", height: 1080 },
     error: null,
     ...over,
   };

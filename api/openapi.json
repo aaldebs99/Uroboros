@@ -4536,6 +4536,14 @@
           "url": {
             "maxLength": 2048,
             "type": "string"
+          },
+          "videoCodecs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StreamVideoCodec"
+            },
+            "maxItems": 3,
+            "type": "array"
           }
         },
         "required": [
@@ -4553,6 +4561,14 @@
           "ended",
           "stopped",
           "failed"
+        ],
+        "type": "string"
+      },
+      "StreamVideoCodec": {
+        "enum": [
+          "h264",
+          "av1",
+          "vp9"
         ],
         "type": "string"
       },
@@ -4658,6 +4674,25 @@
           "url": {
             "type": "string"
           },
+          "video": {
+            "nullable": true,
+            "properties": {
+              "codec": {
+                "$ref": "#/components/schemas/StreamVideoCodec"
+              },
+              "height": {
+                "exclusiveMinimum": true,
+                "minimum": 0,
+                "nullable": true,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "codec",
+              "height"
+            ],
+            "type": "object"
+          },
           "viewers": {
             "type": "integer"
           }
@@ -4677,6 +4712,7 @@
           "pulled",
           "viewers",
           "masterUrl",
+          "video",
           "error"
         ],
         "type": "object"

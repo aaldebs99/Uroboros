@@ -1,3 +1,4 @@
+import type { StreamVideoCodec } from "@uroboros/contract";
 import type { StreamReplay } from "@uroboros/ytdlp";
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
@@ -66,6 +67,8 @@ export interface PreviewJob {
 /** Probe one person's stream link (the probe queue's `stream` jobs; docs/streams.md). */
 export interface StreamProbeJob {
   viewId: string;
+  /** The video codecs the person's browser decodes smoothly (none said: H.264 alone). */
+  videoCodecs?: StreamVideoCodec[];
 }
 
 /**

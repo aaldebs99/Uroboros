@@ -60,15 +60,16 @@ describe("probe", () => {
     expect(argv.slice(-3)).toEqual(["--playlist-items=1:3", "--", URL]);
   });
 
-  it("probes a stream's link: one video, the quality's formats, a scheduled one's JSON too", async () => {
+  it("probes a stream's link: one video, the quality's formats in the codecs a browser decodes", async () => {
     const run = await fake({ steps: [{ stdout: await fixture("probe-video.json") }] });
-    await probe(URL, { ...run.options, stream: "720" });
+    await probe(URL, { ...run.options, stream: { quality: "720", videoCodecs: ["h264", "av1"] } });
+    const video = "bv*[vcodec~=?'^(avc1|h264|av01)'][dynamic_range=SDR]";
     expect((await run.argv()).slice(-7)).toEqual([
       "--no-playlist",
       "--ignore-no-formats-error",
       "--format",
-      "bv*+ba[audio_channels<=2]/bv*+ba/b",
-      "--format-sort=vcodec:h264,res:720,acodec:aac",
+      `${video}+ba[audio_channels<=2]/${video}+ba/b`,
+      "--format-sort=res:720,fps,vcodec,acodec:aac",
       "--",
       URL,
     ]);
@@ -81,7 +82,7 @@ describe("probe", () => {
     let answer: unknown = null;
     await probe(URL, {
       ...run.options,
-      stream: "720",
+      stream: { quality: "720", videoCodecs: ["h264"] },
       onAnswer: (raw) => {
         answer = raw;
       },

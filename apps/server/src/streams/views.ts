@@ -3,6 +3,7 @@ import { sql, type Kysely } from "kysely";
 import { ApiError } from "../api/errors.ts";
 import type { Database } from "../db/schema.ts";
 import { ALIVE_MS } from "../transcode/bus.ts";
+import { type StreamPlan, videoCodecOf } from "./plan.ts";
 
 /** People's streams (docs/streams.md): views, each watching a pull, alive while asked about. */
 
@@ -155,6 +156,14 @@ function masterUrlOf(row: ViewRow, state: StreamState, progress: StreamProgress)
   return playing && progress.pulled !== null ? `/api/streams/${row.id}/master.m3u8` : null;
 }
 
+/** The stream's video once linked, which another browser may not decode; null for audio alone. */
+function videoOf(row: ViewRow): StreamView["video"] {
+  if (row.state !== "linked" || row.plan === null) return null;
+  const plan = row.plan as StreamPlan;
+  if (!plan.hasVideo) return null;
+  return { codec: videoCodecOf(plan.codecs) ?? "h264", height: plan.height };
+}
+
 /** A view as the contract has it; `progress` is its stream's, when linked. */
 export function toStreamView(row: ViewRow, progress: StreamProgress): StreamView {
   const state = viewState(row);
@@ -173,6 +182,7 @@ export function toStreamView(row: ViewRow, progress: StreamProgress): StreamView
     pulled: progress.pulled,
     viewers: progress.viewers,
     masterUrl: masterUrlOf(row, state, progress),
+    video: videoOf(row),
     error: errorOf(row),
   };
 }

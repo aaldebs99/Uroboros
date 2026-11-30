@@ -8,16 +8,28 @@ import { WebLink } from "./links.ts";
  * start to finish without being saved, one pull per person. Nothing is kept once nobody watches.
  */
 
-/** What a person picks: the highest video height (H.264, never encoded), or the audio alone. */
+/** What a person picks: the highest video height (never encoded), or the audio alone. */
 export const StreamQuality = z
   .enum(["best", "1080", "720", "480", "audio"])
   .openapi("StreamQuality");
 export type StreamQuality = z.infer<typeof StreamQuality>;
 
+/**
+ * A stream's video codec. Video is copied, never encoded: H.264, which every browser plays, or AV1
+ * or VP9 (YouTube's only codecs above 1080p) for a browser that decodes them.
+ */
+export const StreamVideoCodec = z.enum(["h264", "av1", "vp9"]).openapi("StreamVideoCodec");
+export type StreamVideoCodec = z.infer<typeof StreamVideoCodec>;
+
 export const StreamRequest = z
   .object({
     url: WebLink,
     quality: StreamQuality.default("best"),
+    /**
+     * The video codecs the browser decodes smoothly at the quality's height. H.264 is taken
+     * whether it is said or not; a video on demand takes AV1, then VP9, then H.264 of these.
+     */
+    videoCodecs: z.array(StreamVideoCodec).max(3).default([]),
   })
   .openapi("StreamRequest");
 export type StreamRequest = z.infer<typeof StreamRequest>;
@@ -38,7 +50,8 @@ export type StreamState = z.infer<typeof StreamState>;
 
 /**
  * Why a stream failed: a download's kinds, plus `not_a_stream` (a playlist or channel that isn't
- * live), `unsupported_stream` (no H.264 at the quality picked) and `lost` (its probe went missing).
+ * live), `unsupported_stream` (no video at the quality picked in a codec the browser decodes) and
+ * `lost` (its probe went missing).
  */
 export const STREAM_ERROR_KINDS = [
   ...DOWNLOAD_ERROR_KINDS,
@@ -80,6 +93,13 @@ export const StreamView = z
     viewers: z.number().int(),
     /** The stream's multivariant playlist, once its first part is stored. */
     masterUrl: z.string().nullable(),
+    /**
+     * The stream's video once the probe picked it, which another browser may not decode; null
+     * for audio alone.
+     */
+    video: z
+      .object({ codec: StreamVideoCodec, height: z.number().int().positive().nullable() })
+      .nullable(),
     error: z
       .object({ kind: StreamErrorKind, message: z.string(), stderrTail: z.array(z.string()) })
       .nullable(),

@@ -1,5 +1,5 @@
 import { probe, type ProbeResult, streamReplay, type StreamReplay } from "@uroboros/ytdlp";
-import type { StreamQuality } from "@uroboros/contract";
+import type { StreamQuality, StreamVideoCodec } from "@uroboros/contract";
 import { toDownloadError } from "../downloads/errors.ts";
 import type { StreamProbeJob } from "../downloads/queues.ts";
 import { RequeueError } from "../jobs/errors.ts";
@@ -13,7 +13,13 @@ import {
   type NewStream,
 } from "../streams/link.ts";
 import { isOffline } from "../streams/offline.ts";
-import { planStream, type StreamPlan } from "../streams/plan.ts";
+import {
+  allowedCodecs,
+  planStream,
+  videoCodecOf,
+  type StreamOutcome,
+  type StreamPlan,
+} from "../streams/plan.ts";
 import type { WorkerDeps } from "./deps.ts";
 import { withLoginsOf } from "./logins.ts";
 import { ytdlpOptions } from "./probe.ts";
@@ -48,14 +54,21 @@ interface Probed {
   replay: StreamReplay | null;
 }
 
-/** The view's link probed with its person's logins; a failure fails the view (null). */
-async function probeView(deps: WorkerDeps, view: ViewToProbe): Promise<Probed | null> {
+/**
+ * The view's link probed with its person's logins, for the video codecs its browser decodes; a
+ * failure fails the view (null).
+ */
+async function probeView(
+  deps: WorkerDeps,
+  view: ViewToProbe,
+  videoCodecs: readonly StreamVideoCodec[],
+): Promise<Probed | null> {
   const began = Date.now();
   let replay: StreamReplay | null = null;
   try {
     const info = await probe(view.url, {
       ...ytdlpOptions(await withLoginsOf(deps, view.user_id)),
-      stream: view.quality,
+      stream: { quality: view.quality, videoCodecs },
       onAnswer: (raw) => {
         replay = streamReplay(raw);
       },
@@ -106,9 +119,36 @@ function untilNextAsk(releaseAt: Date | null): number {
   return Math.min(UPCOMING_EVERY_MAX_MS, Math.max(UPCOMING_EVERY_MIN_MS, left));
 }
 
-async function decide(deps: WorkerDeps, view: ViewToProbe, probed: Probed): Promise<void> {
-  const { info, replay } = probed;
-  const outcome = planStream(info, view.quality);
+interface Planned extends Probed {
+  outcome: StreamOutcome;
+}
+
+/**
+ * The view's link probed and decided. A live stream is H.264, shared by everyone at its quality
+ * whatever their browsers decode and pulled over MPEG-TS, which carries nothing else: one that
+ * picked AV1 or VP9 is asked again for H.264 alone.
+ */
+async function probeAndPlan(
+  deps: WorkerDeps,
+  view: ViewToProbe,
+  allowed: readonly StreamVideoCodec[],
+): Promise<Planned | null> {
+  const probed = await probeView(deps, view, allowed);
+  if (probed === null) return null;
+  const outcome = planStream(probed.info, view.quality, allowed);
+  const otherLive =
+    outcome.kind === "stream" &&
+    outcome.mode === "live" &&
+    (videoCodecOf(outcome.plan.codecs) ?? "h264") !== "h264";
+  if (!otherLive) return { ...probed, outcome };
+  const again = await probeView(deps, view, ["h264"]);
+  return again === null
+    ? null
+    : { ...again, outcome: planStream(again.info, view.quality, ["h264"]) };
+}
+
+async function decide(deps: WorkerDeps, view: ViewToProbe, planned: Planned): Promise<void> {
+  const { info, replay, outcome } = planned;
   switch (outcome.kind) {
     case "not_a_stream":
       await failView(deps.db, view.id, {
@@ -159,7 +199,7 @@ export function streamProbeProcessor(deps: WorkerDeps) {
       await stopView(deps.db, view.id);
       return;
     }
-    const probed = await probeView(deps, view);
-    if (probed !== null) await decide(deps, view, probed);
+    const planned = await probeAndPlan(deps, view, allowedCodecs(job.data.videoCodecs));
+    if (planned !== null) await decide(deps, view, planned);
   };
 }

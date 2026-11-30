@@ -41,7 +41,13 @@ export { checkEncoder, type EncoderCheck, type EncoderCheckOptions } from "./enc
 export { probeKeyframes, type KeyframeOptions } from "./keyframes.ts";
 export { pull, type PullEnd, type PullOptions } from "./pull.ts";
 export { streamReplay, type StreamReplay } from "./replay.ts";
-export { pullFfmpegArgs, pullYtdlpArgs, type PullPlan, type StreamQuality } from "./pullArgs.ts";
+export {
+  pullFfmpegArgs,
+  pullYtdlpArgs,
+  type PullPlan,
+  type StreamQuality,
+  type StreamVideoCodec,
+} from "./pullArgs.ts";
 export {
   meaningfulLine,
   spawnStream,

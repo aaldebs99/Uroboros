@@ -86,11 +86,24 @@ describe("starting a stream", () => {
       state: "probing",
       mode: null,
       masterUrl: null,
+      video: null,
       error: null,
     });
     const probes = await liveJobs(t.db, "probe");
     expect(probes).toContainEqual(
-      expect.objectContaining({ name: "stream", data: { viewId: view.id } }),
+      expect.objectContaining({ name: "stream", data: { viewId: view.id, videoCodecs: [] } }),
+    );
+  });
+
+  it("hands its probe the video codecs the browser said it decodes", async () => {
+    const me = await user();
+    const res = await send(me, "POST", "/api/streams", {
+      url: "https://www.youtube.com/watch?v=film4k",
+      videoCodecs: ["av1", "vp9"],
+    });
+    const view = StreamView.parse(await res.json());
+    expect(await liveJobs(t.db, "probe")).toContainEqual(
+      expect.objectContaining({ data: { viewId: view.id, videoCodecs: ["av1", "vp9"] } }),
     );
   });
 
@@ -175,7 +188,29 @@ describe("following a stream", () => {
       viewers: 1,
       period: null,
       masterUrl: `/api/streams/${viewId}/master.m3u8`,
+      video: { codec: "h264", height: 720 },
     });
+  });
+
+  it("says its stream's video codec, which another browser may not decode", async () => {
+    const me = await user();
+    const plan = {
+      hasVideo: true,
+      copyAudio: true,
+      codecs: ["av01.0.13M.08.0.110.01.01.01.0", "mp4a.40.2"],
+      width: 3840,
+      height: 2160,
+      bandwidth: 9_000_000,
+    };
+    const { viewId } = await watching(me, { mode: "on_demand", plan });
+    const view = StreamView.parse(await (await send(me, "GET", `/api/streams/${viewId}`)).json());
+    expect(view.video).toEqual({ codec: "av1", height: 2160 });
+    const audio = await watching(me, {
+      mode: "on_demand",
+      plan: { ...plan, hasVideo: false, codecs: ["mp4a.40.2"], width: null, height: null },
+    });
+    const heard = await send(me, "GET", `/api/streams/${audio.viewId}`);
+    expect(StreamView.parse(await heard.json()).video).toBeNull();
   });
 });
 

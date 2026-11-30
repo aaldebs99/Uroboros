@@ -93,8 +93,11 @@ async function liveStatus(ctx: RunContext): Promise<"live" | "over" | "unknown">
   const { deps, stream } = ctx;
   try {
     const who = stream.startedBy === null ? deps : await withLoginsOf(deps, stream.startedBy);
-    const info = await probe(stream.url, { ...ytdlpOptions(who), stream: stream.quality });
-    const outcome = planStream(info, stream.quality);
+    const info = await probe(stream.url, {
+      ...ytdlpOptions(who),
+      stream: { quality: stream.quality, videoCodecs: ["h264"] },
+    });
+    const outcome = planStream(info, stream.quality, ["h264"]);
     return outcome.kind === "stream" && outcome.mode === "live" ? "live" : "over";
   } catch (err) {
     // A channel that went offline makes yt-dlp fail rather than answer: its broadcast is over.

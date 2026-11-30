@@ -214,6 +214,7 @@ export {
   StreamQuality,
   StreamRequest,
   StreamState,
+  StreamVideoCodec,
   StreamView,
 } from "./streams.ts";
 export {

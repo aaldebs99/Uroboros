@@ -1,4 +1,4 @@
-import type { StreamQuality } from "@uroboros/contract";
+import type { StreamQuality, StreamVideoCodec } from "@uroboros/contract";
 import { fixture, type Scenario } from "@uroboros/ytdlp/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signedIn, type SignedIn } from "../../test/auth.ts";
@@ -35,15 +35,19 @@ async function answering(overrides: Record<string, unknown>): Promise<Scenario> 
 }
 const LIVE = { live_status: "is_live", format_id: "134+140" };
 const ON_DEMAND = { live_status: "not_live", format_id: "134+140" };
+/** The formats yt-dlp is asked for when H.264 alone will do. */
+const H264_ONLY = "bv*[vcodec~=?'^(avc1|h264)'][dynamic_range=SDR]";
 
 async function probeAs(
   who: SignedIn,
   scenario: Scenario,
   quality: StreamQuality = "1080",
   url = URL,
+  videoCodecs?: StreamVideoCodec[],
 ): Promise<string> {
   const viewId = await createView(t.db, who.userId, url, quality);
-  await streamProbeProcessor(await h.deps(scenario))({ data: { viewId } });
+  const data = videoCodecs === undefined ? { viewId } : { viewId, videoCodecs };
+  await streamProbeProcessor(await h.deps(scenario))({ data });
   return viewId;
 }
 
@@ -79,7 +83,33 @@ describe("a stream link's probe", () => {
     );
     const argv = await h.lastArgv();
     expect(argv).toEqual(expect.arrayContaining(["--ignore-no-formats-error", "--no-playlist"]));
-    expect(argv).toContain("--format-sort=vcodec:h264,res:1080,acodec:aac");
+    expect(argv).toContain("--format-sort=res:1080,fps,vcodec,acodec:aac");
+    // A view whose browser said nothing (an older page, the API) takes H.264 alone.
+    expect(argv).toContain(`${H264_ONLY}+ba[audio_channels<=2]/${H264_ONLY}+ba/b`);
+  });
+
+  it("takes AV1 or VP9 on demand for a browser that decodes them, asking yt-dlp for them", async () => {
+    // The fixture's pick: AV1 2160p (401) and Opus.
+    const viewId = await probeAs(await user(), await answering({}), "best", URL, ["vp9", "av1"]);
+    const stream = await streamRow((await viewRow(viewId)).stream_id ?? "");
+    expect(stream).toMatchObject({
+      mode: "on_demand",
+      plan: { codecs: ["av01.0.13M.08", "mp4a.40.2"], height: 2160, copyAudio: false },
+    });
+    const argv = await h.lastArgv();
+    expect(argv[argv.indexOf("--format") + 1]).toContain("[vcodec~=?'^(avc1|h264|av01|vp0?9)']");
+  });
+
+  it("asks a live stream again for H.264 when it picked another codec: live pulls are H.264", async () => {
+    // Shared by everyone at one quality, whatever their browsers decode, over MPEG-TS.
+    const h264 = await answering({ ...LIVE, id: "live-av1" });
+    const scenario: Scenario = {
+      ...(await answering({ live_status: "is_live", format_id: "401+140", id: "live-av1" })),
+      variants: [{ whenArg: `${H264_ONLY}+ba[audio_channels<=2]/${H264_ONLY}+ba/b`, ...h264 }],
+    };
+    const viewId = await probeAs(await user(), scenario, "1080", URL, ["av1"]);
+    const stream = await streamRow((await viewRow(viewId)).stream_id ?? "");
+    expect(stream).toMatchObject({ mode: "live", plan: { codecs: ["avc1.4D401E", "mp4a.40.2"] } });
   });
 
   it("hands the pull the answer it got, so the pull needn't extract the link again", async () => {

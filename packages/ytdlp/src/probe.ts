@@ -2,7 +2,7 @@ import { checkUrl, commandLine, DEFAULT_BINARY, runtimeArgs, type YtDlpOptions }
 import { YtDlpError } from "./errors.ts";
 import { normalizeExtraArgs } from "./flags.ts";
 import { parseInfo, type ProbeResult } from "./info.ts";
-import { streamFormatArgs, type StreamQuality } from "./pullArgs.ts";
+import { streamFormatArgs, type StreamQuality, type StreamVideoCodec } from "./pullArgs.ts";
 import {
   checkRun,
   DEFAULT_KILL_GRACE_MS,
@@ -20,9 +20,9 @@ export interface ProbeOptions extends YtDlpOptions {
   flat?: boolean;
   /**
    * Probe a stream's link (docs/streams.md): the one video, the formats a stream at this quality
-   * takes, and a scheduled stream's JSON though it has no formats yet.
+   * takes of these video codecs, and a scheduled stream's JSON though it has no formats yet.
    */
-  stream?: StreamQuality;
+  stream?: { quality: StreamQuality; videoCodecs: readonly StreamVideoCodec[] };
   /** Hears yt-dlp's answer as it came, before it is checked (a stream keeps it for its pull). */
   onAnswer?: (raw: unknown) => void;
 }
@@ -54,7 +54,12 @@ export async function probe(url: string, options: ProbeOptions = {}): Promise<Pr
   ];
   if (options.flat === true) own.push("--flat-playlist");
   if (options.stream !== undefined) {
-    own.push("--no-playlist", "--ignore-no-formats-error", ...streamFormatArgs(options.stream));
+    const { quality, videoCodecs } = options.stream;
+    own.push(
+      "--no-playlist",
+      "--ignore-no-formats-error",
+      ...streamFormatArgs(quality, videoCodecs),
+    );
   }
   return withRunFiles(options, async (files) => {
     const result = await runProcess({

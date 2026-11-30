@@ -1,4 +1,4 @@
-import type { StreamQuality } from "@uroboros/contract";
+import type { StreamQuality, StreamVideoCodec } from "@uroboros/contract";
 import type { Format, ProbeResult } from "@uroboros/ytdlp";
 
 /** What a stream's probe decides (docs/streams.md): live or on demand, and how it is pulled. */
@@ -36,8 +36,61 @@ const AAC = "mp4a.40.2";
 const H264 = "avc1.640028";
 
 const hasCodec = (codec: string | null): codec is string => codec !== null && codec !== "none";
-const isH264 = (vcodec: string) => vcodec.startsWith("avc1") || vcodec === "h264";
 const isAac = (acodec: string) => acodec.startsWith("mp4a") || acodec === "aac";
+
+/** The codecs a stream copies, in the order a person reads them. */
+const CODECS: readonly StreamVideoCodec[] = ["h264", "av1", "vp9"];
+const CODEC_NAMES: Record<StreamVideoCodec, string> = { h264: "H.264", av1: "AV1", vp9: "VP9" };
+
+/**
+ * A codec string's codec (`avc1.4D401F`, `av01.0.13M.08…`, `vp09.00.51.08`, YouTube's plain
+ * `vp9`, a site's plain `h264`), or null for one a stream doesn't copy.
+ */
+function codecOf(vcodec: string): StreamVideoCodec | null {
+  if (/^(avc[13]|h264)/.test(vcodec)) return "h264";
+  if (vcodec.startsWith("av01")) return "av1";
+  if (/^vp0?9/.test(vcodec)) return "vp9";
+  return null;
+}
+
+/** A plan's video codec, from its codec strings (the probe's, or ffprobe's later); null for none. */
+export function videoCodecOf(codecs: readonly string[]): StreamVideoCodec | null {
+  for (const c of codecs) {
+    const codec = codecOf(c);
+    if (codec !== null) return codec;
+  }
+  return null;
+}
+
+/** The codecs a viewer's stream may copy: H.264 always, and what their browser said it decodes. */
+export function allowedCodecs(said: readonly StreamVideoCodec[] | undefined): StreamVideoCodec[] {
+  return CODECS.filter((c) => c === "h264" || (said ?? []).includes(c));
+}
+
+/** "H.264", "H.264 or VP9", "H.264, AV1 or VP9". */
+function namesOf(codecs: readonly StreamVideoCodec[]): string {
+  const names = CODECS.filter((c) => codecs.includes(c)).map((c) => CODEC_NAMES[c]);
+  const last = names.pop() ?? "";
+  return names.length === 0 ? last : `${names.join(", ")} or ${last}`;
+}
+
+/**
+ * YouTube's WebM VP9 is named just `vp9`, which hls.js refuses in a playlist's CODECS: a profile 0
+ * 8-bit string at the level its height takes (60 fps), until the pull's ffprobe names it exactly.
+ */
+function vp9String(height: number | null): string {
+  const levels: [number, string][] = [
+    [240, "21"],
+    [360, "30"],
+    [480, "31"],
+    [720, "40"],
+    [1080, "41"],
+    [1440, "50"],
+    [2160, "51"],
+  ];
+  const level = levels.find(([h]) => (height ?? 1080) <= h)?.[1] ?? "61";
+  return `vp09.00.${level}.08`;
+}
 
 /** A format with audio: a known codec, or an audio-only format whose codec yt-dlp doesn't know. */
 const carriesAudio = (f: Format): boolean =>
@@ -49,15 +102,24 @@ function chosen(info: Extract<ProbeResult, { kind: "video" }>): Format[] {
   return info.formats.filter((f) => ids.includes(f.formatId));
 }
 
-/** The chosen video's codec as the master playlist names it, null for none, or why it can't be. */
-function videoCodec(video: Format | undefined, quality: StreamQuality): string | null | Error {
+/**
+ * The chosen video's codec as the master playlist names it, null for none, or why it can't be:
+ * only a codec the viewer's browser decodes is copied.
+ */
+function videoCodec(
+  video: Format | undefined,
+  quality: StreamQuality,
+  allowed: readonly StreamVideoCodec[],
+): string | null | Error {
   const vcodec = video?.vcodec ?? null;
   if (vcodec === null) return null;
-  if (!isH264(vcodec)) {
+  const codec = codecOf(vcodec);
+  if (codec === null || !allowed.includes(codec)) {
     const where = quality === "audio" || quality === "best" ? "any quality" : `${quality}p`;
-    return new Error(`This video has no H.264 version at ${where}.`);
+    return new Error(`This video has no ${namesOf(allowed)} version at ${where}.`);
   }
-  return vcodec === "h264" ? H264 : vcodec;
+  if (vcodec === "h264") return H264;
+  return vcodec === "vp9" ? vp9String(video?.height ?? null) : vcodec;
 }
 
 /** The chosen audio: copied when it is AAC (named as it is), else encoded to AAC. */
@@ -71,10 +133,14 @@ function audioCodec(audio: Format | undefined): { copy: boolean; codec: string |
 }
 
 /** The plan for the chosen formats, or why they can't be streamed. */
-function planFor(formats: Format[], quality: StreamQuality): StreamPlan | string {
+function planFor(
+  formats: Format[],
+  quality: StreamQuality,
+  allowed: readonly StreamVideoCodec[],
+): StreamPlan | string {
   if (formats.length === 0) return "yt-dlp found nothing to stream in this video.";
   const video = formats.find((f) => hasCodec(f.vcodec));
-  const vcodec = videoCodec(video, quality);
+  const vcodec = videoCodec(video, quality, allowed);
   if (vcodec instanceof Error) return vcodec.message;
   const audio = audioCodec(formats.find(carriesAudio));
   const tbr = formats.reduce((sum, f) => sum + (f.tbr ?? 0), 0);
@@ -91,9 +157,14 @@ function planFor(formats: Format[], quality: StreamQuality): StreamPlan | string
 /**
  * Decides a stream from its probe: a playlist or channel isn't one; a scheduled stream waits for
  * its start; a live one follows its live edge; anything else is a video on demand. Video is never
- * encoded, so a choice without H.264 is refused; audio that isn't AAC is encoded to it.
+ * encoded, so a choice in a codec outside `allowed` (what the viewer's browser decodes) is
+ * refused; audio that isn't AAC is encoded to it.
  */
-export function planStream(info: ProbeResult, quality: StreamQuality): StreamOutcome {
+export function planStream(
+  info: ProbeResult,
+  quality: StreamQuality,
+  allowed: readonly StreamVideoCodec[],
+): StreamOutcome {
   if (info.kind !== "video") return { kind: "not_a_stream" };
   if (info.liveStatus === "is_upcoming") {
     return {
@@ -101,7 +172,7 @@ export function planStream(info: ProbeResult, quality: StreamQuality): StreamOut
       releaseAt: info.timestamp === null ? null : new Date(info.timestamp * 1000),
     };
   }
-  const plan = planFor(chosen(info), quality);
+  const plan = planFor(chosen(info), quality, allowed);
   if (typeof plan === "string") return { kind: "unsupported", message: plan };
   return { kind: "stream", mode: info.liveStatus === "is_live" ? "live" : "on_demand", plan };
 }

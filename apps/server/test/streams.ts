@@ -74,6 +74,7 @@ export async function seedStream(
     duration?: number | null;
     periods?: SeedPeriod[];
     parts?: SeedPart[];
+    plan?: StreamPlan;
   },
 ): Promise<string> {
   const n = ++made;
@@ -90,7 +91,7 @@ export async function seedStream(
       channel: "A channel",
       duration: o.duration ?? (o.mode === "live" ? null : 3600),
       info: JSON.stringify({ id: String(n), title: `Stream ${String(n)}` }),
-      plan: JSON.stringify(TEST_PLAN),
+      plan: JSON.stringify(o.plan ?? TEST_PLAN),
       state: o.state ?? "running",
     })
     .returning("id")

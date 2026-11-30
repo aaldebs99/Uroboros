@@ -3,14 +3,25 @@ import { pullFfmpegArgs, pullYtdlpArgs, streamFormatArgs, type PullPlan } from "
 
 /** A stream's pull (docs/streams.md): yt-dlp writes MPEG-TS on stdout, ffmpeg makes fMP4 of it. */
 
-const live: PullPlan = { quality: "1080", live: true, from: 0, offset: 0, copyAudio: true };
+const live: PullPlan = {
+  quality: "1080",
+  live: true,
+  from: 0,
+  offset: 0,
+  copyAudio: true,
+  videoCodec: "h264",
+};
 const onDemand: PullPlan = { ...live, quality: "720", live: false };
+const av1: PullPlan = { ...onDemand, videoCodec: "av1" };
+/** H.264 alone, SDR: what a stream takes when the browser decodes nothing else. */
+const H264 = "bv*[vcodec~=?'^(avc1|h264)'][dynamic_range=SDR]";
+const MATROSKA_INPUT = ["-format_whitelist", "matroska", "-protocol_whitelist", "pipe"];
 const FRAGMENTED =
   "+frag_keyframe+delay_moov+empty_moov+default_base_moof+frag_discont+negative_cts_offsets+skip_trailer";
 const INPUT = ["-format_whitelist", "mpegts", "-protocol_whitelist", "pipe"];
 
 describe("pullYtdlpArgs", () => {
-  it("pipes a live stream through yt-dlp's ffmpeg downloader, best H.264 and AAC up to the height", () => {
+  it("pipes a live stream through yt-dlp's ffmpeg downloader, the tallest H.264 up to the height", () => {
     expect(pullYtdlpArgs(live)).toEqual([
       "--output",
       "-",
@@ -19,8 +30,8 @@ describe("pullYtdlpArgs", () => {
       "--no-playlist",
       "--no-progress",
       "--format",
-      "bv*+ba[audio_channels<=2]/bv*+ba/b",
-      "--format-sort=vcodec:h264,res:1080,acodec:aac",
+      `${H264}+ba[audio_channels<=2]/${H264}+ba/b`,
+      "--format-sort=res:1080,fps,vcodec,acodec:aac",
       "--downloader-args",
       "ffmpeg_i:-live_start_index -5",
     ]);
@@ -42,8 +53,8 @@ describe("pullYtdlpArgs", () => {
       "--no-playlist",
       "--no-progress",
       "--format",
-      "bv*+ba[audio_channels<=2]/bv*+ba/b",
-      "--format-sort=vcodec:h264,res:720,acodec:aac",
+      `${H264}+ba[audio_channels<=2]/${H264}+ba/b`,
+      "--format-sort=res:720,fps,vcodec,acodec:aac",
       "--downloader-args",
       "ffmpeg_o:-copyts -start_at_zero -muxdelay 0 -muxpreload 0",
       "--downloader-args",
@@ -68,13 +79,43 @@ describe("pullYtdlpArgs", () => {
     expect(pullYtdlpArgs(live).join(" ")).not.toContain("request_size");
   });
 
-  it("takes the best H.264 there is for the best quality, whatever its height", () => {
-    // H.264 first: a 1440p H.264 variant wins, a 4K VP9 one (never copied) doesn't.
-    expect(pullYtdlpArgs({ ...live, quality: "best" }).slice(6, 9)).toEqual([
+  it("takes the tallest video of the codecs a browser decodes, SDR, AV1 before VP9 before H.264", () => {
+    // YouTube's H.264 stops at 1080p: its 1440p and 4K are AV1 or VP9 only. yt-dlp's own codec
+    // order ranks AV1 over VP9 over H.264 at one height; HDR (10-bit AV1, vp09.02) is left out.
+    const all = "bv*[vcodec~=?'^(avc1|h264|av01|vp0?9)'][dynamic_range=SDR]";
+    expect(streamFormatArgs("best", ["vp9", "h264", "av1"])).toEqual([
       "--format",
-      "bv*+ba[audio_channels<=2]/bv*+ba/b",
-      "--format-sort=vcodec:h264,res,acodec:aac",
+      `${all}+ba[audio_channels<=2]/${all}+ba/b`,
+      "--format-sort=res,fps,vcodec,acodec:aac",
     ]);
+  });
+
+  it("takes H.264 alone when that is all a browser decodes, whatever the height", () => {
+    // `?`: a site's format whose codec yt-dlp doesn't know still counts, as before.
+    expect(streamFormatArgs("best", ["h264"])).toEqual([
+      "--format",
+      `${H264}+ba[audio_channels<=2]/${H264}+ba/b`,
+      "--format-sort=res,fps,vcodec,acodec:aac",
+    ]);
+  });
+
+  it("pulls only the codec its probe picked, so a fresh extraction can't change the pipe", () => {
+    const args = pullYtdlpArgs(av1);
+    expect(args[args.indexOf("--format") + 1]).toBe(
+      "bv*[vcodec~=?'^(av01)'][dynamic_range=SDR]+ba[audio_channels<=2]/bv*[vcodec~=?'^(av01)'][dynamic_range=SDR]+ba/b",
+    );
+  });
+
+  it("has yt-dlp hand AV1 and VP9 over as Matroska, which MPEG-TS can't carry", () => {
+    // One ffmpeg_o argument: a second would replace the first. yt-dlp puts it after its own -f.
+    for (const videoCodec of ["av1", "vp9"] as const) {
+      const args = pullYtdlpArgs({ ...onDemand, videoCodec });
+      expect(args.filter((a) => a.startsWith("ffmpeg_o:"))).toEqual([
+        "ffmpeg_o:-copyts -start_at_zero -muxdelay 0 -muxpreload 0 -f matroska",
+      ]);
+    }
+    // H.264 stays MPEG-TS: a Twitch VOD's ADTS audio can't start a Matroska file.
+    expect(pullYtdlpArgs(onDemand).join(" ")).not.toContain("matroska");
   });
 
   it("starts a later period part-way in", () => {
@@ -87,11 +128,8 @@ describe("pullYtdlpArgs", () => {
   it("takes stereo audio where the site has it, as browsers play 5.1 downmixed anyway", () => {
     // YouTube's AAC 5.1 (itag 258) beat its stereo (140): ffmpeg then reads seconds of it before
     // writing anything, holding a stream's start back by 2 s.
-    expect(streamFormatArgs("1080").slice(0, 2)).toEqual([
-      "--format",
-      "bv*+ba[audio_channels<=2]/bv*+ba/b",
-    ]);
-    expect(streamFormatArgs("audio").slice(0, 2)).toEqual([
+    expect(streamFormatArgs("1080", ["h264"])[1]).toContain("+ba[audio_channels<=2]/");
+    expect(streamFormatArgs("audio", ["h264"]).slice(0, 2)).toEqual([
       "--format",
       "ba[audio_channels<=2]/ba/b",
     ]);
@@ -164,6 +202,22 @@ describe("pullFfmpegArgs", () => {
       ...INPUT.slice(0, 2),
     ]);
     expect(args).not.toContain("-output_ts_offset");
+  });
+
+  it("reads AV1 or VP9 as Matroska, its AAC copied as it is", () => {
+    // Matroska's AAC isn't ADTS: aac_adtstoasc is for MPEG-TS's alone.
+    const args = pullFfmpegArgs(av1);
+    expect(args.slice(3, 12)).toEqual([
+      "-copyts",
+      ...MATROSKA_INPUT,
+      "-f",
+      "matroska",
+      "-i",
+      "pipe:0",
+    ]);
+    expect(args.slice(args.indexOf("-c:a"), args.indexOf("-c:a") + 2)).toEqual(["-c:a", "copy"]);
+    expect(args).not.toContain("aac_adtstoasc");
+    expect(pullFfmpegArgs(onDemand)).toContain("aac_adtstoasc");
   });
 
   it("encodes audio that isn't AAC", () => {

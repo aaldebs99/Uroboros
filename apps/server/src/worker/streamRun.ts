@@ -3,7 +3,7 @@ import type { StreamQuality } from "@uroboros/contract";
 import type { StreamMode } from "../db/streamsSchema.ts";
 import { type GrowingSegment, GrowingSegmenter } from "../streams/growingSegmenter.ts";
 import { LiveTimeline } from "../streams/liveTimeline.ts";
-import type { StreamPlan } from "../streams/plan.ts";
+import { type StreamPlan, videoCodecOf } from "../streams/plan.ts";
 import { type TrueKeyframes, trueKeyframes } from "../streams/trueKeyframes.ts";
 import { streamWatched } from "../streams/views.ts";
 import {
@@ -205,6 +205,9 @@ function planOf(stream: PullStream, start: RunStart): PullPlan {
     from: stream.mode === "live" ? 0 : start.from,
     offset: stream.mode === "live" ? start.offset : 0,
     copyAudio: stream.plan.copyAudio,
+    // A live stream is H.264 (its probe asks again for it); a video on demand pulls the codec its
+    // probe picked, as the plan names it.
+    videoCodec: stream.mode === "live" ? "h264" : (videoCodecOf(stream.plan.codecs) ?? "h264"),
   };
 }
 

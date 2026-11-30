@@ -201,7 +201,11 @@ export function registerStreamRoutes(app: OpenAPIHono, context: StreamContext | 
       );
     }
     const id = await createView(ctx.db, userId, body.url, body.quality);
-    await ctx.queues.probe.add("stream", { viewId: id }, { key: probeJobKey(id) });
+    await ctx.queues.probe.add(
+      "stream",
+      { viewId: id, videoCodecs: body.videoCodecs },
+      { key: probeJobKey(id) },
+    );
     return c.json(await present(ctx, await ownView(ctx.db, userId, id)), 201);
   });
 

@@ -16,6 +16,7 @@ import {
 } from "../../test/streamPulls.ts";
 import { RequeueError } from "../jobs/errors.ts";
 import type { MediaStore } from "../storage/index.ts";
+import { TEST_PLAN } from "../../test/streams.ts";
 import { segmentKey } from "../streams/keys.ts";
 import { playlistParts } from "../streams/parts.ts";
 import { streamPullProcessor } from "./streamPull.ts";
@@ -53,6 +54,20 @@ describe("a stream's pull", () => {
     expect(await p.lastArgv()).toContain(
       "ffmpeg_o:-copyts -start_at_zero -muxdelay 0 -muxpreload 0",
     );
+  });
+
+  it("has yt-dlp hand AV1 over as Matroska, and pulls that codec alone", async () => {
+    // MPEG-TS can't carry AV1 or VP9; the pull asks only for the codec its probe picked, so a
+    // fresh extraction can't hand over another its pipe can't carry.
+    const plan = { ...TEST_PLAN, codecs: ["av01.0.13M.08", "mp4a.40.2"] };
+    const { streamId } = await watchedWith({ mode: "on_demand", state: "queued", plan });
+    const { d, ffmpeg } = await p.depsWith({ steps: [] }, { steps: [fragments(8)] });
+    await streamPullProcessor(d, FAST).process(job(streamId));
+    const argv = await p.lastArgv();
+    expect(argv).toContain("ffmpeg_o:-copyts -start_at_zero -muxdelay 0 -muxpreload 0 -f matroska");
+    expect(argv[argv.indexOf("--format") + 1]).toMatch(/^bv\*\[vcodec~=\?'\^\(av01\)'\]/);
+    const read = await ffmpeg.argv();
+    expect(read.slice(read.indexOf("-f"), read.indexOf("-f") + 2)).toEqual(["-f", "matroska"]);
   });
 
   it("ramps a video on demand's first parts up from 1 s, and keeps a live stream's at 6 s", async () => {

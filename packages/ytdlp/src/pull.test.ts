@@ -9,7 +9,14 @@ import { FakeRun, readWhenWritten, waitDead, type Scenario } from "./testFake.ts
 /** A stream's pull (docs/streams.md): yt-dlp's stdout piped into ffmpeg, its fMP4 read as it comes. */
 
 const URL = "https://www.twitch.tv/somebody";
-const plan: PullPlan = { quality: "720", live: true, from: 0, offset: 0, copyAudio: true };
+const plan: PullPlan = {
+  quality: "720",
+  live: true,
+  from: 0,
+  offset: 0,
+  copyAudio: true,
+  videoCodec: "h264",
+};
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
