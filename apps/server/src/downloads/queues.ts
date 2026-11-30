@@ -1,3 +1,4 @@
+import type { StreamReplay } from "@uroboros/ytdlp";
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { JobQueue } from "../jobs/queues.ts";
@@ -74,6 +75,8 @@ export interface StreamProbeJob {
 export interface StreamPullJob {
   streamId: string;
   from?: number;
+  /** The probe's answer, loaded rather than extracting the link again while it lasts. */
+  replay?: StreamReplay;
 }
 
 /** One push to all of a person's devices (`notify` queue; docs/push.md). */

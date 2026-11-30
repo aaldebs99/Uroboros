@@ -221,6 +221,7 @@ async function after(
       return afterEnded(ctx, result, failures, start.wanted, timings);
     case "stalled":
     case "failed":
+      if (result.replayed === true) return extractAfresh(ctx, result, start, failures);
       ctx.deps.logger.warn(
         { err: result.error, streamId: ctx.stream.id, end: result.end },
         "a stream's pull broke",
@@ -229,6 +230,25 @@ async function after(
       if (ctx.stream.mode === "live" && (await liveStatus(ctx)) === "over") return markEnded(ctx);
       return retry(ctx, result, failures, start.wanted, timings);
   }
+}
+
+/**
+ * A run that loaded the probe's kept answer broke (its URLs refused, most likely): the answer is
+ * dropped, and the pull goes on at once, yt-dlp extracting the link afresh; nothing counts as
+ * failed.
+ */
+function extractAfresh(
+  ctx: RunContext,
+  result: RunResult,
+  start: RunStart,
+  failures: number,
+): Step {
+  ctx.deps.logger.info(
+    { err: result.error, streamId: ctx.stream.id },
+    "a stream's kept answer failed its pull; extracting the link again",
+  );
+  if (ctx.replay !== undefined) ctx.replay.current = null;
+  return { next: result.stored === 0 ? start : goOn(ctx, start.wanted), failures };
 }
 
 /** The first run: a jump it was queued for, the stream's start, or going on after a requeue. */
@@ -266,7 +286,16 @@ async function pullStream(
     INSERT INTO stream_live (stream_id, run_id) VALUES (${row.id}, ${token})
     ON CONFLICT (stream_id) DO UPDATE SET run_id = excluded.run_id`.execute(deps.db);
   const writer = new StreamWriter(deps, stream, token, timings.evictGraceMs);
-  const ctx: RunContext = { deps, stream, writer, timings, jobSignal: job.signal, shutdown, hear };
+  const ctx: RunContext = {
+    deps,
+    stream,
+    writer,
+    timings,
+    jobSignal: job.signal,
+    shutdown,
+    hear,
+    replay: { current: job.data.replay ?? null },
+  };
   if (!(await streamWatched(deps.db, row.id))) {
     await stopOrGoOn(ctx, row.wanted_from, 0);
     return;

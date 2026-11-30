@@ -1,4 +1,4 @@
-import { pull, type PullPlan } from "@uroboros/ytdlp";
+import { pull, type PullPlan, type StreamReplay } from "@uroboros/ytdlp";
 import type { StreamQuality } from "@uroboros/contract";
 import type { StreamMode } from "../db/streamsSchema.ts";
 import { GrowingSegmenter } from "../streams/growingSegmenter.ts";
@@ -28,6 +28,8 @@ export interface RunResult {
   error?: unknown;
   /** Parts this run stored. */
   stored: number;
+  /** Whether it loaded the probe's kept answer rather than extracting the link. */
+  replayed?: boolean;
 }
 
 export interface RunStart {
@@ -62,6 +64,18 @@ export interface RunContext {
    * returns how to stop hearing.
    */
   hear?: (streamId: string, look: () => void) => () => void;
+  /** The probe's answer while it is kept (docs/streams.md "How fast it starts"). */
+  replay?: { current: StreamReplay | null };
+}
+
+/**
+ * The kept answer a run loads: while it lasts, for a video on demand's every run (its jumps
+ * included) and a live stream's first; a live restart asks yt-dlp afresh.
+ */
+function replayFor(ctx: RunContext, start: RunStart): StreamReplay | null {
+  const kept = ctx.replay?.current ?? null;
+  if (kept === null || Date.now() >= kept.until) return null;
+  return ctx.stream.mode === "on_demand" || start.kind === "start" ? kept : null;
 }
 
 class Stop extends Error {
@@ -215,6 +229,8 @@ export async function runPull(ctx: RunContext, start: RunStart): Promise<RunResu
     },
   );
   const reason = () => (controller.signal.reason as Stop).end;
+  const replay = replayFor(ctx, start);
+  const replayed = replay !== null;
   try {
     const { timeoutMs: _timeout, ...options } = ytdlpOptions(
       ctx.stream.startedBy === null ? ctx.deps : await withLoginsOf(ctx.deps, ctx.stream.startedBy),
@@ -222,14 +238,19 @@ export async function runPull(ctx: RunContext, start: RunStart): Promise<RunResu
     await pull(
       ctx.stream.url,
       planOf(ctx.stream, start),
-      { ...options, ffmpeg: ctx.deps.ffmpeg, signal: controller.signal },
+      {
+        ...options,
+        ffmpeg: ctx.deps.ffmpeg,
+        signal: controller.signal,
+        ...(replay === null ? {} : { replay: replay.info }),
+      },
       run.consume,
     );
-    return { end: controller.signal.aborted ? reason() : "ended", stored: run.stored() };
+    return { end: controller.signal.aborted ? reason() : "ended", stored: run.stored(), replayed };
   } catch (err) {
-    if (err instanceof FencedError) return { end: "fenced", stored: run.stored() };
-    if (controller.signal.aborted) return { end: reason(), stored: run.stored() };
-    return { end: "failed", error: err, stored: run.stored() };
+    if (err instanceof FencedError) return { end: "fenced", stored: run.stored(), replayed };
+    if (controller.signal.aborted) return { end: reason(), stored: run.stored(), replayed };
+    return { end: "failed", error: err, stored: run.stored(), replayed };
   } finally {
     clearInterval(watch);
     deaf?.();

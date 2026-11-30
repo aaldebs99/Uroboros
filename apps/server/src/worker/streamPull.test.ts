@@ -84,6 +84,75 @@ describe("a stream's pull", () => {
     ]);
   });
 
+  /** A pull job carrying its probe's answer, trusted until `until`. */
+  const withReplay = (streamId: string, until = Date.now() + 3_600_000) => ({
+    data: {
+      streamId,
+      replay: {
+        info: {
+          id: "x",
+          extractor: "youtube",
+          formats: [{ format_id: "18", url: "https://m/18" }],
+        },
+        until,
+      },
+    },
+    signal: new AbortController().signal,
+  });
+
+  it("loads its probe's answer for its first run and its jumps, extracting the link no more", async () => {
+    const { streamId, viewId } = await watched("on_demand");
+    const d = await deps({ steps: [] }, { steps: [fragments(12), { sleepMs: 10_000 }] });
+    const pulls = streamPullProcessor(d, FAST);
+    const run = pulls.process(withReplay(streamId));
+    await eventually(async () => {
+      expect((await parts(streamId)).length).toBeGreaterThan(0);
+    });
+    expect(await p.lastArgv()).toContain("--load-info-json");
+    expect(await p.lastArgv()).not.toContain("--");
+    await p.db
+      .updateTable("streams")
+      .set({ wanted_from: 100 })
+      .where("id", "=", streamId)
+      .execute();
+    pulls.wake(streamId);
+    await eventually(async () => {
+      expect((await periods(streamId)).map((p) => p.kind)).toEqual(["start", "jump"]);
+    });
+    expect(await p.lastArgv()).toEqual(
+      expect.arrayContaining(["--load-info-json", "--download-sections", "*100-inf"]),
+    );
+    await unwatch(viewId);
+    pulls.wake(streamId);
+    await run;
+  });
+
+  it("extracts the link again at once when its kept answer fails it, failing nothing", async () => {
+    const { streamId } = await watched("on_demand");
+    const refused: Scenario = {
+      steps: [],
+      variants: [
+        {
+          whenArg: "--load-info-json",
+          steps: [{ stderr: "ERROR: unable to download video data: HTTP Error 403: Forbidden\n" }],
+          exitCode: 1,
+        },
+      ],
+    };
+    const d = await deps(refused, { steps: [fragments(12)] });
+    await streamPullProcessor(d, FAST).process(withReplay(streamId));
+    expect(await p.lastArgv()).not.toContain("--load-info-json");
+    expect(await stream(streamId)).toMatchObject({ state: "ended", error_message: null });
+  });
+
+  it("doesn't load an answer past its time, extracting the link instead", async () => {
+    const { streamId } = await watched("on_demand");
+    const d = await deps({ steps: [] }, { steps: [fragments(6)] });
+    await streamPullProcessor(d, FAST).process(withReplay(streamId, Date.now() - 1000));
+    expect(await p.lastArgv()).not.toContain("--load-info-json");
+    expect((await p.lastArgv()).at(-2)).toBe("--");
+  });
+
   it("names AAC whose profile ffprobe can't tell as AAC-LC, which browsers take", async () => {
     const { streamId } = await watched("live");
     const probe = JSON.parse(await fixture("ffprobe-clip.json")) as {

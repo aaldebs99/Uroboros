@@ -1,4 +1,4 @@
-import { probe, type ProbeResult } from "@uroboros/ytdlp";
+import { probe, type ProbeResult, streamReplay, type StreamReplay } from "@uroboros/ytdlp";
 import type { StreamQuality } from "@uroboros/contract";
 import { toDownloadError } from "../downloads/errors.ts";
 import type { StreamProbeJob } from "../downloads/queues.ts";
@@ -42,16 +42,26 @@ function offline(err: unknown) {
   };
 }
 
+interface Probed {
+  info: ProbeResult;
+  /** yt-dlp's answer kept for the pull, when it picked formats. */
+  replay: StreamReplay | null;
+}
+
 /** The view's link probed with its person's logins; a failure fails the view (null). */
-async function probeView(deps: WorkerDeps, view: ViewToProbe): Promise<ProbeResult | null> {
+async function probeView(deps: WorkerDeps, view: ViewToProbe): Promise<Probed | null> {
   const began = Date.now();
+  let replay: StreamReplay | null = null;
   try {
     const info = await probe(view.url, {
       ...ytdlpOptions(await withLoginsOf(deps, view.user_id)),
       stream: view.quality,
+      onAnswer: (raw) => {
+        replay = streamReplay(raw);
+      },
     });
     deps.logger.info({ viewId: view.id, ms: Date.now() - began }, "a stream's probe answered");
-    return info;
+    return { info, replay };
   } catch (err) {
     deps.logger.info({ err, viewId: view.id }, "a stream's probe failed");
     await failView(deps.db, view.id, offline(err) ?? toDownloadError(err));
@@ -96,7 +106,8 @@ function untilNextAsk(releaseAt: Date | null): number {
   return Math.min(UPCOMING_EVERY_MAX_MS, Math.max(UPCOMING_EVERY_MIN_MS, left));
 }
 
-async function decide(deps: WorkerDeps, view: ViewToProbe, info: ProbeResult): Promise<void> {
+async function decide(deps: WorkerDeps, view: ViewToProbe, probed: Probed): Promise<void> {
+  const { info, replay } = probed;
   const outcome = planStream(info, view.quality);
   switch (outcome.kind) {
     case "not_a_stream":
@@ -121,7 +132,12 @@ async function decide(deps: WorkerDeps, view: ViewToProbe, info: ProbeResult): P
         view.id,
         newStream(view, info as Video, outcome.mode, outcome.plan),
       );
-      await deps.queues.stream.add("stream", { streamId }, { key: pullJobKey(streamId) });
+      // A live pull already running for the key absorbs this; a new one loads the answer.
+      await deps.queues.stream.add(
+        "stream",
+        { streamId, ...(replay === null ? {} : { replay }) },
+        { key: pullJobKey(streamId) },
+      );
       return;
     }
   }
@@ -143,7 +159,7 @@ export function streamProbeProcessor(deps: WorkerDeps) {
       await stopView(deps.db, view.id);
       return;
     }
-    const info = await probeView(deps, view);
-    if (info !== null) await decide(deps, view, info);
+    const probed = await probeView(deps, view);
+    if (probed !== null) await decide(deps, view, probed);
   };
 }

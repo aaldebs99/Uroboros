@@ -72,11 +72,35 @@ describe("a stream link's probe", () => {
     expect(stream.info).toMatchObject({ id: "aqz-KE-bpKQ", liveStatus: "is_live" });
     expect(stream.info).not.toHaveProperty("formats");
     expect(await liveJobs(t.db, "stream")).toContainEqual(
-      expect.objectContaining({ key: pullJobKey(stream.id), data: { streamId: stream.id } }),
+      expect.objectContaining({
+        key: pullJobKey(stream.id),
+        data: expect.objectContaining({ streamId: stream.id }) as unknown,
+      }),
     );
     const argv = await h.lastArgv();
     expect(argv).toEqual(expect.arrayContaining(["--ignore-no-formats-error", "--no-playlist"]));
     expect(argv).toContain("--format-sort=vcodec:h264,res:1080,acodec:aac");
+  });
+
+  it("hands the pull the answer it got, so the pull needn't extract the link again", async () => {
+    const raw = JSON.parse(await fixture("probe-video.json")) as {
+      formats: { format_id: string }[];
+    };
+    const merged = raw.formats.filter((f) => f.format_id === "134" || f.format_id === "140");
+    const viewId = await probeAs(
+      await user(),
+      await answering({ ...ON_DEMAND, requested_formats: merged }),
+    );
+    const streamId = (await viewRow(viewId)).stream_id ?? "";
+    const [pull] = (await liveJobs(t.db, "stream")).filter((j) => j.key === pullJobKey(streamId));
+    const data = pull?.data as {
+      streamId: string;
+      replay?: { info: { formats: unknown[] }; until: number };
+    };
+    expect(data.streamId).toBe(streamId);
+    // The formats it picked alone: what the pull loads with --load-info-json.
+    expect(data.replay?.info.formats).toEqual(merged);
+    expect(data.replay?.until).toBeGreaterThan(0);
   });
 
   it("shares one live pull among everyone at one quality, and not across qualities", async () => {
