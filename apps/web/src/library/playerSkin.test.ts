@@ -67,6 +67,11 @@ describe("player.css against the Neutral video skin", () => {
     expect(ourCss).toMatch(
       /\.uro-player \.media-live-button\[data-live-edge\] \{[^}]*background-color: var\(--media-live-color\);/,
     );
+    // At live it has nothing to do, so it is aria-disabled, which the skin shows at half opacity.
+    expect(liveSkinCss).toMatch(/\.media-button\[aria-disabled="true"\] \{[^}]*opacity: \.5;/);
+    expect(ourCss).toMatch(
+      /\.uro-player \.media-live-button\[data-live-edge\] \{[^}]*opacity: 1;[^}]*cursor: default;/,
+    );
     expect(ourCss).toMatch(
       /\.uro-player \.media-live-button:not\(\[data-live-edge\]\) \{[^}]*opacity: 0\.6;/,
     );

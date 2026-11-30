@@ -454,13 +454,17 @@
 /*
  * The live skin's Live button, among its end buttons just before the settings button
  * (patches/@videojs__react.patch): lit at live, a pill filled with the skin's live color, and
- * muted once the replay bar took playback back, its dot grey, until a press goes back to live.
+ * muted once the replay bar took playback back, its dot grey, until a press goes back to live. At
+ * live it has nothing to do, so it is aria-disabled, which the skin shows at half opacity with a
+ * not-allowed cursor: neither here, where it says it is live.
  */
 .uro-player .media-live-button[data-live-edge] {
   border-radius: 999rem;
   background-color: var(--media-live-color);
   color: var(--overlay-foreground);
   box-shadow: 0 0 0.5rem color-mix(in oklch, var(--media-live-color) 55%, transparent);
+  opacity: 1;
+  cursor: default;
 }
 
 .uro-player .media-live-button[data-live-edge]::before {
