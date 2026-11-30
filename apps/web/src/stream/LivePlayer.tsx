@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { readLowLatency, storeLowLatency, storeVolume } from "@/lib/playerPrefs";
 import { applyRememberedVolume, PLAYER_BRAND } from "@/library/playerStyle";
 
+import { LiveRefill } from "./liveRefill";
 import { LiveTimeline } from "./LiveTimeline";
 import { type StatsToggle, streamStats } from "./StreamStats";
 
@@ -43,14 +44,24 @@ export function liveSource(masterUrl: string, o: { native: boolean; low: boolean
  * live skin): the play button and the keys (Space, `k`) do. Its settings menu, which the patch
  * adds to the live skin, has a Stats row, whose panel shows over the picture (`streamStats`), and
  * a Low latency row (on unless turned off, remembered on this browser), which loads the other
- * playlist at that delay.
+ * playlist at that delay; at low latency a stream that runs dry waits for a few seconds to be
+ * buffered, and one making no progress is reloaded (`LiveRefill`).
  */
 export function LivePlayer(p: { view: StreamView; native: boolean; stats: StatsToggle }) {
   const video = useRef<HTMLVideoElement>(null);
+  const [low, setLow] = useState(readLowLatency);
+  // Bumped to reload the player when a low-latency stream makes no progress at all.
+  const [reloads, setReloads] = useState(0);
   useEffect(() => {
     applyRememberedVolume(video.current);
-  }, []);
-  const [low, setLow] = useState(readLowLatency);
+  }, [reloads]);
+  useEffect(() => {
+    const media = video.current;
+    if (media === null || !low || p.native) return;
+    return new LiveRefill(media, () => {
+      setReloads((n) => n + 1);
+    }).start();
+  }, [low, p.native, reloads]);
   const lowLatency = p.native
     ? null
     : {
@@ -62,7 +73,7 @@ export function LivePlayer(p: { view: StreamView; native: boolean; stats: StatsT
       };
   const { settings, overlay } = streamStats(p.view, p.stats, lowLatency);
   return (
-    <LiveVideoPlayer>
+    <LiveVideoPlayer key={reloads}>
       <LiveTimelineSlot.Provider value={<LiveTimeline />}>
         <LiveSettingsSlot.Provider value={settings}>
           <NeutralLiveVideoSkin

@@ -123,22 +123,23 @@ describe("holdBackFor", () => {
       [0, 0.01, 0.02].map((d) => new Date(1_000_000 + (i * every + d) * 1000)),
     ).flat();
 
-  it("plays two bursts' spacing and a part target behind: the source's segments come whole", () => {
+  it("plays a burst's spacing and a part target behind: the source's segments come whole", () => {
     // Twitch's 2 s segments come every 2 s, each three pieces at once.
-    expect(holdBackFor(bursts(2, 10))).toBe(5);
+    expect(holdBackFor(bursts(2, 10))).toBe(3);
     // A 5 s source.
-    expect(holdBackFor(bursts(5, 6))).toBe(11);
+    expect(holdBackFor(bursts(5, 6))).toBe(6);
   });
 
   it("isn't thrown by one late burst", () => {
     const late = bursts(2, 10).map((d, i) => (i >= 15 ? new Date(d.getTime() + 3700) : d));
-    expect(holdBackFor(late)).toBe(5);
+    expect(holdBackFor(late)).toBe(3);
   });
 
-  it("stays at least three part targets, and 5 s until bursts say otherwise", () => {
-    expect(holdBackFor(bursts(0.5, 20))).toBe(3);
-    expect(holdBackFor(bursts(2, 1))).toBe(5);
-    expect(holdBackFor([])).toBe(5);
+  it("stays at least the two part targets HLS asks, and 3 s until bursts say otherwise", () => {
+    expect(holdBackFor(bursts(0.5, 20))).toBe(2);
+    expect(holdBackFor(bursts(1, 20))).toBe(2);
+    expect(holdBackFor(bursts(2, 1))).toBe(3);
+    expect(holdBackFor([])).toBe(3);
   });
 });
 

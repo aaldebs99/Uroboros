@@ -8,7 +8,7 @@ export const PART_TARGET = 1;
 /** How long a held low-latency playlist request waits for the piece it asks for: three targets. */
 export const PART_HOLD_BACK = 3 * PART_TARGET;
 /** How far behind its newest piece a player plays before the pieces' bursts say, and at most. */
-const DEFAULT_HOLD_BACK = 5;
+const DEFAULT_HOLD_BACK = 3;
 const MAX_HOLD_BACK = 12;
 /** Pieces stored this close together came at once: one of the source's segments. */
 const BURST_GAP = 0.25;
@@ -17,10 +17,10 @@ const BURST_GAP = 0.25;
  * How far behind its newest piece a low-latency playlist is played (PART-HOLD-BACK), from when its
  * last pieces were stored: the source's segments come whole (Twitch's every 2 s, each about three
  * pieces at once), so a player closer than the spacing between those bursts runs dry before the
- * next. Twice that spacing (the 80th percentile, so one late burst doesn't move it) and a part
- * target: hls.js counts a playlist's age as the edge moving on, so it starts up to one burst closer
- * than this, and the next must come before what it has runs out. In quarter seconds; never under
- * the three part targets HLS asks, and 5 s until there are bursts enough to say.
+ * next. That spacing (the 80th percentile, so one late burst doesn't move it) and a part target:
+ * 3 s on Twitch, 2 s for a source of 1 s segments. A late burst can still run a player dry; the
+ * page then waits for a few seconds to be buffered before it goes on (`LiveRefill`). In quarter
+ * seconds; never under the two part targets HLS requires, and 3 s until there are bursts to say.
  */
 export function holdBackFor(storedAt: readonly Date[]): number {
   const times = storedAt.map((d) => d.getTime() / 1000).sort((a, b) => a - b);
@@ -29,7 +29,7 @@ export function holdBackFor(storedAt: readonly Date[]): number {
   if (spacings.length < 2) return DEFAULT_HOLD_BACK;
   const sorted = [...spacings].sort((a, b) => a - b);
   const typical = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.8))] ?? 0;
-  const raw = Math.max(3 * PART_TARGET, 2 * typical + PART_TARGET);
+  const raw = Math.max(2 * PART_TARGET, typical + PART_TARGET);
   return Math.min(MAX_HOLD_BACK, Math.round(raw * 4) / 4);
 }
 
