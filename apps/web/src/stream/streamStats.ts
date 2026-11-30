@@ -1,6 +1,6 @@
 import type { StreamMode, StreamView } from "@uroboros/contract";
 
-import { STREAM_QUALITY_LABELS } from "./qualities";
+import { playingLabel } from "./streamQualities";
 
 /**
  * The words of a stream's Stats panel (docs/streams.md) that the page knows rather than reads off
@@ -12,10 +12,10 @@ const MODES: Record<StreamMode, string> = {
   on_demand: "Video on demand",
 };
 
-/** How a stream plays, the panel's first line: live or on demand, at the quality picked. */
-export function streamPlayback(view: Pick<StreamView, "mode" | "quality">): string {
+/** How a stream plays, the panel's first line: live or on demand, at the quality it plays. */
+export function streamPlayback(view: Pick<StreamView, "mode" | "quality" | "offers">): string {
   const kind = view.mode === null ? "Stream" : MODES[view.mode];
-  return `${kind} · ${STREAM_QUALITY_LABELS[view.quality]}`;
+  return `${kind} · ${playingLabel(view)}`;
 }
 
 /**

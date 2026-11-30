@@ -276,7 +276,7 @@ export function VideoOutcome({ check, onBack, onDone }: OutcomeProps) {
 
 const FAILED: Record<"not_a_stream" | "unsupported" | "failed", string> = {
   not_a_stream: "This link is a playlist, or a page that isn't a stream: open one of its videos.",
-  unsupported: "This stream can't be played at the quality picked.",
+  unsupported: "This stream has no version this browser can play.",
   failed: "This link couldn't be checked.",
 };
 

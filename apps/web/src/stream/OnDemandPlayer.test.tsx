@@ -42,7 +42,15 @@ function renderPeriod(
     period,
     pulled: { startS: period.fromS, endS: pulledTo },
   });
-  render(<OnDemandPlayer view={view} native={false} onJump={() => undefined} stats={stats} />);
+  render(
+    <OnDemandPlayer
+      view={view}
+      native={false}
+      onJump={() => undefined}
+      stats={stats}
+      quality={null}
+    />,
+  );
   return screen.getByTestId("player");
 }
 
@@ -97,6 +105,38 @@ describe("OnDemandPlayer", () => {
     expect(seen.props?.seek).toBeNull();
   });
 
+  it("has the source's qualities in its settings menu, a switch going on from where it plays", () => {
+    const onSwitch = vi.fn();
+    const options = [
+      { value: "1080", label: "1080p60", videoCodecs: [] },
+      { value: "720", label: "720p", videoCodecs: [] },
+    ];
+    const view = streamView({
+      mode: "on_demand",
+      duration: 3600,
+      period: { n: 1, startS: 597.5, fromS: 600 },
+      pulled: { startS: 600, endS: 630 },
+    });
+    render(
+      <OnDemandPlayer
+        view={view}
+        native={false}
+        onJump={() => undefined}
+        stats={OFF}
+        quality={{ value: "1080", options, onSwitch }}
+      />,
+    );
+    const settings = seen.props?.settings as ReactElement<{
+      quality: { value: string; options: unknown[]; onChange: (v: string) => void } | null;
+    }>;
+    expect(settings.props.quality?.value).toBe("1080");
+    expect(settings.props.quality?.options).toEqual(options);
+    act(() => {
+      settings.props.quality?.onChange("720");
+    });
+    expect(onSwitch).toHaveBeenCalledWith(options[1], 600);
+  });
+
   it("has a Stats row in its settings menu, and the panel over the picture while it is on", () => {
     const set = vi.fn();
     renderPeriod({ n: 0, startS: 0, fromS: 0 }, 30, { on: false, set });
@@ -110,7 +150,7 @@ describe("OnDemandPlayer", () => {
   it("shows how the stream plays and its parts' downloads in the Stats panel", () => {
     renderPeriod({ n: 0, startS: 0, fromS: 0 }, 30, { on: true, set: () => undefined });
     const panel = seen.props?.overlay as ReactElement<{ playback: string; segments: string }>;
-    expect(panel.props.playback).toBe("Video on demand · Best up to 1080p");
+    expect(panel.props.playback).toBe("Video on demand · 1080p");
     expect(panel.props.segments).toBe("/api/streams/0190a3f2-7c1e-7000-8000-0000000000d1");
   });
 });

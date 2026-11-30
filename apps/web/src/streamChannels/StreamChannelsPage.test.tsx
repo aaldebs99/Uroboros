@@ -112,7 +112,7 @@ describe("StreamChannelsPage", () => {
     });
   });
 
-  it("changes one's name, quality and rate in Edit", async () => {
+  it("changes one's name and rate in Edit, and has no quality to pick", async () => {
     const calls = fakeApi({
       "GET /api/stream-channels": () => Response.json([streamChannel()]),
       [`PATCH /api/stream-channels/${ID}`]: () => Response.json(streamChannel({ name: "Renamed" })),
@@ -123,7 +123,7 @@ describe("StreamChannelsPage", () => {
     const name = within(dialog).getByRole("textbox", { name: "Name" });
     await userEvent.clear(name);
     await userEvent.type(name, "Renamed");
-    await userEvent.selectOptions(within(dialog).getByRole("combobox", { name: "Quality" }), "720");
+    expect(within(dialog).queryByRole("combobox", { name: "Quality" })).not.toBeInTheDocument();
     await userEvent.selectOptions(
       within(dialog).getByRole("combobox", { name: "Check if it's live" }),
       "Every hour",
@@ -132,7 +132,6 @@ describe("StreamChannelsPage", () => {
     await waitFor(() => {
       expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({
         name: "Renamed",
-        quality: "720",
         checkMinutes: 60,
         notify: true,
       });
@@ -186,16 +185,18 @@ function app(path: string, routes: Record<string, Handler>) {
 }
 
 describe("watching a saved channel", () => {
-  it("starts it once at its quality, and puts the stream's page in its place", async () => {
+  it("starts it once, at the best available, and puts the stream's page in its place", async () => {
     const { calls, router } = app(`/streams/${ID}/watch`, {
-      "GET /api/stream-channels": () => Response.json([streamChannel({ quality: "720" })]),
+      "GET /api/stream-channels": () => Response.json([streamChannel()]),
       [`POST /api/stream-channels/${ID}/watch`]: () =>
         Response.json(streamView({ id: VIEW }), { status: 201 }),
     });
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`/stream/${VIEW}`);
     });
-    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+    expect(calls.filter((c) => c.method === "POST")).toEqual([
+      expect.objectContaining({ body: { videoCodecs: [] } }),
+    ]);
     expect(router.history.length).toBe(1);
   });
 

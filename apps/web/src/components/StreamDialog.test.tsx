@@ -11,8 +11,8 @@ import { fakeApi, type Handler } from "../test/fakeApi";
 import { CHECK_ID, streamChannel, streamCheck, streamView } from "../test/streams";
 
 /**
- * "Stream a link" (docs/streams.md#checking-a-link): the Add menu's Stream, a link and a quality,
- * checked first, then watched, its channel saved, or what else it can be.
+ * "Stream a link" (docs/streams.md#checking-a-link): the Add menu's Stream, a link checked first,
+ * then watched, its channel saved, or what else it can be.
  */
 
 vi.mock("@/stream/LivePlayer", () => ({ LivePlayer: () => <div data-testid="live-player" /> }));
@@ -65,16 +65,10 @@ async function openStream() {
   return screen.findByRole("dialog", { name: "Stream a link" });
 }
 
-/** Pastes `url` (at `quality`, if said) and asks for it. */
-async function paste(url = "https://www.twitch.tv/somebody", quality?: string) {
+/** Pastes `url` and asks for it. */
+async function paste(url = "https://www.twitch.tv/somebody") {
   const dialog = await openStream();
   await userEvent.type(within(dialog).getByRole("textbox", { name: "Link" }), url);
-  if (quality !== undefined) {
-    await userEvent.selectOptions(
-      within(dialog).getByRole("combobox", { name: "Quality" }),
-      quality,
-    );
-  }
   await userEvent.click(within(dialog).getByRole("button", { name: "Stream" }));
   return dialog;
 }
@@ -88,12 +82,11 @@ afterEach(() => {
 });
 
 describe("StreamDialog", () => {
-  it("checks the link at the quality picked, then just watches a live stream", async () => {
+  it("checks the link, then just watches a live stream", async () => {
     const { calls, router } = setup({ outcome: "live", channel: CHANNEL, title: "On air" });
-    const dialog = await paste("https://www.twitch.tv/somebody", "720");
+    const dialog = await paste("https://www.twitch.tv/somebody");
     expect(sent(calls, "POST", "/api/stream-checks")).toEqual({
       url: "https://www.twitch.tv/somebody",
-      quality: "720",
       // jsdom can't say what it decodes: H.264 alone.
       videoCodecs: [],
     });
@@ -199,18 +192,10 @@ describe("StreamDialog", () => {
     expect(within(dialog).getByRole("textbox", { name: "Link" })).toBeInTheDocument();
   });
 
-  it("offers the best available first and picks it, then 1080p down to audio alone", async () => {
+  it("asks for a link alone: a stream starts at the best available, switched in its player", async () => {
     setup(null);
-    await openStream();
-    const quality = screen.getByRole("combobox", { name: "Quality" });
-    expect(quality).toHaveValue("best");
-    expect([...quality.querySelectorAll("option")].map((o) => o.textContent)).toEqual([
-      "Best available",
-      "Best up to 1080p",
-      "720p",
-      "480p",
-      "Audio only",
-    ]);
+    const dialog = await openStream();
+    expect(within(dialog).queryByRole("combobox")).not.toBeInTheDocument();
   });
 
   it("adds https:// to a link typed without it, and asks for a web link before sending", async () => {
@@ -227,7 +212,6 @@ describe("StreamDialog", () => {
     await waitFor(() => {
       expect(sent(calls, "POST", "/api/stream-checks")).toEqual({
         url: "https://twitch.tv/x",
-        quality: "best",
         videoCodecs: [],
       });
     });

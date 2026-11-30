@@ -30,13 +30,10 @@ const PROBES: Record<Other, Record<Height, { codecs: string; bitrate: number }>>
 };
 
 /** The tallest video a quality takes (the best available reaches 4K); null for audio alone. */
-const TOP: Record<StreamQuality, number | null> = {
-  best: 2160,
-  "1080": 1080,
-  "720": 720,
-  "480": 480,
-  audio: null,
-};
+function topOf(quality: StreamQuality): number | null {
+  if (quality === "audio") return null;
+  return quality === "best" ? 2160 : Number(quality);
+}
 
 /**
  * Whether this browser decodes `codec` smoothly at `height` (60 fps), as MediaCapabilities says
@@ -67,9 +64,12 @@ export async function decodesSmoothly(codec: StreamVideoCodec, height: number): 
   }
 }
 
-/** The codecs beyond H.264 this browser decodes smoothly at the quality's tallest height. */
+/**
+ * The codecs beyond H.264 this browser decodes smoothly at the quality's tallest height: a stream
+ * starting at the best available asks at 2160p, a switch at the height it goes to.
+ */
 export async function smoothVideoCodecs(quality: StreamQuality): Promise<StreamVideoCodec[]> {
-  const height = TOP[quality];
+  const height = topOf(quality);
   if (height === null) return [];
   const others: Other[] = ["av1", "vp9"];
   const smooth = await Promise.all(others.map((c) => decodesSmoothly(c, height)));

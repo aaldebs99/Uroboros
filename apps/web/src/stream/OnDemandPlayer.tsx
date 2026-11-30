@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { Player } from "@/library/Player";
 
+import { type QualityMenu, qualityRows } from "./streamQualities";
 import { type StatsToggle, streamStats } from "./StreamStats";
 import { StreamTime, StreamTimeline } from "./StreamTimeline";
 
@@ -18,13 +19,15 @@ const nothing = () => undefined;
  * its first part starts at the keyframe before, whose seconds of video have no sound. The pull runs
  * far ahead, and hls.js reads a playlist with no end only once a part, so a pulled spot past the
  * player's copy reloads the player there rather than seeking (it would be held at the copy's end).
- * Its settings menu has a Stats row, whose panel shows over the picture (`streamStats`).
+ * Its settings menu has the Quality submenu where the source offers more than one, a switch going
+ * on from where it plays, and a Stats row, whose panel shows over the picture (`streamStats`).
  */
 export function OnDemandPlayer(p: {
   view: StreamView;
   native: boolean;
   onJump: (at: number) => void;
   stats: StatsToggle;
+  quality: QualityMenu | null;
 }) {
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const start = p.view.period?.startS ?? 0;
@@ -43,7 +46,8 @@ export function OnDemandPlayer(p: {
       ? offset() + video.seekable.end(video.seekable.length - 1)
       : Number.NEGATIVE_INFINITY;
   const duration = p.view.duration ?? Math.max(position, p.view.pulled?.endS ?? 0);
-  const { settings, overlay } = streamStats(p.view, p.stats);
+  const rows = qualityRows(p.quality, () => position);
+  const { settings, overlay } = streamStats(p.view, p.stats, null, rows);
   return (
     <Player
       key={reload?.n ?? 0}

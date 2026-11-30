@@ -1,28 +1,26 @@
 import type { StreamVideoCodec, StreamView } from "@uroboros/contract";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { CircleAlert, CircleStop, Clock, LoaderCircle } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 
 import { ApiError, errorText } from "@/api/client";
-import {
-  jumpStream,
-  leaveStream,
-  startStream,
-  streamErrorText,
-  streamKey,
-  useStream,
-} from "@/api/streams";
+import { leaveStream, startStream, streamErrorText, useStream } from "@/api/streams";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
-import { notify } from "@/components/ui/sonner";
-import { formatDuration } from "@/downloads/format";
 import { hasNativeHls } from "@/library/playable";
 import { Suggestions } from "@/library/Suggestions";
 import { WatchBack } from "@/library/WatchBack";
 
+import { type StreamChange, useSettled, useStreamChange } from "./streamChange";
+import {
+  currentQuality,
+  type QualityMenu,
+  type QualityOption,
+  useQualityOptions,
+} from "./streamQualities";
 import type { StatsToggle } from "./StreamStats";
 import { decodesSmoothly } from "./videoCodecs";
 
@@ -57,11 +55,11 @@ function Waiting({ text }: { text: string }) {
   );
 }
 
-/** Starts the same link again as a new stream, and opens it. */
+/** Starts the same link again as a new stream (at the best available), and opens it. */
 function useStartAgain(view: StreamView) {
   const navigate = useNavigate();
   return useMutation({
-    mutationFn: () => startStream({ url: view.url, quality: view.quality }),
+    mutationFn: () => startStream({ url: view.url }),
     onSuccess: (next) => {
       void navigate({ to: "/stream/$viewId", params: { viewId: next.id } });
     },
@@ -137,65 +135,45 @@ function Badges({ view }: { view: StreamView }) {
   return view.state === "ended" ? <Badge tone="muted">Ended</Badge> : null;
 }
 
-interface Jumping {
-  at: number;
-  /** The period playing when it was asked for: another one playing means it landed. */
-  from: number;
-}
-
-/** A video on demand's jump: sent, and shown until the new period plays, or why it failed. */
-function useJump(id: string) {
-  const client = useQueryClient();
-  const [jumping, setJumping] = useState<Jumping | null>(null);
-  const jump = (at: number, from: number) => {
-    setJumping({ at, from });
-    jumpStream(id, at)
-      .then((next) => {
-        client.setQueryData(streamKey(id), next);
-      })
-      .catch((err: unknown) => {
-        setJumping(null);
-        notify.error(streamErrorText(err));
-      });
-  };
-  /** Called with the period playing: the jump is over once it changed. */
-  const settle = (period: number) => {
-    if (jumping !== null && period !== jumping.from) setJumping(null);
-  };
-  return { jumping, jump, settle };
-}
-
-interface JumpProps {
-  jumping: Jumping | null;
+interface ChangeProps {
+  change: StreamChange | null;
   onJump: (at: number) => void;
+  onSwitch: (option: QualityOption, at?: number) => void;
 }
 
-function Playing({ view, jumping, onJump }: { view: StreamView } & JumpProps) {
+/**
+ * The stream's player, with its Quality menu where the source offers more than one, and what a
+ * jump or switch waits on under it.
+ */
+function Playing({ view, change, onJump, onSwitch }: { view: StreamView } & ChangeProps) {
   const native = hasNativeHls();
   // Here rather than in the player, which a video on demand's jump loads again.
   const [statsOn, setStats] = useState(false);
   const stats: StatsToggle = { on: statsOn, set: setStats };
-  if (view.mode === "live") {
-    return <LivePlayer view={view} native={native} stats={stats} />;
-  }
+  const options = useQualityOptions(view.offers);
+  const quality: QualityMenu | null =
+    options.length < 2 ? null : { value: currentQuality(view), options, onSwitch };
   return (
     <div className="grid gap-2">
-      <OnDemandPlayer
-        key={view.period?.n ?? 0}
-        view={view}
-        native={native}
-        onJump={onJump}
-        stats={stats}
-      />
-      {jumping === null ? null : (
-        <p className="text-sm text-muted-foreground">Jumping to {formatDuration(jumping.at)}…</p>
+      {view.mode === "live" ? (
+        <LivePlayer view={view} native={native} stats={stats} quality={quality} />
+      ) : (
+        <OnDemandPlayer
+          key={view.period?.n ?? 0}
+          view={view}
+          native={native}
+          onJump={onJump}
+          stats={stats}
+          quality={quality}
+        />
       )}
+      {change === null ? null : <p className="text-sm text-muted-foreground">{change.text}</p>}
     </div>
   );
 }
 
 /** The stream's player, once this browser is known to decode its video; else why not. */
-function Watchable({ view, ...jump }: { view: StreamView } & JumpProps) {
+function Watchable({ view, ...jump }: { view: StreamView } & ChangeProps) {
   const decodes = useDecodes(view.video);
   if (decodes === null) return <Waiting text="Starting the stream…" />;
   if (!decodes && view.video !== null) return <OtherBrowser view={view} codec={view.video.codec} />;
@@ -207,7 +185,7 @@ function Watchable({ view, ...jump }: { view: StreamView } & JumpProps) {
 }
 
 /** What the page shows for the view's state. */
-function Body({ view, ...jump }: { view: StreamView } & JumpProps) {
+function Body({ view, ...jump }: { view: StreamView } & ChangeProps) {
   switch (view.state) {
     case "probing":
       return <Waiting text="Checking the link…" />;
@@ -276,11 +254,10 @@ function Frame({ children }: { children: ReactNode }) {
  * it.
  */
 export function StreamPage({ viewId }: { viewId: string }) {
-  const { jumping, jump, settle } = useJump(viewId);
-  const stream = useStream(viewId, { fast: jumping !== null });
+  const changes = useStreamChange(viewId);
+  const stream = useStream(viewId, { fast: changes.change !== null });
+  useSettled(changes, stream.data);
   useLeave(viewId);
-  const period = stream.data?.period?.n ?? 0;
-  settle(period);
   if (stream.isPending) {
     return (
       <Frame>
@@ -308,9 +285,12 @@ export function StreamPage({ viewId }: { viewId: string }) {
         <article className="grid min-w-0 content-start gap-4">
           <Body
             view={view}
-            jumping={jumping}
+            change={changes.change}
             onJump={(at) => {
-              jump(at, period);
+              changes.jump(view, at);
+            }}
+            onSwitch={(option, at) => {
+              changes.switchTo(view, option, at);
             }}
           />
           <div className="grid gap-1">

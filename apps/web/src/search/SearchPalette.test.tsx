@@ -359,7 +359,6 @@ describe("the search palette", () => {
     });
     expect(calls.find((c) => c.method === "POST" && c.path === "/api/streams")?.body).toEqual({
       url: BUNNY,
-      quality: "best",
       videoCodecs: [],
     });
     expect(screen.queryByRole("dialog", { name: "Search or download" })).not.toBeInTheDocument();

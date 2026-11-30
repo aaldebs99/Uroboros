@@ -19,6 +19,10 @@ export function streamView(over: Partial<StreamView> = {}): StreamView {
     viewers: 1,
     masterUrl: `/api/streams/${id}/master.m3u8`,
     video: { codec: "h264", height: 1080 },
+    streamId: "0190a3f2-7c1e-7000-8000-0000000000f1",
+    offers: { video: [], audio: false },
+    switching: null,
+    switchError: null,
     error: null,
     ...over,
   };
@@ -31,7 +35,6 @@ export function streamCheck(over: Partial<StreamCheck> = {}): StreamCheck {
   return {
     id: CHECK_ID,
     url: "https://www.twitch.tv/somebody",
-    quality: "best",
     outcome: null,
     title: null,
     thumbnailUrl: null,
@@ -49,7 +52,6 @@ export function streamChannel(over: Partial<StreamChannel> = {}): StreamChannel 
     name: "Somebody",
     site: "twitch",
     liveUrl: "https://www.twitch.tv/somebody",
-    quality: "best",
     checkMinutes: 5,
     notify: true,
     live: {

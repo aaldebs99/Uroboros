@@ -4,19 +4,32 @@ import { streamParts, streamPlayback } from "./streamStats";
 
 /** A stream's Stats panel's own words (docs/streams.md). */
 
+const offers = {
+  video: [
+    { height: 1080, fps: 60, codecs: ["h264" as const] },
+    { height: 720, fps: 30, codecs: ["h264" as const] },
+  ],
+  audio: true,
+};
+
 describe("streamPlayback", () => {
-  it("says live or on demand, and the quality picked as the Stream dialog names it", () => {
-    expect(streamPlayback({ mode: "live", quality: "1080" })).toBe(
-      "Live stream · Best up to 1080p",
+  it("says live or on demand, and the quality it plays as the Quality menu names it", () => {
+    expect(streamPlayback({ mode: "live", quality: "1080", offers })).toBe("Live stream · 1080p60");
+    expect(streamPlayback({ mode: "on_demand", quality: "720", offers })).toBe(
+      "Video on demand · 720p",
     );
-    expect(streamPlayback({ mode: "on_demand", quality: "best" })).toBe(
+    expect(streamPlayback({ mode: "live", quality: "audio", offers })).toBe(
+      "Live stream · Audio only",
+    );
+    expect(streamPlayback({ mode: "on_demand", quality: "best", offers })).toBe(
       "Video on demand · Best available",
     );
-    expect(streamPlayback({ mode: "live", quality: "audio" })).toBe("Live stream · Audio only");
   });
 
   it("says only stream before the probe tells which", () => {
-    expect(streamPlayback({ mode: null, quality: "720" })).toBe("Stream · 720p");
+    expect(
+      streamPlayback({ mode: null, quality: "best", offers: { video: [], audio: false } }),
+    ).toBe("Stream · Best available");
   });
 });
 

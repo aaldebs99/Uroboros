@@ -31,7 +31,7 @@ export function WatchChannel({ channelId }: { channelId: string }) {
   useEffect(() => {
     if (started.current || channel === undefined) return;
     started.current = true;
-    watchChannel(channel.id, channel.quality)
+    watchChannel(channel.id)
       .then((view) =>
         navigate({ to: "/stream/$viewId", params: { viewId: view.id }, replace: true }),
       )

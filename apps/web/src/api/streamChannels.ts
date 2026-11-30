@@ -3,7 +3,6 @@ import {
   StreamChannel,
   type StreamChannelEdit,
   StreamCheck,
-  type StreamQuality,
   type StreamRequest,
   StreamView,
 } from "@uroboros/contract";
@@ -23,11 +22,11 @@ const checkKey = (id: string) => ["api", "stream-checks", id] as const;
 const CHECKING_POLL_MS = 250;
 
 /**
- * Checks a link before watching it, saying which video codecs this browser decodes smoothly at the
- * quality's height, as starting a stream does.
+ * Checks a link before watching it, saying which video codecs this browser decodes smoothly at
+ * 2160p, as starting a stream (at the best available) does.
  */
-export async function checkStream(body: Pick<StreamRequest, "url" | "quality">) {
-  const videoCodecs = await smoothVideoCodecs(body.quality);
+export async function checkStream(body: Pick<StreamRequest, "url">) {
+  const videoCodecs = await smoothVideoCodecs("best");
   return postJson("/api/stream-checks", StreamCheck, { ...body, videoCodecs });
 }
 
@@ -69,8 +68,11 @@ export const removeChannel = (id: string) => deleteJson(`/api/stream-channels/${
 /** Checks a channel now; its list hears when the check is done. */
 export const checkChannelNow = (id: string) => postNoContent(`/api/stream-channels/${id}/check`);
 
-/** Watches a saved channel at its live link and quality: the stream's page says if it isn't live. */
-export async function watchChannel(id: string, quality: StreamQuality) {
-  const videoCodecs = await smoothVideoCodecs(quality);
+/**
+ * Watches a saved channel at its live link, at the best available: the stream's page says if it
+ * isn't live.
+ */
+export async function watchChannel(id: string) {
+  const videoCodecs = await smoothVideoCodecs("best");
   return postJson(`/api/stream-channels/${id}/watch`, StreamView, { videoCodecs });
 }

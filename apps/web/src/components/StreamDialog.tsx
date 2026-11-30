@@ -1,11 +1,11 @@
-import { StreamRequest, type StreamCheck, type StreamQuality } from "@uroboros/contract";
+import { StreamRequest, type StreamCheck } from "@uroboros/contract";
 import { useMutation } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
 import { type SyntheticEvent, useState } from "react";
 
 import { errorText } from "@/api/client";
 import { checkStream, useStreamCheck } from "@/api/streamChannels";
-import { DEFAULT_STREAM_QUALITY, streamErrorText } from "@/api/streams";
+import { streamErrorText } from "@/api/streams";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,8 +15,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, SelectField } from "@/components/ui/field";
-import { STREAM_QUALITIES, STREAM_QUALITY_LABELS } from "@/stream/qualities";
+import { Field } from "@/components/ui/field";
 import {
   FailedOutcome,
   LiveOutcome,
@@ -25,8 +24,9 @@ import {
 } from "@/streamChannels/CheckOutcome";
 
 /**
- * "Stream a link", opened from the Add menu's Stream: a link and a quality, checked first
- * (docs/streams.md#checking-a-link). A live stream is watched, its channel saved to Streams or not;
+ * "Stream a link", opened from the Add menu's Stream: a link, checked first
+ * (docs/streams.md#checking-a-link), and played at the best available, its player's Quality menu
+ * switching it. A live stream is watched, its channel saved to Streams or not;
  * a channel that isn't live is saved, to hear when it goes live; a video is downloaded or streamed
  * on demand, its channel saved too if wanted.
  */
@@ -46,8 +46,7 @@ export function StreamDialog({
       <DialogContent>
         <DialogTitle>Stream a link</DialogTitle>
         <DialogDescription className="sr-only">
-          Paste a link and pick a quality: a live stream's channel can be saved to Streams, to hear
-          when it goes live.
+          Paste a link: a live stream's channel can be saved to Streams, to hear when it goes live.
         </DialogDescription>
         {checkId === null ? (
           <LinkForm onChecked={setCheckId} />
@@ -67,7 +66,6 @@ export function StreamDialog({
 
 function LinkForm({ onChecked }: { onChecked: (checkId: string) => void }) {
   const [url, setUrl] = useState("");
-  const [quality, setQuality] = useState<StreamQuality>(DEFAULT_STREAM_QUALITY);
   const [invalid, setInvalid] = useState(false);
   const check = useMutation({
     mutationFn: checkStream,
@@ -77,7 +75,7 @@ function LinkForm({ onChecked }: { onChecked: (checkId: string) => void }) {
   });
   const onSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const body = StreamRequest.safeParse({ url: url.trim(), quality });
+    const body = StreamRequest.safeParse({ url: url.trim() });
     setInvalid(!body.success);
     if (body.success) check.mutate(body.data);
   };
@@ -103,19 +101,6 @@ function LinkForm({ onChecked }: { onChecked: (checkId: string) => void }) {
           check.reset();
         }}
       />
-      <SelectField
-        label="Quality"
-        value={quality}
-        onChange={(event) => {
-          setQuality(event.target.value as StreamQuality);
-        }}
-      >
-        {STREAM_QUALITIES.map((q) => (
-          <option key={q} value={q}>
-            {STREAM_QUALITY_LABELS[q]}
-          </option>
-        ))}
-      </SelectField>
       <DialogFooter>
         <DialogClose asChild>
           <Button type="button" variant="quiet">

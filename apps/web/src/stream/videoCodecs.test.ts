@@ -45,8 +45,17 @@ describe("smoothVideoCodecs", () => {
     });
   });
 
-  it("asks at a capped quality's own height", async () => {
+  it("asks at a height the source offers, as a switch to it does", async () => {
     const asked = capabilities(() => smooth);
+    await smoothVideoCodecs("1440");
+    expect(asked).toHaveBeenCalledWith({
+      type: "media-source",
+      video: expect.objectContaining({
+        contentType: 'video/mp4; codecs="av01.0.12M.08"',
+        width: 2560,
+        height: 1440,
+      }) as unknown,
+    });
     await smoothVideoCodecs("720");
     expect(asked).toHaveBeenCalledWith({
       type: "media-source",

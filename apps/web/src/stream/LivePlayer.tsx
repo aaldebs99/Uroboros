@@ -16,6 +16,7 @@ import { applyRememberedVolume, PLAYER_BRAND } from "@/library/playerStyle";
 
 import { LiveRefill } from "./liveRefill";
 import { LiveTimeline } from "./LiveTimeline";
+import { type QualityMenu, qualityRows } from "./streamQualities";
 import { type StatsToggle, streamStats } from "./StreamStats";
 
 /**
@@ -45,23 +46,31 @@ export function liveSource(masterUrl: string, o: { native: boolean; low: boolean
  * adds to the live skin, has a Stats row, whose panel shows over the picture (`streamStats`), and
  * a Low latency row (on unless turned off, remembered on this browser), which loads the other
  * playlist at that delay; at low latency a stream that runs dry waits for a few seconds to be
- * buffered, and one making no progress is reloaded (`LiveRefill`).
+ * buffered, and one making no progress is reloaded (`LiveRefill`). Its Quality submenu, where the
+ * source offers more than one, moves the view to the pull at another height: the player loads
+ * again on that pull (`streamId`) once it has a part, at its live edge.
  */
-export function LivePlayer(p: { view: StreamView; native: boolean; stats: StatsToggle }) {
+export function LivePlayer(p: {
+  view: StreamView;
+  native: boolean;
+  stats: StatsToggle;
+  quality: QualityMenu | null;
+}) {
   const video = useRef<HTMLVideoElement>(null);
   const [low, setLow] = useState(readLowLatency);
   // Bumped to reload the player when a low-latency stream makes no progress at all.
   const [reloads, setReloads] = useState(0);
+  const pull = p.view.streamId ?? "";
   useEffect(() => {
     applyRememberedVolume(video.current);
-  }, [reloads]);
+  }, [reloads, pull]);
   useEffect(() => {
     const media = video.current;
     if (media === null || !low || p.native) return;
     return new LiveRefill(media, () => {
       setReloads((n) => n + 1);
     }).start();
-  }, [low, p.native, reloads]);
+  }, [low, p.native, reloads, pull]);
   const lowLatency = p.native
     ? null
     : {
@@ -71,9 +80,9 @@ export function LivePlayer(p: { view: StreamView; native: boolean; stats: StatsT
           setLow(!low);
         },
       };
-  const { settings, overlay } = streamStats(p.view, p.stats, lowLatency);
+  const { settings, overlay } = streamStats(p.view, p.stats, lowLatency, qualityRows(p.quality));
   return (
-    <LiveVideoPlayer key={reloads}>
+    <LiveVideoPlayer key={`${pull}:${String(reloads)}`}>
       <LiveTimelineSlot.Provider value={<LiveTimeline />}>
         <LiveSettingsSlot.Provider value={settings}>
           <NeutralLiveVideoSkin

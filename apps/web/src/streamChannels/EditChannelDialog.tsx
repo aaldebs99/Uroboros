@@ -1,4 +1,4 @@
-import type { StreamChannel, StreamQuality } from "@uroboros/contract";
+import type { StreamChannel } from "@uroboros/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type SyntheticEvent, useState } from "react";
 
@@ -13,13 +13,14 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { SelectField } from "@/components/ui/field";
 import { notify } from "@/components/ui/sonner";
-import { STREAM_QUALITIES, STREAM_QUALITY_LABELS } from "@/stream/qualities";
 
 import { type ChannelChoices, SaveFields } from "./SaveFields";
 
-/** A saved stream channel's Edit: its name, the quality it plays at, how often it is checked, and notifications. */
+/**
+ * A saved stream channel's Edit: its name, how often it is checked, and notifications. Its stream
+ * starts at the best available, switched in the player.
+ */
 export function EditChannelDialog({
   channel,
   onOpenChange,
@@ -33,9 +34,8 @@ export function EditChannelDialog({
     checkMinutes: channel.checkMinutes,
     notify: channel.notify,
   });
-  const [quality, setQuality] = useState<StreamQuality>(channel.quality);
   const save = useMutation({
-    mutationFn: () => editChannel(channel.id, { ...choices, name: choices.name.trim(), quality }),
+    mutationFn: () => editChannel(channel.id, { ...choices, name: choices.name.trim() }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: streamChannelsKey });
       notify.success("Saved", { detail: choices.name.trim() });
@@ -52,7 +52,7 @@ export function EditChannelDialog({
       <DialogContent>
         <DialogTitle>Edit {channel.name}</DialogTitle>
         <DialogDescription className="sr-only">
-          Its name, the quality it plays at, how often it is checked, and notifications.
+          Its name, how often it is checked, and notifications.
         </DialogDescription>
         <form onSubmit={onSubmit} className="grid gap-3.5" noValidate>
           <SaveFields
@@ -60,19 +60,6 @@ export function EditChannelDialog({
             onChange={setChoices}
             nameError={blank ? "Give it a name." : undefined}
           />
-          <SelectField
-            label="Quality"
-            value={quality}
-            onChange={(e) => {
-              setQuality(e.target.value as StreamQuality);
-            }}
-          >
-            {STREAM_QUALITIES.map((q) => (
-              <option key={q} value={q}>
-                {STREAM_QUALITY_LABELS[q]}
-              </option>
-            ))}
-          </SelectField>
           {save.error === null ? null : (
             <p className="text-sm text-destructive">{errorText(save.error)}</p>
           )}

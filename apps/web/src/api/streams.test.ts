@@ -13,6 +13,12 @@ describe("pollIntervalOf", () => {
     expect(pollIntervalOf({ state: "running", mode: "on_demand" }, true)).toBe(250);
   });
 
+  it("asks four times a second while a live switch waits, whoever asked for it", () => {
+    // The page reloaded while it waits: it moves to the new pull the moment that has a part.
+    expect(pollIntervalOf({ state: "running", mode: "live", switching: "480" }, false)).toBe(250);
+    expect(pollIntervalOf({ state: "running", mode: "live", switching: null }, false)).toBe(20_000);
+  });
+
   it("follows a video on demand's pull every 2 s, so a spot pulled since seeks rather than jumps", () => {
     // A pull runs far ahead of playback: 20 s behind, the page took pulled spots for elsewhere.
     expect(pollIntervalOf({ state: "running", mode: "on_demand" }, false)).toBe(2000);

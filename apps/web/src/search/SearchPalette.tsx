@@ -5,7 +5,7 @@ import { LoaderCircle, Search } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { useLibraryLookup } from "@/api/library";
-import { DEFAULT_STREAM_QUALITY, startStream, streamErrorText } from "@/api/streams";
+import { startStream, streamErrorText } from "@/api/streams";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useStartDownload } from "@/downloads/useStartDownload";
 import { YtDlpDetails } from "@/downloads/YtDlpDetails";
@@ -101,13 +101,13 @@ function useMatches(typed: string, link: string | null) {
 }
 
 /**
- * Starts streaming a link at the Stream dialog's default quality and opens its page
+ * Starts streaming a link (at the best available, as every stream starts) and opens its page
  * (docs/streams.md); a refusal (three streams at once) stays with the palette, said.
  */
 function useStartStream(close: () => void) {
   const navigate = useNavigate();
   const begin = useMutation({
-    mutationFn: (url: string) => startStream({ url, quality: DEFAULT_STREAM_QUALITY }),
+    mutationFn: (url: string) => startStream({ url }),
     onSuccess: (view) => {
       close();
       void navigate({ to: "/stream/$viewId", params: { viewId: view.id } });
