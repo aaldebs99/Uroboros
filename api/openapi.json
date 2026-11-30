@@ -4603,6 +4603,9 @@
           "period": {
             "nullable": true,
             "properties": {
+              "fromS": {
+                "type": "number"
+              },
               "n": {
                 "type": "integer"
               },
@@ -4612,7 +4615,8 @@
             },
             "required": [
               "n",
-              "startS"
+              "startS",
+              "fromS"
             ],
             "type": "object"
           },

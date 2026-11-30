@@ -68,9 +68,13 @@ export const StreamView = z
     releaseAt: z.iso.datetime().nullable(),
     /** A video on demand's length in seconds. */
     duration: z.number().nullable(),
-    /** A video on demand's current period: a jump starts a new one where it lands. */
-    period: z.object({ n: z.number().int(), startS: z.number() }).nullable(),
-    /** What has been pulled and is still kept. */
+    /**
+     * A video on demand's current period: a jump starts a new one where it lands. Its parts start
+     * at `startS`, the keyframe at or before `fromS`, where it plays from (a jump's spot, whose
+     * audio starts there).
+     */
+    period: z.object({ n: z.number().int(), startS: z.number(), fromS: z.number() }).nullable(),
+    /** What has been pulled and is still kept: a jump's period from where it plays from. */
     pulled: Span.nullable(),
     /** How many people are watching the stream (a live one is shared). */
     viewers: z.number().int(),

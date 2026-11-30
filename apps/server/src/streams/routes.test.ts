@@ -252,6 +252,22 @@ describe("a stream's playlists and parts", () => {
     expect(noisy.pulled).toEqual({ startS: 0.1, endS: 0.3 });
   });
 
+  it("plays a jump's period from the spot asked for, not the keyframe before it", async () => {
+    // Its audio starts there: only its video goes back to the keyframe.
+    const me = await user();
+    const { viewId } = await watching(me, {
+      mode: "on_demand",
+      periods: [
+        { period: 0, startS: 0, firstN: 0 },
+        { period: 1, kind: "jump", startS: 1797.73, firstN: 3, wantedS: 1800 },
+      ],
+      parts: [...parts(3, 0), { n: 3, period: 1, startS: 1797.73, durationS: 5.5 }],
+    });
+    const view = StreamView.parse(await (await send(me, "GET", `/api/streams/${viewId}`)).json());
+    expect(view.period).toEqual({ n: 1, startS: 1797.73, fromS: 1800 });
+    expect(view.pulled).toEqual({ startS: 1800, endS: 1803.23 });
+  });
+
   it("keeps a video on demand's old period playing until its jump's first part is stored", async () => {
     const me = await user();
     const { viewId } = await watching(me, {

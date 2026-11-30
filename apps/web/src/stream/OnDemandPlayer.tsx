@@ -13,7 +13,8 @@ const nothing = () => undefined;
  * with the video's whole length and time in its controls in place of the skin's own. The player
  * knows only the period's playlist, whose first part may start anywhere on the video's timeline,
  * so its time is mapped onto the video's through the period's start; a spot outside what is
- * pulled jumps (`onJump`).
+ * pulled jumps (`onJump`). A jump's period plays from the spot asked for: its first part starts at
+ * the keyframe before, whose seconds of video have no sound.
  */
 export function OnDemandPlayer(p: {
   view: StreamView;
@@ -22,7 +23,8 @@ export function OnDemandPlayer(p: {
 }) {
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const start = p.view.period?.startS ?? 0;
-  const [position, setPosition] = useState(start);
+  const from = p.view.period?.fromS ?? start;
+  const [position, setPosition] = useState(from);
   const [seek, setSeek] = useState<{ time: number } | null>(null);
   /** The video's time of the player's 0: the period's start, less where its playlist begins. */
   const offset = () => {
@@ -35,7 +37,7 @@ export function OnDemandPlayer(p: {
       src={`${p.view.masterUrl ?? ""}?p=${String(p.view.period?.n ?? 0)}`}
       hls={{ native: p.native }}
       title={p.view.title ?? p.view.url}
-      start={0}
+      start={from - start}
       autoPlay
       seek={seek}
       chapters={NONE}

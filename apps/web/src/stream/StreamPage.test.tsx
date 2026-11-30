@@ -76,7 +76,7 @@ const onDemand = (n: number, startS: number) =>
   streamView({
     mode: "on_demand",
     duration: 3600,
-    period: { n, startS },
+    period: { n, startS, fromS: startS },
     pulled: { startS, endS: startS + 30 },
   });
 
@@ -145,7 +145,7 @@ describe("StreamPage", () => {
       streamView({
         mode: "on_demand",
         duration: 3600,
-        period: { n: 2, startS: 1798 },
+        period: { n: 2, startS: 1798, fromS: 1798 },
         pulled: { startS: 1798, endS: 1830 },
       }),
     );

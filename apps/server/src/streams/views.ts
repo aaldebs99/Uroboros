@@ -130,7 +130,7 @@ export function viewState(row: ViewRow): StreamState {
 /** What has been pulled and is still kept, and the current period: from the stored parts. */
 export interface StreamProgress {
   viewers: number;
-  period: { n: number; startS: number } | null;
+  period: { n: number; startS: number; fromS: number } | null;
   pulled: { startS: number; endS: number } | null;
 }
 

@@ -21,7 +21,7 @@ async function playingPeriod(db: Kysely<Database>, streamId: string) {
     .innerJoin("stream_periods as p", (j) =>
       j.onRef("p.stream_id", "=", "g.stream_id").onRef("p.period", "=", "g.period"),
     )
-    .select(["p.period", "p.start_s", "p.init_period"])
+    .select(["p.period", "p.start_s", "p.init_period", "p.wanted_s"])
     .where("g.stream_id", "=", streamId)
     .where("g.evicted_at", "is", null)
     .orderBy("g.n", "desc")
@@ -64,7 +64,11 @@ export async function playlistParts(
   };
 }
 
-/** Where a view's stream has got to: its current period and what is pulled and kept. */
+/**
+ * Where a view's stream has got to: its current period and what is pulled and kept. A jump's
+ * period plays from the spot asked for: its video starts at the keyframe before it, its audio
+ * there, so what comes before has no sound and counts as not pulled.
+ */
 export async function streamProgress(db: Kysely<Database>, streamId: string, mode: StreamMode) {
   const latest = mode === "on_demand" ? await playingPeriod(db, streamId) : undefined;
   const span = await db
@@ -77,11 +81,24 @@ export async function streamProgress(db: Kysely<Database>, streamId: string, mod
     .where("evicted_at", "is", null)
     .$if(latest !== undefined, (q) => q.where("period", "=", latest?.period ?? -1))
     .executeTakeFirstOrThrow();
+  const wanted = latest?.wanted_s ?? null;
   return {
-    period: latest === undefined ? null : { n: latest.period, startS: latest.start_s },
+    period:
+      latest === undefined
+        ? null
+        : {
+            n: latest.period,
+            startS: latest.start_s,
+            fromS: Math.max(latest.start_s, wanted ?? latest.start_s),
+          },
     pulled:
       span.start === null || span.end === null
         ? null
-        : { startS: micro(span.start), endS: micro(span.end) },
+        : {
+            startS: micro(
+              wanted === null ? span.start : Math.min(Math.max(span.start, wanted), span.end),
+            ),
+            endS: micro(span.end),
+          },
   };
 }
