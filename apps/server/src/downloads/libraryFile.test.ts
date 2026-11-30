@@ -88,14 +88,14 @@ const app = (s: SignedIn, st: MediaStore = store): OpenAPIHono =>
   asUser(createApp({ db: testDb.db, version: "t", logger, store: st }, { webDist: null }), s);
 
 describe("GET /api/library/{id}/file", () => {
-  it("streams the whole file as an attachment named after the title and profile", async () => {
+  it("streams the whole file as an attachment named after the title alone", async () => {
     const res = await app(alice).request(`/api/library/${entryId}/file`);
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("0123456789");
     expect(res.headers.get("content-type")).toBe("video/mp4");
     expect(res.headers.get("accept-ranges")).toBe("bytes");
     expect(res.headers.get("content-disposition")).toBe(
-      `attachment; filename*=UTF-8''${encodeURIComponent("Big Buck Bunny [Best available].mp4")}`,
+      `attachment; filename*=UTF-8''${encodeURIComponent("Big Buck Bunny.mp4")}`,
     );
   });
 

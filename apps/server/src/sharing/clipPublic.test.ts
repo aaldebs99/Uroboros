@@ -2,7 +2,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import { ClipItem, PublicShare, ShareState } from "@uroboros/contract";
+import { ClipItem, PublicShare, SaveClipAnswer, ShareState } from "@uroboros/contract";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
@@ -48,6 +48,22 @@ const appFor = (clipsEnabled = true) =>
 const owner = (): OpenAPIHono => asUser(appFor(), alice);
 const anyone = (clipsEnabled = true): OpenAPIHono => appFor(clipsEnabled);
 
+/** Names Alice's saved clip of 62–90 s of the entry in her Clips. */
+async function nameClip(entryId: string, name: string) {
+  const saved = await owner().request(`/api/library/${entryId}/clips`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ start: 62, end: 90 }),
+  });
+  const clipId = SaveClipAnswer.parse(await saved.json()).clip.id;
+  const renamed = await owner().request(`/api/library/clips/${clipId}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  expect(renamed.status).toBe(200);
+}
+
 /** A finished clip of Alice's, shared by a link; returns its code. */
 async function linked(allowDownload: boolean) {
   const c = await seedClip(t.db, alice.userId, { title: "Holiday", done: { store } });
@@ -91,10 +107,12 @@ describe("a clip's public link", () => {
     expect(await stream.text()).toBe("clip bytes");
     expect((await anyone().request(`/api/public/s/${closed.code}/clip/file`)).status).toBe(404);
     const open = await linked(true);
+    // Alice's own name for the clip stays hers: the link saves it under the video's title.
+    await nameClip(open.entryId, "The beach");
     const file = await anyone().request(`/api/public/s/${open.code}/clip/file`);
     expect(file.status).toBe(200);
-    expect(file.headers.get("content-disposition")).toContain(
-      encodeURIComponent("(clip 1m02s–1m30s).mp4"),
+    expect(file.headers.get("content-disposition")).toBe(
+      `attachment; filename*=UTF-8''${encodeURIComponent("Holiday.mp4")}`,
     );
   });
 

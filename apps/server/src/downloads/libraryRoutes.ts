@@ -253,8 +253,9 @@ export async function serve(
 }
 
 /**
- * Saves an entry's file for `userId`, their own or one shared with them: a presigned redirect, or
- * streamed with range support. The file route and a save link (`library/saveLinks.ts`) both use it.
+ * Saves an entry's file for `userId`, their own or one shared with them, named by its title alone:
+ * a presigned redirect, or streamed with range support. The file route and a save link
+ * (`library/saveLinks.ts`) both use it.
  */
 export async function entryFile(
   c: Context,
@@ -265,10 +266,7 @@ export async function entryFile(
 ) {
   const entry = await visibleEntry(db, { userId }, entryId);
   const ext = extname(entry.storage_key).slice(1) || (entry.container ?? "bin");
-  const title = sanitizeSegment(entry.title ?? entry.video_id);
-  // An upload has no profile to name (nor has a download whose profile went with its owner).
-  const filename =
-    entry.profile_name === null ? `${title}.${ext}` : `${title} [${entry.profile_name}].${ext}`;
+  const filename = `${sanitizeSegment(entry.title ?? entry.video_id)}.${ext}`;
   const url = await store.downloadUrl(entry.storage_key, filename);
   if (url !== null) return c.redirect(url, 302);
   return serve(c, store, entry.storage_key, contentTypeOf(ext), filename);

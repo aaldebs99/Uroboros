@@ -51,17 +51,8 @@ function clock(t: number): string {
   return h > 0 ? `${String(h)}:${two(m)}:${two(s)}` : `${String(m)}:${two(s)}`;
 }
 
-/** A time for a file name, with no colon: `1m02s`, or `1h02m05s` from an hour. */
-function fileClock(t: number): string {
-  const { h, m, s } = parts(t);
-  return h > 0 ? `${String(h)}h${two(m)}m${two(s)}s` : `${String(m)}m${two(s)}s`;
-}
-
 /** A clip's range in words: `1:02–1:30`. */
 export const clipLabel = (r: ClipRange): string => `${clock(r.start)}–${clock(r.end)}`;
-
-/** A clip's range in a file name: `1m02s–1m30s`. */
-export const clipFileLabel = (r: ClipRange): string => `${fileClock(r.start)}–${fileClock(r.end)}`;
 
 /** A copy row's clip, when it is one. */
 export function clipOf(row: {
@@ -73,17 +64,21 @@ export function clipOf(row: {
     : { start: row.clip_start, end: row.clip_end };
 }
 
-/** The name a copy saves as: `<title> (clip 1m02s–1m30s).mp4`, or `<title> (no sponsors).mp4`. */
+/**
+ * The name a copy saves as: a clip under `clip_name` (its owner's name for it in Clips) or else the
+ * video's title, `The beach.mp4`; a copy without sponsors as `<title> (no sponsors).mp4`.
+ */
 export function copyFilename(row: {
   title: string | null;
   video_id: string;
   format: string;
   clip_start: number | null;
   clip_end: number | null;
+  clip_name?: string | null;
 }): string {
-  const clip = clipOf(row);
-  const what = clip === null ? "no sponsors" : `clip ${clipFileLabel(clip)}`;
-  return `${sanitizeSegment(row.title ?? row.video_id)} (${what}).${row.format}`;
+  const title = row.title ?? row.video_id;
+  if (clipOf(row) !== null) return `${sanitizeSegment(row.clip_name ?? title)}.${row.format}`;
+  return `${sanitizeSegment(title)} (no sponsors).${row.format}`;
 }
 
 /** A clip's title where it is shown on its own (a share, a link's preview): `Trip (clip 1:02–1:30)`. */

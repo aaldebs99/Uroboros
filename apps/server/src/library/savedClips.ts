@@ -162,3 +162,21 @@ export async function removeClip(db: Db, userId: string, clipId: string): Promis
     .executeTakeFirst();
   if (done.numDeletedRows === 0n) throw new ApiError("not_found", "no such clip");
 }
+
+/** The person's own name for their saved clip of exactly `range` of the entry, if they gave one. */
+export async function clipNameFor(
+  db: Db,
+  userId: string,
+  entryId: string,
+  range: ClipRange,
+): Promise<string | null> {
+  const row = await db
+    .selectFrom("saved_clips")
+    .select("name")
+    .where("user_id", "=", userId)
+    .where("entry_id", "=", entryId)
+    .where("clip_start", "=", range.start)
+    .where("clip_end", "=", range.end)
+    .executeTakeFirst();
+  return row?.name ?? null;
+}
