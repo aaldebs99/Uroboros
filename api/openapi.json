@@ -357,6 +357,15 @@
         ],
         "type": "object"
       },
+      "ChannelLiveState": {
+        "enum": [
+          "unknown",
+          "offline",
+          "live",
+          "upcoming"
+        ],
+        "type": "string"
+      },
       "ChannelSummary": {
         "properties": {
           "count": {
@@ -1988,6 +1997,12 @@
         ],
         "type": "string"
       },
+      "LiveCheckMinutes": {
+        "maximum": 1440,
+        "minimum": 1,
+        "nullable": true,
+        "type": "integer"
+      },
       "Liveness": {
         "properties": {
           "status": {
@@ -2389,6 +2404,31 @@
         },
         "required": [
           "query"
+        ],
+        "type": "object"
+      },
+      "NewStreamChannel": {
+        "properties": {
+          "checkId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "checkMinutes": {
+            "$ref": "#/components/schemas/LiveCheckMinutes"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "notify": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "checkId",
+          "name"
         ],
         "type": "object"
       },
@@ -4487,6 +4527,116 @@
         ],
         "type": "object"
       },
+      "StreamChannel": {
+        "properties": {
+          "checkMinutes": {
+            "$ref": "#/components/schemas/LiveCheckMinutes"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "failures": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "live": {
+            "properties": {
+              "checkedAt": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string"
+              },
+              "releaseAt": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string"
+              },
+              "since": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string"
+              },
+              "state": {
+                "$ref": "#/components/schemas/ChannelLiveState"
+              },
+              "thumbnailUrl": {
+                "nullable": true,
+                "type": "string"
+              },
+              "title": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "title",
+              "thumbnailUrl",
+              "since",
+              "releaseAt",
+              "checkedAt"
+            ],
+            "type": "object"
+          },
+          "liveUrl": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notify": {
+            "type": "boolean"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/StreamQuality"
+          },
+          "site": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "site",
+          "liveUrl",
+          "quality",
+          "checkMinutes",
+          "notify",
+          "live",
+          "failures",
+          "error",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "StreamChannelEdit": {
+        "properties": {
+          "checkMinutes": {
+            "$ref": "#/components/schemas/LiveCheckMinutes"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "notify": {
+            "type": "boolean"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/StreamQuality"
+          }
+        },
+        "type": "object"
+      },
       "StreamCheck": {
         "properties": {
           "channel": {
@@ -4832,6 +4982,19 @@
           "video",
           "error"
         ],
+        "type": "object"
+      },
+      "StreamWatch": {
+        "properties": {
+          "videoCodecs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StreamVideoCodec"
+            },
+            "maxItems": 3,
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "Subscription": {
@@ -12412,6 +12575,252 @@
         "summary": "Share with these people and groups the caller is in (an empty list stops sharing with people)",
         "tags": [
           "sharing"
+        ]
+      }
+    },
+    "/api/stream-channels": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StreamChannel"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The channels"
+          }
+        },
+        "summary": "The caller's saved stream channels, those live first",
+        "tags": [
+          "streams"
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewStreamChannel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamChannel"
+                }
+              }
+            },
+            "description": "The channel"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such check of the caller's"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "The check found no channel, or the caller saved it already"
+          }
+        },
+        "summary": "Save the channel a checked link belongs to",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/stream-channels/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          }
+        },
+        "summary": "Remove a saved channel",
+        "tags": [
+          "streams"
+        ]
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamChannelEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamChannel"
+                }
+              }
+            },
+            "description": "The channel"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          }
+        },
+        "summary": "Change a saved channel's name, quality, check rate or notifications",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/stream-channels/{id}/check": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Queued"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          }
+        },
+        "summary": "Check now whether a saved channel is live",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/stream-channels/{id}/watch": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamWatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamView"
+                }
+              }
+            },
+            "description": "The stream, probing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "The caller already watches 3 streams"
+          }
+        },
+        "summary": "Watch a saved channel at its live link: the stream's page says if it isn't live",
+        "tags": [
+          "streams"
         ]
       }
     },

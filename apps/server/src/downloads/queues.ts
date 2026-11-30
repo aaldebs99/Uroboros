@@ -5,6 +5,7 @@ import type { Database } from "../db/schema.ts";
 import { JobQueue } from "../jobs/queues.ts";
 import type { Message } from "../push/pusher.ts";
 import type { Urgency } from "../push/sender.ts";
+import type { LiveCheckJob } from "../streamChannels/due.ts";
 import type { CheckJob } from "../subscriptions/queue.ts";
 import type { PlaybackJob } from "../transcode/sessionQueue.ts";
 import type { ProfileArgs } from "./profiles.ts";
@@ -115,6 +116,8 @@ export interface DownloadQueues {
   preview: JobQueue<PreviewJob>;
   /** Streams' pulls (docs/streams.md). */
   stream: JobQueue<StreamPullJob>;
+  /** Saved stream channels' live checks (docs/streams.md#channels). */
+  live: JobQueue<LiveCheckJob>;
 }
 
 /** The producer side of every queue (docs/jobs.md). */
@@ -132,5 +135,6 @@ export function createDownloadQueues(db: Kysely<Database>): DownloadQueues {
     export: new JobQueue<ExportJob>(db, "export"),
     preview: new JobQueue<PreviewJob>(db, "preview"),
     stream: new JobQueue<StreamPullJob>(db, "stream"),
+    live: new JobQueue<LiveCheckJob>(db, "live"),
   };
 }

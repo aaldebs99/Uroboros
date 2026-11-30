@@ -16,6 +16,8 @@ export interface StreamAsk {
   quality: StreamQuality;
   /** Logged with the answer: the view or check it was for. */
   log: Record<string, string>;
+  /** A background check, asked often: its answers are logged at debug. */
+  quiet?: boolean;
 }
 
 export interface Asked {
@@ -25,8 +27,8 @@ export interface Asked {
   outcome: StreamOutcome;
 }
 
-/** The link's probe; yt-dlp's failure is thrown. */
-async function ask(
+/** The link's probe, picking formats as a stream would; yt-dlp's failure is thrown. */
+export async function askStream(
   deps: WorkerDeps,
   a: StreamAsk,
   videoCodecs: readonly StreamVideoCodec[],
@@ -41,10 +43,12 @@ async function ask(
         replay = streamReplay(raw);
       },
     });
-    deps.logger.info({ ...a.log, ms: Date.now() - began }, "a stream's probe answered");
+    const log = a.quiet === true ? deps.logger.debug : deps.logger.info;
+    log.call(deps.logger, { ...a.log, ms: Date.now() - began }, "a stream's probe answered");
     return { info, replay };
   } catch (err) {
-    deps.logger.info({ err, ...a.log }, "a stream's probe failed");
+    const log = a.quiet === true ? deps.logger.debug : deps.logger.info;
+    log.call(deps.logger, { err, ...a.log }, "a stream's probe failed");
     throw err;
   }
 }
@@ -59,13 +63,13 @@ export async function askAndPlan(
   a: StreamAsk,
   allowed: readonly StreamVideoCodec[],
 ): Promise<Asked> {
-  const first = await ask(deps, a, allowed);
+  const first = await askStream(deps, a, allowed);
   const outcome = planStream(first.info, a.quality, allowed);
   const otherLive =
     outcome.kind === "stream" &&
     outcome.mode === "live" &&
     (videoCodecOf(outcome.plan.codecs) ?? "h264") !== "h264";
   if (!otherLive) return { ...first, outcome };
-  const again = await ask(deps, a, ["h264"]);
+  const again = await askStream(deps, a, ["h264"]);
   return { ...again, outcome: planStream(again.info, a.quality, ["h264"]) };
 }

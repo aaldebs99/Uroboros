@@ -1,0 +1,184 @@
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { OpenAPIHono } from "@hono/zod-openapi";
+import { StreamChannel, StreamCheck, StreamView } from "@uroboros/contract";
+import { pino } from "pino";
+import { z } from "zod";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
+import { downloadHarness } from "../../test/downloads.ts";
+import { liveJobs } from "../../test/jobs.ts";
+import { TestDb } from "../../test/testDb.ts";
+import { createApp } from "../api/app.ts";
+import { DEFAULT_LAYOUT } from "../storage/config.ts";
+import { createStore, type MediaStore } from "../storage/index.ts";
+import { type CheckFound, recordCheck } from "../streams/checks.ts";
+import type { PendingStream } from "../streams/link.ts";
+import { liveCheckKey } from "./due.ts";
+
+/** A person's saved stream channels (docs/streams.md#channels). */
+
+const logger = pino({ level: "silent" });
+let t: TestDb;
+let h: Awaited<ReturnType<typeof downloadHarness>>;
+let store: MediaStore;
+let n = 0;
+
+beforeAll(async () => {
+  t = await TestDb.create();
+  h = await downloadHarness(t.db);
+  store = createStore({
+    kind: "filesystem",
+    root: await mkdtemp(join(tmpdir(), "uroboros-channels-")),
+    layout: DEFAULT_LAYOUT,
+  });
+});
+afterAll(async () => {
+  await h.close();
+  await t.close();
+});
+
+const app = (s: SignedIn): OpenAPIHono =>
+  asUser(
+    createApp({ db: t.db, version: "t", logger, store, downloads: h.ctx }, { webDist: null }),
+    s,
+  );
+const user = () => signedIn(t.db, { username: `ch${String(++n)}` });
+const send = (s: SignedIn, method: string, path: string, json?: unknown) =>
+  app(s).request(path, {
+    method,
+    headers: { "content-type": "application/json" },
+    ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+  });
+
+const somebody = (login: string) => ({
+  key: `twitch:${login}`,
+  aliases: [],
+  site: "twitch",
+  name: login,
+  liveUrl: `https://www.twitch.tv/${login}`,
+});
+const pending = (videoId: string) =>
+  ({ mode: "live", quality: "720", videoId }) as unknown as PendingStream;
+
+/** A check of `s`'s, as its probe found `f`. */
+async function checked(s: SignedIn, f: CheckFound): Promise<string> {
+  const res = await send(s, "POST", "/api/stream-checks", {
+    url: "https://www.twitch.tv/x",
+    quality: "720",
+  });
+  const { id } = StreamCheck.parse(await res.json());
+  await recordCheck(t.db, id, f);
+  return id;
+}
+
+async function saved(s: SignedIn, login: string, f: Partial<CheckFound> = {}) {
+  const checkId = await checked(s, { outcome: "offline", channel: somebody(login), ...f });
+  const res = await send(s, "POST", "/api/stream-channels", { checkId, name: `My ${login}` });
+  expect(res.status).toBe(201);
+  return StreamChannel.parse(await res.json());
+}
+
+const rowOf = (id: string) =>
+  t.db.selectFrom("stream_channels").selectAll().where("id", "=", id).executeTakeFirstOrThrow();
+
+describe("saving a channel", () => {
+  it("saves a live check's channel, its person told of that broadcast already", async () => {
+    const me = await user();
+    const ch = await saved(me, "live1", {
+      outcome: "live",
+      title: "Live now",
+      pending: pending("b1"),
+    });
+    expect(ch).toMatchObject({
+      name: "My live1",
+      site: "twitch",
+      liveUrl: "https://www.twitch.tv/live1",
+      quality: "720",
+      checkMinutes: 5,
+      notify: true,
+      live: { state: "live", title: "Live now" },
+    });
+    const row = await rowOf(ch.id);
+    expect(row).toMatchObject({ live_video_id: "b1", notified_video_id: "b1" });
+    // Its first check comes within its first interval.
+    expect(row.next_check_at?.getTime()).toBeLessThanOrEqual(Date.now() + 5 * 60_000);
+  });
+
+  it("saves it once, finds no channel to save in a playlist, and only from the caller's checks", async () => {
+    const me = await user();
+    await saved(me, "once");
+    const again = await checked(me, { outcome: "live", channel: somebody("once") });
+    expect(
+      StreamCheck.parse(await (await send(me, "GET", `/api/stream-checks/${again}`)).json()).channel
+        ?.savedId,
+    ).not.toBeNull();
+    const twice = await send(me, "POST", "/api/stream-channels", { checkId: again, name: "x" });
+    expect(twice.status).toBe(409);
+    const none = await checked(me, { outcome: "not_a_stream" });
+    expect(
+      (await send(me, "POST", "/api/stream-channels", { checkId: none, name: "x" })).status,
+    ).toBe(409);
+    const theirs = await checked(await user(), { outcome: "offline", channel: somebody("theirs") });
+    expect(
+      (await send(me, "POST", "/api/stream-channels", { checkId: theirs, name: "x" })).status,
+    ).toBe(404);
+  });
+});
+
+describe("a person's channels", () => {
+  it("lists the caller's alone, those live first", async () => {
+    const me = await user();
+    await saved(me, "aaa");
+    await saved(me, "zzz", { outcome: "live", pending: pending("z") });
+    await saved(await user(), "other");
+    const list = z
+      .array(StreamChannel)
+      .parse(await (await send(me, "GET", "/api/stream-channels")).json());
+    expect(list.map((c) => c.name)).toEqual(["My zzz", "My aaa"]);
+  });
+
+  it("changes a channel's name, quality, rate and notifications; Off checks it never", async () => {
+    const me = await user();
+    const ch = await saved(me, "edited");
+    const res = await send(me, "PATCH", `/api/stream-channels/${ch.id}`, {
+      name: "Renamed",
+      quality: "480",
+      checkMinutes: null,
+      notify: false,
+    });
+    expect(StreamChannel.parse(await res.json())).toMatchObject({
+      name: "Renamed",
+      quality: "480",
+      checkMinutes: null,
+      notify: false,
+    });
+    expect((await rowOf(ch.id)).next_check_at).toBeNull();
+    expect(
+      (await send(await user(), "PATCH", `/api/stream-channels/${ch.id}`, { name: "x" })).status,
+    ).toBe(404);
+  });
+
+  it("checks one now, and removes one with its waiting check", async () => {
+    const me = await user();
+    const ch = await saved(me, "checked");
+    expect((await send(me, "POST", `/api/stream-channels/${ch.id}/check`)).status).toBe(202);
+    expect((await liveJobs(t.db, "live")).map((j) => j.key)).toContain(liveCheckKey(ch.id));
+    expect((await send(await user(), "DELETE", `/api/stream-channels/${ch.id}`)).status).toBe(404);
+    expect((await send(me, "DELETE", `/api/stream-channels/${ch.id}`)).status).toBe(204);
+    expect((await liveJobs(t.db, "live")).map((j) => j.key)).not.toContain(liveCheckKey(ch.id));
+  });
+
+  it("watches one at its live link and quality", async () => {
+    const me = await user();
+    const ch = await saved(me, "watched");
+    const res = await send(me, "POST", `/api/stream-channels/${ch.id}/watch`, {});
+    expect(res.status).toBe(201);
+    expect(StreamView.parse(await res.json())).toMatchObject({
+      state: "probing",
+      url: "https://www.twitch.tv/watched",
+      quality: "720",
+    });
+  });
+});

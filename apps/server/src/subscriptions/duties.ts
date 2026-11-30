@@ -9,11 +9,13 @@ import { sweepUploads, UPLOAD_SWEEP_EVERY_MS } from "../uploads/sweep.ts";
 import { EXPORT_SWEEP_EVERY_MS, sweepExports } from "../exports/sweep.ts";
 import { PREVIEW_SWEEP_EVERY_MS, sweepPreviews } from "../previews/sweep.ts";
 import { reconcileStreams, STREAM_DUTY_EVERY_MS } from "../streams/duties.ts";
+import { checkDueChannels, LIVE_DUE_EVERY_MS } from "../streamChannels/due.ts";
 import { checkDueSubscriptions, DUE_EVERY_MS } from "./due.ts";
 import { applyRetention, RETENTION_EVERY_MS } from "./retention.ts";
 
 /**
- * The leader's automation duties: queue due checks every few seconds, apply retention hourly, run the reaper
+ * The leader's automation duties: queue due checks (subscriptions' and saved stream channels' live
+ * checks) every few seconds, apply retention hourly, run the reaper
  * every 15 minutes, measure stored files without a size every minute (docs/library.md "Stats"),
  * and look after playback sessions (lost runs, abandoned and ended sessions), streams (lost pulls
  * and probes, unwatched and ended streams),
@@ -29,6 +31,12 @@ export function automationDuties(
     "due checks",
     DUE_EVERY_MS,
     () => checkDueSubscriptions(ctx),
+    ctx.logger,
+  );
+  const live = periodicDuty(
+    "live checks",
+    LIVE_DUE_EVERY_MS,
+    () => checkDueChannels(ctx),
     ctx.logger,
   );
   const retention = periodicDuty(
@@ -99,6 +107,7 @@ export function automationDuties(
   return async (signal: AbortSignal): Promise<void> => {
     await Promise.all([
       due(signal),
+      live(signal),
       retention(signal),
       reaper(signal),
       sizes(signal),
