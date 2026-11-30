@@ -148,6 +148,17 @@ describe("GrowingSegmenter", () => {
     expect(spans(cut(fragments([0, 2, 500])))[0]).toEqual([0, 60]);
   });
 
+  it("ends a part at ten targets though no keyframe came, holding no more than that", () => {
+    // A source whose keyframes stopped (or never were said): the next part goes on from there.
+    const frags = fragmentsBetween([0], 2, 80);
+    const parts = cut(frags);
+    expect(spans(parts)).toEqual([
+      [0, 60],
+      [60, 20],
+    ]);
+    expect(parts[1]?.bytes.equals(Buffer.concat(frags.slice(30).map((f) => f.bytes)))).toBe(true);
+  });
+
   it("cuts only where a fragment starts on a keyframe, and as soon as that one comes", () => {
     // A keyframe every 4 s and a fragment every second: 6 s in is no keyframe, 8 s is.
     const frags = fragmentsBetween([0, 4, 8, 12], 1, 14);

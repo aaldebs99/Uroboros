@@ -5,7 +5,10 @@ import {
   presentationTime,
 } from "../transcode/fmp4.ts";
 
-/** The longest a part may be, in targets: past it, its next fragment's start is not to be trusted. */
+/**
+ * The longest a part may be, in targets: past it, its next fragment's start is not to be trusted,
+ * and a part goes no longer without a keyframe.
+ */
 const MAX_PART_TARGETS = 10;
 
 /** A keyframe this close before the target still cuts there (timestamp rounding). */
@@ -64,14 +67,11 @@ export class GrowingSegmenter {
       return [];
     }
     const keyframe = isKeyframe(f, this.#o.trackId);
-    // A timeline that goes back closes the part where it ended, so no part stays open for good.
-    const back = this.#start !== null && t + EPSILON < this.#lastT;
-    const due = this.#start !== null && keyframe && t + EPSILON >= this.#start + this.#partTarget;
-    const finished =
-      back || due ? this.#finish(back ? Math.max(this.#end, this.#start ?? t) : t) : null;
+    const cut = this.#cutAt(t, keyframe);
+    const finished = cut === null ? null : this.#finish(cut.at);
     if (this.#start === null) {
       // A part starts on a keyframe: what comes before one has nothing to decode from.
-      if (!keyframe) return finished === null ? [] : [finished];
+      if (!keyframe && cut?.full !== true) return finished === null ? [] : [finished];
       this.#start = t;
     }
     this.#parts.push(f.bytes);
@@ -81,6 +81,21 @@ export class GrowingSegmenter {
     const duration = Math.min(fragmentDuration(f, this.#o.trackId) ?? 0, 2 * this.#o.target);
     this.#end = t + duration;
     return finished === null ? [] : [finished];
+  }
+
+  /**
+   * Where the part in progress ends, a fragment at `t` coming: at it when it is a keyframe far
+   * enough in, or ten targets in without one (`full`: the next part goes on from this fragment,
+   * though it starts on no keyframe, so none is held in memory for good); where it ended when the
+   * timeline goes back, so none stays open for good. Null when it goes on, or none began.
+   */
+  #cutAt(t: number, keyframe: boolean): { at: number; full: boolean } | null {
+    const start = this.#start;
+    if (start === null) return null;
+    if (t + EPSILON < this.#lastT) return { at: Math.max(this.#end, start), full: false };
+    if (keyframe && t + EPSILON >= start + this.#partTarget) return { at: t, full: false };
+    if (t + EPSILON >= start + MAX_PART_TARGETS * this.#o.target) return { at: t, full: true };
+    return null;
   }
 
   /** The part in progress, ended where its last fragment does; null when none began. */
