@@ -81,12 +81,13 @@ as stalls.
   - live download pages end their streams, so the browser refetches;
   - job runners look for work at once.
 
-| Channel              | Carries                                                |
-| -------------------- | ------------------------------------------------------ |
-| `uroboros_jobs`      | a queue's name, when a job became due there            |
-| `uroboros_downloads` | download state and progress events, for the live pages |
-| `uroboros_cancel`    | a fetch key whose download nobody wants any more       |
-| `uroboros_playback`  | the playback bus: segment wants, segments ready, stops |
+| Channel              | Carries                                                 |
+| -------------------- | ------------------------------------------------------- |
+| `uroboros_jobs`      | a queue's name, when a job became due there             |
+| `uroboros_downloads` | download state and progress events, for the live pages  |
+| `uroboros_cancel`    | a fetch key whose download nobody wants any more        |
+| `uroboros_playback`  | the playback bus: segment wants, segments ready, stops  |
+| `uroboros_streams`   | a stream a person jumped, so its running pull looks now |
 
 NOTIFY reaches only the sessions of the same database, so every test database is isolated by
 construction.

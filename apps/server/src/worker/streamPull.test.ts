@@ -127,6 +127,29 @@ describe("a stream's pull", () => {
     await run;
   });
 
+  it("hears a jump at once when told, not on its next look", async () => {
+    const { streamId, viewId } = await watched("on_demand");
+    const d = await deps({ steps: [] }, { steps: [fragments(12), { sleepMs: 10_000 }] });
+    // Its own look would come only after a minute: only being told can move it in time.
+    const pulls = streamPullProcessor(d, { ...FAST, checkMs: 60_000 });
+    const run = pulls.process(job(streamId));
+    await eventually(async () => {
+      expect((await parts(streamId)).length).toBeGreaterThan(0);
+    });
+    await p.db
+      .updateTable("streams")
+      .set({ wanted_from: 100 })
+      .where("id", "=", streamId)
+      .execute();
+    pulls.wake(streamId);
+    await eventually(async () => {
+      expect((await periods(streamId)).map((p) => p.kind)).toEqual(["start", "jump"]);
+    });
+    await unwatch(viewId);
+    pulls.wake(streamId);
+    await run;
+  });
+
   it("starts a jump it was queued for, on a stream whose pull had ended", async () => {
     const { streamId } = await watched("on_demand");
     await streamPullProcessor(await deps({ steps: [] }, { steps: [fragments(6)] }), FAST).process(

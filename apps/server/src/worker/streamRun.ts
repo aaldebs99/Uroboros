@@ -57,6 +57,11 @@ export interface RunContext {
   /** The job's lease (lost: another run has it) and the replica's shutdown. */
   jobSignal: AbortSignal;
   shutdown: AbortSignal;
+  /**
+   * Where a run hears it should look now (a jump, told on the bus), besides its periodic look;
+   * returns how to stop hearing.
+   */
+  hear?: (streamId: string, look: () => void) => () => void;
 }
 
 class Stop extends Error {
@@ -196,9 +201,11 @@ export async function runPull(ctx: RunContext, start: RunStart): Promise<RunResu
   ctx.jobSignal.addEventListener("abort", onLost, { once: true });
   ctx.shutdown.addEventListener("abort", onShutdown, { once: true });
   let lastBytes = Date.now();
-  const watch = setInterval(() => {
+  const look = () => {
     void check(ctx, start, lastBytes, stop);
-  }, ctx.timings.checkMs);
+  };
+  const watch = setInterval(look, ctx.timings.checkMs);
+  const deaf = ctx.hear?.(ctx.stream.id, look);
   const run = consumer(
     ctx,
     start,
@@ -225,6 +232,7 @@ export async function runPull(ctx: RunContext, start: RunStart): Promise<RunResu
     return { end: "failed", error: err, stored: run.stored() };
   } finally {
     clearInterval(watch);
+    deaf?.();
     ctx.jobSignal.removeEventListener("abort", onLost);
     ctx.shutdown.removeEventListener("abort", onShutdown);
   }

@@ -238,11 +238,14 @@ function firstRun(ctx: RunContext, job: PullJob, wanted: number): RunStart {
   return goOn(ctx, wanted);
 }
 
+type Hear = NonNullable<RunContext["hear"]>;
+
 async function pullStream(
   deps: WorkerDeps,
   timings: StreamTimings,
   job: PullJob,
   shutdown: AbortSignal,
+  hear: Hear,
 ) {
   const row = await deps.db
     .selectFrom("streams")
@@ -263,7 +266,7 @@ async function pullStream(
     INSERT INTO stream_live (stream_id, run_id) VALUES (${row.id}, ${token})
     ON CONFLICT (stream_id) DO UPDATE SET run_id = excluded.run_id`.execute(deps.db);
   const writer = new StreamWriter(deps, stream, token, timings.evictGraceMs);
-  const ctx: RunContext = { deps, stream, writer, timings, jobSignal: job.signal, shutdown };
+  const ctx: RunContext = { deps, stream, writer, timings, jobSignal: job.signal, shutdown, hear };
   if (!(await streamWatched(deps.db, row.id))) {
     await stopOrGoOn(ctx, row.wanted_from, 0);
     return;
@@ -280,21 +283,38 @@ async function pullStream(
   }
 }
 
-/** The `stream` queue's consumer, and the cut that sends every running pull back for shutdown. */
+/**
+ * The `stream` queue's consumer, the cut that sends every running pull back for shutdown, and
+ * `wake`, which has a stream's running pull look now (a jump the api announced) rather than at
+ * its next look.
+ */
 export function streamPullProcessor(
   deps: WorkerDeps,
   timings: StreamTimings = DEFAULT_STREAM_TIMINGS,
 ) {
   const running = new Set<AbortController>();
+  const looks = new Map<string, Set<() => void>>();
+  const hear: Hear = (streamId, look) => {
+    const set = looks.get(streamId) ?? new Set();
+    set.add(look);
+    looks.set(streamId, set);
+    return () => {
+      set.delete(look);
+      if (set.size === 0) looks.delete(streamId);
+    };
+  };
   return {
     abortAll: (): void => {
       for (const cut of running) cut.abort(new ShutdownCut("the replica is shutting down"));
+    },
+    wake: (streamId: string): void => {
+      for (const look of looks.get(streamId) ?? []) look();
     },
     process: async (job: PullJob): Promise<void> => {
       const shutdown = new AbortController();
       running.add(shutdown);
       try {
-        await pullStream(deps, timings, job, shutdown.signal);
+        await pullStream(deps, timings, job, shutdown.signal, hear);
       } finally {
         running.delete(shutdown);
       }

@@ -2,6 +2,7 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { ApiErrorBody, StreamJump, StreamRequest, StreamView } from "@uroboros/contract";
 import { sql } from "kysely";
 import type { Context } from "hono";
+import { notify } from "../db/notifications.ts";
 import { ApiError } from "../api/errors.ts";
 import { currentPrincipal } from "../api/principal.ts";
 import type { DownloadContext } from "../downloads/dispatch.ts";
@@ -169,7 +170,10 @@ async function serveFile(ctx: StreamContext, c: Context, streamId: string, plan:
   });
 }
 
-/** Restarts a video on demand's pull at `at`: the running pull sees it, or a new one starts. */
+/**
+ * Restarts a video on demand's pull at `at`: the running pull hears of it at once (on the bus) and
+ * would see it at its next look anyway, or a new one starts.
+ */
 async function jumpTo(ctx: StreamContext, row: ViewRow, streamId: string, at: number) {
   const end = row.duration === null ? at : Math.max(0, row.duration - 1);
   await ctx.db
@@ -181,6 +185,7 @@ async function jumpTo(ctx: StreamContext, row: ViewRow, streamId: string, at: nu
     })
     .where("id", "=", streamId)
     .execute();
+  await notify(ctx.db, "uroboros_streams", JSON.stringify({ jumped: streamId }));
   await ctx.queues.stream.add("stream", { streamId }, { key: pullJobKey(streamId) });
 }
 

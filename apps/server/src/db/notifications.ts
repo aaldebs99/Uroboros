@@ -20,6 +20,7 @@ export const CHANNELS = [
   "uroboros_downloads",
   "uroboros_cancel",
   "uroboros_playback",
+  "uroboros_streams",
 ] as const;
 export type Channel = (typeof CHANNELS)[number];
 

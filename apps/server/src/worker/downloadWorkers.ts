@@ -36,7 +36,7 @@ export interface DownloadWorkers {
    * back to their queue at once for another replica (or this one restarted) to take on.
    */
   handBack(): void;
-  /** Stops listening for cancels (the job worker is drained by the caller first). */
+  /** Stops listening for cancels and jumps (the job worker is drained by the caller first). */
   close(): Promise<void>;
 }
 
@@ -60,8 +60,9 @@ function sweepScratchEvery(deps: WorkerDeps): () => void {
 }
 
 /**
- * Every consumer of the replica on one job worker (docs/jobs.md), and a listener on the bus's
- * cancel channel that aborts a running fetch when the api asks.
+ * Every consumer of the replica on one job worker (docs/jobs.md), and listeners on the bus: its
+ * cancel channel aborts a running fetch when the api asks, its streams channel has a stream's
+ * running pull look at a jump at once.
  */
 export async function startDownloadWorkers(
   deps: WorkerDeps,
@@ -95,6 +96,15 @@ export async function startDownloadWorkers(
   const subtitles = subtitlesProcessor(deps);
   const streamProbes = streamProbeProcessor(deps);
   const pulls = streamPullProcessor(deps);
+  // A jump the api announced: the stream's running pull, if it runs here, looks at once.
+  const offStreams = opts.bus.on("uroboros_streams", (message) => {
+    try {
+      const { jumped } = JSON.parse(message) as { jumped?: unknown };
+      if (typeof jumped === "string") pulls.wake(jumped);
+    } catch (err) {
+      deps.logger.warn({ err }, "ignoring a malformed stream message");
+    }
+  });
   // One queue, four kinds of job: a pasted link's probe, a SponsorBlock refetch (`skips`), the
   // subtitles a rate limit held back (`subtitles`), or a stream link's probe (`stream`).
   const probeQueue = (job: {
@@ -172,6 +182,7 @@ export async function startDownloadWorkers(
     close() {
       stopSweeping();
       offCancels();
+      offStreams();
       return Promise.resolve();
     },
   };

@@ -7,7 +7,9 @@ import { sql } from "kysely";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
+import { testBus } from "../../test/bus.ts";
 import { downloadHarness } from "../../test/downloads.ts";
+import { eventually } from "../../test/eventually.ts";
 import { liveJobs } from "../../test/jobs.ts";
 import { linkView, seedStream, type SeedPart } from "../../test/streams.ts";
 import { TestDb } from "../../test/testDb.ts";
@@ -318,6 +320,28 @@ describe("jumping", () => {
     expect(await liveJobs(t.db, "stream")).toContainEqual(
       expect.objectContaining({ data: { streamId } }),
     );
+  });
+
+  it("tells the running pull at once, rather than leave it to its next look", async () => {
+    const me = await user();
+    const { viewId, streamId } = await watching(me, {
+      mode: "on_demand",
+      state: "running",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(2),
+    });
+    const bus = testBus(t);
+    try {
+      await bus.ready;
+      const heard: unknown[] = [];
+      bus.on("uroboros_streams", (payload) => heard.push(JSON.parse(payload)));
+      expect((await send(me, "POST", `/api/streams/${viewId}/jump`, { at: 600 })).status).toBe(202);
+      await eventually(() => {
+        expect(heard).toEqual([{ jumped: streamId }]);
+      });
+    } finally {
+      await bus.close();
+    }
   });
 
   it("keeps a jump inside the video", async () => {
