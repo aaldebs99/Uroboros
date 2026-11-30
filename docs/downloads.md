@@ -4,6 +4,11 @@ How a pasted link becomes a stored file in someone's library. Every replica serv
 consumes the probe and download queues; yt-dlp runs only in those job consumers, never in a
 request handler.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/downloads-dark.webp">
+  <img alt="Downloads: a playlist ready to pick, and downloads queued, running, waiting out a rate limit, held for size and failed" src="screenshots/downloads-light.webp">
+</picture>
+
 ## Flow
 
 1. `POST /api/downloads {url, profileId?, intent?}` records a `download_requests` row (`probing`)
@@ -89,6 +94,11 @@ request handler.
    limits](#rate-limits)). A stalled job (a replica that died mid-job) runs again; one cut by a
    replica's shutdown goes back to the queue without spending an attempt; storage keys are deterministic and the rendition
    and library inserts are idempotent, so a rerun never duplicates anything.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/pick-videos-dark.webp">
+  <img alt="A pasted playlist's preview: its videos, five of seven picked" src="screenshots/pick-videos-light.webp">
+</picture>
 
 **Searching YouTube** (the web's Ctrl+K palette) is a request too: `POST /api/downloads/search
 {query}` records one with `intent: "search"` whose URL is YouTube's results page for the query,

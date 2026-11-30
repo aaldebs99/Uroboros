@@ -13,6 +13,11 @@ first, only those holding at least one of their videos). `GET /api/playlists/{id
 kind; its videos are `GET /api/library?playlist={id}` (manual) or `?source={id}` (YouTube), in
 order.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/playlists-dark.webp">
+  <img alt="Playlists: two of the person's own and one from YouTube" src="screenshots/playlists-light.webp">
+</picture>
+
 - **Manual playlists** (`playlists`, `playlist_items`) are made by hand: `POST /api/playlists`
   (a name of 1–100 characters, an optional description, optional videos), `PATCH` to rename,
   `DELETE` (the videos stay in the library). `POST …/items` adds videos at the end (skipping ones
@@ -43,6 +48,11 @@ owner has) in one of two modes; each thing has at most one of each mode per owne
 own optional expiry. `PUT /api/shares/{kind}/{id}/people` and `…/link` set them, `DELETE` stops
 them, `GET /api/shares/{kind}/{id}` says how a thing is shared, and `GET /api/shares` lists
 everything the caller shares (Shared › By me), expired ones included and marked.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/shared-dark.webp">
+  <img alt="Shared with me: videos and a playlist other people shared" src="screenshots/shared-light.webp">
+</picture>
 
 **With people** (`share_people`): named accounts, and the owner's [groups](#groups). A share to a
 group reaches everyone in it at the moment they ask, never the owner, so someone added later sees
@@ -116,6 +126,11 @@ view.
 
 `/api/public/s/{code}` is outside the auth guard (`src/sharing/publicRoutes.ts`); every route checks
 its code itself and answers `X-Robots-Tag: noindex`:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/public-link-dark.webp">
+  <img alt="A public link's page, opened without signing in" src="screenshots/public-link-light.webp">
+</picture>
 
 - `GET /api/public/s/{code}`: the link's title, description, whether it allows downloads, and its
   videos (`PublicShare`). It never names who shared it.

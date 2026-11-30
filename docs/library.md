@@ -4,6 +4,11 @@ What each person can do with what they downloaded: search, browse, watch, and pi
 left off. Downloads and storage are in [downloads.md](downloads.md); playlists, sharing and
 public links in [sharing.md](sharing.md).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/library-dark.webp">
+  <img alt="The library: saved videos in a grid, each with its channel, size and when it was added" src="screenshots/library-light.webp">
+</picture>
+
 ## Search, filters and paging
 
 `GET /api/library` answers a `LibraryPage` (`entries`, `nextCursor`), 60 entries at a time (or
@@ -121,6 +126,11 @@ channel is its creator, under the `upload` extractor ([uploads.md](uploads.md)).
 moved to another channel ([Your own details](#your-own-details)) is in that one, for them: on the
 channels page, its channel's page and its own link.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/channel-dark.webp">
+  <img alt="A channel's page: its videos in the library" src="screenshots/channel-light.webp">
+</picture>
+
 Queueing a **playlist** from a preview, or following one with a subscription, records it
 (`sources`, shared by extractor and id), that this person has it (`user_sources`), and its entries
 in order (`source_items`, joined to media by extractor and video id, since an entry has no media
@@ -230,6 +240,11 @@ instead ([transcoding.md](transcoding.md)). The page starts where the person lef
 (a search match's moment) when the address has it; the next video of a queue never carries it.
 With `&end=<seconds>` too (a video shared opened at a clip), the player marks the range on the
 timeline and pauses once at its end.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/watch-dark.webp">
+  <img alt="The item page: the player with chapters and SponsorBlock segments, the description and tags, and more from the library" src="screenshots/watch-light.webp">
+</picture>
 
 With clips on (`UROBOROS_CLIPS_ENABLED`, [sharing.md](sharing.md#clips)), a Clip button sits in the
 row under the title, before Save and Share (`ItemActions.tsx`). Pressed, it picks 30 s from the

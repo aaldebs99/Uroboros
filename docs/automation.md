@@ -18,6 +18,11 @@ listing URL (a channel's tabs, or the playlist). A channel's main URL lists unde
 (`@name`), so the channel id comes from the listing's `channel_id`: subscribing through the main
 URL and through `/videos` is the same source.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/subscriptions-dark.webp">
+  <img alt="Subscriptions: channels with their schedules and when each was last checked" src="screenshots/subscriptions-light.webp">
+</picture>
+
 `POST /api/subscriptions` takes the request id, the tabs to follow, a format profile, a check
 schedule, filters, a wait, what to do with the videos already there, retention, whether to notify
 and whether to download what it finds by itself. Each person follows a source once (a second is 409). `PATCH` edits everything but the
@@ -169,6 +174,11 @@ keeps only the ones changed). Until they choose they are the SponsorBlock extens
 `#0202ed`, self-promotion `#ffff00`, preview `#008fd6`, hook `#395699`, filler `#7300ff`,
 interaction `#cc00ff`, non-music `#ff9900` and the highlight `#ff1684`. A public link's viewer gets
 those. Format profiles carry no categories, and no file is marked or cut for anyone:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/sponsorblock-settings-dark.webp">
+  <img alt="Settings › SponsorBlock: which segments to show and which to skip, for videos and for audio" src="screenshots/sponsorblock-settings-light.webp">
+</picture>
 
 - **Every YouTube file keeps every category's segments, and its highlight.** After a download the
   fetch asks SponsorBlock's API itself (`src/sponsorblock/client.ts`, `src/worker/fetchSegments.ts`)
