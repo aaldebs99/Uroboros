@@ -4,6 +4,7 @@ import {
   Fmp4Reader,
   type Fragment,
   fragmentDuration,
+  isKeyframe,
   presentationTime,
   shiftFragment,
   steadyInit,
@@ -105,6 +106,26 @@ describe("Fmp4Reader", () => {
     const f = out[1] as Fragment;
     expect(fragmentDuration(f, 1)).toBe(1024 / 12288);
     expect(fragmentDuration(f, 2)).toBe(2048 / 48000);
+  });
+
+  it("tells whether a fragment starts on a keyframe from its first sample's flags", () => {
+    const [, key, between, unsaid] = read([
+      initSegment(tracks),
+      fragment(1, [
+        { trackId: 1, decodeTime: 0n, keyframe: true },
+        { trackId: 2, decodeTime: 0n },
+      ]),
+      // ffmpeg's -frag_duration: a fragment between keyframes, its samples tfhd's non-sync default.
+      fragment(2, [{ trackId: 1, decodeTime: 12288n, keyframe: false }]),
+      // Nothing says: a keyframe, as every fragment ffmpeg cuts at keyframes only is.
+      fragment(3, [{ trackId: 1, decodeTime: 24576n }]),
+    ]) as Fragment[];
+    expect(isKeyframe(key as Fragment, 1)).toBe(true);
+    expect(isKeyframe(key as Fragment, 2)).toBe(true);
+    expect(isKeyframe(between as Fragment, 1)).toBe(false);
+    expect(isKeyframe(unsaid as Fragment, 1)).toBe(true);
+    // A track the fragment doesn't carry starts nothing there.
+    expect(isKeyframe(between as Fragment, 2)).toBe(false);
   });
 
   it("shifts a fragment's decode times on every track, in its bytes too", () => {

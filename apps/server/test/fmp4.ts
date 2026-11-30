@@ -146,7 +146,16 @@ export interface TestTraf {
   durations?: number[];
   /** Instead, this many samples without durations: tfhd's default if given, else trex's. */
   defaulted?: { count: number; tfhd?: number };
+  /**
+   * Sample flags as ffmpeg writes them (unset: none at all): tfhd's default says "not a sync
+   * sample", and a fragment that starts on a keyframe says so of its first sample in the trun.
+   */
+  keyframe?: boolean;
 }
+
+/** ffmpeg's flags: tfhd's default (depends on others, not a sync sample) and a keyframe's own. */
+const NON_SYNC_DEFAULT = 0x01010000;
+const KEYFRAME_FIRST = 0x02000000;
 
 function signed(n: number): Buffer {
   const b = Buffer.alloc(4);
@@ -154,36 +163,52 @@ function signed(n: number): Buffer {
   return b;
 }
 
+function tfhdOf(t: TestTraf): Buffer {
+  // tfhd flags: default-base-is-moof (0x020000), plus a default sample duration (0x08) and
+  // default sample flags (0x20), in that order.
+  const duration = t.defaulted?.tfhd;
+  const flags =
+    0x020000 | (duration === undefined ? 0 : 0x08) | (t.keyframe === undefined ? 0 : 0x20);
+  return fullBox(
+    "tfhd",
+    0,
+    flags,
+    u32(t.trackId),
+    ...(duration === undefined ? [] : [u32(duration)]),
+    ...(t.keyframe === undefined ? [] : [u32(NON_SYNC_DEFAULT)]),
+  );
+}
+
 function traf(t: TestTraf): Buffer {
-  // tfhd flags: default-base-is-moof (0x020000), plus a default sample duration (0x08).
-  const tfhd =
-    t.defaulted?.tfhd === undefined
-      ? fullBox("tfhd", 0, 0x020000, u32(t.trackId))
-      : fullBox("tfhd", 0, 0x020008, u32(t.trackId), u32(t.defaulted.tfhd));
   const time = Buffer.alloc(8);
   time.writeBigInt64BE(t.decodeTime);
   const tfdt = fullBox("tfdt", 1, 0, time);
   const cts = (i: number) => signed(i === 0 ? (t.cts ?? 0) : 0);
-  // trun flags: data offset (0x1), sample durations (0x100), composition offsets (0x800).
+  // trun flags: data offset (0x1), first sample flags (0x4), sample durations (0x100),
+  // composition offsets (0x800).
+  const first =
+    t.keyframe === true ? { flag: 0x4, field: [u32(KEYFRAME_FIRST)] } : { flag: 0, field: [] };
   const trun =
     t.defaulted === undefined
       ? fullBox(
           "trun",
           1,
-          0x000901,
+          0x000901 | first.flag,
           u32((t.durations ?? [1000]).length),
           u32(0),
+          ...first.field,
           ...(t.durations ?? [1000]).flatMap((d, i) => [u32(d), cts(i)]),
         )
       : fullBox(
           "trun",
           1,
-          0x000801,
+          0x000801 | first.flag,
           u32(t.defaulted.count),
           u32(0),
+          ...first.field,
           ...Array.from({ length: t.defaulted.count }, (_, i) => cts(i)),
         );
-  return box("traf", tfhd, tfdt, trun);
+  return box("traf", tfhdOf(t), tfdt, trun);
 }
 
 /** moof + mdat: one traf per track, with a tfdt (v1) and a trun (one sample of 1000 by default). */

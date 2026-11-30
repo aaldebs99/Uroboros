@@ -22,6 +22,8 @@ export interface TrafTiming {
   cts: number;
   /** The samples' total duration in the track's timescale (0 when nothing says). */
   duration: number;
+  /** Whether its first sample is a sync sample (a keyframe); so when no flags say otherwise. */
+  sync: boolean;
 }
 
 export interface Fragment {
@@ -97,6 +99,23 @@ function tfhdDuration(buf: Buffer, tfhd: Box): number | null {
   return buf.readUInt32BE(at);
 }
 
+/** tfhd's default sample flags (0x20), after the optional fields before it; null without. */
+function tfhdFlags(buf: Buffer, tfhd: Box): number | null {
+  const flags = buf.readUInt32BE(tfhd.body) & 0xffffff;
+  if ((flags & 0x20) === 0) return null;
+  const at =
+    tfhd.body +
+    8 +
+    (flags & 0x01 ? 8 : 0) +
+    (flags & 0x02 ? 4 : 0) +
+    (flags & 0x08 ? 4 : 0) +
+    (flags & 0x10 ? 4 : 0);
+  return buf.readUInt32BE(at);
+}
+
+/** Sample flags' sample_is_non_sync_sample bit. */
+const NON_SYNC = 0x10000;
+
 /** A trun's per-sample fields in order, with their flags; each is 4 bytes. */
 const SAMPLE_FIELDS = [0x100, 0x200, 0x400, 0x800] as const;
 
@@ -104,21 +123,34 @@ const SAMPLE_FIELDS = [0x100, 0x200, 0x400, 0x800] as const;
  * A trun's first composition offset (0 without one) and its samples' total duration, or null
  * when the trun carries no durations (the defaults then say).
  */
-function readTrun(buf: Buffer, trun: Box): { cts: number; count: number; total: number | null } {
+interface Trun {
+  cts: number;
+  count: number;
+  total: number | null;
+  /** The first sample's flags: the trun's first-sample flags, else its own; null when neither. */
+  firstFlags: number | null;
+}
+
+function readTrun(buf: Buffer, trun: Box): Trun {
   const flags = buf.readUInt32BE(trun.body) & 0xffffff;
   const count = buf.readUInt32BE(trun.body + 4);
-  const start = trun.body + 8 + (flags & 0x1 ? 4 : 0) + (flags & 0x4 ? 4 : 0);
+  const firstAt = trun.body + 8 + (flags & 0x1 ? 4 : 0);
+  const start = firstAt + (flags & 0x4 ? 4 : 0);
   const fields = SAMPLE_FIELDS.filter((f) => (flags & f) !== 0);
   const stride = fields.length * 4;
   const ctsAt = fields.indexOf(0x800) * 4;
+  const flagsAt = fields.indexOf(0x400) * 4;
   let cts = 0;
   if (ctsAt >= 0 && count > 0) {
     cts = buf[trun.body] === 1 ? buf.readInt32BE(start + ctsAt) : buf.readUInt32BE(start + ctsAt);
   }
-  if ((flags & 0x100) === 0) return { cts, count, total: null };
+  let firstFlags: number | null = null;
+  if (flags & 0x4) firstFlags = buf.readUInt32BE(firstAt);
+  else if (flagsAt >= 0 && count > 0) firstFlags = buf.readUInt32BE(start + flagsAt);
+  if ((flags & 0x100) === 0) return { cts, count, total: null, firstFlags };
   let total = 0;
   for (let i = 0; i < count; i++) total += buf.readUInt32BE(start + i * stride);
-  return { cts, count, total };
+  return { cts, count, total, firstFlags };
 }
 
 /** Every traf's timing; a negative decode time (encoder priming) is written back as 0. */
@@ -141,11 +173,22 @@ function readTrafs(moof: Buffer, defaults: ReadonlyMap<number, number>): Map<num
     }
     const trackId = moof.readUInt32BE(tfhd.body + 4);
     const trun = child(moof, traf, "trun");
-    const run = trun ? readTrun(moof, trun) : { cts: 0, count: 0, total: 0 };
+    const run = trun ? readTrun(moof, trun) : { cts: 0, count: 0, total: 0, firstFlags: null };
     const each = tfhdDuration(moof, tfhd) ?? defaults.get(trackId) ?? 0;
-    trafs.set(trackId, { decodeTime, cts: run.cts, duration: run.total ?? run.count * each });
+    const first = run.firstFlags ?? tfhdFlags(moof, tfhd);
+    trafs.set(trackId, {
+      decodeTime,
+      cts: run.cts,
+      duration: run.total ?? run.count * each,
+      sync: first === null || (first & NON_SYNC) === 0,
+    });
   }
   return trafs;
+}
+
+/** Whether a fragment starts on a keyframe of the track; false when it has no samples of it. */
+export function isKeyframe(f: Fragment, trackId: number): boolean {
+  return f.trafs.get(trackId)?.sync ?? false;
 }
 
 /** A track's presentation time in a fragment, in seconds, or null if it has no samples there. */
