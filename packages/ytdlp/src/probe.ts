@@ -23,6 +23,8 @@ export interface ProbeOptions extends YtDlpOptions {
    * takes, and a scheduled stream's JSON though it has no formats yet.
    */
   stream?: StreamQuality;
+  /** Hears yt-dlp's answer as it came, before it is checked (a stream keeps it for its pull). */
+  onAnswer?: (raw: unknown) => void;
 }
 
 function parseJson(text: string, result: RunResult): unknown {
@@ -66,6 +68,7 @@ export async function probe(url: string, options: ProbeOptions = {}): Promise<Pr
       stderrTailLines: options.stderrTailLines ?? DEFAULT_STDERR_TAIL_LINES,
     });
     const json = parseJson(checkRun(result), result);
+    options.onAnswer?.(json);
     try {
       return parseInfo(json);
     } catch (cause) {

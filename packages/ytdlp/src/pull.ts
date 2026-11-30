@@ -1,12 +1,26 @@
-import { checkUrl, commandLine, DEFAULT_BINARY, runtimeArgs, type YtDlpOptions } from "./args.ts";
+import {
+  checkUrl,
+  commandLine,
+  DEFAULT_BINARY,
+  loadedCommandLine,
+  runtimeArgs,
+  type RunFiles,
+  type YtDlpOptions,
+} from "./args.ts";
 import { classifyFailure, cooldownHintMs, failureMessage, YtDlpError } from "./errors.ts";
 import { pullFfmpegArgs, pullYtdlpArgs, type PullPlan } from "./pullArgs.ts";
+import { withInfoFile } from "./replay.ts";
 import { secretsOf, withRunFiles } from "./runFiles.ts";
 import { meaningfulLine, spawnStream, type StreamExit } from "./streamProcess.ts";
 
 /** How a pull is started: yt-dlp's usual options, and the ffmpeg its stdout is piped into. */
 export interface PullOptions extends Omit<YtDlpOptions, "extraArgs" | "timeoutMs"> {
   ffmpeg: { binary: string; env?: Readonly<Record<string, string>> };
+  /**
+   * An answer yt-dlp gave for the link before (`streamReplay`'s), loaded rather than extracting
+   * the link again: the run starts seconds sooner.
+   */
+  replay?: Record<string, unknown>;
 }
 
 export interface PullEnd {
@@ -61,6 +75,21 @@ export function pull(
   consume: (fmp4: AsyncIterable<Buffer>) => Promise<void>,
 ): Promise<PullEnd> {
   const target = checkUrl(url);
+  const { replay } = options;
+  if (replay === undefined)
+    return pullWith(options, plan, consume, (files, own) => commandLine(files, own, [], target));
+  return withInfoFile(replay, (infoFile) =>
+    pullWith(options, plan, consume, (files, own) => loadedCommandLine(files, own, infoFile)),
+  );
+}
+
+/** The pull itself, yt-dlp's command line from `line`. */
+function pullWith(
+  options: PullOptions,
+  plan: PullPlan,
+  consume: (fmp4: AsyncIterable<Buffer>) => Promise<void>,
+  line: (files: RunFiles, own: string[]) => string[],
+): Promise<PullEnd> {
   return withRunFiles(options, async (files) => {
     const stop = new AbortController();
     const caller = options.signal;
@@ -72,7 +101,7 @@ export function pull(
     const own = [...pullYtdlpArgs(plan), ...runtimeArgs(options.jsRuntime)];
     const ytdlp = spawnStream({
       binary: options.binary ?? DEFAULT_BINARY,
-      args: commandLine(files, own, [], target),
+      args: line(files, own),
       ...envOf(options.env),
       ...shared(options, stop.signal),
       secrets: secretsOf(options),

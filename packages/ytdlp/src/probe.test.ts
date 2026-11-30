@@ -75,6 +75,20 @@ describe("probe", () => {
     expect(await run.argv()).toContain("--dump-single-json");
   });
 
+  it("hands yt-dlp's answer as it came to whoever keeps it, a stream's pull for one", async () => {
+    const json = await fixture("probe-video.json");
+    const run = await fake({ steps: [{ stdout: json }] });
+    let answer: unknown = null;
+    await probe(URL, {
+      ...run.options,
+      stream: "720",
+      onAnswer: (raw) => {
+        answer = raw;
+      },
+    });
+    expect(answer).toEqual(JSON.parse(json));
+  });
+
   it("classifies a recorded unavailable video and keeps its stderr", async () => {
     const recorded = JSON.parse(await fixture("probe-unavailable.json")) as {
       stderr: string;

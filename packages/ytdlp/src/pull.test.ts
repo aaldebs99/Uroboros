@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { access, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -62,6 +62,29 @@ describe("pull", () => {
       URL,
     ]);
     expect(await ffmpeg.argv()).toEqual(pullFfmpegArgs(plan));
+  });
+
+  it("loads a kept answer rather than extract the link again, its file gone after", async () => {
+    const ytdlp = await fake({
+      steps: [{ copyArgFile: "--load-info-json", as: "info.json" }, { stdoutBase64: "R0dH" }],
+    });
+    const ffmpeg = await fake({ steps: [{ pipeStdin: true }] });
+    const replay = {
+      id: "v",
+      extractor: "youtube",
+      formats: [{ format_id: "18", url: "https://m/18" }],
+    };
+    await pull(URL, plan, { ...ytdlp.options, ffmpeg: ffmpeg.options, replay }, ignore);
+    const argv = await ytdlp.argv();
+    expect(argv.slice(argv.indexOf("--output"))).toEqual([
+      ...pullYtdlpArgs(plan),
+      "--load-info-json",
+      expect.stringMatching(/info\.json$/) as unknown as string,
+    ]);
+    expect(argv).not.toContain(URL);
+    expect(JSON.parse((await ytdlp.copied("info.json")) ?? "null")).toEqual(replay);
+    // The answer holds signed URLs: its private file is removed once the run ends.
+    await expect(access(argv.at(-1) as string)).rejects.toThrow();
   });
 
   it("fails with yt-dlp's classified error, the saved password scrubbed", async () => {
