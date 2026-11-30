@@ -51,10 +51,11 @@ export function OnDemandPlayer(p: {
       overlay={overlay}
       onVideo={setVideo}
       src={`${p.view.masterUrl ?? ""}?p=${String(p.view.period?.n ?? 0)}`}
-      hls={{ native: p.native, fromPlaylist: true }}
+      hls={{ native: p.native }}
       title={p.view.title ?? p.view.url}
-      // Its playlist says where it starts (EXT-X-START), for hls.js and Safari alike; a reload
-      // starts where it was asked to.
+      // Its playlist says where it starts (EXT-X-START), for hls.js and Safari alike (Video.js
+      // patched to leave it there: patches/@videojs__hlsjs-video.patch); a reload starts where it
+      // was asked to.
       start={reload === null ? 0 : reload.at - start}
       autoPlay
       seek={seek}

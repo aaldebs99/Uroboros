@@ -11,16 +11,8 @@ import PreviewHls from "./PreviewHls";
  */
 
 function tagged(engine: string) {
-  return ({
-    ref,
-    children,
-    autoPlay,
-  }: {
-    ref?: Ref<HTMLVideoElement>;
-    children?: unknown;
-    autoPlay?: boolean;
-  }) => (
-    <video ref={ref} data-engine={engine} autoPlay={autoPlay}>
+  return ({ ref, children }: { ref?: Ref<HTMLVideoElement>; children?: unknown }) => (
+    <video ref={ref} data-engine={engine}>
       {children as never}
     </video>
   );
@@ -48,25 +40,6 @@ describe("HLS playback", () => {
       <Player src="/s/master.m3u8" hls={{ native: true }} {...player} {...callbacks} />,
     );
     expect(engineOf(native.container)).toBe("native");
-  });
-
-  it("leaves a playlist that says where to start there, rather than at its newest part", () => {
-    // Video.js seeks a playlist with no end to its live edge on the first play, unless the video
-    // autoplays (a stream's video on demand: docs/streams.md "On demand: periods and jumps").
-    const told = render(
-      <Player
-        src="/v/master.m3u8"
-        hls={{ native: false, fromPlaylist: true }}
-        {...player}
-        {...callbacks}
-      />,
-    );
-    expect(told.container.querySelector("video")?.autoplay).toBe(true);
-    told.unmount();
-    const session = render(
-      <Player src="/s/master.m3u8" hls={{ native: false }} {...player} {...callbacks} />,
-    );
-    expect(session.container.querySelector("video")?.autoplay).toBe(false);
   });
 
   it("plays a preview's session through hls.js, or natively", () => {

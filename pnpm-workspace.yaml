@@ -40,5 +40,10 @@ allowBuilds:
 #   - the live skin shows what a slot holds (a stream's replay timeline) above its buttons;
 #   - the video skin shows what a slot holds (a video on demand's timeline and time) in place of
 #     its time slider and time.
+# - @videojs/hlsjs-video, its live mixin (dist/*/live.js), in both builds: it seeks a playlist with
+#   no end to hls.js's live sync position on the first play, ignoring EXT-X-START; a playlist that
+#   says where to start (a stream's video on demand's, docs/streams.md) now stays there
+#   (apps/web/src/library/hlsjsLive.test.ts checks both builds).
 patchedDependencies:
+  "@videojs/hlsjs-video": patches/@videojs__hlsjs-video.patch
   "@videojs/react": patches/@videojs__react.patch

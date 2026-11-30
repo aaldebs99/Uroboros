@@ -1,0 +1,80 @@
+diff --git a/dist/default/live.js b/dist/default/live.js
+index 25232e4fdcaf1384457fb683af1f2ca915769ee0..e7ea503931ac9dc6d1301e3870b832dfb3d36931 100644
+--- a/dist/default/live.js
++++ b/dist/default/live.js
+@@ -6,6 +6,8 @@ function HlsJsLiveMixin(BaseClass) {
+ 		#targetLiveWindow = NaN;
+ 		#seekToLiveAbort = null;
+ 		#seekToLivePending = false;
++		/** Where the playlist says to start (EXT-X-START), as hls.js reads it; null when it doesn't. */
++		#statedStart = null;
+ 		constructor(...args) {
+ 			super(...args);
+ 			const { engine } = this;
+@@ -34,12 +36,14 @@ function HlsJsLiveMixin(BaseClass) {
+ 			return this.engine?.liveSyncPosition ?? NaN;
+ 		}
+ 		#derive(details) {
++			this.#statedStart = details.startTimeOffset ?? null;
+ 			if (!details.live) return this.#reset();
+ 			const info = getStreamInfoFromHlsjsLevelDetails(details);
+ 			this.#updateConfig(info);
+ 			this.#setTargetLiveWindow(info.targetLiveWindow);
+ 		}
+ 		#reset() {
++			this.#statedStart = null;
+ 			this.#setTargetLiveWindow(NaN);
+ 		}
+ 		#updateConfig({ streamType, lowLatency }) {
+@@ -83,6 +87,11 @@ function HlsJsLiveMixin(BaseClass) {
+ 		#trySeekToLive() {
+ 			const target = this.target;
+ 			if (!target) return;
++			// A playlist that says where to start (EXT-X-START) starts there, as hls.js already does.
++			if (this.#statedStart !== null) {
++				this.#seekToLivePending = false;
++				return;
++			}
+ 			const { liveEdgeStart } = this;
+ 			if (!Number.isFinite(liveEdgeStart)) return;
+ 			if (target.currentTime < liveEdgeStart) target.currentTime = liveEdgeStart;
+diff --git a/dist/dev/live.js b/dist/dev/live.js
+index fe8773008c2c117cd21b0a370d776e243f137289..b102ead22ac947175b1a84f304447318cc31cdb3 100644
+--- a/dist/dev/live.js
++++ b/dist/dev/live.js
+@@ -6,6 +6,8 @@ function HlsJsLiveMixin(BaseClass) {
+ 		#targetLiveWindow = NaN;
+ 		#seekToLiveAbort = null;
+ 		#seekToLivePending = false;
++		/** Where the playlist says to start (EXT-X-START), as hls.js reads it; null when it doesn't. */
++		#statedStart = null;
+ 		constructor(...args) {
+ 			super(...args);
+ 			const { engine } = this;
+@@ -34,12 +36,14 @@ function HlsJsLiveMixin(BaseClass) {
+ 			return this.engine?.liveSyncPosition ?? NaN;
+ 		}
+ 		#derive(details) {
++			this.#statedStart = details.startTimeOffset ?? null;
+ 			if (!details.live) return this.#reset();
+ 			const info = getStreamInfoFromHlsjsLevelDetails(details);
+ 			this.#updateConfig(info);
+ 			this.#setTargetLiveWindow(info.targetLiveWindow);
+ 		}
+ 		#reset() {
++			this.#statedStart = null;
+ 			this.#setTargetLiveWindow(NaN);
+ 		}
+ 		#updateConfig({ streamType, lowLatency }) {
+@@ -83,6 +87,11 @@ function HlsJsLiveMixin(BaseClass) {
+ 		#trySeekToLive() {
+ 			const target = this.target;
+ 			if (!target) return;
++			// A playlist that says where to start (EXT-X-START) starts there, as hls.js already does.
++			if (this.#statedStart !== null) {
++				this.#seekToLivePending = false;
++				return;
++			}
+ 			const { liveEdgeStart } = this;
+ 			if (!Number.isFinite(liveEdgeStart)) return;
+ 			if (target.currentTime < liveEdgeStart) target.currentTime = liveEdgeStart;
