@@ -173,7 +173,9 @@ describe("StreamDialog", () => {
       channel: { name: "Blender", site: "youtube", savedId: null },
     });
     const dialog = await paste("https://www.youtube.com/watch?v=x");
-    expect(await within(dialog).findByRole("button", { name: "Save Blender" })).toBeInTheDocument();
+    expect(
+      await within(dialog).findByRole("button", { name: "Save Blender to Streams" }),
+    ).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Download" }));
     await waitFor(() => {
       expect(sent(calls, "POST", "/api/downloads")).toEqual({

@@ -1,6 +1,7 @@
 import type { StreamCheck } from "@uroboros/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { saveChannel, streamChannelsKey, watchCheck } from "@/api/streamChannels";
@@ -204,25 +205,29 @@ export function OfflineOutcome({ check, onBack, onDone }: OutcomeProps) {
   );
 }
 
-/** A quiet "Save <channel>" for a link that isn't live: its defaults, the name the site gives. */
+/**
+ * "Save <channel> to Streams" for a link that isn't live, in the dialog's body above its actions:
+ * its defaults, the name the site gives.
+ */
 function SaveItsChannel({ check, onDone }: { check: StreamCheck; onDone: () => void }) {
   const save = useSave(check.id);
   if (!savable(check) || check.channel === null) return null;
   const { name } = check.channel;
   return (
-    <>
+    <div className="grid justify-items-start gap-1">
       <Button
         type="button"
         variant="secondary"
+        size="compact"
         disabled={save.isPending}
         onClick={() => {
           save.mutate({ choices: choicesFor(name), quiet: false }, { onSuccess: onDone });
         }}
       >
-        Save {name}
+        <Plus aria-hidden /> Save {name} to Streams
       </Button>
       {save.error === null ? null : <Failure error={save.error} />}
-    </>
+    </div>
   );
 }
 
@@ -236,15 +241,15 @@ export function VideoOutcome({ check, onBack, onDone }: OutcomeProps) {
       <p className="text-sm text-muted-foreground">
         This is a video, not a live stream. Download it, or stream it without saving it.
       </p>
+      <SaveItsChannel check={check} onDone={onDone} />
       <Failure error={watch.error} />
       {download.error === null ? null : (
         <p className="text-sm text-destructive">{download.error}</p>
       )}
-      <DialogFooter className="flex-wrap">
+      <DialogFooter>
         <Button type="button" variant="quiet" onClick={onBack}>
           Back
         </Button>
-        <SaveItsChannel check={check} onDone={onDone} />
         <Button
           type="button"
           variant="secondary"
@@ -284,11 +289,11 @@ export function FailedOutcome({
   return (
     <div className="grid gap-3.5">
       <p className="text-destructive">{check.error?.message ?? FAILED[check.outcome]}</p>
+      <SaveItsChannel check={check} onDone={onDone} />
       <DialogFooter>
         <Button type="button" variant="quiet" onClick={onBack}>
           Try another link
         </Button>
-        <SaveItsChannel check={check} onDone={onDone} />
       </DialogFooter>
     </div>
   );
