@@ -185,14 +185,16 @@ and gives a live stream no seekable range.
 
 ## On demand: periods and jumps
 
-A video on demand keeps the source's timestamps (`ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0` for
-yt-dlp's ffmpeg, `-copyts` and `frag_discont` for ours), so a part's start is where it sits in the
-video. Its playlist is an EVENT playlist of its current period, growing until the pull ends, which
-is all the player knows: hls.js takes it for live, with no length, and its time counts from the
-period's start. The playlist says where to start (`EXT-X-START`): the period's start, or a jump's
-spot, whose audio starts there while its video starts at the keyframe before (seconds without sound
-otherwise). Video.js would seek a playlist with no end to its newest parts on the first play unless
-the video autoplays, so the stream's video does (the player's `hls.fromPlaylist`). The view says
+A video on demand keeps the source's timestamps, counted from its start (`ffmpeg_o:-copyts
+-start_at_zero -muxdelay 0 -muxpreload 0` for yt-dlp's ffmpeg, `-copyts` and `frag_discont` for
+ours), so a part's start is where it sits in the video: a Twitch VOD's clock is its broadcast's, a
+minute in or more, and would label every part that late. Its playlist is an EVENT playlist of its
+current period, growing until the pull ends, which is all the player knows: hls.js takes it for
+live, with no length, and its time counts from the period's start. The playlist says where to start
+(`EXT-X-START`): the period's start, or a jump's spot, whose audio starts there while its video
+starts at the keyframe before (seconds without sound otherwise). Video.js's hls.js adapter seeks a
+playlist with no end to its newest parts on the first play, ignoring that; a patch
+(`patches/@videojs__hlsjs-video.patch`) leaves one that says where to start there. The view says
 where the period plays from (`period.fromS`), and what is pulled counts from there. So the page
 puts its own timeline and time in the player's controls in place of Video.js's (`StreamTimeline`
 and `StreamTime`, in a timeline slot the Video.js patch adds to the video skin): the video's whole
