@@ -42,7 +42,15 @@ export function livePlaylist(o: StreamPlaylistOptions): string {
   return playlist(o, []);
 }
 
-/** A video on demand's current period: an EVENT playlist that grows until the pull ends. */
-export function eventPlaylist(o: StreamPlaylistOptions): string {
-  return playlist(o, ["#EXT-X-PLAYLIST-TYPE:EVENT"]);
+/**
+ * A video on demand's current period: an EVENT playlist that grows until the pull ends, played
+ * from `startS` seconds past its first part (`EXT-X-START`): a jump's spot, past the keyframe its
+ * first part starts on, else that part's start. Without it hls.js takes a playlist with no end for
+ * live, and starts near its newest part.
+ */
+export function eventPlaylist(o: StreamPlaylistOptions, startS: number): string {
+  return playlist(o, [
+    "#EXT-X-PLAYLIST-TYPE:EVENT",
+    `#EXT-X-START:TIME-OFFSET=${startS.toFixed(6)},PRECISE=YES`,
+  ]);
 }

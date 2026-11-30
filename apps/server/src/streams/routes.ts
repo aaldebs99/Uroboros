@@ -268,7 +268,10 @@ export function registerStreamRoutes(app: OpenAPIHono, context: StreamContext | 
       initUrl: `init-${String(parts.initPeriod)}.mp4`,
       segmentUrl: (n: number) => `seg-${String(n)}.m4s`,
     };
-    return playlistBody(c, mode === "live" ? livePlaylist(options) : eventPlaylist(options));
+    return playlistBody(
+      c,
+      mode === "live" ? livePlaylist(options) : eventPlaylist(options, parts.startS),
+    );
   });
 
   app.openapi(routes.file, async (c) => {

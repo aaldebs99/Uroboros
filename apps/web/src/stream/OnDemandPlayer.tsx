@@ -13,8 +13,10 @@ const nothing = () => undefined;
  * with the video's whole length and time in its controls in place of the skin's own. The player
  * knows only the period's playlist, whose first part may start anywhere on the video's timeline,
  * so its time is mapped onto the video's through the period's start; a spot outside what is
- * pulled jumps (`onJump`). A jump's period plays from the spot asked for: its first part starts at
- * the keyframe before, whose seconds of video have no sound.
+ * pulled jumps (`onJump`). A jump's period plays from the spot asked for, as its playlist says:
+ * its first part starts at the keyframe before, whose seconds of video have no sound. The pull runs
+ * far ahead, and hls.js reads a playlist with no end only once a part, so a pulled spot past the
+ * player's copy reloads the player there rather than seeking (it would be held at the copy's end).
  */
 export function OnDemandPlayer(p: {
   view: StreamView;
@@ -26,18 +28,28 @@ export function OnDemandPlayer(p: {
   const from = p.view.period?.fromS ?? start;
   const [position, setPosition] = useState(from);
   const [seek, setSeek] = useState<{ time: number } | null>(null);
+  /** A reload of the player at a pulled spot its playlist didn't reach yet (`n` keys it). */
+  const [reload, setReload] = useState<{ n: number; at: number } | null>(null);
   /** The video's time of the player's 0: the period's start, less where its playlist begins. */
   const offset = () => {
     return start - (video !== null && video.seekable.length > 0 ? video.seekable.start(0) : 0);
   };
+  /** How far the player's playlist reaches, on the video's timeline. */
+  const reach = () =>
+    video !== null && video.seekable.length > 0
+      ? offset() + video.seekable.end(video.seekable.length - 1)
+      : Number.NEGATIVE_INFINITY;
   const duration = p.view.duration ?? Math.max(position, p.view.pulled?.endS ?? 0);
   return (
     <Player
+      key={reload?.n ?? 0}
       onVideo={setVideo}
       src={`${p.view.masterUrl ?? ""}?p=${String(p.view.period?.n ?? 0)}`}
-      hls={{ native: p.native }}
+      hls={{ native: p.native, fromPlaylist: true }}
       title={p.view.title ?? p.view.url}
-      start={from - start}
+      // Its playlist says where it starts (EXT-X-START), for hls.js and Safari alike; a reload
+      // starts where it was asked to.
+      start={reload === null ? 0 : reload.at - start}
       autoPlay
       seek={seek}
       chapters={NONE}
@@ -54,7 +66,12 @@ export function OnDemandPlayer(p: {
             pulled={p.view.pulled}
             position={position}
             onSeek={(at) => {
-              setSeek({ time: at - offset() });
+              if (at <= reach()) {
+                setSeek({ time: at - offset() });
+                return;
+              }
+              setSeek(null);
+              setReload((r) => ({ n: (r?.n ?? 0) + 1, at }));
             }}
             onJump={p.onJump}
           />

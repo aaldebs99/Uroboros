@@ -266,6 +266,8 @@ describe("a stream's playlists and parts", () => {
     const view = StreamView.parse(await (await send(me, "GET", `/api/streams/${viewId}`)).json());
     expect(view.period).toEqual({ n: 1, startS: 1797.73, fromS: 1800 });
     expect(view.pulled).toEqual({ startS: 1800, endS: 1803.23 });
+    const media = await lines(await send(me, "GET", `/api/streams/${viewId}/index.m3u8`));
+    expect(media).toContain("#EXT-X-START:TIME-OFFSET=2.270000,PRECISE=YES");
   });
 
   it("keeps a video on demand's old period playing until its jump's first part is stored", async () => {

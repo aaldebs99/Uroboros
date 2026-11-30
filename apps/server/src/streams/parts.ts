@@ -29,9 +29,18 @@ async function playingPeriod(db: Kysely<Database>, streamId: string) {
     .executeTakeFirst();
 }
 
+/**
+ * Where a period plays from on the video's timeline: a jump's spot, whose audio starts there while
+ * its video starts at the keyframe before (its `start_s`), else its first part's start.
+ */
+const playsFrom = (p: { start_s: number; wanted_s: number | null }) =>
+  Math.max(p.start_s, p.wanted_s ?? p.start_s);
+
 export interface PlaylistParts {
   /** The period whose init every listed part uses. */
   initPeriod: number;
+  /** Where its playback starts, in seconds past its first part (a video on demand's period). */
+  startS: number;
   segments: ListedSegment[];
 }
 
@@ -60,6 +69,7 @@ export async function playlistParts(
     .execute();
   return {
     initPeriod: newest.init_period,
+    startS: micro(playsFrom(newest) - newest.start_s),
     segments: rows.map((r) => ({ n: r.n, duration: r.duration_s })),
   };
 }
@@ -89,7 +99,7 @@ export async function streamProgress(db: Kysely<Database>, streamId: string, mod
         : {
             n: latest.period,
             startS: latest.start_s,
-            fromS: Math.max(latest.start_s, wanted ?? latest.start_s),
+            fromS: playsFrom(latest),
           },
     pulled:
       span.start === null || span.end === null

@@ -35,8 +35,13 @@ import { useSubtitlePref } from "./subtitlePref";
 export interface PlayerProps {
   /** The file, or with `hls` a playback session's multivariant playlist. */
   src: string;
-  /** Play `src` as HLS: natively (Safari, iOS) or through hls.js (docs/transcoding.md). */
-  hls?: { native: boolean };
+  /**
+   * Play `src` as HLS: natively (Safari, iOS) or through hls.js (docs/transcoding.md).
+   * `fromPlaylist`: its playlist says where to start (`EXT-X-START`), and playback stays there even
+   * when the playlist has no end, which Video.js would otherwise take for live and seek to its newest
+   * part on the first play. It skips that for a video that autoplays, so this one does.
+   */
+  hls?: { native: boolean; fromPlaylist?: boolean };
   title: string;
   /** Where to start, in seconds (the saved position). */
   start: number;
@@ -261,6 +266,7 @@ export function Player(p: PlayerProps) {
                 src={p.src}
                 // Named for screen readers; a `title` would hang a tooltip over the picture.
                 aria-label={p.title}
+                autoPlay={p.hls?.fromPlaylist === true ? true : undefined}
                 playsInline
                 preload="metadata"
                 onTimeUpdate={(e) => {

@@ -51,17 +51,28 @@ describe("livePlaylist", () => {
 
 describe("eventPlaylist", () => {
   it("grows a video on demand's period as an EVENT, ending with the pull", () => {
-    const lines = eventPlaylist(base).split("\n");
-    expect(lines.slice(0, 7)).toEqual([
+    const lines = eventPlaylist(base, 0).split("\n");
+    expect(lines.slice(0, 8)).toEqual([
       "#EXTM3U",
       "#EXT-X-VERSION:7",
       "#EXT-X-TARGETDURATION:7",
       "#EXT-X-PLAYLIST-TYPE:EVENT",
+      "#EXT-X-START:TIME-OFFSET=0.000000,PRECISE=YES",
       "#EXT-X-MEDIA-SEQUENCE:42",
       "#EXT-X-INDEPENDENT-SEGMENTS",
       '#EXT-X-MAP:URI="init-1.mp4"',
     ]);
     expect(lines).not.toContain("#EXT-X-ENDLIST");
-    expect(eventPlaylist({ ...base, ended: true }).endsWith("#EXT-X-ENDLIST\n")).toBe(true);
+    expect(eventPlaylist({ ...base, ended: true }, 0).endsWith("#EXT-X-ENDLIST\n")).toBe(true);
+  });
+
+  it("starts where its period plays from, not near its newest part", () => {
+    // hls.js takes a playlist without an end for live, and starts three parts from its newest: a
+    // pull far ahead skipped the video's first half minute. A jump's period plays from its spot,
+    // past the keyframe its first part starts on.
+    expect(eventPlaylist(base, 2.27).split("\n")).toContain(
+      "#EXT-X-START:TIME-OFFSET=2.270000,PRECISE=YES",
+    );
+    expect(livePlaylist(base)).not.toContain("EXT-X-START");
   });
 });

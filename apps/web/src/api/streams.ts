@@ -1,9 +1,4 @@
-import {
-  StreamView,
-  type StreamQuality,
-  type StreamRequest,
-  type StreamState,
-} from "@uroboros/contract";
+import { StreamView, type StreamQuality, type StreamRequest } from "@uroboros/contract";
 import { useQuery } from "@tanstack/react-query";
 
 import { ApiError, deleteJson, errorText, getJson, postJson } from "./client";
@@ -18,14 +13,25 @@ export const streamKey = (id: string) => ["api", "streams", id] as const;
  */
 const WAITING_POLL_MS = 250;
 const ALIVE_PING_MS = 20_000;
+/**
+ * How often while a video on demand's pull runs, far ahead of playback: so its timeline shades what
+ * is pulled, and a spot pulled since seeks there rather than jumping.
+ */
+const PULLING_POLL_MS = 2000;
 
 /**
- * How often a stream's page asks about it in `state`: often while it gets ready, and while `fast`
- * (a jump's period, until it plays); a playing one only to keep it watched; one that is over, never.
+ * How often a stream's page asks about it, as `view` stands: often while it gets ready, and while
+ * `fast` (a jump's period, until it plays); a video on demand while its pull runs; a playing one
+ * otherwise only to keep it watched; one that is over, never.
  */
-export function pollIntervalOf(state: StreamState | undefined, fast: boolean): number | false {
-  switch (state) {
+export function pollIntervalOf(
+  view: Pick<StreamView, "state" | "mode"> | undefined,
+  fast: boolean,
+): number | false {
+  switch (view?.state) {
     case "running":
+      if (fast) return WAITING_POLL_MS;
+      return view.mode === "on_demand" ? PULLING_POLL_MS : ALIVE_PING_MS;
     case "ended":
       return fast ? WAITING_POLL_MS : ALIVE_PING_MS;
     case "probing":
@@ -49,9 +55,10 @@ export const jumpStream = (id: string, at: number) =>
   postJson(`/api/streams/${id}/jump`, StreamView, { at });
 
 /**
- * A stream's state: polled while it gets ready, then pinged so the server keeps pulling it, in the
- * background too (a paused stream in another tab still holds its place). `fast` polls a playing
- * one as often as a starting one (after a jump, until its period plays).
+ * A stream's state: polled while it gets ready (and a video on demand's while its pull runs), then
+ * pinged so the server keeps pulling it, in the background too (a paused stream in another tab
+ * still holds its place). `fast` polls a playing one as often as a starting one (after a jump,
+ * until its period plays).
  */
 export function useStream(id: string, { fast = false }: { fast?: boolean } = {}) {
   return useQuery({
@@ -59,7 +66,7 @@ export function useStream(id: string, { fast = false }: { fast?: boolean } = {})
     queryFn: ({ signal }) => getJson(`/api/streams/${id}`, StreamView, { signal }),
     retry: false,
     refetchIntervalInBackground: true,
-    refetchInterval: (query) => pollIntervalOf(query.state.data?.state, fast),
+    refetchInterval: (query) => pollIntervalOf(query.state.data, fast),
   });
 }
 

@@ -1,7 +1,9 @@
 import type { StreamView } from "@uroboros/contract";
-import { render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { act, render, screen } from "@testing-library/react";
+import { useEffect, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
+
+import type { PlayerProps } from "@/library/Player";
 
 import { streamView } from "../test/streams";
 import { OnDemandPlayer } from "./OnDemandPlayer";
@@ -11,36 +13,81 @@ import { OnDemandPlayer } from "./OnDemandPlayer";
  * on its current period's playlist, which starts at the period's first part.
  */
 
+const seen = vi.hoisted(() => ({ props: null as PlayerProps | null, mounts: 0 }));
 vi.mock("@/library/Player", () => ({
-  Player: (p: { start: number; timeline: { time: ReactNode } }) => (
-    <div data-testid="player" data-start={String(p.start)}>
-      {p.timeline.time}
-    </div>
-  ),
+  Player: (p: PlayerProps) => {
+    seen.props = p;
+    useEffect(() => {
+      seen.mounts++;
+    }, []);
+    return (
+      <div data-testid="player" data-start={String(p.start)}>
+        {p.timeline?.time}
+      </div>
+    );
+  },
 }));
 
-function renderPeriod(period: NonNullable<StreamView["period"]>) {
+function renderPeriod(period: NonNullable<StreamView["period"]>, pulledTo = period.fromS + 30) {
+  seen.mounts = 0;
   const view = streamView({
     mode: "on_demand",
     duration: 3600,
     period,
-    pulled: { startS: period.fromS, endS: period.fromS + 30 },
+    pulled: { startS: period.fromS, endS: pulledTo },
   });
   render(<OnDemandPlayer view={view} native={false} onJump={() => undefined} />);
   return screen.getByTestId("player");
 }
 
+/** What the timeline seeks to, as the page's own timeline would. */
+function seekTo(at: number) {
+  const slider = seen.props?.timeline?.slider as ReactElement<{ onSeek: (at: number) => void }>;
+  act(() => {
+    slider.props.onSeek(at);
+  });
+}
+
+/** The player's video, its playlist reaching `end` seconds past its first part. */
+function playerReaches(end: number) {
+  const ranges = { length: 1, start: () => 0, end: () => end };
+  act(() => {
+    seen.props?.onVideo?.({ seekable: ranges } as unknown as HTMLVideoElement);
+  });
+}
+
 describe("OnDemandPlayer", () => {
-  it("plays a jump's period from the spot asked for, where its sound starts", () => {
+  it("shows a jump's period from the spot asked for, where its playlist starts it", () => {
     // Its first part starts at the keyframe before, seconds of video with no audio.
     const player = renderPeriod({ n: 1, startS: 1797.73, fromS: 1800 });
-    expect(Number(player.dataset.start)).toBeCloseTo(2.27, 6);
     expect(player).toHaveTextContent("30:00");
+    expect(player.dataset.start).toBe("0");
   });
 
   it("plays a video's first period from its start", () => {
     const player = renderPeriod({ n: 0, startS: 0, fromS: 0 });
     expect(player.dataset.start).toBe("0");
     expect(player).toHaveTextContent("0:00");
+  });
+
+  it("seeks within what its player's playlist reaches", () => {
+    renderPeriod({ n: 1, startS: 1797.73, fromS: 1800 }, 2400);
+    playerReaches(30);
+    seekTo(1810);
+    expect(seen.props?.seek?.time).toBeCloseTo(12.27, 6);
+    expect(seen.mounts).toBe(1);
+  });
+
+  it("reloads its player at a pulled spot past what the player's playlist reaches", () => {
+    // The pull runs far ahead, and hls.js reads a playlist with no end once a part: a seek past its
+    // copy was held at its end.
+    renderPeriod({ n: 1, startS: 1797.73, fromS: 1800 }, 2400);
+    playerReaches(30);
+    seekTo(1810);
+    seekTo(2100);
+    expect(seen.mounts).toBe(2);
+    expect(Number(screen.getByTestId("player").dataset.start)).toBeCloseTo(302.27, 6);
+    // Not the seek before it, which a new player would make again.
+    expect(seen.props?.seek).toBeNull();
   });
 });
