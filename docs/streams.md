@@ -60,14 +60,18 @@ network, so they neither starve downloads nor take transcoding slots.
 
 The fMP4 is cut into parts as it comes (`src/streams/growingSegmenter.ts`): a part starts at a
 keyframe and ends at the first one at least 6 s in (2 s keyframes make 6 s parts, YouTube live's
-5 s ones 10 s), finished as soon as that keyframe's fragment comes, and never lasts more than ten
-targets. Which fragments start on a keyframe their first sample's flags say (`isKeyframe`), and for
-H.264 only an IDR counts (`trueSync`): YouTube flags its scene cuts' I-frames as sync samples too,
-with a recovery point SEI, and a browser that starts decoding at one (to seek) fails on the frames
-after it, which refer to frames before it. The pull clears their flag and makes their recovery
-point an unspecified NAL type decoders skip, since Chrome takes one for a keyframe on its own. A
-video on demand's period starts on shorter parts, each the double of the last (1, 2, 4, then 6 s),
-so it plays sooner while the pull, faster than playback, gets ahead of it. Each part is stored under
+5 s ones 10 s), finished as soon as that keyframe's fragment comes. None lasts more than ten
+targets: past that a part ends without a keyframe, so none is held in memory for good, and the next
+goes on from there. Which fragments start on a keyframe their first sample's flags say
+(`isKeyframe`). In H.264, YouTube flags its scene cuts' I-frames as sync samples too, with a
+recovery point SEI, though the frames after them refer to frames before: a browser that starts
+decoding at one (to seek) fails. So an intra keyframe within 12 s of an IDR is demoted
+(`src/streams/trueKeyframes.ts`): its flag cleared, and its recovery point made an unspecified NAL
+type decoders skip, since Chrome takes one for a keyframe on its own. A stream with no IDR that
+recent, or none yet (an open GOP, whose only IDR is its first picture), keeps its intra keyframes,
+its only places to cut and seek from; another codec is left as it is. A video on demand's period
+starts on shorter parts, each the double of the last (1, 2, 4, then 6 s), so it plays sooner while
+the pull, faster than playback, gets ahead of it. Each part is stored under
 `.streams/<id>/seg-<n>.m4s` (`src/worker/streamWriter.ts`), every write fenced by the pull's token
 (`stream_live.run_id`) so a pull that lost the stream never writes over the next, and recorded in
 `stream_segments` with where it starts on the stream's timeline and how long it lasts. A run's
