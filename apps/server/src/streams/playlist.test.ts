@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { eventPlaylist, livePlaylist, type StreamPlaylistOptions } from "./playlist.ts";
+import {
+  eventPlaylist,
+  holdBackFor,
+  livePlaylist,
+  type StreamPlaylistOptions,
+} from "./playlist.ts";
 
 /** A stream's HLS media playlists (docs/streams.md). */
 
@@ -67,6 +72,7 @@ describe("livePlaylist at low latency", () => {
       piece(45, 1),
     ],
     pieceUrl: (n: number, p: number) => `part-${String(n)}.${String(p)}.m4s`,
+    holdBack: 4.25,
   };
 
   it("lists the last parts' pieces before them, and the pieces of the part being filled", () => {
@@ -75,7 +81,7 @@ describe("livePlaylist at low latency", () => {
         "#EXTM3U",
         "#EXT-X-VERSION:7",
         "#EXT-X-TARGETDURATION:7",
-        "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3.000",
+        "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=4.250",
         "#EXT-X-PART-INF:PART-TARGET=1.000",
         "#EXT-X-MEDIA-SEQUENCE:42",
         "#EXT-X-INDEPENDENT-SEGMENTS",
@@ -107,6 +113,32 @@ describe("livePlaylist at low latency", () => {
     );
     expect(lines.some((l) => l.includes("part-30."))).toBe(false);
     expect(lines.slice(-3)).toEqual(["seg-44.m4s", "#EXT-X-ENDLIST", ""]);
+  });
+});
+
+describe("holdBackFor", () => {
+  /** Pieces stored in bursts every `every` seconds, three at once (one source segment each). */
+  const bursts = (every: number, count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      [0, 0.01, 0.02].map((d) => new Date(1_000_000 + (i * every + d) * 1000)),
+    ).flat();
+
+  it("plays two bursts' spacing and a part target behind: the source's segments come whole", () => {
+    // Twitch's 2 s segments come every 2 s, each three pieces at once.
+    expect(holdBackFor(bursts(2, 10))).toBe(5);
+    // A 5 s source.
+    expect(holdBackFor(bursts(5, 6))).toBe(11);
+  });
+
+  it("isn't thrown by one late burst", () => {
+    const late = bursts(2, 10).map((d, i) => (i >= 15 ? new Date(d.getTime() + 3700) : d));
+    expect(holdBackFor(late)).toBe(5);
+  });
+
+  it("stays at least three part targets, and 5 s until bursts say otherwise", () => {
+    expect(holdBackFor(bursts(0.5, 20))).toBe(3);
+    expect(holdBackFor(bursts(2, 1))).toBe(5);
+    expect(holdBackFor([])).toBe(5);
   });
 });
 

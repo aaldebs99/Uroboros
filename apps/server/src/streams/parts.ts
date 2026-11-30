@@ -2,7 +2,7 @@ import { sql, type Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import type { StreamMode } from "../db/streamsSchema.ts";
 import { PIECE_PARTS } from "./evict.ts";
-import type { ListedPiece, ListedSegment } from "./playlist.ts";
+import { holdBackFor, type ListedPiece, type ListedSegment } from "./playlist.ts";
 
 /**
  * A stream's stored parts (docs/streams.md), read back for its playlists and its page: a live
@@ -75,12 +75,35 @@ export async function playlistParts(
   };
 }
 
+/** How many of a stream's newest pieces say how far behind them it is played (`holdBackFor`). */
+const HOLD_BACK_PIECES = 30;
+
 /**
  * The pieces a live stream's low-latency playlist lists: those of its last `PIECE_PARTS` parts and
  * of the part being filled after them, unless that part opened a period under another init (a
- * restart whose bytes changed), which this playlist can't name.
+ * restart whose bytes changed), which this playlist can't name; and how far behind them it is
+ * played, from when its newest pieces were stored.
  */
 export async function playlistPieces(
+  db: Kysely<Database>,
+  streamId: string,
+  parts: PlaylistParts,
+): Promise<{ pieces: ListedPiece[]; holdBack: number }> {
+  const newest = await db
+    .selectFrom("stream_partials")
+    .select("stored_at")
+    .where("stream_id", "=", streamId)
+    .orderBy("n", "desc")
+    .orderBy("p", "desc")
+    .limit(HOLD_BACK_PIECES)
+    .execute();
+  return {
+    pieces: await listedPieces(db, streamId, parts),
+    holdBack: holdBackFor(newest.map((r) => r.stored_at)),
+  };
+}
+
+async function listedPieces(
   db: Kysely<Database>,
   streamId: string,
   parts: PlaylistParts,

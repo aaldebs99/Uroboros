@@ -104,7 +104,8 @@ describe("a live stream at low latency", () => {
     );
     expect(master).toContain("index.m3u8?latency=low");
     const low = await lines(await send(me, "GET", `/api/streams/${viewId}/index.m3u8?latency=low`));
-    expect(low).toContain("#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3.000");
+    // Too few pieces yet to say how they come: 5 s behind the newest.
+    expect(low).toContain("#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=5.000");
     expect(
       low.filter((l) => l.startsWith("#EXT-X-PART:")).map((l) => /part-[\d.]+m4s/.exec(l)?.[0]),
     ).toEqual(["part-2.0.m4s", "part-2.1.m4s", "part-3.0.m4s", "part-3.1.m4s"]);

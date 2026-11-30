@@ -5,8 +5,33 @@
  * (packages/ytdlp's `pullFfmpegArgs`), each a piece listed as it comes.
  */
 export const PART_TARGET = 1;
-/** How far behind its newest piece a player plays a low-latency playlist: three part targets. */
+/** How long a held low-latency playlist request waits for the piece it asks for: three targets. */
 export const PART_HOLD_BACK = 3 * PART_TARGET;
+/** How far behind its newest piece a player plays before the pieces' bursts say, and at most. */
+const DEFAULT_HOLD_BACK = 5;
+const MAX_HOLD_BACK = 12;
+/** Pieces stored this close together came at once: one of the source's segments. */
+const BURST_GAP = 0.25;
+
+/**
+ * How far behind its newest piece a low-latency playlist is played (PART-HOLD-BACK), from when its
+ * last pieces were stored: the source's segments come whole (Twitch's every 2 s, each about three
+ * pieces at once), so a player closer than the spacing between those bursts runs dry before the
+ * next. Twice that spacing (the 80th percentile, so one late burst doesn't move it) and a part
+ * target: hls.js counts a playlist's age as the edge moving on, so it starts up to one burst closer
+ * than this, and the next must come before what it has runs out. In quarter seconds; never under
+ * the three part targets HLS asks, and 5 s until there are bursts enough to say.
+ */
+export function holdBackFor(storedAt: readonly Date[]): number {
+  const times = storedAt.map((d) => d.getTime() / 1000).sort((a, b) => a - b);
+  const starts = times.filter((t, i) => i === 0 || t - (times[i - 1] ?? t) > BURST_GAP);
+  const spacings = starts.slice(1).map((t, i) => t - (starts[i] ?? t));
+  if (spacings.length < 2) return DEFAULT_HOLD_BACK;
+  const sorted = [...spacings].sort((a, b) => a - b);
+  const typical = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.8))] ?? 0;
+  const raw = Math.max(3 * PART_TARGET, 2 * typical + PART_TARGET);
+  return Math.min(MAX_HOLD_BACK, Math.round(raw * 4) / 4);
+}
 
 /** A stored part, as a playlist lists it. */
 export interface ListedSegment {
@@ -27,6 +52,8 @@ export interface ListedPiece {
 export interface LowLatency {
   pieces: readonly ListedPiece[];
   pieceUrl: (n: number, p: number) => string;
+  /** How far behind its newest piece it is played, in seconds (`holdBackFor`). */
+  holdBack: number;
 }
 
 export interface StreamPlaylistOptions {
@@ -58,7 +85,7 @@ function playlist(o: StreamPlaylistOptions, type: readonly string[], low?: LowLa
     ...(low === undefined
       ? []
       : [
-          `#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=${PART_HOLD_BACK.toFixed(3)}`,
+          `#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=${low.holdBack.toFixed(3)}`,
           `#EXT-X-PART-INF:PART-TARGET=${PART_TARGET.toFixed(3)}`,
         ]),
     ...type,
@@ -80,8 +107,8 @@ function playlist(o: StreamPlaylistOptions, type: readonly string[], low?: LowLa
  * media sequence moves on as the oldest parts are dropped. It ends once the broadcast has. At low
  * latency (`low`) it lists its last parts' pieces before each and the pieces of the part being
  * filled after the last, as they come, and lets a player hold its request until the next is
- * stored (`CAN-BLOCK-RELOAD`): played `PART_HOLD_BACK` behind the newest, seconds from the source
- * rather than three parts.
+ * stored (`CAN-BLOCK-RELOAD`): played `holdBack` behind the newest, seconds from the source rather
+ * than three parts.
  */
 export function livePlaylist(o: StreamPlaylistOptions, low?: LowLatency): string {
   return playlist(o, [], low);

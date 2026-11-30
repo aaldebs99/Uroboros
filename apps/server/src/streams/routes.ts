@@ -218,7 +218,7 @@ async function liveBody(
 ): Promise<string> {
   if (!low) return livePlaylist(options);
   return livePlaylist(options, {
-    pieces: await playlistPieces(ctx.db, streamId, parts),
+    ...(await playlistPieces(ctx.db, streamId, parts)),
     pieceUrl: (n, p) => `part-${String(n)}.${String(p)}.m4s`,
   });
 }

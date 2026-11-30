@@ -18,25 +18,18 @@ import { LiveTimeline } from "./LiveTimeline";
 import { type StatsToggle, streamStats } from "./StreamStats";
 
 /**
- * hls.js at low latency catches up when a little behind its target (up to 1.5×, as hls.js eases
- * it): it never slows down, and each stall would otherwise leave it a little further behind.
- * Module constants, so the engine isn't rebuilt on every render (Video.js compares them).
- */
-const LOW_LATENCY_HLS = { maxLiveSyncPlaybackRate: 1.5 };
-const NORMAL_HLS = {};
-
-/**
  * What a live stream's player loads (docs/streams.md "Low latency"): its low-latency playlist
  * (`?latency=low`, its pieces listed as they come and a request held until the next) while the
  * viewer keeps it on, else the normal one. Apple's own player (Safari, iOS) keeps the normal one:
- * it is untried at low latency, which it wants over HTTP/2.
+ * it is untried at low latency, which it wants over HTTP/2. hls.js doesn't speed up to catch up
+ * (its default): it takes a playlist's age for the edge moving on, though a source's segments
+ * come whole, so it would speed up just before the next arrives, when the least is buffered.
  */
 export function liveSource(masterUrl: string, o: { native: boolean; low: boolean }) {
   const low = o.low && !o.native;
   return {
     src: low ? `${masterUrl}?latency=low` : masterUrl,
     preferPlayback: o.native ? ("native" as const) : ("mse" as const),
-    engine: { hlsJs: low ? LOW_LATENCY_HLS : NORMAL_HLS },
   };
 }
 
