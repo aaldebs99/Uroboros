@@ -3,6 +3,7 @@ import {
   ChartColumn,
   Download,
   Library,
+  Radio,
   Rss,
   Settings,
   Share2,
@@ -16,6 +17,7 @@ export type NavItem = {
     | "/"
     | "/downloads"
     | "/subscriptions"
+    | "/streams"
     | "/shared"
     | "/settings"
     | "/admin/users"
@@ -40,6 +42,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Subscriptions",
     icon: Rss,
     blurb: "Channels and playlists, kept up to date.",
+  },
+  {
+    to: "/streams",
+    label: "Streams",
+    icon: Radio,
+    blurb: "Live channels you follow, and who's live now.",
   },
   {
     to: "/shared",

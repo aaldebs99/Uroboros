@@ -31,7 +31,8 @@ export function BackLink({
     | "/settings/groups"
     | "/library/channels"
     | "/library/playlists"
-    | "/shared";
+    | "/shared"
+    | "/streams";
   children: ReactNode;
   className?: string;
 }) {

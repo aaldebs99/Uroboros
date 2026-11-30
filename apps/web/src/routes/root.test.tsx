@@ -83,6 +83,7 @@ describe("app shell", () => {
       "Playlists",
       "Downloads",
       "Subscriptions",
+      "Streams",
       "Shared",
       "With me",
       "By me",
