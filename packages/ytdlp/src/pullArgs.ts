@@ -61,7 +61,8 @@ const REQUEST_BYTES = 10 * 1024 * 1024;
  * yt-dlp's own arguments for a pull. Its ffmpeg downloader writes MPEG-TS on stdout (its native
  * ones would write the raw format). A live stream starts a few segments behind its edge; a video
  * on demand keeps the source's timestamps, so a period that starts part-way in sits where it
- * belongs on the video's timeline, and is read in ranges so it comes as fast as the network does.
+ * belongs on the video's timeline, counted from 0 (`-start_at_zero`: a Twitch VOD's clock is its
+ * broadcast's, a minute in or more), and is read in ranges so it comes as fast as the network does.
  */
 export function pullYtdlpArgs(p: PullPlan): string[] {
   return [
@@ -76,7 +77,7 @@ export function pullYtdlpArgs(p: PullPlan): string[] {
       ? ["--downloader-args", `ffmpeg_i:-live_start_index -${String(LIVE_START_SEGMENTS)}`]
       : [
           "--downloader-args",
-          "ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0",
+          "ffmpeg_o:-copyts -start_at_zero -muxdelay 0 -muxpreload 0",
           "--downloader-args",
           `ffmpeg_i:-request_size ${String(REQUEST_BYTES)}`,
         ]),

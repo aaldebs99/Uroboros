@@ -45,10 +45,19 @@ describe("pullYtdlpArgs", () => {
       "bv*+ba[audio_channels<=2]/bv*+ba/b",
       "--format-sort=vcodec:h264,res:720,acodec:aac",
       "--downloader-args",
-      "ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0",
+      "ffmpeg_o:-copyts -start_at_zero -muxdelay 0 -muxpreload 0",
       "--downloader-args",
       "ffmpeg_i:-request_size 10485760",
     ]);
+  });
+
+  it("starts a video on demand's timeline at 0, whatever its source's clock says", () => {
+    // A Twitch VOD's carries its broadcast's, 62 s in on one: every part was labeled that late.
+    const sourceClock = pullYtdlpArgs(onDemand).find((a) => a.startsWith("ffmpeg_o:"));
+    expect(sourceClock?.slice("ffmpeg_o:".length).split(" ")).toEqual(
+      expect.arrayContaining(["-copyts", "-start_at_zero"]),
+    );
+    expect(pullYtdlpArgs(live).join(" ")).not.toContain("start_at_zero");
   });
 
   it("reads a video on demand in 10 MB requests, which YouTube doesn't hold to its bitrate", () => {

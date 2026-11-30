@@ -50,7 +50,9 @@ describe("a stream's pull", () => {
       width: 320,
       height: 240,
     });
-    expect(await p.lastArgv()).toContain("ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0");
+    expect(await p.lastArgv()).toContain(
+      "ffmpeg_o:-copyts -start_at_zero -muxdelay 0 -muxpreload 0",
+    );
   });
 
   it("ramps a video on demand's first parts up from 1 s, and keeps a live stream's at 6 s", async () => {
