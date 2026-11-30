@@ -165,7 +165,7 @@ settings:
 patchedDependencies:
   '@videojs/core': 59c0fba72adde033ce7664b7f5445df905581abda3f07854b7068ec551d1f1c3
   '@videojs/hlsjs-video': 909208fd4e398ebfb01b7a974952232c9425c2526861593f4d9f746f00bbe32a
-  '@videojs/react': e5f92522d0d72c856a1abb032abc309a80d969c0e9b8423eb08ec773c574f750
+  '@videojs/react': 026f794e639afc7383a728cc9b103a991eb0b5615216a6ab8d99f0cfe214f4d8
 
 importers:
 
@@ -300,7 +300,7 @@ importers:
         version: 10.7.0(patch_hash=909208fd4e398ebfb01b7a974952232c9425c2526861593f4d9f746f00bbe32a)
       '@videojs/react':
         specifier: 10.7.0
-        version: 10.7.0(patch_hash=e5f92522d0d72c856a1abb032abc309a80d969c0e9b8423eb08ec773c574f750)(@videojs/hlsjs-video@10.7.0(patch_hash=909208fd4e398ebfb01b7a974952232c9425c2526861593f4d9f746f00bbe32a))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 10.7.0(patch_hash=026f794e639afc7383a728cc9b103a991eb0b5615216a6ab8d99f0cfe214f4d8)(@videojs/hlsjs-video@10.7.0(patch_hash=909208fd4e398ebfb01b7a974952232c9425c2526861593f4d9f746f00bbe32a))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
@@ -8254,7 +8254,7 @@ snapshots:
       '@videojs/spf': 10.7.0
       '@videojs/utils': 10.7.0
 
-  '@videojs/react@10.7.0(patch_hash=e5f92522d0d72c856a1abb032abc309a80d969c0e9b8423eb08ec773c574f750)(@videojs/hlsjs-video@10.7.0(patch_hash=909208fd4e398ebfb01b7a974952232c9425c2526861593f4d9f746f00bbe32a))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@videojs/react@10.7.0(patch_hash=026f794e639afc7383a728cc9b103a991eb0b5615216a6ab8d99f0cfe214f4d8)(@videojs/hlsjs-video@10.7.0(patch_hash=909208fd4e398ebfb01b7a974952232c9425c2526861593f4d9f746f00bbe32a))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@videojs/core': 10.7.0(patch_hash=59c0fba72adde033ce7664b7f5445df905581abda3f07854b7068ec551d1f1c3)(react@19.3.1)
       '@videojs/media': 10.7.0

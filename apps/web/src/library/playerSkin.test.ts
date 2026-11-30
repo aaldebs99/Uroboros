@@ -5,6 +5,10 @@ import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
 const skinCss = readFileSync(require.resolve("@videojs/react/video/neutral-skin.css"), "utf8");
+const liveSkinCss = readFileSync(
+  require.resolve("@videojs/react/live-video/neutral-skin.css"),
+  "utf8",
+);
 /** A file of the packaged skin, in one of the package's two builds. */
 const skinFile = (build: "dev" | "default", path: string) =>
   readFileSync(
@@ -52,8 +56,20 @@ describe("player.css against the Neutral video skin", () => {
   it("targets only class names the shipped skin still has", () => {
     const targeted = [...new Set(ourCss.match(/\.(?:media|video)-[a-z-]+/g) ?? [])];
     expect(targeted.length).toBeGreaterThan(5);
-    const missing = targeted.filter((cls) => !skinCss.includes(cls));
+    const missing = targeted.filter((cls) => !skinCss.includes(cls) && !liveSkinCss.includes(cls));
     expect(missing).toEqual([]);
+  });
+
+  // The live skin's Live button says whether playback is at live through `data-live-edge`: lit
+  // there (a filled pill in the live color), muted once the replay bar took it back.
+  it("lights the Live button at live and mutes it behind", () => {
+    expect(liveSkinCss).toContain(".media-live-button[data-live-edge]");
+    expect(ourCss).toMatch(
+      /\.uro-player \.media-live-button\[data-live-edge\] \{[^}]*background-color: var\(--media-live-color\);/,
+    );
+    expect(ourCss).toMatch(
+      /\.uro-player \.media-live-button:not\(\[data-live-edge\]\) \{[^}]*opacity: 0\.6;/,
+    );
   });
 
   // Captions are turned on and off from the settings menu's Captions submenu alone, so the control
@@ -170,6 +186,17 @@ describe("patches/@videojs__react.patch", () => {
       );
       expect(controls).toMatch(
         /children: \[\s*\/\* @__PURE__ \*\/ jsx\(TimelineSlot, \{\}\),\s*t3,/,
+      );
+    },
+  );
+
+  it.each(["dev", "default"] as const)(
+    "puts the live skin's Live button among its end buttons, just before the settings button (%s build)",
+    (build) => {
+      const controls = liveFile(build, "internal/skins/neutral-live-video/layout/controls.js");
+      expect(controls.match(/jsx\(LiveButton, \{\}\)/g)).toHaveLength(1);
+      expect(controls).toMatch(
+        /t5,\s*\/\* @__PURE__ \*\/ jsx\(LiveButton, \{\}\),\s*\/\* @__PURE__ \*\/ jsx\(SettingsSlot, \{\}\),/,
       );
     },
   );

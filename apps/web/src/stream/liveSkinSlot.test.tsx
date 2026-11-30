@@ -73,6 +73,26 @@ describe("the live skin's settings slot", () => {
   });
 });
 
+describe("the live skin's Live button", () => {
+  it("sits among the end buttons, just before the settings button, clear of the volume", () => {
+    const { container } = live(null, (skin) => (
+      <LiveSettingsSlot.Provider
+        value={
+          <Menu.Item className="media-menu-trigger-item" onSelect={() => undefined}>
+            Stats
+          </Menu.Item>
+        }
+      >
+        {skin}
+      </LiveSettingsSlot.Provider>
+    ));
+    const button = container.querySelector(".media-live-button");
+    expect(button?.closest(".video-controls-end")).not.toBeNull();
+    expect(button?.nextElementSibling).toBe(screen.getByRole("button", { name: /settings/i }));
+    expect(container.querySelector(".video-controls-start .media-live-button")).toBeNull();
+  });
+});
+
 describe("a click on the picture", () => {
   afterEach(() => {
     // Unmounted while the fake timers stand: the player cancels its animation frames as it goes.
