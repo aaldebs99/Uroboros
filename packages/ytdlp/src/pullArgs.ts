@@ -27,12 +27,20 @@ const seconds = (s: number): string => String(Math.round(s * 1000) / 1000);
 /**
  * The formats a stream takes: the best H.264 and AAC up to the height (any height for `best`), or
  * the best audio. H.264 sorts before the height, since video is copied, never encoded: a taller
- * VP9 or AV1 format would only be refused, so the tallest H.264 one wins.
+ * VP9 or AV1 format would only be refused, so the tallest H.264 one wins. Stereo audio comes first
+ * where the site has it: yt-dlp ranks channels above codecs, so YouTube's AAC 5.1 beat its stereo,
+ * which browsers play as it is, and ffmpeg read seconds of the 5.1 before writing anything.
  */
 export function streamFormatArgs(quality: StreamQuality): string[] {
-  if (quality === "audio") return ["--format", "ba/b", "--format-sort=acodec:aac"];
+  if (quality === "audio") {
+    return ["--format", "ba[audio_channels<=2]/ba/b", "--format-sort=acodec:aac"];
+  }
   const height = quality === "best" ? "res" : `res:${quality}`;
-  return ["--format", "bv*+ba/b", `--format-sort=vcodec:h264,${height},acodec:aac`];
+  return [
+    "--format",
+    "bv*+ba[audio_channels<=2]/bv*+ba/b",
+    `--format-sort=vcodec:h264,${height},acodec:aac`,
+  ];
 }
 
 /**

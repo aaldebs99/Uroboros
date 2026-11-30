@@ -67,7 +67,7 @@ describe("probe", () => {
       "--no-playlist",
       "--ignore-no-formats-error",
       "--format",
-      "bv*+ba/b",
+      "bv*+ba[audio_channels<=2]/bv*+ba/b",
       "--format-sort=vcodec:h264,res:720,acodec:aac",
       "--",
       URL,

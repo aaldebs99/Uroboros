@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pullFfmpegArgs, pullYtdlpArgs, type PullPlan } from "./pullArgs.ts";
+import { pullFfmpegArgs, pullYtdlpArgs, streamFormatArgs, type PullPlan } from "./pullArgs.ts";
 
 /** A stream's pull (docs/streams.md): yt-dlp writes MPEG-TS on stdout, ffmpeg makes fMP4 of it. */
 
@@ -19,7 +19,7 @@ describe("pullYtdlpArgs", () => {
       "--no-playlist",
       "--no-progress",
       "--format",
-      "bv*+ba/b",
+      "bv*+ba[audio_channels<=2]/bv*+ba/b",
       "--format-sort=vcodec:h264,res:1080,acodec:aac",
       "--downloader-args",
       "ffmpeg_i:-live_start_index -5",
@@ -42,7 +42,7 @@ describe("pullYtdlpArgs", () => {
       "--no-playlist",
       "--no-progress",
       "--format",
-      "bv*+ba/b",
+      "bv*+ba[audio_channels<=2]/bv*+ba/b",
       "--format-sort=vcodec:h264,res:720,acodec:aac",
       "--downloader-args",
       "ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0",
@@ -53,7 +53,7 @@ describe("pullYtdlpArgs", () => {
     // H.264 first: a 1440p H.264 variant wins, a 4K VP9 one (never copied) doesn't.
     expect(pullYtdlpArgs({ ...live, quality: "best" }).slice(6, 9)).toEqual([
       "--format",
-      "bv*+ba/b",
+      "bv*+ba[audio_channels<=2]/bv*+ba/b",
       "--format-sort=vcodec:h264,res,acodec:aac",
     ]);
   });
@@ -65,11 +65,24 @@ describe("pullYtdlpArgs", () => {
     ]);
   });
 
+  it("takes stereo audio where the site has it, as browsers play 5.1 downmixed anyway", () => {
+    // YouTube's AAC 5.1 (itag 258) beat its stereo (140): ffmpeg then reads seconds of it before
+    // writing anything, holding a stream's start back by 2 s.
+    expect(streamFormatArgs("1080").slice(0, 2)).toEqual([
+      "--format",
+      "bv*+ba[audio_channels<=2]/bv*+ba/b",
+    ]);
+    expect(streamFormatArgs("audio").slice(0, 2)).toEqual([
+      "--format",
+      "ba[audio_channels<=2]/ba/b",
+    ]);
+  });
+
   it("takes the best audio alone for an audio stream", () => {
     const args = pullYtdlpArgs({ ...live, quality: "audio" });
     expect(args.slice(args.indexOf("--format"), args.indexOf("--format") + 3)).toEqual([
       "--format",
-      "ba/b",
+      "ba[audio_channels<=2]/ba/b",
       "--format-sort=acodec:aac",
     ]);
   });
