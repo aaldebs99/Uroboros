@@ -65,6 +65,11 @@ export interface PreviewJob {
 }
 
 /** Probe one person's stream link (the probe queue's `stream` jobs; docs/streams.md). */
+/** A pasted link checked before it is watched (docs/streams.md#checking-a-link). */
+export interface StreamCheckJob {
+  checkId: string;
+}
+
 export interface StreamProbeJob {
   viewId: string;
   /** The video codecs the person's browser decodes smoothly (none said: H.264 alone). */
@@ -92,9 +97,10 @@ export interface NotifyJob {
 export interface DownloadQueues {
   /**
    * Pasted links' probes, (`skips`) SponsorBlock refetches, (`subtitles`) subtitles a rate limit
-   * held back and (`stream`) stream links' probes: each one quick yt-dlp run.
+   * held back, (`stream`) stream links' probes and (`stream-check`) links checked before they are
+   * watched: each one quick yt-dlp run.
    */
-  probe: JobQueue<ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob>;
+  probe: JobQueue<ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob | StreamCheckJob>;
   download: JobQueue<FetchJob>;
   /** Subscription checks and "latest" downloads (docs/automation.md). */
   automation: JobQueue<CheckJob>;
@@ -114,7 +120,10 @@ export interface DownloadQueues {
 /** The producer side of every queue (docs/jobs.md). */
 export function createDownloadQueues(db: Kysely<Database>): DownloadQueues {
   return {
-    probe: new JobQueue<ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob>(db, "probe"),
+    probe: new JobQueue<ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob | StreamCheckJob>(
+      db,
+      "probe",
+    ),
     download: new JobQueue<FetchJob>(db, "download"),
     automation: new JobQueue<CheckJob>(db, "automation"),
     notify: new JobQueue<NotifyJob>(db, "notify"),

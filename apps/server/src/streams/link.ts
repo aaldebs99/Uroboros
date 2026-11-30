@@ -1,7 +1,9 @@
 import type { StreamErrorKind, StreamQuality } from "@uroboros/contract";
+import type { ProbeResult } from "@uroboros/ytdlp";
 import { sql, type Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import type { StreamMode } from "../db/streamsSchema.ts";
+import { liveStreamKey, onDemandStreamKey } from "./keys.ts";
 import type { StreamPlan } from "./plan.ts";
 
 /** Linking people's views to pulls (docs/streams.md), and settling views that never get one. */
@@ -26,6 +28,51 @@ export interface NewStream {
   info: unknown;
   plan: StreamPlan;
   startedBy: string;
+}
+
+/** A pull a probe found, before a view links it: a checked link keeps it (stream_checks.pending). */
+export type PendingStream = Omit<NewStream, "key" | "startedBy">;
+
+type Video = Extract<ProbeResult, { kind: "video" }>;
+
+/** The pull a probe of `url` found: its facts, and how it runs. */
+export function pendingStream(
+  info: Video,
+  mode: StreamMode,
+  plan: StreamPlan,
+  quality: StreamQuality,
+  url: string,
+): PendingStream {
+  // The formats (and captions) carry signed URLs that expire: Save needs none of them.
+  const { formats: _formats, subtitles: _subs, automaticCaptions: _captions, ...kept } = info;
+  return {
+    mode,
+    quality,
+    url: info.url ?? url,
+    extractor: info.extractor ?? "generic",
+    videoId: info.id,
+    title: info.title,
+    channel: info.channel ?? info.uploader,
+    thumbnailUrl: info.thumbnail,
+    duration: mode === "on_demand" ? info.duration : null,
+    info: kept,
+    plan,
+  };
+}
+
+/**
+ * The pull for the view that links it: a live stream's key is shared by everyone watching it at
+ * its quality, a video on demand's is the view's own.
+ */
+export function streamFor(p: PendingStream, view: { id: string; userId: string }): NewStream {
+  return {
+    ...p,
+    key:
+      p.mode === "live"
+        ? liveStreamKey(p.extractor, p.videoId, p.quality)
+        : onDemandStreamKey(view.id),
+    startedBy: view.userId,
+  };
 }
 
 /**

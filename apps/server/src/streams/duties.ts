@@ -1,6 +1,7 @@
 import { sql } from "kysely";
 import type { DownloadContext } from "../downloads/dispatch.ts";
 import type { MediaStore } from "../storage/index.ts";
+import { recordCheck } from "./checks.ts";
 import { pullJobKey } from "./keys.ts";
 import { failView } from "./link.ts";
 import { clearStream, stopIfUnwatched } from "./stop.ts";
@@ -13,6 +14,8 @@ const STARTING_MS = 2 * 60_000;
 const STOPPED_KEEP_MS = 60 * 60_000;
 /** Views nobody watches are kept this long. */
 const VIEW_KEEP_MS = 24 * 60 * 60_000;
+/** Checked links are kept this long: the dialog that asked is long closed, its answer stale. */
+const CHECK_KEEP_MS = 60 * 60_000;
 
 const ago = (ms: number) => sql<Date>`now() - make_interval(secs => ${ms / 1000})`;
 
@@ -66,12 +69,47 @@ async function lostViews(ctx: DownloadContext): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
+/** Checks of links still probing whose probe job is gone. */
+async function lostChecks(ctx: DownloadContext): Promise<string[]> {
+  const rows = await ctx.db
+    .selectFrom("stream_checks as c")
+    .select("c.id")
+    .where("c.outcome", "is", null)
+    .where("c.created_at", "<", ago(STARTING_MS))
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom("jobs")
+            .select("jobs.id")
+            .where("jobs.queue", "=", "probe")
+            .whereRef("jobs.key", "=", sql<string>`'stream-check|' || c.id`),
+        ),
+      ),
+    )
+    .execute();
+  return rows.map((r) => r.id);
+}
+
+/** Fails checks whose probe went missing, and forgets checks past their hour. */
+async function settleChecks(ctx: DownloadContext): Promise<number> {
+  const lost = await lostChecks(ctx);
+  for (const id of lost) {
+    await recordCheck(ctx.db, id, {
+      outcome: "failed",
+      error: { kind: "lost", message: "The link's check went missing: try again." },
+    });
+  }
+  await ctx.db.deleteFrom("stream_checks").where("created_at", "<", ago(CHECK_KEEP_MS)).execute();
+  return lost.length;
+}
+
 /**
  * The leader's streams duty (docs/streams.md), every minute: a pull whose job is gone (a replica
  * that died) gets it back while watched and is stopped, its parts deleted, once not; an ended
  * stream is stopped once nobody watches its replay; a view whose probe went missing fails as
- * lost; stopped streams are forgotten after an hour (the trigger trashes each folder) and views
- * nobody watches after a day.
+ * lost, as does a link's check whose probe did; stopped streams and checks are forgotten after an
+ * hour (the trigger trashes each stream's folder) and views nobody watches after a day.
  */
 export async function reconcileStreams(ctx: DownloadContext, store: MediaStore) {
   let readded = 0;
@@ -119,5 +157,6 @@ export async function reconcileStreams(ctx: DownloadContext, store: MediaStore) 
       ),
     )
     .execute();
-  return { readded, stopped, lost: lost.length, swept: Number(swept.numDeletedRows) };
+  const lostChecks = await settleChecks(ctx);
+  return { readded, stopped, lost: lost.length, lostChecks, swept: Number(swept.numDeletedRows) };
 }

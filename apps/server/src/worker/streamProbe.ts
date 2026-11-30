@@ -1,28 +1,22 @@
-import { probe, type ProbeResult, streamReplay, type StreamReplay } from "@uroboros/ytdlp";
-import type { StreamQuality, StreamVideoCodec } from "@uroboros/contract";
+import type { ProbeResult } from "@uroboros/ytdlp";
+import type { StreamQuality } from "@uroboros/contract";
 import { toDownloadError } from "../downloads/errors.ts";
 import type { StreamProbeJob } from "../downloads/queues.ts";
 import { RequeueError } from "../jobs/errors.ts";
-import { liveStreamKey, onDemandStreamKey, pullJobKey } from "../streams/keys.ts";
+import { pullJobKey } from "../streams/keys.ts";
 import {
   failView,
   linkToStream,
   markUpcoming,
+  pendingStream,
   stopView,
+  streamFor,
   viewAlive,
-  type NewStream,
 } from "../streams/link.ts";
 import { isOffline } from "../streams/offline.ts";
-import {
-  allowedCodecs,
-  planStream,
-  videoCodecOf,
-  type StreamOutcome,
-  type StreamPlan,
-} from "../streams/plan.ts";
+import { allowedCodecs } from "../streams/plan.ts";
 import type { WorkerDeps } from "./deps.ts";
-import { withLoginsOf } from "./logins.ts";
-import { ytdlpOptions } from "./probe.ts";
+import { askAndPlan, type Asked } from "./streamAsk.ts";
 
 /** A stream link's probe (docs/streams.md): what it is, and the pull its view watches. */
 
@@ -48,70 +42,6 @@ function offline(err: unknown) {
   };
 }
 
-interface Probed {
-  info: ProbeResult;
-  /** yt-dlp's answer kept for the pull, when it picked formats. */
-  replay: StreamReplay | null;
-}
-
-/**
- * The view's link probed with its person's logins, for the video codecs its browser decodes; a
- * failure fails the view (null).
- */
-async function probeView(
-  deps: WorkerDeps,
-  view: ViewToProbe,
-  videoCodecs: readonly StreamVideoCodec[],
-): Promise<Probed | null> {
-  const began = Date.now();
-  let replay: StreamReplay | null = null;
-  try {
-    const info = await probe(view.url, {
-      ...ytdlpOptions(await withLoginsOf(deps, view.user_id)),
-      stream: { quality: view.quality, videoCodecs },
-      onAnswer: (raw) => {
-        replay = streamReplay(raw);
-      },
-    });
-    deps.logger.info({ viewId: view.id, ms: Date.now() - began }, "a stream's probe answered");
-    return { info, replay };
-  } catch (err) {
-    deps.logger.info({ err, viewId: view.id }, "a stream's probe failed");
-    await failView(deps.db, view.id, offline(err) ?? toDownloadError(err));
-    return null;
-  }
-}
-
-/** The pull a view watches: shared by a live stream's key, a video on demand's own. */
-function newStream(
-  view: ViewToProbe,
-  info: Video,
-  mode: "live" | "on_demand",
-  plan: StreamPlan,
-): NewStream {
-  // The formats (and captions) carry signed URLs that expire: Save needs none of them.
-  const { formats: _formats, subtitles: _subs, automaticCaptions: _captions, ...kept } = info;
-  const extractor = info.extractor ?? "generic";
-  return {
-    key:
-      mode === "live"
-        ? liveStreamKey(extractor, info.id, view.quality)
-        : onDemandStreamKey(view.id),
-    mode,
-    quality: view.quality,
-    url: info.url ?? view.url,
-    extractor,
-    videoId: info.id,
-    title: info.title,
-    channel: info.channel ?? info.uploader,
-    thumbnailUrl: info.thumbnail,
-    duration: mode === "on_demand" ? info.duration : null,
-    info: kept,
-    plan,
-    startedBy: view.user_id,
-  };
-}
-
 /** Until a scheduled stream is asked about again: its start, within 15 s to a minute. */
 function untilNextAsk(releaseAt: Date | null): number {
   if (releaseAt === null) return UPCOMING_EVERY_MAX_MS;
@@ -119,35 +49,28 @@ function untilNextAsk(releaseAt: Date | null): number {
   return Math.min(UPCOMING_EVERY_MAX_MS, Math.max(UPCOMING_EVERY_MIN_MS, left));
 }
 
-interface Planned extends Probed {
-  outcome: StreamOutcome;
-}
-
 /**
- * The view's link probed and decided. A live stream is H.264, shared by everyone at its quality
- * whatever their browsers decode and pulled over MPEG-TS, which carries nothing else: one that
- * picked AV1 or VP9 is asked again for H.264 alone.
+ * The view's link probed with its person's logins and decided (`askAndPlan`); a failure fails the
+ * view (null).
  */
 async function probeAndPlan(
   deps: WorkerDeps,
   view: ViewToProbe,
-  allowed: readonly StreamVideoCodec[],
-): Promise<Planned | null> {
-  const probed = await probeView(deps, view, allowed);
-  if (probed === null) return null;
-  const outcome = planStream(probed.info, view.quality, allowed);
-  const otherLive =
-    outcome.kind === "stream" &&
-    outcome.mode === "live" &&
-    (videoCodecOf(outcome.plan.codecs) ?? "h264") !== "h264";
-  if (!otherLive) return { ...probed, outcome };
-  const again = await probeView(deps, view, ["h264"]);
-  return again === null
-    ? null
-    : { ...again, outcome: planStream(again.info, view.quality, ["h264"]) };
+  allowed: Parameters<typeof askAndPlan>[2],
+): Promise<Asked | null> {
+  try {
+    return await askAndPlan(
+      deps,
+      { userId: view.user_id, url: view.url, quality: view.quality, log: { viewId: view.id } },
+      allowed,
+    );
+  } catch (err) {
+    await failView(deps.db, view.id, offline(err) ?? toDownloadError(err));
+    return null;
+  }
 }
 
-async function decide(deps: WorkerDeps, view: ViewToProbe, planned: Planned): Promise<void> {
+async function decide(deps: WorkerDeps, view: ViewToProbe, planned: Asked): Promise<void> {
   const { info, replay, outcome } = planned;
   switch (outcome.kind) {
     case "not_a_stream":
@@ -170,7 +93,10 @@ async function decide(deps: WorkerDeps, view: ViewToProbe, planned: Planned): Pr
       const streamId = await linkToStream(
         deps.db,
         view.id,
-        newStream(view, info as Video, outcome.mode, outcome.plan),
+        streamFor(
+          pendingStream(info as Video, outcome.mode, outcome.plan, view.quality, view.url),
+          { id: view.id, userId: view.user_id },
+        ),
       );
       // A live pull already running for the key absorbs this; a new one loads the answer.
       await deps.queues.stream.add(

@@ -33,6 +33,7 @@ import type { MediaStore } from "../storage/index.ts";
 import { registerUploadRoutes } from "../uploads/routes.ts";
 import { registerClipRoutes } from "../clips/routes.ts";
 import { registerExportRoutes, type ExportContext } from "../exports/routes.ts";
+import { registerStreamCheckRoutes } from "../streams/checkRoutes.ts";
 import { registerStreamRoutes, type StreamContext } from "../streams/routes.ts";
 import { registerNoticeRoutes } from "../notices/routes.ts";
 import { registerMcpRoute } from "../mcp/route.ts";
@@ -345,6 +346,7 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   registerSaveLinkRoutes(app, deps.db, deps.store);
   registerClipRoutes(app, deps.db, deps.store, clipsOn(opts));
   registerStreamRoutes(app, streamContext(deps));
+  registerStreamCheckRoutes(app, streamContext(deps));
   const playback = playbackContext(deps);
   registerPlaybackSessionRoutes(app, playback);
   registerPublicRoutes(app, deps.db, deps.store, playback, maxShortOf(deps), clipsOn(opts));

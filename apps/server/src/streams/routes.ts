@@ -5,30 +5,18 @@ import type { Context } from "hono";
 import { notify } from "../db/notifications.ts";
 import { ApiError } from "../api/errors.ts";
 import { currentPrincipal } from "../api/principal.ts";
-import type { DownloadContext } from "../downloads/dispatch.ts";
-import type { MediaStore } from "../storage/index.ts";
 import { masterPlaylist } from "../transcode/hls.ts";
-import { initKey, probeJobKey, pullJobKey, segmentKey } from "./keys.ts";
-import { playlistParts, streamProgress } from "./parts.ts";
+import { need, present, type StreamContext } from "./context.ts";
+import { initKey, pullJobKey, segmentKey } from "./keys.ts";
+import { playlistParts } from "./parts.ts";
 import type { StreamPlan } from "./plan.ts";
 import { eventPlaylist, livePlaylist } from "./playlist.ts";
-import {
-  createView,
-  leaveView,
-  liveViewCount,
-  MAX_LIVE_VIEWS,
-  ownView,
-  toStreamView,
-  touchView,
-  viewersOf,
-  type ViewRow,
-} from "./views.ts";
+import { startView } from "./start.ts";
+import { leaveView, MAX_LIVE_VIEWS, ownView, touchView, type ViewRow } from "./views.ts";
+
+export type { StreamContext } from "./context.ts";
 
 /** Streams (docs/streams.md): start one, follow it, leave it, jump it, and play its parts. */
-
-export interface StreamContext extends DownloadContext {
-  store: MediaStore;
-}
 
 const json = <S extends z.ZodType>(schema: S, description: string) => ({
   description,
@@ -128,20 +116,6 @@ const routes = {
   }),
 };
 
-/** Streams need queues and storage; `gen` and tests without them get 503. */
-function need(ctx: StreamContext | undefined): StreamContext {
-  if (ctx === undefined) throw new ApiError("unavailable", "streams are not available");
-  return ctx;
-}
-
-async function present(ctx: StreamContext, row: ViewRow) {
-  if (row.stream_id === null || row.mode === null) {
-    return toStreamView(row, { viewers: 0, period: null, pulled: null });
-  }
-  const progress = await streamProgress(ctx.db, row.stream_id, row.mode);
-  return toStreamView(row, { ...progress, viewers: await viewersOf(ctx.db, row.stream_id) });
-}
-
 /** The caller's view, linked to a stream that can be watched; keeps the view watched. */
 async function watching(ctx: StreamContext, c: Context) {
   const row = await ownView(ctx.db, currentPrincipal(c).userId, c.req.param("id") ?? "");
@@ -193,19 +167,7 @@ export function registerStreamRoutes(app: OpenAPIHono, context: StreamContext | 
   app.openapi(routes.create, async (c) => {
     const ctx = need(context);
     const { userId } = currentPrincipal(c);
-    const body = c.req.valid("json");
-    if ((await liveViewCount(ctx.db, userId)) >= MAX_LIVE_VIEWS) {
-      throw new ApiError(
-        "too_many_requests",
-        `you can watch ${String(MAX_LIVE_VIEWS)} streams at once`,
-      );
-    }
-    const id = await createView(ctx.db, userId, body.url, body.quality);
-    await ctx.queues.probe.add(
-      "stream",
-      { viewId: id, videoCodecs: body.videoCodecs },
-      { key: probeJobKey(id) },
-    );
+    const id = await startView(ctx, userId, c.req.valid("json"));
     return c.json(await present(ctx, await ownView(ctx.db, userId, id)), 201);
   });
 

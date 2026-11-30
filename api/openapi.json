@@ -4487,6 +4487,107 @@
         ],
         "type": "object"
       },
+      "StreamCheck": {
+        "properties": {
+          "channel": {
+            "nullable": true,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "savedId": {
+                "format": "uuid",
+                "nullable": true,
+                "type": "string"
+              },
+              "site": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "site",
+              "savedId"
+            ],
+            "type": "object"
+          },
+          "error": {
+            "nullable": true,
+            "properties": {
+              "kind": {
+                "$ref": "#/components/schemas/StreamErrorKind"
+              },
+              "message": {
+                "type": "string"
+              },
+              "stderrTail": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "message",
+              "stderrTail"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/StreamCheckOutcome"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/StreamQuality"
+          },
+          "releaseAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "thumbnailUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "nullable": true,
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "quality",
+          "outcome",
+          "title",
+          "thumbnailUrl",
+          "releaseAt",
+          "channel",
+          "error"
+        ],
+        "type": "object"
+      },
+      "StreamCheckOutcome": {
+        "enum": [
+          "live",
+          "upcoming",
+          "on_demand",
+          "offline",
+          "not_a_stream",
+          "unsupported",
+          "failed",
+          null
+        ],
+        "nullable": true,
+        "type": "string"
+      },
       "StreamErrorKind": {
         "enum": [
           "unavailable",
@@ -12311,6 +12412,137 @@
         "summary": "Share with these people and groups the caller is in (an empty list stops sharing with people)",
         "tags": [
           "sharing"
+        ]
+      }
+    },
+    "/api/stream-checks": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamCheck"
+                }
+              }
+            },
+            "description": "The check, its probe queued"
+          }
+        },
+        "summary": "Check a link before watching it: a worker asks the site what it is and whose channel",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/stream-checks/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamCheck"
+                }
+              }
+            },
+            "description": "The check"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's, or gone"
+          }
+        },
+        "summary": "A link's check: ask until its outcome is set",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/stream-checks/{id}/watch": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamView"
+                }
+              }
+            },
+            "description": "The stream"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's, or gone"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "The link has no stream to watch"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "The caller already watches 3 streams"
+          }
+        },
+        "summary": "Watch a checked link: its stream starts without asking the site again",
+        "tags": [
+          "streams"
         ]
       }
     },

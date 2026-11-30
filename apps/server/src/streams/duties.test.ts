@@ -11,6 +11,7 @@ import { TestDb } from "../../test/testDb.ts";
 import type { StreamRowState } from "../db/streamsSchema.ts";
 import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
+import { createCheck } from "./checks.ts";
 import { reconcileStreams } from "./duties.ts";
 import { segmentKey, streamPrefix } from "./keys.ts";
 import { createView } from "./views.ts";
@@ -126,5 +127,34 @@ describe("reconcileStreams", () => {
         .where("id", "=", gone.viewId)
         .executeTakeFirst(),
     ).toBeUndefined();
+  });
+
+  it("fails a link's check whose probe went missing as lost, and forgets checks after an hour", async () => {
+    const me = await signedIn(t.db, { username: `sd${String(++n)}` });
+    const ask = () =>
+      createCheck(t.db, me.userId, {
+        url: "https://www.twitch.tv/x",
+        quality: "best",
+        videoCodecs: [],
+      });
+    const [lost, young, old] = [await ask(), await ask(), await ask()];
+    await sql`UPDATE stream_checks SET created_at = now() - interval '3 minutes' WHERE id = ${lost}`.execute(
+      t.db,
+    );
+    await sql`UPDATE stream_checks SET created_at = now() - interval '61 minutes' WHERE id = ${old}`.execute(
+      t.db,
+    );
+    await reconcile();
+    const rows = await t.db
+      .selectFrom("stream_checks")
+      .select(["id", "outcome", "error_kind"])
+      .where("user_id", "=", me.userId)
+      .execute();
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r.id === lost)).toMatchObject({
+      outcome: "failed",
+      error_kind: "lost",
+    });
+    expect(rows.find((r) => r.id === young)).toMatchObject({ outcome: null });
   });
 });

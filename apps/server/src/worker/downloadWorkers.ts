@@ -12,10 +12,17 @@ import { exportProcessor } from "./exportRun.ts";
 import { previewProcessor } from "./previewRun.ts";
 import { refetchSkipsProcessor } from "./refetchSkips.ts";
 import { SCRATCH_SWEEP_EVERY_MS, sweepScratch } from "./scratch.ts";
+import { streamCheckProcessor } from "./streamCheck.ts";
 import { streamProbeProcessor } from "./streamProbe.ts";
 import { streamPullProcessor } from "./streamPull.ts";
 import { subtitlesProcessor } from "./subtitlesJob.ts";
-import type { ProbeJob, SkipsJob, StreamProbeJob, SubtitlesJob } from "../downloads/queues.ts";
+import type {
+  ProbeJob,
+  SkipsJob,
+  StreamCheckJob,
+  StreamProbeJob,
+  SubtitlesJob,
+} from "../downloads/queues.ts";
 
 /** Pushes sent at once per replica. */
 const NOTIFY_CONCURRENCY = 4;
@@ -95,6 +102,7 @@ export async function startDownloadWorkers(
   const skips = refetchSkipsProcessor(deps);
   const subtitles = subtitlesProcessor(deps);
   const streamProbes = streamProbeProcessor(deps);
+  const streamChecks = streamCheckProcessor(deps);
   const pulls = streamPullProcessor(deps);
   // A jump the api announced: the stream's running pull, if it runs here, looks at once.
   const offStreams = opts.bus.on("uroboros_streams", (message) => {
@@ -105,15 +113,17 @@ export async function startDownloadWorkers(
       deps.logger.warn({ err }, "ignoring a malformed stream message");
     }
   });
-  // One queue, four kinds of job: a pasted link's probe, a SponsorBlock refetch (`skips`), the
-  // subtitles a rate limit held back (`subtitles`), or a stream link's probe (`stream`).
+  // One queue, five kinds of job: a pasted link's probe, a SponsorBlock refetch (`skips`), the
+  // subtitles a rate limit held back (`subtitles`), a stream link's probe (`stream`), or a link
+  // checked before it is watched (`stream-check`).
   const probeQueue = (job: {
     name: string;
-    data: ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob;
+    data: ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob | StreamCheckJob;
   }) => {
     if (job.name === "skips") return skips(job as { data: SkipsJob });
     if (job.name === "subtitles") return subtitles(job as { data: SubtitlesJob });
     if (job.name === "stream") return streamProbes(job as { data: StreamProbeJob });
+    if (job.name === "stream-check") return streamChecks(job as { data: StreamCheckJob });
     return probes(job as { data: ProbeJob });
   };
   const consumers: Consumer[] = [
