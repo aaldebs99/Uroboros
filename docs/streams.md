@@ -1,19 +1,20 @@
 # Streams
 
 A stream is a link watched while the server pulls it, without saving it to the library. Someone
-picks Stream in the Add menu (the top bar's pill, or the phone's "+"), pastes a link and picks a
-quality: the best available (the default), best up to 1080p, 720p, 480p, or audio only. The link is
-checked first ([Checking a link](#checking-a-link)): a live stream is watched, its channel saved or
-not, and a saved channel is checked in the background so its person hears when it goes live
-([Channels](#channels)). Or they paste the link into the Ctrl+K palette and pick "Stream this link", at the best available. A link
-typed without a scheme is read as https, as a download's is (`WebLink`). The stream's page
-(`/stream/<id>`) plays it as soon as its first part is stored. Nothing is kept once nobody
-watches.
+picks Stream in the Add menu (the top bar's pill, or the phone's "+") and pastes a link. Every
+stream starts at the best available, and the player's Quality menu switches it to another height
+the source offers, or to the audio alone, while it plays ([Switching quality](#switching-quality)).
+The link is checked first ([Checking a link](#checking-a-link)): a live stream is watched, its
+channel saved or not, and a saved channel is checked in the background so its person hears when it
+goes live ([Channels](#channels)). Or they paste the link into the Ctrl+K palette and pick "Stream
+this link". A link typed without a scheme is read as https, as a download's is (`WebLink`). The
+stream's page (`/stream/<id>`) plays it as soon as its first part is stored. Nothing is kept once
+nobody watches.
 
 A stream is one of two things, and yt-dlp's probe tells which before anything plays:
 
 - **Live** (`live_status: is_live`): followed at its live edge, with a replay window of the parts it
-  keeps, shared by everyone watching it at one quality.
+  keeps, shared by everyone watching it at one height.
 - **On demand** (anything else: `not_live`, `was_live`, `post_live`): watched start to finish, one
   pull per person, jumping anywhere in it.
 
@@ -22,9 +23,10 @@ The page (`stream/StreamPage.tsx`) is laid out like a video's watch page:
 - **The back link** above the player goes to the page the stream was opened from (`WatchBack`).
 - **The player** takes 60% of the page's width (a watch page's takes 65%), the library's videos
   beside it.
-- **The settings menu** has a Stats row. Its panel says how the stream plays (live or on demand, at
-  the quality picked) and, read off the player, its size on screen, the frames dropped, the buffer
-  ahead and the newest part's download (`StreamStats`), as a library video's does.
+- **The settings menu** has a Quality submenu where the source offers more than one, and a Stats
+  row. The panel says how the stream plays (live or on demand, at the quality it plays: `1080p60`)
+  and, read off the player, its size on screen, the frames dropped, the buffer ahead and the newest
+  part's download (`StreamStats`), as a library video's does.
 
 A click on a live stream's picture only shows the controls; its play button and the keys (Space,
 `k`) pause it. The Video.js patch takes the click to pause out of the live skin and gives it a
@@ -32,7 +34,7 @@ settings slot, since the live skin has no settings menu of its own.
 
 ## Starting
 
-`POST /api/streams {url, quality, videoCodecs}` makes a person's **view** of the link and queues
+`POST /api/streams {url, videoCodecs}` makes a person's **view** of the link and queues
 its probe, a `stream` job on the `probe` queue (`src/worker/streamProbe.ts`) that carries
 `videoCodecs`. A person watches at most three streams at once (429 beyond); a view whose stream
 stopped doesn't count.
@@ -40,34 +42,45 @@ stopped doesn't count.
 Video is copied, never encoded, so a stream takes only a codec the viewer's browser plays: H.264,
 which every browser does, and AV1 or VP9 where the browser says it decodes them smoothly. YouTube
 has H.264 only up to 1080p; its 1440p and 4K are AV1 or VP9. The page asks before it starts a
-stream (`stream/videoCodecs.ts`): `navigator.mediaCapabilities.decodingInfo` for MSE, at the
-quality's tallest height (2160p for the best available) and 60 fps, with a codec string and bitrate
+stream (`stream/videoCodecs.ts`): `navigator.mediaCapabilities.decodingInfo` for MSE, at 2160p
+(the best available, where every stream starts; a switch asks at its own height) and 60 fps, with a
+codec string and bitrate
 like YouTube's, keeping each that is `supported` and `smooth`. A browser without MediaCapabilities,
 or Apple's own HLS player (Safari, iPhones: not MSE, and untried with AV1 and VP9), says none, as
 does a client that sends nothing: H.264 alone, today's choice.
 
 The probe asks yt-dlp for the one video (`--no-playlist`) at the formats a stream takes (`-f
 bv*[vcodec~=?'^(avc1|h264|av01|vp0?9)'][dynamic_range=SDR]+ba[audio_channels<=2]/…+ba/b` for the
-codecs allowed, `--format-sort=res:<height>,fps,vcodec,acodec:aac`, or `res` uncapped for the best
-available; audio alone `-f ba[audio_channels<=2]/ba/b`). The tallest wins, and at one height
+codecs allowed, `--format-sort=res,fps,vcodec,acodec:aac` for the best available, or
+`res:<height>` for a height a switch picked; audio alone `-f ba[audio_channels<=2]/ba/b`). The
+tallest wins, and at one height
 yt-dlp's own order picks AV1, then VP9, then H.264. Only SDR: YouTube's HDR (10-bit AV1, `vp09.02`)
 shows washed out on most screens, and a video whose AV1 is HDR alone gets its VP9. A format whose
 codec yt-dlp doesn't know counts too (`~=?`), as a site's often has none. Stereo audio comes first,
 as yt-dlp otherwise ranks YouTube's AAC 5.1 above it. `--ignore-no-formats-error` lets a scheduled
 stream answer too, and the person's saved logins go with it (`src/streams/plan.ts` decides). A live
-stream is H.264, shared by everyone at its quality whatever their browsers decode: one whose answer
+stream is H.264, shared by everyone at its height whatever their browsers decode: one whose answer
 picked another codec is asked again for H.264 alone (no live source tried offers any other).
 
-| yt-dlp says                                  | The view                                                                                                               |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| a playlist, or a channel that isn't live     | fails as `not_a_stream`; a channel that isn't live says "This channel isn't live right now."                           |
-| `is_upcoming`                                | waits, showing when it starts; the probe asks again within a minute (sooner as the start nears) while the page is open |
-| no video in an allowed codec at that quality | fails as `unsupported_stream` ("no H.264 or VP9 version at 720p", naming what the browser decodes)                     |
-| anything else                                | links to its pull, live or on demand                                                                                   |
+The probe also keeps what the source offers, from yt-dlp's whole list of formats (`streams.offers`,
+`src/streams/offers.ts`), without their signed URLs: each height (its shorter side, as yt-dlp's
+`res` counts it, so a portrait video's 1080×1920 is 1080p) with its best variant in each codec a
+stream copies (the highest frame rate, then bitrate; SDR, no DRM; a live stream's H.264 alone),
+whether a variant carries its own audio (a Twitch rendition's AAC), and whether there is audio
+alone. The view lists it as `offers`, the Quality menu's choices.
+
+| yt-dlp says                              | The view                                                                                                               |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| a playlist, or a channel that isn't live | fails as `not_a_stream`; a channel that isn't live says "This channel isn't live right now."                           |
+| `is_upcoming`                            | waits, showing when it starts; the probe asks again within a minute (sooner as the start nears) while the page is open |
+| no video in an allowed codec             | fails as `unsupported_stream` ("no H.264 version at any quality", naming what the browser decodes)                     |
+| anything else                            | links to its pull, live or on demand                                                                                   |
 
 Audio that isn't AAC (or whose codec yt-dlp doesn't know, like YouTube's live audio) is encoded to
 AAC, which is cheap. A live view links to the one pull for its key,
-`stream|live|<extractor>|<video id>|<quality>`, made under the stream row's lock, so a pull that
+`stream|live|<extractor>|<video id>|<height>` (the height the best available came to, or `audio`, so
+a viewer who started at the best and one who switched to that height share it), made under the
+stream row's lock, so a pull that
 stops for want of viewers (it holds the row too) either sees the new view or is over before it; a
 video on demand gets a pull of its own (`stream|on_demand|<view id>`). Linking queues the pull, a
 job on the `stream` queue, which carries the probe's answer to the pull (`streamReplay`, [How
@@ -77,10 +90,12 @@ fast it starts](#how-fast-it-starts)).
 
 A pull (`src/worker/streamPull.ts`, `streamRun.ts`) runs yt-dlp with its ffmpeg downloader (`-o -
 --downloader ffmpeg`), which writes MPEG-TS on stdout, piped into an ffmpeg that reads only that
-from the pipe and copies it into fragmented MP4 (`packages/ytdlp/src/pull.ts`, `pullArgs.ts`). AV1
-and VP9 come as Matroska instead (`-f matroska` at the end of the one `ffmpeg_o`, after yt-dlp's own
-`-f`; a second `ffmpeg_o` would replace the first): ffmpeg writes them into MPEG-TS as unreadable
-data. H.264 stays on MPEG-TS, as a Twitch VOD's ADTS audio can't start a Matroska file. A pull asks
+from the pipe and copies it into fragmented MP4 (`packages/ytdlp/src/pull.ts`, `pullArgs.ts`). On
+demand the container is named (`-f mpegts` at the end of the one `ffmpeg_o`, after yt-dlp's own
+`-f`, which it takes from the format's extension; a second `ffmpeg_o` would replace the first):
+YouTube's AAC alone is an m4a, whose muxer can't write to a pipe. AV1 and VP9 come as Matroska
+instead (`-f matroska`): ffmpeg writes them into MPEG-TS as unreadable data. H.264 stays on
+MPEG-TS, as a Twitch VOD's ADTS audio can't start a Matroska file. A pull asks
 yt-dlp only for the codec its plan names (`videoCodecOf`), so an extraction without the probe's
 answer can't hand over another its pipe can't carry. The copy is `-c:v copy`, the audio copied (with
 `-bsf:a aac_adtstoasc` from MPEG-TS) or encoded, a fragment at every keyframe and between them every
@@ -158,10 +173,11 @@ How a run ends decides what follows:
 What a person waits through, and what cuts it short (each run logs its first bytes and its first
 part, the probe how long it took):
 
-- **One extraction.** The probe's answer (`streamReplay`: the formats it picked, a few KB of the
-  170 of a YouTube answer, without any cookie) goes to the pull in its job, and the pull loads it
-  with `--load-info-json` rather than extracting the link again: for a video on demand's every
-  run while it lasts, its jumps included, and a live stream's first. It lasts until its URLs' own
+- **One extraction.** The probe's answer (`streamReplay`: the formats it picked and those a quality
+  switch may pick, tens of KB of the 170 of a YouTube answer, without any cookie) goes to the pull
+  in its job, and the pull loads it with `--load-info-json` rather than extracting the link again:
+  for a video on demand's every run while it lasts, its jumps and switches included, and a live
+  stream's first. It lasts until its URLs' own
   expiry less five minutes (YouTube's are six hours), else half an hour, at most six hours; a run
   that loaded it and broke drops it and goes on at once from the link, failing nothing. The
   stream's row still keeps no signed URL.
@@ -300,14 +316,49 @@ server refuses says why in a toast. A jump on a pull that had ended starts it ag
 records the start it answers (`wanted_s`), so a jump asked for while no pull ran, or whose first
 run broke before a part, is still made when the pull goes on.
 
+## Switching quality
+
+The player's settings menu has a Quality submenu (`stream/streamQualities.ts`) where the source
+offers more than one choice: each height it offers that this browser plays, tallest first, named as
+YouTube names them (`2160p60`, `720p`: the frame rate above 30), then Audio only. A height offered
+only in AV1 or VP9 shows where the browser decodes that smoothly there (asked as at the start, at
+that height). Picking one sends `POST /api/streams/{id}/quality {quality, videoCodecs, at}` (`at`
+where a video on demand plays now), and the page says "Switching to 720p…" until it plays. The
+switch's plan comes from the stored offers (`planForSwitch`): at that height AV1, then VP9, then
+H.264 of what the browser decodes there, with the variant's own audio or else the stream's; one the
+source doesn't offer in a codec the browser plays is refused (409, said in a toast).
+
+There is no Auto. Video is copied, never encoded, so a quality is a pull of that format: adapting
+between them would mean pulling every one at once.
+
+**On demand**, the person's own pull goes on where they are at the new quality, as a jump does: the
+stream's quality and plan change with `wanted_from`, the pull hears it on the bus (its look compares
+the quality too, so a switch at the very spot it began still moves it), and its next run asks yt-dlp
+for the new height and codec from the kept answer, as a new period. The old period plays until the
+new one's first part is stored, then the page loads the player on it: on YouTube 0.7 to 3 s from
+the pick to playing, where it was (measured on 2026-11-30). The pull's ffprobe names the new init's
+codecs exactly.
+
+**Live**, everyone at one height shares a pull, so a switch moves the view to the pull at the new
+height (`src/streams/switch.ts`), made from the current one's facts and offers when nobody watches
+that height (it extracts the link afresh: a live answer's URLs don't keep). Someone already
+watching there: the view moves at once. Otherwise it waits on the new pull (`next_stream_id`)
+while the old one plays on, both counting it as watched, and the page asks four times a second;
+asking moves it once the new pull has a part (`settleSwitch`), and the page loads the player on that
+pull (`streamId`) at its live edge: about 3 s after the pick on YouTube live, the old one playing
+until then, and 0.2 s where someone already watches that height. The old pull stops once nobody
+watches it. A new pull that fails gives the switch up, its error on the view (`switchError`, said in
+a toast), and the old one plays on. Switching back to what plays drops a switch that waits;
+a broadcast that ended can't switch (409).
+
 ## Watching and stopping
 
 A view is watched while its page asks about it: `GET /api/streams/{id}` (polled four times a second
 while the stream gets ready, every 2 s while a video on demand's pull runs so its timeline knows
 what is pulled, every 20 s otherwise once it plays) and every playlist and part request push its
 deadline two minutes on (`stream_view_live`). Leaving the page sends `DELETE` with keepalive, which
-leaves it watched 15 s more, for a reload. A pull checks every 2 s whether any linked view is still
-watched, and stops once none is.
+leaves it watched 15 s more, for a reload. A pull checks every 2 s whether any linked view (or one
+waiting on it for a live switch) is still watched, and stops once none is.
 
 A stream's view says its video (`video: {codec, height}`). Opened in a browser that can't play an
 AV1 or VP9 stream smoothly (started on another), the page asks it as it asked at the start and
@@ -322,7 +373,7 @@ has watched for a day.
 
 ## Checking a link
 
-Add › Stream checks a pasted link before anything plays. `POST /api/stream-checks {url, quality,
+Add › Stream checks a pasted link before anything plays. `POST /api/stream-checks {url,
 videoCodecs}` makes a `stream_checks` row and queues a `stream-check` job on the `probe` queue
 (`src/worker/streamCheck.ts`), and the dialog asks `GET /api/stream-checks/{id}` four times a
 second until it says. The job asks yt-dlp as a stream's probe does (`src/worker/streamAsk.ts`: the
@@ -363,7 +414,7 @@ answer does.
 
 A person's saved channels (`stream_channels`; Streams in the side navigation, `/streams`), each
 checked in the background so they hear when it goes live. `POST /api/stream-channels {checkId, name,
-checkMinutes, notify}` saves the channel a check found, at the check's quality (409 when the person
+checkMinutes, notify}` saves the channel a check found (409 when the person
 has it already under any of its keys, or the check found none). A channel live as it is saved counts
 that broadcast as told. The page shows them as tiles, as the Library shows videos, live first: each
 tile's thumbnail is the channel's initial with what its last check saw in the corner, its thumbnail
@@ -399,7 +450,7 @@ nothing. Each check that changes what a channel shows nudges its person's pages 
 on the event stream).
 
 **Watching.** `/streams/<id>/watch` starts the channel's stream once (`POST
-/api/stream-channels/{id}/watch`: a view of its live link at its quality, probing as any view does)
+/api/stream-channels/{id}/watch`: a view of its live link at the best available, probing as any view does)
 and puts the stream's page in its place, which says so if it isn't live after all.
 
 ## Routes
@@ -413,13 +464,14 @@ token can't start, leave or jump one, or check, save, change or remove anything.
 | `GET /api/streams/{id}`                             | the view, its stream's state, what is pulled; keeps it watched   |
 | `DELETE /api/streams/{id}`                          | leave it                                                         |
 | `POST /api/streams/{id}/jump`                       | a video on demand's jump (409 for a live stream)                 |
+| `POST /api/streams/{id}/quality`                    | switch its quality: 202 with the view (409 for one not offered)  |
 | `GET /api/streams/{id}/master.m3u8`, `index.m3u8`   | its playlists (409 before its first part); `?latency=low` live   |
 | `GET /api/streams/{id}/init-<p>.mp4`, `seg-<n>.m4s` | its parts, unchanging (404 once deleted), and `part-<n>.<p>.m4s` |
 | `POST /api/stream-checks`                           | check a link: 201 with the check, checking                       |
 | `GET /api/stream-checks/{id}`                       | the check, its outcome once it says                              |
 | `POST /api/stream-checks/{id}/watch`                | watch it: 201 with the view (409 with nothing to watch)          |
 | `GET`, `POST /api/stream-channels`                  | the saved channels; save a check's channel (409 if saved)        |
-| `PATCH`, `DELETE /api/stream-channels/{id}`         | change a channel's name, quality, rate or notify; remove it      |
+| `PATCH`, `DELETE /api/stream-channels/{id}`         | change a channel's name, rate or notify; remove it               |
 | `POST /api/stream-channels/{id}/check`              | check it now: 202                                                |
 | `POST /api/stream-channels/{id}/watch`              | watch it at its live link: 201 with the view, probing            |
 
@@ -450,6 +502,8 @@ saved stream is its init and parts joined with `ffmpeg -c copy`, filed as a medi
   SponsorBlock refreshes and subtitles, so a busy library makes it wait;
 - one check of a channel several people saved: each person's is asked about apart, with their
   logins;
+- a live switch to a height nobody watches from the probe's answer: its new pull extracts the link
+  again (a second or two on Twitch), as a live answer's URLs don't keep;
 - watching a saved channel from its last background check's answer, as a checked link is: it is
   asked about again;
 - a notice when a saved channel schedules a broadcast, and taking a "<name> is live" notice back
