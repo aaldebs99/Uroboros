@@ -20,12 +20,13 @@ A stream is one of two things, and yt-dlp's probe tells which before anything pl
 `POST /api/streams {url, quality}` makes a person's **view** of the link and queues its probe, a
 `stream` job on the `probe` queue (`src/worker/streamProbe.ts`). A person watches at most three
 streams at once (429 beyond); a view whose stream stopped doesn't count. The probe asks yt-dlp for
-the one video (`--no-playlist`) at the formats a stream takes (`-f bv*+ba/b`,
-`--format-sort=vcodec:h264,res:<height>,acodec:aac`, or `res` uncapped for the best available; audio
-alone `-f ba/b`; H.264 sorts first, since video is copied, never encoded, so the tallest H.264
-format wins over a taller VP9 or AV1 one, 1440p on a Twitch channel that sends it, 1080p on
-YouTube), with `--ignore-no-formats-error` so a scheduled stream answers too, and the person's saved
-logins (`src/streams/plan.ts` decides):
+the one video (`--no-playlist`) at the formats a stream takes (`-f
+bv*+ba[audio_channels<=2]/bv*+ba/b`, `--format-sort=vcodec:h264,res:<height>,acodec:aac`, or `res`
+uncapped for the best available; audio alone `-f ba[audio_channels<=2]/ba/b`; H.264 sorts first,
+since video is copied, never encoded, so the tallest H.264 format wins over a taller VP9 or AV1 one,
+1440p on a Twitch channel that sends it, 1080p on YouTube; stereo audio first, as yt-dlp otherwise
+ranks YouTube's AAC 5.1 above it), with `--ignore-no-formats-error` so a scheduled stream answers
+too, and the person's saved logins (`src/streams/plan.ts` decides):
 
 | yt-dlp says                              | The view                                                                                                               |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -39,23 +40,27 @@ AAC, which is cheap. A live view links to the one pull for its key,
 `stream|live|<extractor>|<video id>|<quality>`, made under the stream row's lock, so a pull that
 stops for want of viewers (it holds the row too) either sees the new view or is over before it; a
 video on demand gets a pull of its own (`stream|on_demand|<view id>`). Linking queues the pull, a
-job on the `stream` queue.
+job on the `stream` queue, which carries the probe's answer to the pull (`streamReplay`, [How
+fast it starts](#how-fast-it-starts)).
 
 ## The pull
 
 A pull (`src/worker/streamPull.ts`, `streamRun.ts`) runs yt-dlp with its ffmpeg downloader (`-o -
 --downloader ffmpeg`), which writes MPEG-TS on stdout, piped into an ffmpeg that reads only MPEG-TS
 from the pipe and copies it into fragmented MP4 (`packages/ytdlp/src/pull.ts`, `pullArgs.ts`): `-c:v
-copy`, the audio copied with `-bsf:a aac_adtstoasc` (or encoded), a fragment at every keyframe
-(every 2 s of audio alone), bit-exact so a restarted pull's init comes out the same. The init waits
-for the first packets (`delay_moov`): copied AAC's config comes from its first ADTS packet, and
-browsers refuse an init without it. Each replica runs `UROBOROS_STREAM_CONCURRENCY` pulls at once on
-a queue of their own: they last hours and wait on the network, so they neither starve downloads nor
-take transcoding slots.
+copy`, the audio copied with `-bsf:a aac_adtstoasc` (or encoded), a fragment at every keyframe (a
+video on demand's every second between them too, every 2 s of audio alone), bit-exact so a restarted
+pull's init comes out the same. The init waits for the first packets (`delay_moov`): copied AAC's
+config comes from its first ADTS packet, and browsers refuse an init without it. Each replica runs
+`UROBOROS_STREAM_CONCURRENCY` pulls at once on a queue of their own: they last hours and wait on the
+network, so they neither starve downloads nor take transcoding slots.
 
 The fMP4 is cut into parts as it comes (`src/streams/growingSegmenter.ts`): a part starts at a
 keyframe and ends at the first one at least 6 s in (2 s keyframes make 6 s parts, YouTube live's
-5 s ones 10 s), and never lasts more than ten targets. Each part is stored under
+5 s ones 10 s), finished as soon as that keyframe's fragment comes, and never lasts more than ten
+targets. Which fragments start on a keyframe their first sample's flags say (`isKeyframe`). A video
+on demand's period starts on shorter parts, each the double of the last (1, 2, 4, then 6 s), so it
+plays sooner while the pull, faster than playback, gets ahead of it. Each part is stored under
 `.streams/<id>/seg-<n>.m4s` (`src/worker/streamWriter.ts`), every write fenced by the pull's token
 (`stream_live.run_id`) so a pull that lost the stream never writes over the next, and recorded in
 `stream_segments` with where it starts on the stream's timeline and how long it lasts. A run's
@@ -95,6 +100,33 @@ How a run ends decides what follows:
   goes back to `queued`. A replica that dies instead leaves its pull's 20 s lease to lapse, and the
   leader puts it back within about 35 s.
 
+## How fast it starts
+
+What a person waits through, and what cuts it short (each run logs its first bytes and its first
+part, the probe how long it took):
+
+- **One extraction.** The probe's answer (`streamReplay`: the formats it picked, a few KB of the
+  170 of a YouTube answer, without any cookie) goes to the pull in its job, and the pull loads it
+  with `--load-info-json` rather than extracting the link again: for a video on demand's every
+  run while it lasts, its jumps included, and a live stream's first. It lasts until its URLs' own
+  expiry less five minutes (YouTube's are six hours), else half an hour, at most six hours; a run
+  that loaded it and broke drops it and goes on at once from the link, failing nothing. The
+  stream's row still keeps no signed URL.
+- **A live stream starts five segments behind its edge** (ffmpeg's `-live_start_index -5`, 10 s
+  on Twitch and Kick), which arrive at once: its first 6 s part and the keyframe that ends it are
+  there without waiting on the broadcast, and the player starts as far behind live as before.
+- **A video on demand's first parts are short**, and its fragments come every second, so its first
+  part shows a second of video after its keyframe rather than one keyframe interval later
+  (YouTube's are 4 to 5 s apart).
+- **Stereo audio:** ffmpeg read seconds of YouTube's AAC 5.1 before writing anything.
+- **Nothing waits on a poll:** the pull hears a jump on the bus, and the page asks four times a
+  second while a stream gets ready.
+
+Measured on 2026-11-30 (median of three, a throwaway stack): a YouTube video started in 3.2 s
+and jumped in 2.6 s (13.8 s and 10.1 s before); Twitch and Kick live streams started in 1.7 s and
+2.0 s (6.7 s and 5.8 s). What is left is mostly one extraction (about 1.8 s on YouTube, with its JS
+challenge solved) and, on a jump, yt-dlp's ffmpeg seeking into the video's files.
+
 ## Live: the replay window
 
 A live stream keeps `UROBOROS_STREAM_REPLAY_GB` of parts (gigabytes of 10⁹ bytes, 4 by default):
@@ -127,10 +159,11 @@ is all the player knows: hls.js takes it for live, with no length, and its time 
 period's start. So the page puts its own timeline and time in the player's controls in place of
 Video.js's (`StreamTimeline` and `StreamTime`, in a timeline slot the Video.js patch adds to the
 video skin): the video's whole length, what has been pulled shaded. A spot inside it seeks; any
-other spot jumps (`POST /api/streams/{id}/jump {at}`). The pull starts again there
-(`--download-sections "*<at>-inf"`, starting at the keyframe before it) as a new period. The old
-period plays on until the new one's first part is stored, and only then are its parts dropped. The
-page asks every second until the new period plays, then reloads its player on the new playlist,
+other spot jumps (`POST /api/streams/{id}/jump {at}`), announced on the `uroboros_streams` channel
+so the pull hears of it at once. The pull starts again there (`--download-sections "*<at>-inf"`,
+starting at the keyframe before it, its kept answer loaded) as a new period. The old period plays
+on until the new one's first part is stored, and only then are its parts dropped. The page asks
+four times a second until the new period plays, then reloads its player on the new playlist,
 mapping the player's time onto the video's through the period's start; a jump the server refuses
 says why in a toast. A jump on a pull that had ended starts it again. Each period records the start
 it answers (`wanted_s`), so a jump asked for while no pull ran, or whose first run broke before a
@@ -138,8 +171,8 @@ part, is still made when the pull goes on.
 
 ## Watching and stopping
 
-A view is watched while its page asks about it: `GET /api/streams/{id}` (polled every second while
-the stream gets ready, every 20 s once it plays) and every playlist and part request push its
+A view is watched while its page asks about it: `GET /api/streams/{id}` (polled four times a second
+while the stream gets ready, every 20 s once it plays) and every playlist and part request push its
 deadline two minutes on (`stream_view_live`). Leaving the page sends `DELETE` with keepalive, which
 leaves it watched 15 s more, for a reload. A pull checks every 2 s whether any linked view is still
 watched, and stops once none is.
@@ -179,4 +212,9 @@ saved stream is its init and parts joined with `ffmpeg -c copy`, filed as a medi
 
 - saving a stream into the library;
 - Admin › Stats counting streams' storage;
-- an on-demand pull pausing when it is far ahead of its viewer.
+- an on-demand pull pausing when it is far ahead of its viewer;
+- blocking playlist reloads (`EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD`), so the player hears of a new
+  part the moment it is stored rather than at its next reload: a video on demand's first parts
+  arrive barely ahead of playback, which can catch them up for a frame or two;
+- a stream's probe on a queue of its own: it shares the `probe` queue with downloads' probes,
+  SponsorBlock refreshes and subtitles, so a busy library makes it wait.
