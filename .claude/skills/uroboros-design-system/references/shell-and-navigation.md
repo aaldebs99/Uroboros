@@ -35,7 +35,7 @@ A list of sections in the page color, below the top bar, not a separate colored 
 - The current row is `bg-raised font-medium` with `aria-current="page"`; hover is `bg-raised/60`.
 - Groups are split by a hairline rule (`border-t border-border mx-1 my-2`), with headings at
   12/500 muted (`px-3 pt-3.5 pb-1.5`).
-- Groups today: the primary group (Library, Downloads, Subscriptions, Shared, Settings), then
+- Groups today: the primary group (Library, Downloads, Subscriptions, Streams, Shared, Settings), then
   **Admin** for admins (Users, Groups).
 - **A section's views are indented under it** (`SECTIONS` in `components/SidebarNav.tsx`, the
   lists in `nav.ts`): Library's Videos, Channels and Playlists, Shared's With me and By me, and

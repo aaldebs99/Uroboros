@@ -2,8 +2,10 @@
 
 A stream is a link watched while the server pulls it, without saving it to the library. Someone
 picks Stream in the Add menu (the top bar's pill, or the phone's "+"), pastes a link and picks a
-quality: the best available (the default), best up to 1080p, 720p, 480p, or audio only. Or they
-paste the link into the Ctrl+K palette and pick "Stream this link", at the best available. A link
+quality: the best available (the default), best up to 1080p, 720p, 480p, or audio only. The link is
+checked first ([Checking a link](#checking-a-link)): a live stream is watched, its channel saved or
+not, and a saved channel is checked in the background so its person hears when it goes live
+([Channels](#channels)). Or they paste the link into the Ctrl+K palette and pick "Stream this link", at the best available. A link
 typed without a scheme is read as https, as a download's is (`WebLink`). The stream's page
 (`/stream/<id>`) plays it as soon as its first part is stored. Nothing is kept once nobody
 watches.
@@ -253,10 +255,91 @@ once nobody watches its replay; fails a view whose probe went missing as `lost`;
 stopped an hour ago (a trigger trashes each one's `.streams/<id>/` for the reaper) and views nobody
 has watched for a day.
 
+## Checking a link
+
+Add › Stream checks a pasted link before anything plays. `POST /api/stream-checks {url, quality,
+videoCodecs}` makes a `stream_checks` row and queues a `stream-check` job on the `probe` queue
+(`src/worker/streamCheck.ts`), and the dialog asks `GET /api/stream-checks/{id}` four times a
+second until it says. The job asks yt-dlp as a stream's probe does (`src/worker/streamAsk.ts`: the
+person's logins, the codecs their browser decodes), a channel's page at its live link
+(`probeTarget`: a YouTube channel's `/live`, a Twitch channel's own page), and records what the link
+is, with the channel it belongs to:
+
+| The check                                 | The dialog offers                                                                        |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `live`, `upcoming`                        | Just watch, or Save and watch its channel (a name, how often to check it, notify or not) |
+| `offline`: a channel that isn't live      | Save channel                                                                             |
+| `on_demand`                               | Download, Stream it, and Save its channel (Twitch, YouTube and Kick)                     |
+| `not_a_stream`, `unsupported` or `failed` | why, and another link; saving its channel when one is known                              |
+
+A live stream or a video on demand keeps the pull it found and yt-dlp's answer: `POST
+/api/stream-checks/{id}/watch` makes a view linked to that pull at once and queues the pull with the
+answer, so watching asks the site nothing more (about 2 s less on YouTube). A scheduled stream's
+watch makes a probing view, which waits as any does. The limit of three streams at once counts at
+watch, never at check. A check answers only its person (404 for anyone else) and is forgotten after
+an hour; the streams duty fails one whose probe went missing as `lost`.
+
+Who a channel is (`src/streamChannels/identity.ts`), so saving it once covers every link to it:
+
+| Site         | Key                                                                  | Its live link                               |
+| ------------ | -------------------------------------------------------------------- | ------------------------------------------- |
+| Twitch       | `twitch:<login>`, yt-dlp's `uploader_id`                             | `https://www.twitch.tv/<login>`             |
+| YouTube      | `youtube:<channel id>`, its `@handle` kept as another key            | `https://www.youtube.com/channel/<id>/live` |
+| Kick         | `kick:<slug>`, from the link                                         | `https://kick.com/<slug>`                   |
+| another site | `url:<host and path>`, only when the link itself is live, due or not | the link                                    |
+
+A channel's link that isn't live (yt-dlp says "not currently live") is read from the link alone: a
+Twitch login, a Kick slug, or a YouTube `@handle`, `/channel/<id>`, `/c/<name>` or `/user/<name>`.
+A YouTube channel saved by its handle learns its lasting id from the first check that names it,
+unless its person saved that id too. A broadcast's watch link (`watch?v=`) names no channel; its
+answer does.
+
+## Channels
+
+A person's saved channels (`stream_channels`; Streams in the side navigation, `/streams`), each
+checked in the background so they hear when it goes live. `POST /api/stream-channels {checkId, name,
+checkMinutes, notify}` saves the channel a check found, at the check's quality (409 when the person
+has it already under any of its keys, or the check found none). A channel live as it is saved counts
+that broadcast as told. The page lists them live first, each with what its last check saw; its name
+watches it, and its menu has Watch, Check now, Edit and Remove.
+
+**Checking.** Each channel is checked every `check_minutes` (1 to 1440; the app offers a minute to
+an hour, 5 unless said), or never (null: only Check now asks). The leader's live checks duty
+(`src/streamChannels/due.ts`) looks every 5 s, claims each due channel of an active person with a
+conditional update that moves `next_check_at` on, as subscriptions' checks are claimed, and queues
+`check` on the `live` queue (key `live|<channel id>`, so Check now folds into a waiting one). A
+channel's first check falls somewhere in its first interval, so many saved together don't reach
+their sites together, and the queue starts one check every 250 ms, four at once on each replica.
+The check (`src/streamChannels/check.ts`) asks yt-dlp about the live link with its person's logins,
+at the best H.264 (it only needs to know whether the channel is live), its answers logged at debug:
+
+| yt-dlp says                          | The channel                                                                         |
+| ------------------------------------ | ----------------------------------------------------------------------------------- |
+| `is_live`                            | live: the broadcast's id, title and thumbnail, live since the first check to see it |
+| `is_upcoming`                        | scheduled, and when it starts                                                       |
+| anything else, or that it isn't live | offline                                                                             |
+| a failure of another kind            | keeps what it last saw; the failure is counted, the third in a row told once        |
+
+A site's rate limit is logged as a live check's (Admin › Health) and waited out without counting a
+failure ([downloads.md](downloads.md#rate-limits)), and a site cooling down isn't asked. YouTube's
+cooldown covers the whole site, downloads included: one reason the default is 5 minutes.
+
+**Telling.** Going live files a "<name> is live" notice (kind `streams`, the broadcast's title below,
+urgency high) that opens `/streams/<id>/watch`, pushed while the channel's notify switch is on; the
+bell lists it either way, and the channel's next one replaces it. Each broadcast is told once: the
+check claims it with one update (`notified_video_id IS DISTINCT FROM` its id, and the channel wasn't
+live already), so a broadcast that reconnects, or YouTube's `/live` moving between two at once, says
+nothing. Each check that changes what a channel shows nudges its person's pages (`streamChannels`
+on the event stream).
+
+**Watching.** `/streams/<id>/watch` starts the channel's stream once (`POST
+/api/stream-channels/{id}/watch`: a view of its live link at its quality, probing as any view does)
+and puts the stream's page in its place, which says so if it isn't live after all.
+
 ## Routes
 
-Every route answers only the view's owner (404 for anyone else); a read-only token can't start,
-leave or jump one.
+Every route answers only the view's, check's or channel's owner (404 for anyone else); a read-only
+token can't start, leave or jump one, or check, save, change or remove anything.
 
 | Route                                               |                                                                |
 | --------------------------------------------------- | -------------------------------------------------------------- |
@@ -266,6 +349,13 @@ leave or jump one.
 | `POST /api/streams/{id}/jump`                       | a video on demand's jump (409 for a live stream)               |
 | `GET /api/streams/{id}/master.m3u8`, `index.m3u8`   | its playlists (409 before its first part)                      |
 | `GET /api/streams/{id}/init-<p>.mp4`, `seg-<n>.m4s` | its parts, unchanging (404 once deleted)                       |
+| `POST /api/stream-checks`                           | check a link: 201 with the check, checking                     |
+| `GET /api/stream-checks/{id}`                       | the check, its outcome once it says                            |
+| `POST /api/stream-checks/{id}/watch`                | watch it: 201 with the view (409 with nothing to watch)        |
+| `GET`, `POST /api/stream-channels`                  | the saved channels; save a check's channel (409 if saved)      |
+| `PATCH`, `DELETE /api/stream-channels/{id}`         | change a channel's name, quality, rate or notify; remove it    |
+| `POST /api/stream-channels/{id}/check`              | check it now: 202                                              |
+| `POST /api/stream-channels/{id}/watch`              | watch it at its live link: 201 with the view, probing          |
 
 ## What a stream can reach
 
@@ -290,4 +380,10 @@ saved stream is its init and parts joined with `ffmpeg -c copy`, filed as a medi
   part the moment it is stored rather than at its next reload: a seek past the player's copy reloads
   the player today;
 - a stream's probe on a queue of its own: it shares the `probe` queue with downloads' probes,
-  SponsorBlock refreshes and subtitles, so a busy library makes it wait.
+  SponsorBlock refreshes and subtitles, so a busy library makes it wait;
+- one check of a channel several people saved: each person's is asked about apart, with their
+  logins;
+- watching a saved channel from its last background check's answer, as a checked link is: it is
+  asked about again;
+- a notice when a saved channel schedules a broadcast, and taking a "<name> is live" notice back
+  when the broadcast ends.
