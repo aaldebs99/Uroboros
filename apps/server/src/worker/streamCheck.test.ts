@@ -1,4 +1,3 @@
-import type { StreamQuality } from "@uroboros/contract";
 import { fixture, type Scenario } from "@uroboros/ytdlp/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signedIn } from "../../test/auth.ts";
@@ -39,9 +38,9 @@ async function answering(overrides: Record<string, unknown>): Promise<Scenario> 
 const LIVE = { live_status: "is_live", format_id: "134+140" };
 const ON_DEMAND = { live_status: "not_live", format_id: "134+140" };
 
-async function checked(scenario: Scenario, url = VIDEO, quality: StreamQuality = "1080") {
+async function checked(scenario: Scenario, url = VIDEO) {
   const me = await signedIn(t.db, { username: `sc${String(++n)}` });
-  const id = await createCheck(t.db, me.userId, { url, quality, videoCodecs: [] });
+  const id = await createCheck(t.db, me.userId, { url, videoCodecs: [] });
   await streamCheckProcessor(await h.deps(scenario))({ data: { checkId: id } });
   return t.db
     .selectFrom("stream_checks")
@@ -61,11 +60,20 @@ describe("a link's check", () => {
       outcome: "live",
       title: "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
       channel: BLENDER,
-      pending: { mode: "live", quality: "1080", videoId: "aqz-KE-bpKQ", extractor: "youtube" },
+      // At the best available, the height it came to; and what the source offers, kept for the
+      // pull a watch links.
+      pending: {
+        mode: "live",
+        quality: "360",
+        videoId: "aqz-KE-bpKQ",
+        extractor: "youtube",
+        offers: { video: [{ height: 360 }, { height: 144 }], audio: true },
+      },
       error_kind: null,
     });
     expect(row.checked_at).not.toBeNull();
-    expect((row.replay as { info: { formats: unknown[] } }).info.formats).toEqual(merged);
+    const kept = (row.replay as { info: { formats: { format_id: string }[] } }).info.formats;
+    expect(kept.slice(0, 2)).toEqual(merged);
   });
 
   it("finds a video on demand, keeping its channel to save and the pull to stream it", async () => {
@@ -143,7 +151,7 @@ describe("a link's check", () => {
 
   it("leaves a check that is already settled", async () => {
     const me = await signedIn(t.db, { username: `sc${String(++n)}` });
-    const id = await createCheck(t.db, me.userId, { url: VIDEO, quality: "1080", videoCodecs: [] });
+    const id = await createCheck(t.db, me.userId, { url: VIDEO, videoCodecs: [] });
     await t.db
       .updateTable("stream_checks")
       .set({ outcome: "failed" })

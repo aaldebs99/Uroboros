@@ -111,7 +111,7 @@ export function pullHarness() {
   /** A watched stream seeded with `o`; its view's id too. */
   const watchedWith = async (o: Parameters<typeof seedStream>[2]) => {
     const me = await signedIn(t.db, { username: `pl${String(++n)}` });
-    const viewId = await createView(t.db, me.userId, "https://video.example/x", "720");
+    const viewId = await createView(t.db, me.userId, "https://video.example/x");
     const streamId = await seedStream(t.db, store, o);
     await linkView(t.db, viewId, streamId);
     return { streamId, viewId };

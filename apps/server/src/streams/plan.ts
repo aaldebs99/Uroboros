@@ -23,30 +23,31 @@ export type StreamOutcome =
   | { kind: "stream"; mode: "live" | "on_demand"; plan: StreamPlan };
 
 /** The bandwidth a stream is taken to need when its formats don't say, by height. */
-const GUESSED_BANDWIDTH: Record<StreamQuality, number> = {
-  best: 9_000_000,
-  "1080": 6_000_000,
-  "720": 3_500_000,
-  "480": 1_500_000,
-  audio: 192_000,
-};
+export function guessedBandwidth(quality: StreamQuality): number {
+  if (quality === "audio") return 192_000;
+  const height = quality === "best" ? Number.POSITIVE_INFINITY : Number(quality);
+  if (height <= 480) return 1_500_000;
+  if (height <= 720) return 3_500_000;
+  return height <= 1080 ? 6_000_000 : 9_000_000;
+}
 /** An AAC stream's RFC 6381 string, for audio this pull encodes or a site calls just "aac". */
 const AAC = "mp4a.40.2";
 /** H.264 High for a site that calls its video just "h264". */
 const H264 = "avc1.640028";
 
-const hasCodec = (codec: string | null): codec is string => codec !== null && codec !== "none";
+export const hasCodec = (codec: string | null): codec is string =>
+  codec !== null && codec !== "none";
 const isAac = (acodec: string) => acodec.startsWith("mp4a") || acodec === "aac";
 
 /** The codecs a stream copies, in the order a person reads them. */
-const CODECS: readonly StreamVideoCodec[] = ["h264", "av1", "vp9"];
+export const CODECS: readonly StreamVideoCodec[] = ["h264", "av1", "vp9"];
 const CODEC_NAMES: Record<StreamVideoCodec, string> = { h264: "H.264", av1: "AV1", vp9: "VP9" };
 
 /**
  * A codec string's codec (`avc1.4D401F`, `av01.0.13M.08…`, `vp09.00.51.08`, YouTube's plain
  * `vp9`, a site's plain `h264`), or null for one a stream doesn't copy.
  */
-function codecOf(vcodec: string): StreamVideoCodec | null {
+export function codecOf(vcodec: string): StreamVideoCodec | null {
   if (/^(avc[13]|h264)/.test(vcodec)) return "h264";
   if (vcodec.startsWith("av01")) return "av1";
   if (/^vp0?9/.test(vcodec)) return "vp9";
@@ -68,7 +69,7 @@ export function allowedCodecs(said: readonly StreamVideoCodec[] | undefined): St
 }
 
 /** "H.264", "H.264 or VP9", "H.264, AV1 or VP9". */
-function namesOf(codecs: readonly StreamVideoCodec[]): string {
+export function namesOf(codecs: readonly StreamVideoCodec[]): string {
   const names = CODECS.filter((c) => codecs.includes(c)).map((c) => CODEC_NAMES[c]);
   const last = names.pop() ?? "";
   return names.length === 0 ? last : `${names.join(", ")} or ${last}`;
@@ -92,8 +93,14 @@ function vp9String(height: number | null): string {
   return `vp09.00.${level}.08`;
 }
 
+/** A video codec as a master playlist names it, until the pull's ffprobe says exactly. */
+export function codecString(vcodec: string, height: number | null): string {
+  if (vcodec === "h264") return H264;
+  return vcodec === "vp9" ? vp9String(height) : vcodec;
+}
+
 /** A format with audio: a known codec, or an audio-only format whose codec yt-dlp doesn't know. */
-const carriesAudio = (f: Format): boolean =>
+export const carriesAudio = (f: Format): boolean =>
   (f.acodec !== null && f.acodec !== "none") || (f.vcodec === "none" && f.acodec === null);
 
 /** The formats yt-dlp chose (`401+251`), from the info's list. */
@@ -118,12 +125,11 @@ function videoCodec(
     const where = quality === "audio" || quality === "best" ? "any quality" : `${quality}p`;
     return new Error(`This video has no ${namesOf(allowed)} version at ${where}.`);
   }
-  if (vcodec === "h264") return H264;
-  return vcodec === "vp9" ? vp9String(video?.height ?? null) : vcodec;
+  return codecString(vcodec, video?.height ?? null);
 }
 
 /** The chosen audio: copied when it is AAC (named as it is), else encoded to AAC. */
-function audioCodec(audio: Format | undefined): { copy: boolean; codec: string | null } {
+export function audioCodec(audio: Format | undefined): { copy: boolean; codec: string | null } {
   if (audio === undefined) return { copy: true, codec: null };
   const acodec = audio.acodec;
   // An audio format whose codec yt-dlp doesn't know (YouTube's live audio) is encoded, to be safe.
@@ -150,7 +156,7 @@ function planFor(
     codecs: [vcodec, audio.codec].filter((c): c is string => c !== null),
     width: video?.width ?? null,
     height: video?.height ?? null,
-    bandwidth: tbr > 0 ? Math.round(tbr * 1000) : GUESSED_BANDWIDTH[quality],
+    bandwidth: tbr > 0 ? Math.round(tbr * 1000) : guessedBandwidth(quality),
   };
 }
 

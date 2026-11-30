@@ -6,8 +6,11 @@ import { FRAGMENTS } from "./ffmpegArgs.ts";
  * Nothing is encoded but audio that isn't AAC.
  */
 
-/** What a person picks for a stream: the highest video height, or the audio alone. */
-export type StreamQuality = "best" | "1080" | "720" | "480" | "audio";
+/**
+ * A stream's quality: `best`, the tallest video the source has; a height it offers (`1080`, the
+ * shorter side, as yt-dlp's `res` counts it); or `audio`, the audio alone.
+ */
+export type StreamQuality = string;
 
 /** The video a stream copies: H.264, or AV1 or VP9 for a browser that decodes them. */
 export type StreamVideoCodec = "h264" | "av1" | "vp9";
@@ -37,8 +40,8 @@ const VCODECS: Record<StreamVideoCodec, string> = { h264: "avc1|h264", av1: "av0
 const CODEC_ORDER: readonly StreamVideoCodec[] = ["h264", "av1", "vp9"];
 
 /**
- * The formats a stream takes: the tallest video of `codecs` (any height for `best`, else the
- * tallest up to it) with the best AAC, or the best audio. Video is copied, never encoded, so only
+ * The formats a stream takes: the tallest video of `codecs` (any height for `best`, else that
+ * height, or the tallest under it) with the best AAC, or the best audio. Video is copied, never encoded, so only
  * the codecs the viewer's browser decodes count; at one height yt-dlp's own order picks AV1, then
  * VP9, then H.264. Only SDR: HDR (YouTube's 10-bit AV1, `vp09.02`) shows washed out on most
  * screens. A format whose codec yt-dlp doesn't know counts too (`~=?`), as a site's often has

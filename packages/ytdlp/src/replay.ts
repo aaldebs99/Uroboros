@@ -8,7 +8,7 @@ import { join } from "node:path";
  * jump, while its formats' signed URLs last.
  */
 export interface StreamReplay {
-  /** yt-dlp's answer, cut down to what downloading the formats it picked needs. */
+  /** yt-dlp's answer, cut down to the formats it picked and those a quality switch may pick. */
   info: Record<string, unknown>;
   /** When to stop trusting it, in ms since the epoch. */
   until: number;
@@ -56,6 +56,33 @@ function picked(raw: Json): Json[] {
   return formats.filter((f) => f.format_id === raw.format_id);
 }
 
+/** The video codecs a stream copies, as yt-dlp names them (`avc1.64002A`, `av01.…`, `vp9`). */
+const COPIED = /^(avc[13]|h264|av01|vp0?9)/;
+
+/**
+ * A format a quality switch may pick (docs/streams.md "Switching quality"): SDR video of a known
+ * height in a codec a stream copies, without DRM, or audio alone.
+ */
+function switchable(f: Json): boolean {
+  const { vcodec, acodec } = f;
+  if (vcodec === "none") return typeof acodec === "string" && acodec !== "none";
+  return (
+    typeof vcodec === "string" &&
+    COPIED.test(vcodec) &&
+    typeof f.height === "number" &&
+    (f.dynamic_range === undefined || f.dynamic_range === null || f.dynamic_range === "SDR") &&
+    f.has_drm !== true
+  );
+}
+
+/** The picked formats, then every other one a quality switch may pick. */
+function kept(raw: Json): Json[] {
+  const chosen = picked(raw);
+  const ids = new Set(chosen.map((f) => f.format_id));
+  const formats = Array.isArray(raw.formats) ? raw.formats.filter(isObject) : [];
+  return [...chosen, ...formats.filter((f) => !ids.has(f.format_id) && switchable(f))];
+}
+
 /** The soonest `expire` a format's URL carries, in seconds; null when none says. */
 function expiry(formats: Json[]): number | null {
   let soonest: number | null = null;
@@ -74,16 +101,16 @@ function expiry(formats: Json[]): number | null {
 }
 
 /**
- * yt-dlp's answer for a stream link, kept for its pull: the formats it picked, without the
- * lists downloading doesn't need or any cookie, and how long to trust it (the URLs' own expiry
- * less five minutes, else half an hour from extraction, at most six hours). Null without a picked
- * format (a scheduled stream) or an extraction time.
+ * yt-dlp's answer for a stream link, kept for its pull: the formats it picked and those a quality
+ * switch may pick, without the lists downloading doesn't need or any cookie, and how long to trust
+ * it (the URLs' own expiry less five minutes, else half an hour from extraction, at most six
+ * hours). Null without a picked format (a scheduled stream) or an extraction time.
  */
 export function streamReplay(raw: unknown): StreamReplay | null {
   if (!isObject(raw) || typeof raw.epoch !== "number") return null;
-  const formats = picked(raw);
-  if (formats.length === 0) return null;
-  const kept = withoutCookies(
+  if (picked(raw).length === 0) return null;
+  const formats = kept(raw);
+  const rest = withoutCookies(
     Object.fromEntries(Object.entries(raw).filter(([k]) => !HEAVY.includes(k))),
   );
   const expires = expiry(formats);
@@ -91,7 +118,7 @@ export function streamReplay(raw: unknown): StreamReplay | null {
     expires === null ? raw.epoch + UNSAID_S : expires - MARGIN_S,
     raw.epoch + LONGEST_S,
   );
-  return { info: { ...kept, formats: formats.map(withoutCookies) }, until: until * 1000 };
+  return { info: { ...rest, formats: formats.map(withoutCookies) }, until: until * 1000 };
 }
 
 /**

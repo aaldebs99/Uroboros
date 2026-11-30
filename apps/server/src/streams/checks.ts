@@ -43,7 +43,6 @@ export async function createCheck(
     .values({
       user_id: userId,
       url: body.url,
-      quality: body.quality,
       video_codecs: body.videoCodecs,
     })
     .returning("id")
@@ -102,7 +101,6 @@ export function toStreamCheck(row: CheckRow, savedId: string | null): StreamChec
   return {
     id: row.id,
     url: row.url,
-    quality: row.quality,
     outcome: row.outcome,
     title: row.title,
     thumbnailUrl: row.thumbnail_url,

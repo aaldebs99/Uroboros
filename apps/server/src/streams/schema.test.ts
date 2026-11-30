@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TestDb } from "../../test/testDb.ts";
-import type { StreamQualityColumn } from "../db/streamsSchema.ts";
+import { insertUser } from "../../test/users.ts";
 import { JobQueue } from "../jobs/queues.ts";
 
 /** The streams tables (migrations/20261125214353_streams.sql, docs/streams.md). */
@@ -19,7 +19,7 @@ let n = 0;
 const stream = (
   key: string,
   state: "running" | "stopped" | "ended" = "running",
-  quality: StreamQualityColumn = "1080",
+  quality: string = "1080",
 ) =>
   t.db
     .insertInto("streams")
@@ -58,14 +58,66 @@ describe("the streams tables", () => {
     await expect(stream(key, "ended")).rejects.toThrow(/streams_active_key/);
   });
 
-  it("take the best available quality, as views and pulls", async () => {
-    await expect(
-      stream("stream|live|twitch:stream|best|best", "running", "best"),
-    ).resolves.toBeDefined();
+  it("take the best available, the audio alone, or any height the source offers", async () => {
+    for (const quality of ["best", "audio", "160", "1440", "2160"]) {
+      await expect(
+        stream(`stream|live|twitch:stream|q${quality}|${quality}`, "running", quality),
+      ).resolves.toBeDefined();
+    }
+    for (const quality of ["1080p", "0", "worst"]) {
+      await expect(
+        stream(`stream|live|twitch:stream|q${quality}|${quality}`, "running", quality),
+      ).rejects.toThrow(/streams_quality_check/);
+    }
     const { rows } = await sql<{ def: string }>`
       SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
       WHERE conname = 'stream_views_quality_check'`.execute(t.db);
-    expect(rows[0]?.def).toContain("'best'");
+    expect(rows[0]?.def).toContain("best|audio");
+  });
+
+  it("keep what the source offers, none until the probe says", async () => {
+    const { id } = await stream("stream|live|twitch:stream|offers|1080");
+    const row = await t.db
+      .selectFrom("streams")
+      .select("offers")
+      .where("id", "=", id)
+      .executeTakeFirstOrThrow();
+    expect(row.offers).toEqual({ video: [], audio: false });
+  });
+
+  it("let a view wait on a live switch's pull, forgotten with that pull", async () => {
+    const user = await insertUser(t.db, { username: `switcher${String(++n)}` });
+    const now = await stream("stream|live|twitch:stream|from|1080");
+    const next = await stream("stream|live|twitch:stream|from|480");
+    const { id: view } = await t.db
+      .insertInto("stream_views")
+      .values({
+        user_id: user,
+        url: "https://www.twitch.tv/from",
+        quality: "1080",
+        state: "linked",
+        stream_id: now.id,
+        next_stream_id: next.id,
+        switch_error: null,
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await t.db.deleteFrom("streams").where("id", "=", next.id).execute();
+    const row = await t.db
+      .selectFrom("stream_views")
+      .select(["stream_id", "next_stream_id"])
+      .where("id", "=", view)
+      .executeTakeFirstOrThrow();
+    expect(row).toEqual({ stream_id: now.id, next_stream_id: null });
+  });
+
+  it("keep no quality for a check or a saved channel", async () => {
+    const { rows } = await sql<{ table_name: string }>`
+      SELECT table_name FROM information_schema.columns
+      WHERE column_name = 'quality' AND table_name IN ('stream_checks', 'stream_channels')`.execute(
+      t.db,
+    );
+    expect(rows).toEqual([]);
   });
 
   it("let the job queue take stream pulls", async () => {

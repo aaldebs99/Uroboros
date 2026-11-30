@@ -52,7 +52,7 @@ describe("the stream channels tables", () => {
     await channel(dave, "twitch:gone");
     await t.db
       .insertInto("stream_checks")
-      .values({ user_id: dave, url: "https://www.twitch.tv/gone", quality: "best" })
+      .values({ user_id: dave, url: "https://www.twitch.tv/gone" })
       .execute();
     await t.db.deleteFrom("users").where("id", "=", dave).execute();
     const left = await t.db

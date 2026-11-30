@@ -35,7 +35,7 @@ const ids = (r: ReturnType<typeof streamReplay>) =>
   (info(r).formats as { format_id: string }[]).map((f) => f.format_id);
 
 describe("streamReplay", () => {
-  it("keeps only the formats yt-dlp picked, without the heavy lists, so it fits a job's row", () => {
+  it("keeps the formats yt-dlp picked, without the heavy lists, so it fits a job's row", () => {
     const r = streamReplay(answer());
     expect(ids(r)).toEqual(["299", "140"]);
     expect(info(r)).toMatchObject({ id: "aqz-KE-bpKQ", extractor: "youtube", epoch: EPOCH });
@@ -49,6 +49,30 @@ describe("streamReplay", () => {
     ]) {
       expect(info(r)).not.toHaveProperty(gone);
     }
+  });
+
+  it("keeps every other format a quality switch may pick: SDR video it copies, audio alone", () => {
+    const video = (id: string, vcodec: string, extra: Record<string, unknown> = {}) =>
+      fmt(id, { vcodec, acodec: "none", height: 720, dynamic_range: "SDR", ...extra });
+    const r = streamReplay(
+      answer({
+        formats: [
+          fmt("sb0", { vcodec: "none", acodec: "none", format_note: "storyboard" }),
+          fmt("140", { vcodec: "none", acodec: "mp4a.40.2" }),
+          fmt("251", { vcodec: "none", acodec: "opus" }),
+          video("136", "avc1.4d401f"),
+          video("247", "vp9"),
+          video("398", "av01.0.05M.08"),
+          video("299", "avc1.64002a", { height: 1080 }),
+          video("701", "av01.0.13M.10.0.110.09.16.09.0", { dynamic_range: "HDR10" }),
+          video("drm", "avc1.4d401f", { has_drm: true }),
+          video("hev", "hvc1.1.6.L120.90"),
+          video("noh", "avc1.4d401f", { height: null }),
+        ],
+        requested_formats: [fmt("299"), fmt("140")],
+      }),
+    );
+    expect(ids(r)).toEqual(["299", "140", "251", "136", "247", "398"]);
   });
 
   it("takes a single picked format from the formats when nothing was merged", () => {

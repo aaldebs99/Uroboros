@@ -10,7 +10,8 @@ type Json = ColumnType<unknown, string, string>;
 type Bytes = ColumnType<string, number | string, number | string>;
 
 export type StreamMode = "live" | "on_demand";
-export type StreamQualityColumn = "best" | "1080" | "720" | "480" | "audio";
+/** `best`, `audio`, or a height the source offers (contract StreamQuality). */
+export type StreamQualityColumn = string;
 export type StreamRowState = "queued" | "starting" | "running" | "ended" | "stopped" | "failed";
 export type StreamViewRowState = "probing" | "upcoming" | "linked" | "failed" | "stopped";
 
@@ -31,6 +32,8 @@ export interface StreamsTable {
   info: Json;
   /** streams/plan.ts's StreamPlan. */
   plan: Json;
+  /** streams/offers.ts's Offers: what the source offers, from the probe. */
+  offers: ColumnType<unknown, string | undefined, string>;
   started_by: ColumnType<string | null, string | null | undefined, string | null>;
   state: Generated<StreamRowState>;
   wanted_from: Generated<number>;
@@ -86,6 +89,9 @@ export interface StreamViewsTable {
   quality: StreamQualityColumn;
   state: Generated<StreamViewRowState>;
   stream_id: ColumnType<string | null, string | null | undefined, string | null>;
+  /** A live switch's pull, until it has a part (docs/streams.md "Switching quality"). */
+  next_stream_id: ColumnType<string | null, string | null | undefined, string | null>;
+  switch_error: ColumnType<string | null, string | null | undefined, string | null>;
   title: ColumnType<string | null, string | null | undefined, string | null>;
   thumbnail_url: ColumnType<string | null, string | null | undefined, string | null>;
   release_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
@@ -125,7 +131,6 @@ export interface StreamChecksTable {
   id: Generated<string>;
   user_id: string;
   url: string;
-  quality: StreamQualityColumn;
   video_codecs: Generated<string[]>;
   /** Null while its probe runs. */
   outcome: Nullable<StreamCheckOutcome>;
@@ -156,7 +161,6 @@ export interface StreamChannelsTable {
   site: string;
   name: string;
   live_url: string;
-  quality: Generated<StreamQualityColumn>;
   /** Null: never checked in the background. */
   check_minutes: Nullable<number>;
   notify: Generated<boolean>;

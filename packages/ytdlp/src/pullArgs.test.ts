@@ -125,6 +125,16 @@ describe("pullYtdlpArgs", () => {
     ]);
   });
 
+  it("asks for any height the source offers, as a quality switch picks one", () => {
+    // Twitch's 160p and YouTube's 1440p are heights a source offers like any other.
+    expect(streamFormatArgs("1440", ["av1"])[2]).toBe(
+      "--format-sort=res:1440,fps,vcodec,acodec:aac",
+    );
+    expect(streamFormatArgs("160", ["h264"])[2]).toBe(
+      "--format-sort=res:160,fps,vcodec,acodec:aac",
+    );
+  });
+
   it("takes stereo audio where the site has it, as browsers play 5.1 downmixed anyway", () => {
     // YouTube's AAC 5.1 (itag 258) beat its stereo (140): ffmpeg then reads seconds of it before
     // writing anything, holding a stream's start back by 2 s.

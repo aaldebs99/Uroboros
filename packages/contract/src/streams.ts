@@ -8,9 +8,14 @@ import { WebLink } from "./links.ts";
  * start to finish without being saved, one pull per person. Nothing is kept once nobody watches.
  */
 
-/** What a person picks: the highest video height (never encoded), or the audio alone. */
+/**
+ * A stream's quality: the best available (where every stream starts), the audio alone, or a
+ * height the source offers (its shorter side, `1080` for 1080p), which the player's Quality menu
+ * switches to while it plays (docs/streams.md "Switching quality"). Video is never encoded.
+ */
 export const StreamQuality = z
-  .enum(["best", "1080", "720", "480", "audio"])
+  .string()
+  .regex(/^(best|audio|[1-9][0-9]{1,3})$/)
   .openapi("StreamQuality");
 export type StreamQuality = z.infer<typeof StreamQuality>;
 
@@ -21,18 +26,45 @@ export type StreamQuality = z.infer<typeof StreamQuality>;
 export const StreamVideoCodec = z.enum(["h264", "av1", "vp9"]).openapi("StreamVideoCodec");
 export type StreamVideoCodec = z.infer<typeof StreamVideoCodec>;
 
+/** The video codecs a browser decodes smoothly at a height, as it says them. */
+const VideoCodecs = z.array(StreamVideoCodec).max(3).default([]);
+
+/** Start a stream of a link, at the best available: the player's Quality menu switches it. */
 export const StreamRequest = z
   .object({
     url: WebLink,
-    quality: StreamQuality.default("best"),
     /**
-     * The video codecs the browser decodes smoothly at the quality's height. H.264 is taken
-     * whether it is said or not; a video on demand takes AV1, then VP9, then H.264 of these.
+     * The video codecs the browser decodes smoothly at 2160p. H.264 is taken whether it is said or
+     * not; a video on demand takes AV1, then VP9, then H.264 of these.
      */
-    videoCodecs: z.array(StreamVideoCodec).max(3).default([]),
+    videoCodecs: VideoCodecs,
   })
   .openapi("StreamRequest");
 export type StreamRequest = z.infer<typeof StreamRequest>;
+
+/** A height the source offers, at its highest frame rate, in the codecs a stream copies there. */
+export const StreamOffer = z
+  .object({
+    height: z.number().int().positive(),
+    fps: z.number().positive().nullable(),
+    codecs: z.array(StreamVideoCodec).min(1),
+  })
+  .openapi("StreamOffer");
+export type StreamOffer = z.infer<typeof StreamOffer>;
+
+/**
+ * Switch a stream's quality while it plays: a height it offers, in a codec of `videoCodecs` (what
+ * the browser decodes smoothly at that height, H.264 always), or the audio alone. A video on
+ * demand goes on from `at`, the second it plays now; a live stream from its live edge.
+ */
+export const StreamSwitch = z
+  .object({
+    quality: StreamQuality.refine((q) => q !== "best", "a height or audio"),
+    videoCodecs: VideoCodecs,
+    at: z.number().min(0).optional(),
+  })
+  .openapi("StreamSwitch");
+export type StreamSwitch = z.infer<typeof StreamSwitch>;
 
 /** A live stream, followed at its live edge; or a video on demand, watched start to finish. */
 export const StreamMode = z.enum(["live", "on_demand"]).openapi("StreamMode");
@@ -70,6 +102,7 @@ export const StreamView = z
   .object({
     id: z.uuid(),
     url: z.string(),
+    /** What it plays: its stream's quality once linked (a height, `audio`, or `best`). */
     quality: StreamQuality,
     state: StreamState,
     /** Null until the probe says. */
@@ -100,6 +133,14 @@ export const StreamView = z
     video: z
       .object({ codec: StreamVideoCodec, height: z.number().int().positive().nullable() })
       .nullable(),
+    /** The pull the view watches, once linked: a live stream's switch moves it to another. */
+    streamId: z.uuid().nullable(),
+    /** What the Quality menu offers: the source's heights, tallest first, and the audio alone. */
+    offers: z.object({ video: z.array(StreamOffer), audio: z.boolean() }),
+    /** A live stream's switch waiting for its new pull's first part; the old one plays on. */
+    switching: StreamQuality.nullable(),
+    /** Why the last live switch failed, until the next. */
+    switchError: z.string().nullable(),
     error: z
       .object({ kind: StreamErrorKind, message: z.string(), stderrTail: z.array(z.string()) })
       .nullable(),

@@ -75,6 +75,9 @@ export async function seedStream(
     periods?: SeedPeriod[];
     parts?: SeedPart[];
     plan?: StreamPlan;
+    quality?: string;
+    /** streams/offers.ts's Offers. */
+    offers?: unknown;
   },
 ): Promise<string> {
   const n = ++made;
@@ -83,7 +86,7 @@ export async function seedStream(
     .values({
       stream_key: o.key ?? `stream|test|${String(n)}|${String(Math.random())}`,
       mode: o.mode,
-      quality: "720",
+      quality: o.quality ?? "720",
       url: `https://video.example/${String(n)}`,
       extractor: "generic",
       video_id: String(n),
@@ -92,6 +95,7 @@ export async function seedStream(
       duration: o.duration ?? (o.mode === "live" ? null : 3600),
       info: JSON.stringify({ id: String(n), title: `Stream ${String(n)}` }),
       plan: JSON.stringify(o.plan ?? TEST_PLAN),
+      ...(o.offers === undefined ? {} : { offers: JSON.stringify(o.offers) }),
       state: o.state ?? "running",
     })
     .returning("id")

@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { StreamErrorKind, StreamQuality, StreamVideoCodec } from "./streams.ts";
+import { StreamErrorKind, StreamVideoCodec } from "./streams.ts";
 
 /**
  * Stream channels (docs/streams.md#channels): a pasted link checked before it is watched, and the
@@ -8,7 +8,7 @@ import { StreamErrorKind, StreamQuality, StreamVideoCodec } from "./streams.ts";
 
 /**
  * What a checked link is: a live stream, a scheduled one, a video on demand, a channel that isn't
- * live right now, a playlist or a channel page that isn't one, a stream at no quality the browser
+ * live right now, a playlist or a channel page that isn't one, a stream in no codec the browser
  * plays, or a link that couldn't be checked.
  */
 export const StreamCheckOutcome = z
@@ -21,7 +21,6 @@ export const StreamCheck = z
   .object({
     id: z.uuid(),
     url: z.string(),
-    quality: StreamQuality,
     /** Null while it is being checked. */
     outcome: StreamCheckOutcome.nullable(),
     title: z.string().nullable(),
@@ -75,7 +74,6 @@ export const StreamChannel = z
     site: z.string(),
     /** The link that plays it while it is live. */
     liveUrl: z.string(),
-    quality: StreamQuality,
     checkMinutes: LiveCheckMinutes,
     /** Whether going live pushes a notification to the caller's devices (the bell lists it anyway). */
     notify: z.boolean(),
@@ -113,7 +111,6 @@ export type NewStreamChannel = z.infer<typeof NewStreamChannel>;
 export const StreamChannelEdit = z
   .object({
     name: ChannelName.optional(),
-    quality: StreamQuality.optional(),
     checkMinutes: LiveCheckMinutes.optional(),
     notify: z.boolean().optional(),
   })

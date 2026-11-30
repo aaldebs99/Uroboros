@@ -1,9 +1,4 @@
-import type {
-  NewStreamChannel,
-  StreamChannel,
-  StreamChannelEdit,
-  StreamQuality,
-} from "@uroboros/contract";
+import type { NewStreamChannel, StreamChannel, StreamChannelEdit } from "@uroboros/contract";
 import { sql, type Kysely, type Transaction } from "kysely";
 import { ApiError } from "../api/errors.ts";
 import type { Database } from "../db/schema.ts";
@@ -51,7 +46,7 @@ export async function saveChannel(
   db: Kysely<Database>,
   userId: string,
   found: FoundChannel,
-  o: Omit<NewStreamChannel, "checkId"> & { quality: StreamQuality; live: SavedLive },
+  o: Omit<NewStreamChannel, "checkId"> & { live: SavedLive },
 ): Promise<string> {
   return db.transaction().execute(async (tx) => {
     if ((await savedChannelId(tx, userId, found)) !== null) {
@@ -67,7 +62,6 @@ export async function saveChannel(
         site: found.site,
         name: o.name,
         live_url: found.liveUrl,
-        quality: o.quality,
         check_minutes: o.checkMinutes,
         notify: o.notify,
         next_check_at: firstCheck(o.checkMinutes),
@@ -127,7 +121,6 @@ export async function editChannel(
     .updateTable("stream_channels")
     .set({
       ...(edit.name === undefined ? {} : { name: edit.name }),
-      ...(edit.quality === undefined ? {} : { quality: edit.quality }),
       ...(edit.notify === undefined ? {} : { notify: edit.notify }),
       ...rate,
     })
@@ -149,7 +142,6 @@ export function toStreamChannel(row: ChannelRow): StreamChannel {
     name: row.name,
     site: row.site,
     liveUrl: row.live_url,
-    quality: row.quality,
     checkMinutes: row.check_minutes,
     notify: row.notify,
     live: {

@@ -276,7 +276,11 @@ export async function runPull(ctx: RunContext, start: RunStart): Promise<RunResu
   }
 }
 
-/** The run's periodic look: is it still watched, still sending, not jumped? */
+/**
+ * The run's periodic look: is it still watched, still sending, not jumped? A video on demand's
+ * switch is a jump too, whose quality moves even where its spot doesn't (docs/streams.md
+ * "Switching quality").
+ */
 async function check(
   ctx: RunContext,
   start: RunStart,
@@ -289,10 +293,11 @@ async function check(
     if (ctx.stream.mode !== "on_demand") return;
     const row = await ctx.deps.db
       .selectFrom("streams")
-      .select("wanted_from")
+      .select(["wanted_from", "quality"])
       .where("id", "=", ctx.stream.id)
       .executeTakeFirst();
-    if (row !== undefined && row.wanted_from !== start.wanted) stop("jump");
+    if (row === undefined) return;
+    if (row.wanted_from !== start.wanted || row.quality !== ctx.stream.quality) stop("jump");
   } catch (err) {
     ctx.deps.logger.warn({ err, streamId: ctx.stream.id }, "could not check on a stream's pull");
   }

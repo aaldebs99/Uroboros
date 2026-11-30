@@ -42,7 +42,7 @@ const reconcile = () => reconcileStreams(h.ctx, store);
 /** A stream in `state` made 5 minutes ago, with one part, and a view of it (watched or not). */
 async function stream(state: StreamRowState, watched: boolean) {
   const me = await signedIn(t.db, { username: `sd${String(++n)}` });
-  const viewId = await createView(t.db, me.userId, "https://video.example/x", "720");
+  const viewId = await createView(t.db, me.userId, "https://video.example/x");
   const id = await seedStream(t.db, store, {
     mode: "live",
     state,
@@ -93,8 +93,8 @@ describe("reconcileStreams", () => {
 
   it("fails a view whose probe went missing as lost, leaving a young one probing", async () => {
     const me = await signedIn(t.db, { username: `sd${String(++n)}` });
-    const old = await createView(t.db, me.userId, "https://video.example/old", "720");
-    const young = await createView(t.db, me.userId, "https://video.example/young", "720");
+    const old = await createView(t.db, me.userId, "https://video.example/old");
+    const young = await createView(t.db, me.userId, "https://video.example/young");
     await sql`UPDATE stream_views SET created_at = now() - interval '5 minutes' WHERE id = ${old}`.execute(
       t.db,
     );
@@ -132,11 +132,7 @@ describe("reconcileStreams", () => {
   it("fails a link's check whose probe went missing as lost, and forgets checks after an hour", async () => {
     const me = await signedIn(t.db, { username: `sd${String(++n)}` });
     const ask = () =>
-      createCheck(t.db, me.userId, {
-        url: "https://www.twitch.tv/x",
-        quality: "best",
-        videoCodecs: [],
-      });
+      createCheck(t.db, me.userId, { url: "https://www.twitch.tv/x", videoCodecs: [] });
     const [lost, young, old] = [await ask(), await ask(), await ask()];
     await sql`UPDATE stream_checks SET created_at = now() - interval '3 minutes' WHERE id = ${lost}`.execute(
       t.db,

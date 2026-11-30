@@ -223,9 +223,11 @@ export {
   StreamErrorKind,
   StreamJump,
   StreamMode,
+  StreamOffer,
   StreamQuality,
   StreamRequest,
   StreamState,
+  StreamSwitch,
   StreamVideoCodec,
   StreamView,
 } from "./streams.ts";

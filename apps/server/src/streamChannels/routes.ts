@@ -65,7 +65,7 @@ const routes = {
     method: "patch",
     path: "/api/stream-channels/{id}",
     tags: TAGS,
-    summary: "Change a saved channel's name, quality, check rate or notifications",
+    summary: "Change a saved channel's name, check rate or notifications",
     request: { params: idParams, ...body(StreamChannelEdit) },
     responses: { 200: json(StreamChannel, "The channel"), 404: error("Not the caller's") },
   }),
@@ -135,11 +135,7 @@ export function registerStreamChannelRoutes(
     const check = await ownCheck(ctx.db, userId, checkId);
     const found = checkChannel(check);
     if (found === null) throw new ApiError("conflict", "this link belongs to no channel to save");
-    const id = await saveChannel(ctx.db, userId, found, {
-      ...given,
-      quality: check.quality,
-      live: liveOf(check),
-    });
+    const id = await saveChannel(ctx.db, userId, found, { ...given, live: liveOf(check) });
     return c.json(toStreamChannel(await ownChannel(ctx.db, userId, id)), 201);
   });
 
@@ -175,7 +171,6 @@ export function registerStreamChannelRoutes(
     const ch = await ownChannel(ctx.db, userId, c.req.valid("param").id);
     const id = await startView(ctx, userId, {
       url: ch.live_url,
-      quality: ch.quality,
       videoCodecs: c.req.valid("json").videoCodecs,
     });
     return c.json(await present(ctx, await ownView(ctx.db, userId, id)), 201);

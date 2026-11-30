@@ -24,7 +24,6 @@ interface CheckToRun {
   id: string;
   user_id: string;
   url: string;
-  quality: Parameters<typeof askAndPlan>[1]["quality"];
 }
 
 /** The channel a link names, as far as the link itself says. */
@@ -70,7 +69,7 @@ function found(asked: Asked, check: CheckToRun, target: string): CheckFound {
         outcome: live ? "live" : "on_demand",
         ...facts,
         channel: live ? anyChannel : known,
-        pending: pendingStream(info, outcome.mode, outcome.plan, check.quality, target),
+        pending: pendingStream(info, outcome.mode, outcome.plan, "best", target),
         replay,
       };
     }
@@ -85,7 +84,7 @@ export function streamCheckProcessor(deps: WorkerDeps) {
   return async (job: { data: StreamCheckJob }): Promise<void> => {
     const check = await deps.db
       .selectFrom("stream_checks")
-      .select(["id", "user_id", "url", "quality", "video_codecs"])
+      .select(["id", "user_id", "url", "video_codecs"])
       .where("id", "=", job.data.checkId)
       .where("outcome", "is", null)
       .executeTakeFirst();
@@ -95,7 +94,7 @@ export function streamCheckProcessor(deps: WorkerDeps) {
     try {
       const asked = await askAndPlan(
         deps,
-        { userId: check.user_id, url: target, quality: check.quality, log: { checkId: check.id } },
+        { userId: check.user_id, url: target, quality: "best", log: { checkId: check.id } },
         allowedCodecs(check.video_codecs as StreamVideoCodec[]),
       );
       result = found(asked, check, target);

@@ -64,10 +64,7 @@ const pending = (videoId: string) =>
 
 /** A check of `s`'s, as its probe found `f`. */
 async function checked(s: SignedIn, f: CheckFound): Promise<string> {
-  const res = await send(s, "POST", "/api/stream-checks", {
-    url: "https://www.twitch.tv/x",
-    quality: "720",
-  });
+  const res = await send(s, "POST", "/api/stream-checks", { url: "https://www.twitch.tv/x" });
   const { id } = StreamCheck.parse(await res.json());
   await recordCheck(t.db, id, f);
   return id;
@@ -95,7 +92,6 @@ describe("saving a channel", () => {
       name: "My live1",
       site: "twitch",
       liveUrl: "https://www.twitch.tv/live1",
-      quality: "720",
       checkMinutes: 5,
       notify: true,
       live: { state: "live", title: "Live now" },
@@ -139,18 +135,16 @@ describe("a person's channels", () => {
     expect(list.map((c) => c.name)).toEqual(["My zzz", "My aaa"]);
   });
 
-  it("changes a channel's name, quality, rate and notifications; Off checks it never", async () => {
+  it("changes a channel's name, rate and notifications; Off checks it never", async () => {
     const me = await user();
     const ch = await saved(me, "edited");
     const res = await send(me, "PATCH", `/api/stream-channels/${ch.id}`, {
       name: "Renamed",
-      quality: "480",
       checkMinutes: null,
       notify: false,
     });
     expect(StreamChannel.parse(await res.json())).toMatchObject({
       name: "Renamed",
-      quality: "480",
       checkMinutes: null,
       notify: false,
     });
@@ -170,7 +164,7 @@ describe("a person's channels", () => {
     expect((await liveJobs(t.db, "live")).map((j) => j.key)).not.toContain(liveCheckKey(ch.id));
   });
 
-  it("watches one at its live link and quality", async () => {
+  it("watches one at its live link, at the best available", async () => {
     const me = await user();
     const ch = await saved(me, "watched");
     const res = await send(me, "POST", `/api/stream-channels/${ch.id}/watch`, {});
@@ -178,7 +172,7 @@ describe("a person's channels", () => {
     expect(StreamView.parse(await res.json())).toMatchObject({
       state: "probing",
       url: "https://www.twitch.tv/watched",
-      quality: "720",
+      quality: "best",
     });
   });
 });

@@ -39,6 +39,12 @@ describe("StreamChannelEdit", () => {
     expect(StreamChannelEdit.parse({ notify: false })).toEqual({ notify: false });
     expect(StreamChannelEdit.parse({ checkMinutes: null })).toEqual({ checkMinutes: null });
   });
+
+  it("has no quality: a channel's stream starts at the best available, switched in the player", () => {
+    expect(StreamChannelEdit.parse({ name: "Somebody", quality: "720" })).toEqual({
+      name: "Somebody",
+    });
+  });
 });
 
 describe("StreamCheck", () => {
@@ -46,7 +52,6 @@ describe("StreamCheck", () => {
     const checking = {
       id: CHECK,
       url: "https://www.twitch.tv/somebody",
-      quality: "best",
       outcome: null,
       title: null,
       thumbnailUrl: null,

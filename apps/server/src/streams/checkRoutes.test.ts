@@ -52,7 +52,7 @@ const send = (s: SignedIn, method: string, path: string, json?: unknown) =>
   });
 
 async function check(s: SignedIn, url = "https://www.twitch.tv/somebody"): Promise<StreamCheck> {
-  const res = await send(s, "POST", "/api/stream-checks", { url, quality: "720" });
+  const res = await send(s, "POST", "/api/stream-checks", { url });
   expect(res.status).toBe(201);
   return StreamCheck.parse(await res.json());
 }
@@ -75,6 +75,7 @@ const pending = (videoId: string): PendingStream => ({
   thumbnailUrl: null,
   duration: null,
   info: { id: videoId },
+  offers: { video: [], audio: false },
   plan: {
     hasVideo: true,
     copyAudio: true,
@@ -96,7 +97,8 @@ describe("a link's check", () => {
   it("is made checking, its probe queued, and asked about until it says", async () => {
     const me = await user();
     const c = await check(me);
-    expect(c).toMatchObject({ outcome: null, quality: "720", channel: null, error: null });
+    expect(c).toMatchObject({ outcome: null, channel: null, error: null });
+    expect(c).not.toHaveProperty("quality");
     expect(await liveJobs(t.db, "probe")).toContainEqual(
       expect.objectContaining({ name: "stream-check", key: `stream-check|${c.id}` }),
     );

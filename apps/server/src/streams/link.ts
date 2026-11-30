@@ -1,9 +1,10 @@
 import type { StreamErrorKind, StreamQuality } from "@uroboros/contract";
 import type { ProbeResult } from "@uroboros/ytdlp";
-import { sql, type Kysely } from "kysely";
+import { sql, type Kysely, type Transaction } from "kysely";
 import type { Database } from "../db/schema.ts";
 import type { StreamMode } from "../db/streamsSchema.ts";
 import { liveStreamKey, onDemandStreamKey } from "./keys.ts";
+import { type Offers, offersOf, resolvedQuality } from "./offers.ts";
 import type { StreamPlan } from "./plan.ts";
 
 /** Linking people's views to pulls (docs/streams.md), and settling views that never get one. */
@@ -27,6 +28,8 @@ export interface NewStream {
   /** The probe's video info without its formats: what saving the stream will file. */
   info: unknown;
   plan: StreamPlan;
+  /** What the source offers, for the player's Quality menu and its switches. */
+  offers: Offers;
   startedBy: string;
 }
 
@@ -35,19 +38,22 @@ export type PendingStream = Omit<NewStream, "key" | "startedBy">;
 
 type Video = Extract<ProbeResult, { kind: "video" }>;
 
-/** The pull a probe of `url` found: its facts, and how it runs. */
+/**
+ * The pull a probe of `url` found at `asked`: its facts, how it runs, what the source offers, and
+ * the quality it plays (the height the best available came to).
+ */
 export function pendingStream(
   info: Video,
   mode: StreamMode,
   plan: StreamPlan,
-  quality: StreamQuality,
+  asked: StreamQuality,
   url: string,
 ): PendingStream {
   // The formats (and captions) carry signed URLs that expire: Save needs none of them.
-  const { formats: _formats, subtitles: _subs, automaticCaptions: _captions, ...kept } = info;
+  const { formats, subtitles: _subs, automaticCaptions: _captions, ...kept } = info;
   return {
     mode,
-    quality,
+    quality: resolvedQuality(asked, plan),
     url: info.url ?? url,
     extractor: info.extractor ?? "generic",
     videoId: info.id,
@@ -57,12 +63,13 @@ export function pendingStream(
     duration: mode === "on_demand" ? info.duration : null,
     info: kept,
     plan,
+    offers: offersOf(formats, mode),
   };
 }
 
 /**
  * The pull for the view that links it: a live stream's key is shared by everyone watching it at
- * its quality, a video on demand's is the view's own.
+ * its quality (the height it plays), a video on demand's is the view's own.
  */
 export function streamFor(p: PendingStream, view: { id: string; userId: string }): NewStream {
   return {
@@ -76,6 +83,44 @@ export function streamFor(p: PendingStream, view: { id: string; userId: string }
 }
 
 /**
+ * The active stream under `s`'s key, made from `s` when there is none, and held; null when the one
+ * that held the key stopped meanwhile.
+ */
+export async function activeStreamFor(
+  tx: Transaction<Database>,
+  s: NewStream,
+): Promise<{ id: string; quality: StreamQuality } | null> {
+  await tx
+    .insertInto("streams")
+    .values({
+      stream_key: s.key,
+      mode: s.mode,
+      quality: s.quality,
+      url: s.url,
+      extractor: s.extractor,
+      video_id: s.videoId,
+      title: s.title,
+      channel: s.channel,
+      thumbnail_url: s.thumbnailUrl,
+      duration: s.duration,
+      info: JSON.stringify(s.info),
+      plan: JSON.stringify(s.plan),
+      offers: JSON.stringify(s.offers),
+      started_by: s.startedBy,
+    })
+    .onConflict((oc) => oc.column("stream_key").where("state", "in", ACTIVE_STREAM).doNothing())
+    .execute();
+  const row = await tx
+    .selectFrom("streams")
+    .select(["id", "quality"])
+    .where("stream_key", "=", s.key)
+    .where("state", "in", ACTIVE_STREAM)
+    .forUpdate()
+    .executeTakeFirst();
+  return row ?? null;
+}
+
+/**
  * Links the view to the active stream under the stream's key, making it when there is none, and
  * returns its id. The stream's row is held while the view links, so a pull that stops for want of
  * viewers (it holds the row too) either sees this view or is over before it: then a new pull.
@@ -83,36 +128,17 @@ export function streamFor(p: PendingStream, view: { id: string; userId: string }
 export async function linkToStream(db: Kysely<Database>, viewId: string, s: NewStream) {
   for (let i = 0; i < LINK_TRIES; i++) {
     const linked = await db.transaction().execute(async (tx) => {
-      await tx
-        .insertInto("streams")
-        .values({
-          stream_key: s.key,
-          mode: s.mode,
-          quality: s.quality,
-          url: s.url,
-          extractor: s.extractor,
-          video_id: s.videoId,
-          title: s.title,
-          channel: s.channel,
-          thumbnail_url: s.thumbnailUrl,
-          duration: s.duration,
-          info: JSON.stringify(s.info),
-          plan: JSON.stringify(s.plan),
-          started_by: s.startedBy,
-        })
-        .onConflict((oc) => oc.column("stream_key").where("state", "in", ACTIVE_STREAM).doNothing())
-        .execute();
-      const row = await tx
-        .selectFrom("streams")
-        .select("id")
-        .where("stream_key", "=", s.key)
-        .where("state", "in", ACTIVE_STREAM)
-        .forUpdate()
-        .executeTakeFirst();
-      if (row === undefined) return null;
+      const row = await activeStreamFor(tx, s);
+      if (row === null) return null;
       await tx
         .updateTable("stream_views")
-        .set({ state: "linked", stream_id: row.id, title: s.title, thumbnail_url: s.thumbnailUrl })
+        .set({
+          state: "linked",
+          stream_id: row.id,
+          quality: row.quality,
+          title: s.title,
+          thumbnail_url: s.thumbnailUrl,
+        })
         .where("id", "=", viewId)
         .execute();
       return row.id;

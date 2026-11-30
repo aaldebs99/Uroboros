@@ -1,4 +1,4 @@
-import type { StreamQuality, StreamVideoCodec } from "@uroboros/contract";
+import type { StreamVideoCodec } from "@uroboros/contract";
 import type { StreamReplay } from "@uroboros/ytdlp";
 import { ApiError } from "../api/errors.ts";
 import type { DownloadContext } from "../downloads/dispatch.ts";
@@ -14,7 +14,6 @@ import { createView, liveViewCount, MAX_LIVE_VIEWS } from "./views.ts";
 
 export interface StartRequest {
   url: string;
-  quality: StreamQuality;
   videoCodecs: StreamVideoCodec[];
 }
 
@@ -28,14 +27,14 @@ async function underLimit(ctx: DownloadContext, userId: string): Promise<void> {
   }
 }
 
-/** A new view of a link, its probe queued; returns its id. */
+/** A new view of a link, at the best available, its probe queued; returns its id. */
 export async function startView(
   ctx: DownloadContext,
   userId: string,
   req: StartRequest,
 ): Promise<string> {
   await underLimit(ctx, userId);
-  const id = await createView(ctx.db, userId, req.url, req.quality);
+  const id = await createView(ctx.db, userId, req.url);
   await ctx.queues.probe.add(
     "stream",
     { viewId: id, videoCodecs: req.videoCodecs },
@@ -54,18 +53,14 @@ export async function watchChecked(
   userId: string,
   check: CheckRow,
 ): Promise<string> {
-  const request = {
-    url: check.url,
-    quality: check.quality,
-    videoCodecs: check.video_codecs as StreamVideoCodec[],
-  };
+  const request = { url: check.url, videoCodecs: check.video_codecs as StreamVideoCodec[] };
   if (check.outcome === "upcoming") return startView(ctx, userId, request);
   const pending = check.pending as PendingStream | null;
   if ((check.outcome !== "live" && check.outcome !== "on_demand") || pending === null) {
     throw new ApiError("conflict", "this link has no stream to watch");
   }
   await underLimit(ctx, userId);
-  const id = await createView(ctx.db, userId, check.url, check.quality);
+  const id = await createView(ctx.db, userId, check.url);
   const streamId = await linkToStream(ctx.db, id, streamFor(pending, { id, userId }));
   const replay = check.replay as StreamReplay | null;
   // A live pull already running for the key absorbs this; a new one loads the answer while fresh.

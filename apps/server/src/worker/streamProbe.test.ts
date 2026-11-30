@@ -1,4 +1,4 @@
-import type { StreamQuality, StreamVideoCodec } from "@uroboros/contract";
+import type { StreamVideoCodec } from "@uroboros/contract";
 import { fixture, type Scenario } from "@uroboros/ytdlp/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signedIn, type SignedIn } from "../../test/auth.ts";
@@ -41,11 +41,10 @@ const H264_ONLY = "bv*[vcodec~=?'^(avc1|h264)'][dynamic_range=SDR]";
 async function probeAs(
   who: SignedIn,
   scenario: Scenario,
-  quality: StreamQuality = "1080",
   url = URL,
   videoCodecs?: StreamVideoCodec[],
 ): Promise<string> {
-  const viewId = await createView(t.db, who.userId, url, quality);
+  const viewId = await createView(t.db, who.userId, url);
   const data = videoCodecs === undefined ? { viewId } : { viewId, videoCodecs };
   await streamProbeProcessor(await h.deps(scenario))({ data });
   return viewId;
@@ -62,10 +61,12 @@ describe("a stream link's probe", () => {
     const view = await viewRow(viewId);
     expect(view.state).toBe("linked");
     const stream = await streamRow(view.stream_id ?? "");
+    // Keyed by the height it plays (the fixture's 134, 640x360), so everyone at 360p shares it.
+    expect(view.quality).toBe("360");
     expect(stream).toMatchObject({
       mode: "live",
-      quality: "1080",
-      stream_key: liveStreamKey("youtube", "aqz-KE-bpKQ", "1080"),
+      quality: "360",
+      stream_key: liveStreamKey("youtube", "aqz-KE-bpKQ", "360"),
       url: URL,
       title: "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
       channel: "Blender",
@@ -75,6 +76,8 @@ describe("a stream link's probe", () => {
     // What Save will file the stream as, without the formats' signed URLs.
     expect(stream.info).toMatchObject({ id: "aqz-KE-bpKQ", liveStatus: "is_live" });
     expect(stream.info).not.toHaveProperty("formats");
+    // What the Quality menu offers: a live stream's H.264 heights, and the audio alone.
+    expect(stream.offers).toMatchObject({ video: [{ height: 360 }, { height: 144 }], audio: true });
     expect(await liveJobs(t.db, "stream")).toContainEqual(
       expect.objectContaining({
         key: pullJobKey(stream.id),
@@ -83,18 +86,21 @@ describe("a stream link's probe", () => {
     );
     const argv = await h.lastArgv();
     expect(argv).toEqual(expect.arrayContaining(["--ignore-no-formats-error", "--no-playlist"]));
-    expect(argv).toContain("--format-sort=res:1080,fps,vcodec,acodec:aac");
+    // Every stream starts at the best available.
+    expect(argv).toContain("--format-sort=res,fps,vcodec,acodec:aac");
     // A view whose browser said nothing (an older page, the API) takes H.264 alone.
     expect(argv).toContain(`${H264_ONLY}+ba[audio_channels<=2]/${H264_ONLY}+ba/b`);
   });
 
   it("takes AV1 or VP9 on demand for a browser that decodes them, asking yt-dlp for them", async () => {
     // The fixture's pick: AV1 2160p (401) and Opus.
-    const viewId = await probeAs(await user(), await answering({}), "best", URL, ["vp9", "av1"]);
+    const viewId = await probeAs(await user(), await answering({}), URL, ["vp9", "av1"]);
     const stream = await streamRow((await viewRow(viewId)).stream_id ?? "");
     expect(stream).toMatchObject({
       mode: "on_demand",
+      quality: "2160",
       plan: { codecs: ["av01.0.13M.08", "mp4a.40.2"], height: 2160, copyAudio: false },
+      offers: { video: [{ height: 2160 }, { height: 360 }, { height: 144 }] },
     });
     const argv = await h.lastArgv();
     expect(argv[argv.indexOf("--format") + 1]).toContain("[vcodec~=?'^(avc1|h264|av01|vp0?9)']");
@@ -107,7 +113,7 @@ describe("a stream link's probe", () => {
       ...(await answering({ live_status: "is_live", format_id: "401+140", id: "live-av1" })),
       variants: [{ whenArg: `${H264_ONLY}+ba[audio_channels<=2]/${H264_ONLY}+ba/b`, ...h264 }],
     };
-    const viewId = await probeAs(await user(), scenario, "1080", URL, ["av1"]);
+    const viewId = await probeAs(await user(), scenario, URL, ["av1"]);
     const stream = await streamRow((await viewRow(viewId)).stream_id ?? "");
     expect(stream).toMatchObject({ mode: "live", plan: { codecs: ["avc1.4D401E", "mp4a.40.2"] } });
   });
@@ -128,17 +134,20 @@ describe("a stream link's probe", () => {
       replay?: { info: { formats: unknown[] }; until: number };
     };
     expect(data.streamId).toBe(streamId);
-    // The formats it picked alone: what the pull loads with --load-info-json.
-    expect(data.replay?.info.formats).toEqual(merged);
+    // The formats it picked, then those a quality switch may pick: what the pull loads with
+    // --load-info-json, its jumps and switches too.
+    const ids = (data.replay?.info.formats as { format_id: string }[]).map((f) => f.format_id);
+    expect(ids).toEqual(["140", "134", "139", "251", "160", "401"]);
     expect(data.replay?.until).toBeGreaterThan(0);
   });
 
-  it("shares one live pull among everyone at one quality, and not across qualities", async () => {
+  it("shares one live pull among everyone at one height, and not across heights", async () => {
     const url = "https://www.youtube.com/watch?v=shared";
     const scenario = await answering({ ...LIVE, id: "shared" });
-    const a = await viewRow(await probeAs(await user(), scenario, "720", url));
-    const b = await viewRow(await probeAs(await user(), scenario, "720", url));
-    const c = await viewRow(await probeAs(await user(), scenario, "480", url));
+    const a = await viewRow(await probeAs(await user(), scenario, url));
+    const b = await viewRow(await probeAs(await user(), scenario, url));
+    const at144 = await answering({ ...LIVE, id: "shared", format_id: "160+140" });
+    const c = await viewRow(await probeAs(await user(), at144, url));
     expect(a.stream_id).toBe(b.stream_id);
     expect(c.stream_id).not.toBe(a.stream_id);
   });
@@ -165,7 +174,7 @@ describe("a stream link's probe", () => {
 
   it("waits for a scheduled stream, probing again within a minute while it is watched", async () => {
     const me = await user();
-    const viewId = await createView(t.db, me.userId, URL, "1080");
+    const viewId = await createView(t.db, me.userId, URL);
     const scenario = await answering({
       live_status: "is_upcoming",
       formats: [],
@@ -187,7 +196,7 @@ describe("a stream link's probe", () => {
 
   it("stops probing for a view nobody watches any more", async () => {
     const me = await user();
-    const viewId = await createView(t.db, me.userId, URL, "1080");
+    const viewId = await createView(t.db, me.userId, URL);
     await t.db
       .updateTable("stream_view_live")
       .set({ alive_until: new Date(0) })
@@ -202,11 +211,11 @@ describe("a stream link's probe", () => {
       steps: [{ stdout: await fixture("probe-playlist.json") }],
     });
     expect(await viewRow(playlist)).toMatchObject({ state: "failed", error_kind: "not_a_stream" });
-    const av1 = await probeAs(await user(), await answering({}), "720");
+    const av1 = await probeAs(await user(), await answering({}));
     expect(await viewRow(av1)).toMatchObject({
       state: "failed",
       error_kind: "unsupported_stream",
-      error_message: "This video has no H.264 version at 720p.",
+      error_message: "This video has no H.264 version at any quality.",
     });
     const private_ = await probeAs(await user(), {
       steps: [

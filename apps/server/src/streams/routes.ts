@@ -1,23 +1,32 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import { ApiErrorBody, StreamJump, StreamRequest, StreamView } from "@uroboros/contract";
+import {
+  ApiErrorBody,
+  StreamJump,
+  StreamRequest,
+  StreamSwitch,
+  StreamView,
+} from "@uroboros/contract";
 import { sql } from "kysely";
 import type { Context } from "hono";
-import { notify } from "../db/notifications.ts";
 import { ApiError } from "../api/errors.ts";
 import { currentPrincipal } from "../api/principal.ts";
 import { masterPlaylist } from "../transcode/hls.ts";
 import { need, present, type StreamContext } from "./context.ts";
 import { waitForStored } from "./bus.ts";
-import { initKey, partialKey, pullJobKey, segmentKey } from "./keys.ts";
+import { initKey, partialKey, segmentKey } from "./keys.ts";
 import { type PlaylistParts, playlistParts, playlistPieces } from "./parts.ts";
 import type { StreamPlan } from "./plan.ts";
 import { eventPlaylist, livePlaylist, PART_HOLD_BACK } from "./playlist.ts";
 import { startView } from "./start.ts";
-import { leaveView, MAX_LIVE_VIEWS, ownView, touchView, type ViewRow } from "./views.ts";
+import { jumpTo, settleSwitch, switchQuality } from "./switch.ts";
+import { leaveView, MAX_LIVE_VIEWS, ownView, touchView } from "./views.ts";
 
 export type { StreamContext } from "./context.ts";
 
-/** Streams (docs/streams.md): start one, follow it, leave it, jump it, and play its parts. */
+/**
+ * Streams (docs/streams.md): start one, follow it, leave it, jump it, switch its quality, and play
+ * its parts.
+ */
 
 const json = <S extends z.ZodType>(schema: S, description: string) => ({
   description,
@@ -100,6 +109,23 @@ const routes = {
       202: json(StreamView, "The stream, its pull moving"),
       404: error("Not the caller's"),
       409: error("Not a video on demand being streamed"),
+    },
+  }),
+  quality: createRoute({
+    method: "post",
+    path: "/api/streams/{id}/quality",
+    tags: ["streams"],
+    summary:
+      "Switch a stream's quality: a video on demand goes on where it plays, a live stream moves to the pull at that height",
+    request: {
+      params: idParams,
+      body: { content: { "application/json": { schema: StreamSwitch } } },
+    },
+    responses: {
+      202: json(StreamView, "The stream, switching"),
+      400: error("A video on demand's switch without where it plays"),
+      404: error("Not the caller's"),
+      409: error("Not playing, a broadcast that ended, or a quality it doesn't offer"),
     },
   }),
   master: createRoute({
@@ -223,25 +249,6 @@ async function liveBody(
   });
 }
 
-/**
- * Restarts a video on demand's pull at `at`: the running pull hears of it at once (on the bus) and
- * would see it at its next look anyway, or a new one starts.
- */
-async function jumpTo(ctx: StreamContext, row: ViewRow, streamId: string, at: number) {
-  const end = row.duration === null ? at : Math.max(0, row.duration - 1);
-  await ctx.db
-    .updateTable("streams")
-    .set({
-      wanted_from: Math.min(at, end),
-      state: sql`CASE WHEN state = 'ended' THEN 'queued' ELSE state END`,
-      ended_at: null,
-    })
-    .where("id", "=", streamId)
-    .execute();
-  await notify(ctx.db, "uroboros_streams", JSON.stringify({ jumped: streamId }));
-  await ctx.queues.stream.add("stream", { streamId }, { key: pullJobKey(streamId) });
-}
-
 export function registerStreamRoutes(app: OpenAPIHono, context: StreamContext | undefined): void {
   app.openapi(routes.create, async (c) => {
     const ctx = need(context);
@@ -252,7 +259,12 @@ export function registerStreamRoutes(app: OpenAPIHono, context: StreamContext | 
 
   app.openapi(routes.view, async (c) => {
     const ctx = need(context);
-    const row = await ownView(ctx.db, currentPrincipal(c).userId, c.req.valid("param").id);
+    const { userId } = currentPrincipal(c);
+    let row = await ownView(ctx.db, userId, c.req.valid("param").id);
+    if (row.next_quality !== null) {
+      await settleSwitch(ctx.db, row.id);
+      row = await ownView(ctx.db, userId, row.id);
+    }
     if (row.state !== "failed" && row.state !== "stopped") await touchView(ctx.db, row.id);
     return c.json(await present(ctx, row), 200);
   });
@@ -273,6 +285,14 @@ export function registerStreamRoutes(app: OpenAPIHono, context: StreamContext | 
       await present(ctx, await ownView(ctx.db, currentPrincipal(c).userId, row.id)),
       202,
     );
+  });
+
+  app.openapi(routes.quality, async (c) => {
+    const ctx = need(context);
+    const { userId } = currentPrincipal(c);
+    const { row, streamId } = await watching(ctx, c);
+    await switchQuality(ctx, row, streamId, c.req.valid("json"), userId);
+    return c.json(await present(ctx, await ownView(ctx.db, userId, row.id)), 202);
   });
 
   app.openapi(routes.master, async (c) => {

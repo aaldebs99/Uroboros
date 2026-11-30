@@ -4596,9 +4596,6 @@
           "notify": {
             "type": "boolean"
           },
-          "quality": {
-            "$ref": "#/components/schemas/StreamQuality"
-          },
           "site": {
             "type": "string"
           }
@@ -4608,7 +4605,6 @@
           "name",
           "site",
           "liveUrl",
-          "quality",
           "checkMinutes",
           "notify",
           "live",
@@ -4630,9 +4626,6 @@
           },
           "notify": {
             "type": "boolean"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/StreamQuality"
           }
         },
         "type": "object"
@@ -4691,9 +4684,6 @@
           "outcome": {
             "$ref": "#/components/schemas/StreamCheckOutcome"
           },
-          "quality": {
-            "$ref": "#/components/schemas/StreamQuality"
-          },
           "releaseAt": {
             "format": "date-time",
             "nullable": true,
@@ -4714,7 +4704,6 @@
         "required": [
           "id",
           "url",
-          "quality",
           "outcome",
           "title",
           "thumbnailUrl",
@@ -4785,21 +4774,40 @@
         "nullable": true,
         "type": "string"
       },
-      "StreamQuality": {
-        "enum": [
-          "480",
-          "720",
-          "1080",
-          "best",
-          "audio"
+      "StreamOffer": {
+        "properties": {
+          "codecs": {
+            "items": {
+              "$ref": "#/components/schemas/StreamVideoCodec"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "fps": {
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "height": {
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "height",
+          "fps",
+          "codecs"
         ],
+        "type": "object"
+      },
+      "StreamQuality": {
+        "pattern": "^(best|audio|[1-9][0-9]{1,3})$",
         "type": "string"
       },
       "StreamRequest": {
         "properties": {
-          "quality": {
-            "$ref": "#/components/schemas/StreamQuality"
-          },
           "url": {
             "maxLength": 2048,
             "type": "string"
@@ -4830,6 +4838,29 @@
           "failed"
         ],
         "type": "string"
+      },
+      "StreamSwitch": {
+        "properties": {
+          "at": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/StreamQuality"
+          },
+          "videoCodecs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StreamVideoCodec"
+            },
+            "maxItems": 3,
+            "type": "array"
+          }
+        },
+        "required": [
+          "quality"
+        ],
+        "type": "object"
       },
       "StreamVideoCodec": {
         "enum": [
@@ -4883,6 +4914,24 @@
           "mode": {
             "$ref": "#/components/schemas/StreamMode"
           },
+          "offers": {
+            "properties": {
+              "audio": {
+                "type": "boolean"
+              },
+              "video": {
+                "items": {
+                  "$ref": "#/components/schemas/StreamOffer"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "video",
+              "audio"
+            ],
+            "type": "object"
+          },
           "period": {
             "nullable": true,
             "properties": {
@@ -4929,6 +4978,25 @@
           },
           "state": {
             "$ref": "#/components/schemas/StreamState"
+          },
+          "streamId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "switchError": {
+            "nullable": true,
+            "type": "string"
+          },
+          "switching": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StreamQuality"
+              },
+              {
+                "nullable": true
+              }
+            ]
           },
           "thumbnailUrl": {
             "nullable": true,
@@ -4980,6 +5048,10 @@
           "viewers",
           "masterUrl",
           "video",
+          "streamId",
+          "offers",
+          "switching",
+          "switchError",
           "error"
         ],
         "type": "object"
@@ -12724,7 +12796,7 @@
             "description": "Not the caller's"
           }
         },
-        "summary": "Change a saved channel's name, quality, check rate or notifications",
+        "summary": "Change a saved channel's name, check rate or notifications",
         "tags": [
           "streams"
         ]
@@ -13286,6 +13358,76 @@
           }
         },
         "summary": "The stream's multivariant HLS playlist",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/streams/{id}/quality": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamSwitch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamView"
+                }
+              }
+            },
+            "description": "The stream, switching"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "A video on demand's switch without where it plays"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not playing, a broadcast that ended, or a quality it doesn't offer"
+          }
+        },
+        "summary": "Switch a stream's quality: a video on demand goes on where it plays, a live stream moves to the pull at that height",
         "tags": [
           "streams"
         ]

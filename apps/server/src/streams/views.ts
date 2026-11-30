@@ -1,8 +1,9 @@
-import type { StreamErrorKind, StreamQuality, StreamState, StreamView } from "@uroboros/contract";
+import type { StreamErrorKind, StreamState, StreamView } from "@uroboros/contract";
 import { sql, type Kysely } from "kysely";
 import { ApiError } from "../api/errors.ts";
 import type { Database } from "../db/schema.ts";
 import { ALIVE_MS } from "../transcode/bus.ts";
+import { NO_OFFERS, type Offers, publicOffers } from "./offers.ts";
 import { type StreamPlan, videoCodecOf } from "./plan.ts";
 
 /** People's streams (docs/streams.md): views, each watching a pull, alive while asked about. */
@@ -14,17 +15,16 @@ export const LEAVE_GRACE_MS = 15_000;
 
 const secs = (ms: number) => sql<Date>`now() + make_interval(secs => ${ms / 1000})`;
 
-/** A new view of `url`, probing and alive. */
+/** A new view of `url`, probing and alive, at the best available until it is linked. */
 export async function createView(
   db: Kysely<Database>,
   userId: string,
   url: string,
-  quality: StreamQuality,
 ): Promise<string> {
   return db.transaction().execute(async (tx) => {
     const { id } = await tx
       .insertInto("stream_views")
-      .values({ user_id: userId, url, quality })
+      .values({ user_id: userId, url, quality: "best" })
       .returning("id")
       .executeTakeFirstOrThrow();
     await tx
@@ -76,12 +76,16 @@ export async function streamWatched(db: Kysely<Database>, streamId: string): Pro
   return (await viewersOf(db, streamId)) > 0;
 }
 
+/**
+ * How many watch the stream: its linked views alive, with those waiting on it for a live switch
+ * (docs/streams.md "Switching quality"), so neither pull stops while the switch waits.
+ */
 export async function viewersOf(db: Kysely<Database>, streamId: string): Promise<number> {
   const row = await db
     .selectFrom("stream_views as v")
     .innerJoin("stream_view_live as l", "l.view_id", "v.id")
     .select((eb) => eb.fn.countAll<string>().as("n"))
-    .where("v.stream_id", "=", streamId)
+    .where((eb) => eb.or([eb("v.stream_id", "=", streamId), eb("v.next_stream_id", "=", streamId)]))
     .where("v.state", "=", "linked")
     .where("l.alive_until", ">", sql<Date>`now()`)
     .executeTakeFirstOrThrow();
@@ -93,12 +97,15 @@ export async function ownView(db: Kysely<Database>, userId: string, viewId: stri
   const row = await db
     .selectFrom("stream_views as v")
     .leftJoin("streams as s", "s.id", "v.stream_id")
+    .leftJoin("streams as next", "next.id", "v.next_stream_id")
     .select([
       "v.id",
       "v.url",
       "v.quality",
       "v.state",
       "v.stream_id",
+      "v.switch_error",
+      "next.quality as next_quality",
       "v.title",
       "v.thumbnail_url",
       "v.release_at",
@@ -113,6 +120,8 @@ export async function ownView(db: Kysely<Database>, userId: string, viewId: stri
       "s.duration",
       "s.error_message as stream_error",
       "s.plan",
+      "s.quality as stream_quality",
+      "s.offers",
     ])
     .where("v.id", "=", viewId)
     .where("v.user_id", "=", userId)
@@ -167,10 +176,11 @@ function videoOf(row: ViewRow): StreamView["video"] {
 /** A view as the contract has it; `progress` is its stream's, when linked. */
 export function toStreamView(row: ViewRow, progress: StreamProgress): StreamView {
   const state = viewState(row);
+  const linked = row.state === "linked";
   return {
     id: row.id,
     url: row.url,
-    quality: row.quality,
+    quality: (linked ? row.stream_quality : null) ?? row.quality,
     state,
     mode: row.mode,
     title: row.stream_title ?? row.title,
@@ -183,6 +193,10 @@ export function toStreamView(row: ViewRow, progress: StreamProgress): StreamView
     viewers: progress.viewers,
     masterUrl: masterUrlOf(row, state, progress),
     video: videoOf(row),
+    streamId: linked ? row.stream_id : null,
+    offers: publicOffers(linked ? ((row.offers as Offers | null) ?? NO_OFFERS) : NO_OFFERS),
+    switching: row.next_quality,
+    switchError: row.switch_error,
     error: errorOf(row),
   };
 }

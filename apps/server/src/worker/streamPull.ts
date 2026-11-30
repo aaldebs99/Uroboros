@@ -173,13 +173,20 @@ async function stopOrGoOn(ctx: RunContext, wanted: number, failures: number): Pr
   return "done";
 }
 
-async function wantedFrom(ctx: RunContext): Promise<number> {
+/**
+ * Where a jump goes, read again with the quality and plan a switch may have changed too, which the
+ * next run pulls at.
+ */
+async function wantedNow(ctx: RunContext): Promise<number> {
   const row = await ctx.deps.db
     .selectFrom("streams")
-    .select("wanted_from")
+    .select(["wanted_from", "quality", "plan"])
     .where("id", "=", ctx.stream.id)
     .executeTakeFirst();
-  return row?.wanted_from ?? 0;
+  if (row === undefined) return 0;
+  ctx.stream.quality = row.quality;
+  ctx.stream.plan = row.plan as StreamPlan;
+  return row.wanted_from;
 }
 
 async function afterEnded(
@@ -217,7 +224,7 @@ async function after(
     case "unwatched":
       return stopOrGoOn(ctx, start.wanted, failures);
     case "jump": {
-      const wanted = await wantedFrom(ctx);
+      const wanted = await wantedNow(ctx);
       return { next: { kind: "jump", from: wanted, offset: 0, wanted }, failures: 0 };
     }
     case "ended":
