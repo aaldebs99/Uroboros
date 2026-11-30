@@ -36,9 +36,17 @@ export function streamFormatArgs(quality: StreamQuality): string[] {
 }
 
 /**
+ * How far behind a live stream's edge its pull starts, in its playlist's segments. ffmpeg's own
+ * three (6 s on Twitch and Kick) can't hold a 6 s part and the keyframe that ends it, so the first
+ * part waited on the broadcast itself; five arrive at once (docs/streams.md "How fast it starts").
+ */
+const LIVE_START_SEGMENTS = 5;
+
+/**
  * yt-dlp's own arguments for a pull. Its ffmpeg downloader writes MPEG-TS on stdout (its native
- * ones would write the raw format); a video on demand keeps the source's timestamps, so a period
- * that starts part-way in sits where it belongs on the video's timeline.
+ * ones would write the raw format). A live stream starts a few segments behind its edge; a video
+ * on demand keeps the source's timestamps, so a period that starts part-way in sits where it
+ * belongs on the video's timeline.
  */
 export function pullYtdlpArgs(p: PullPlan): string[] {
   return [
@@ -49,7 +57,9 @@ export function pullYtdlpArgs(p: PullPlan): string[] {
     "--no-playlist",
     "--no-progress",
     ...streamFormatArgs(p.quality),
-    ...(p.live ? [] : ["--downloader-args", "ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0"]),
+    ...(p.live
+      ? ["--downloader-args", `ffmpeg_i:-live_start_index -${String(LIVE_START_SEGMENTS)}`]
+      : ["--downloader-args", "ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0"]),
     ...(!p.live && p.from > 0 ? ["--download-sections", `*${seconds(p.from)}-inf`] : []),
   ];
 }
@@ -92,7 +102,10 @@ export function pullFfmpegArgs(p: PullPlan): string[] {
     "mp4",
     "-movflags",
     video ? `+frag_keyframe${PULL_FRAGMENTS}` : PULL_FRAGMENTS,
-    ...(video ? [] : ["-frag_duration", "2000000"]),
+    // A video on demand also cuts a fragment every second between keyframes, so a part's end
+    // shows as soon as its keyframe does, not one keyframe later; a live stream's stay at
+    // keyframes, as its timeline mends whole fragments (src/streams/liveTimeline.ts).
+    ...(video ? (p.live ? [] : ["-frag_duration", "1000000"]) : ["-frag_duration", "2000000"]),
     "-use_editlist",
     "0",
     "-fflags",

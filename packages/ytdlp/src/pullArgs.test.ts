@@ -21,7 +21,16 @@ describe("pullYtdlpArgs", () => {
       "--format",
       "bv*+ba/b",
       "--format-sort=vcodec:h264,res:1080,acodec:aac",
+      "--downloader-args",
+      "ffmpeg_i:-live_start_index -5",
     ]);
+  });
+
+  it("starts a live stream five segments behind its edge, so its first parts come at once", () => {
+    // ffmpeg's own default is three: too little for a 6 s part and its next keyframe on Twitch.
+    const args = pullYtdlpArgs(live);
+    expect(args.slice(-2)).toEqual(["--downloader-args", "ffmpeg_i:-live_start_index -5"]);
+    expect(pullYtdlpArgs(onDemand).join(" ")).not.toContain("live_start_index");
   });
 
   it("keeps a video on demand on its own timeline, from the start", () => {
@@ -145,6 +154,18 @@ describe("pullFfmpegArgs", () => {
       const args = pullFfmpegArgs({ ...live, quality });
       expect(args[args.indexOf("-movflags") + 1]).toContain("+delay_moov");
     }
+  });
+
+  it("cuts a video on demand's fragments every second as well as at keyframes", () => {
+    // So a part's end shows as soon as its keyframe does, not one keyframe later.
+    const args = pullFfmpegArgs(onDemand);
+    expect(args[args.indexOf("-movflags") + 1]).toBe(FRAGMENTED);
+    expect(args.slice(args.indexOf("-frag_duration"), args.indexOf("-frag_duration") + 2)).toEqual([
+      "-frag_duration",
+      "1000000",
+    ]);
+    // A live stream's stay at keyframes: its timeline mends whole fragments.
+    expect(pullFfmpegArgs(live)).not.toContain("-frag_duration");
   });
 
   it("makes 2 s fragments of an audio stream", () => {
