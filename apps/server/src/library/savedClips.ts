@@ -89,12 +89,16 @@ async function keep(db: Db, userId: string, entryId: string, range: ClipRange) {
   return { clip: await oneClip(db, userId, id), created: made !== undefined };
 }
 
-/** The length of the person's own entry's file; 404 when the entry is not theirs. */
+/**
+ * The length of the person's own entry's file, as a copy reads it (the file's probe, else the
+ * site's); 404 when the entry is not theirs.
+ */
 async function durationOf(db: Db, userId: string, entryId: string): Promise<number | null> {
   const row = await db
     .selectFrom("library_entries as e")
     .innerJoin("media as m", "m.id", "e.media_id")
-    .select("m.duration")
+    .innerJoin("renditions as r", "r.id", "e.rendition_id")
+    .select((eb) => eb.fn.coalesce("r.duration", "m.duration").as("duration"))
     .where("e.id", "=", entryId)
     .where("e.user_id", "=", userId)
     .executeTakeFirst();
