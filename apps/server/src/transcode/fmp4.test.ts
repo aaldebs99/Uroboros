@@ -6,9 +6,10 @@ import {
   fragmentDuration,
   isKeyframe,
   presentationTime,
+  demoteKeyframe,
+  keyframePicture,
   shiftFragment,
   steadyInit,
-  trueSync,
 } from "./fmp4.ts";
 
 const tracks = [
@@ -43,14 +44,17 @@ describe("Fmp4Reader", () => {
     }
   });
 
-  it("reads each track's kind and timescale from the init", () => {
+  it("reads each track's kind, timescale and codec from the init", () => {
     const [init] = read([initSegment(tracks)]);
     expect(init?.kind === "init" && init.tracks).toEqual(
       new Map([
-        [1, { kind: "vide", timescale: 12288 }],
-        [2, { kind: "soun", timescale: 48000 }],
+        [1, { kind: "vide", timescale: 12288, codec: null }],
+        [2, { kind: "soun", timescale: 48000, codec: null }],
       ]),
     );
+    const described = initSegment([{ id: 1, kind: "vide", timescale: 90000, codec: "avc1" }]);
+    const [h264] = read([described]);
+    expect(h264?.kind === "init" && h264.tracks.get(1)?.codec).toBe("avc1");
   });
 
   it("reports a fragment's presentation time per track, composition offset included", () => {
@@ -129,32 +133,44 @@ describe("Fmp4Reader", () => {
     expect(isKeyframe(between as Fragment, 2)).toBe(false);
   });
 
-  it("takes an H.264 keyframe that isn't an IDR for none, in its bytes too", () => {
-    // YouTube flags its scene cuts' I-frames as sync samples: a browser that starts decoding at one
-    // fails on the frames after it, which refer to frames before (docs/streams.md).
-    const [, scene, idr, between] = read([
+  it("tells an H.264 keyframe that is an IDR from one that is only an intra picture", () => {
+    // YouTube flags its scene cuts' I-frames as sync samples too (docs/streams.md "The pull").
+    const [, scene, idr, between, unsaid] = read([
       initSegment(tracks),
       // An access unit delimiter, a recovery point SEI, a non-IDR slice.
       fragment(1, [{ trackId: 1, decodeTime: 0n, keyframe: true, nals: [9, 6, 1] }]),
       // A delimiter, SPS, PPS, an IDR slice.
       fragment(2, [{ trackId: 1, decodeTime: 12288n, keyframe: true, nals: [9, 7, 8, 5] }]),
       fragment(3, [{ trackId: 1, decodeTime: 24576n, keyframe: false, nals: [9, 1] }]),
+      // A keyframe whose sample nothing locates.
+      fragment(4, [{ trackId: 1, decodeTime: 36864n, keyframe: true }]),
     ]) as Fragment[];
-    const fixed = trueSync(scene as Fragment, 1);
-    expect(isKeyframe(fixed, 1)).toBe(false);
-    expect(isKeyframe(read([initSegment(tracks), fixed.bytes])[1] as Fragment, 1)).toBe(false);
-    expect(trueSync(idr as Fragment, 1)).toBe(idr);
-    expect(trueSync(between as Fragment, 1)).toBe(between);
+    expect(keyframePicture(scene as Fragment, 1)).toBe("intra");
+    expect(keyframePicture(idr as Fragment, 1)).toBe("idr");
+    expect(keyframePicture(between as Fragment, 1)).toBeNull();
+    expect(keyframePicture(unsaid as Fragment, 1)).toBeNull();
   });
 
-  it("hides a scene cut's recovery point, which Chrome starts decoding at whatever the flags say", () => {
+  it("demotes an intra picture from keyframe, in its bytes too, and leaves an IDR one", () => {
+    const [, scene, idr] = read([
+      initSegment(tracks),
+      fragment(1, [{ trackId: 1, decodeTime: 0n, keyframe: true, nals: [9, 6, 1] }]),
+      fragment(2, [{ trackId: 1, decodeTime: 12288n, keyframe: true, nals: [9, 7, 8, 5] }]),
+    ]) as Fragment[];
+    const demoted = demoteKeyframe(scene as Fragment, 1);
+    expect(isKeyframe(demoted, 1)).toBe(false);
+    expect(isKeyframe(read([initSegment(tracks), demoted.bytes])[1] as Fragment, 1)).toBe(false);
+    expect(demoteKeyframe(idr as Fragment, 1)).toBe(idr);
+  });
+
+  it("hides a demoted picture's recovery point, which Chrome starts decoding at whatever flags say", () => {
     // Its SEI made a type decoders skip (30), its size unchanged; an SEI of anything else stays.
     const [, scene] = read([
       initSegment(tracks),
       fragment(1, [{ trackId: 1, decodeTime: 0n, keyframe: true, nals: [9, 6, 6.5, 1] }]),
     ]) as Fragment[];
     const before = scene?.bytes as Buffer;
-    const after = trueSync(scene as Fragment, 1).bytes;
+    const after = demoteKeyframe(scene as Fragment, 1).bytes;
     const headers = (b: Buffer) => [...b.subarray(b.length - 24)].filter((_, i) => i % 6 === 4);
     expect(headers(before)).toEqual([0x69, 0x06, 0x06, 0x61]);
     expect(headers(after)).toEqual([0x69, 0x1e, 0x06, 0x61]);

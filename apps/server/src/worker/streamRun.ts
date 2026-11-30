@@ -4,6 +4,7 @@ import type { StreamMode } from "../db/streamsSchema.ts";
 import { type GrowingSegment, GrowingSegmenter } from "../streams/growingSegmenter.ts";
 import { LiveTimeline } from "../streams/liveTimeline.ts";
 import type { StreamPlan } from "../streams/plan.ts";
+import { type TrueKeyframes, trueKeyframes } from "../streams/trueKeyframes.ts";
 import { streamWatched } from "../streams/views.ts";
 import {
   Fmp4Reader,
@@ -11,7 +12,6 @@ import {
   type Init,
   presentationTime,
   steadyInit,
-  trueSync,
 } from "../transcode/fmp4.ts";
 import type { WorkerDeps } from "./deps.ts";
 import { withLoginsOf } from "./logins.ts";
@@ -130,8 +130,8 @@ function runClock(ctx: RunContext, start: RunStart) {
 /** What a run cuts its fMP4 with, from its init. */
 interface Cutting {
   init: Init;
-  /** The video's track, whose keyframes count only when they are IDRs (`trueSync`). */
-  video: number | null;
+  /** The H.264 video's keyframes, made ones a browser can start decoding at; null otherwise. */
+  keyframes: TrueKeyframes | null;
   /** A live stream's, mending its timeline; null on demand. */
   timeline: LiveTimeline | null;
   segmenter: GrowingSegmenter;
@@ -142,7 +142,7 @@ function cuttingFor(ctx: RunContext, start: RunStart, box: Init): Cutting {
   return {
     // Its stated bitrates differ on every run: without them, a restart's init is the stored one.
     init: { ...box, bytes: steadyInit(box.bytes) },
-    video: ctx.stream.plan.hasVideo ? trackId : null,
+    keyframes: ctx.stream.plan.hasVideo ? trueKeyframes(box, trackId) : null,
     timeline:
       ctx.stream.mode === "live"
         ? new LiveTimeline({
@@ -181,7 +181,7 @@ function consumer(ctx: RunContext, start: RunStart, stopped: () => boolean, onBy
       for (const seg of c.segmenter.push(f)) await store(c, seg);
     };
     const keep = async (c: Cutting, raw: Fragment) => {
-      const f = c.video === null ? raw : trueSync(raw, c.video);
+      const f = c.keyframes === null ? raw : c.keyframes.fix(raw);
       for (const g of c.timeline === null ? [f] : c.timeline.fix(f)) await keepOne(c, g);
     };
     for await (const chunk of fmp4) {

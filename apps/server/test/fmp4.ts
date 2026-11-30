@@ -36,6 +36,8 @@ export interface TestTrack {
    * video), as ffmpeg's delay_moov does, measured on the first fragment.
    */
   bitrate?: number;
+  /** Writes a sample description of this video codec ("avc1" unless said), bitrate or not. */
+  codec?: string;
 }
 
 /** An MPEG-4 descriptor, its size in the 4-byte form ffmpeg writes. */
@@ -44,8 +46,8 @@ function descriptor(tag: number, ...payload: Buffer[]): Buffer {
   return Buffer.concat([Buffer.from([tag, 0x80, 0x80, 0x80, body.length]), body]);
 }
 
-/** stsd with one AAC or H.264 sample entry stating `bitrate`. */
-function stsd(kind: "vide" | "soun", bitrate: number): Buffer {
+/** stsd with one AAC or video sample entry (H.264 unless `codec` says) stating `bitrate`. */
+function stsd(kind: "vide" | "soun", bitrate: number, codec = "avc1"): Buffer {
   const btrt = box("btrt", u32(bitrate >> 3), u32(bitrate), u32(bitrate));
   const entry =
     kind === "soun"
@@ -81,7 +83,7 @@ function stsd(kind: "vide" | "soun", bitrate: number): Buffer {
           btrt,
         )
       : box(
-          "avc1",
+          codec,
           // reserved, data reference index, 16 more, width, height, resolutions, 4, frame
           // count, compressor name, depth, pre-defined
           Buffer.alloc(6),
@@ -107,7 +109,10 @@ function trak(t: TestTrack): Buffer {
   // mdhd v0: creation, modification, timescale, duration, language + pre_defined.
   const mdhd = fullBox("mdhd", 0, 0, u32(0), u32(0), u32(t.timescale), u32(0), u32(0));
   const hdlr = fullBox("hdlr", 0, 0, u32(0), Buffer.from(t.kind, "latin1"), Buffer.alloc(13));
-  const minf = t.bitrate === undefined ? [] : [box("minf", box("stbl", stsd(t.kind, t.bitrate)))];
+  const minf =
+    t.bitrate === undefined && t.codec === undefined
+      ? []
+      : [box("minf", box("stbl", stsd(t.kind, t.bitrate ?? 0, t.codec)))];
   return box("trak", tkhd, box("mdia", mdhd, hdlr, ...minf));
 }
 
@@ -250,17 +255,18 @@ export function fragment(seq: number, trafs: TestTraf[], payload = Buffer.from("
 /**
  * A whole fragmented MP4 as ffmpeg would write it to stdout: the init (video at timescale 1000,
  * audio at 48000; its sample descriptions stating `bitrate`, if given), then one fragment per
- * keyframe time (seconds), audio alongside. With `scenes`, every video fragment says its first
- * sample is a sync sample and carries its NAL units: an IDR, but at those times an I-frame that
- * isn't one, as YouTube flags its scene cuts.
+ * keyframe time (seconds), audio alongside. With `scenes`, the video is described as H.264 and
+ * every video fragment says its first sample is a sync sample and carries its NAL units: an IDR,
+ * but at those times an I-frame that isn't one, as YouTube flags its scene cuts.
  */
 export function fmp4Stream(
   keyframes: number[],
   o: { bitrate?: number; scenes?: number[] } = {},
 ): Buffer {
   const rate = o.bitrate === undefined ? {} : { bitrate: o.bitrate };
+  const h264 = o.scenes === undefined ? {} : { codec: "avc1" };
   const init = initSegment([
-    { id: 1, kind: "vide", timescale: 1000, ...rate },
+    { id: 1, kind: "vide", timescale: 1000, ...rate, ...h264 },
     { id: 2, kind: "soun", timescale: 48000, ...rate },
   ]);
   const pictures = (t: number) =>

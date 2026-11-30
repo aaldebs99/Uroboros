@@ -8,6 +8,8 @@ export interface TrackInfo {
   /** The handler: "vide" or "soun". */
   kind: string;
   timescale: number;
+  /** Its sample entry's type ("avc1", "mp4a"…); null when the init doesn't describe it. */
+  codec: string | null;
 }
 
 export interface Init {
@@ -71,9 +73,11 @@ function readTracks(moov: Buffer): Map<number, TrackInfo> {
     const mdhd = mdia && child(moov, mdia, "mdhd");
     const hdlr = mdia && child(moov, mdia, "hdlr");
     if (!tkhd || !mdhd || !hdlr) continue;
+    const [described] = sampleEntries(moov, trak);
     tracks.set(moov.readUInt32BE(field(moov, tkhd, 12, 20)), {
       kind: moov.toString("latin1", hdlr.body + 8, hdlr.body + 12),
       timescale: moov.readUInt32BE(field(moov, mdhd, 12, 20)),
+      codec: described?.entry.type ?? null,
     });
   }
   return tracks;
@@ -267,16 +271,11 @@ function firstFlagsAt(buf: Buffer, trun: Box): number {
   return sampleFieldAt(buf, trun, 0x400);
 }
 
-/**
- * The fragment with its H.264 track's first sample no longer a sync sample when that picture isn't
- * an IDR, in its bytes too (docs/streams.md "The pull"): YouTube flags its scene cuts' I-frames as
- * sync samples, with a recovery point SEI, and a browser that starts decoding at one, as it does to
- * seek, fails on the frames after it, which refer to frames before it. Its recovery points are
- * hidden as well, since Chrome takes one for a keyframe on its own. Unchanged when it is an IDR or
- * nothing says.
- */
-export function trueSync(f: Fragment, trackId: number): Fragment {
-  if (!isKeyframe(f, trackId)) return f;
+/** A track's first sample in a fragment: where it is, and where the trun states its flags. */
+function firstPicture(
+  f: Fragment,
+  trackId: number,
+): { at: number; end: number; flagsAt: number } | null {
   const moofEnd = f.bytes.readUInt32BE(0);
   for (const traf of children(f.bytes, 8, moofEnd)) {
     const tfhd = traf.type === "traf" ? child(f.bytes, traf, "tfhd") : undefined;
@@ -284,16 +283,41 @@ export function trueSync(f: Fragment, trackId: number): Fragment {
     if (!tfhd || !trun || f.bytes.readUInt32BE(tfhd.body + 4) !== trackId) continue;
     const sample = firstSample(f.bytes, tfhd, trun);
     const flagsAt = firstFlagsAt(f.bytes, trun);
-    if (sample === null || flagsAt < 0 || hasIdr(f.bytes, sample.at, sample.end)) return f;
-    const bytes = Buffer.from(f.bytes);
-    bytes.writeUInt32BE((bytes.readUInt32BE(flagsAt) | NON_SYNC) >>> 0, flagsAt);
-    hideRecoveryPoints(bytes, sample.at, sample.end);
-    const trafs = new Map(f.trafs);
-    const timing = trafs.get(trackId);
-    if (timing !== undefined) trafs.set(trackId, { ...timing, sync: false });
-    return { ...f, bytes, trafs };
+    return sample === null || flagsAt < 0 ? null : { ...sample, flagsAt };
   }
-  return f;
+  return null;
+}
+
+/**
+ * What an H.264 track's keyframe in a fragment is: an IDR, the one picture a decoder can start from
+ * without those before, or only an intra picture (YouTube flags its scene cuts' I-frames as sync
+ * samples too, docs/streams.md "The pull"). Null when the fragment starts on no keyframe of the
+ * track, or nothing locates its sample.
+ */
+export function keyframePicture(f: Fragment, trackId: number): "idr" | "intra" | null {
+  if (!isKeyframe(f, trackId)) return null;
+  const picture = firstPicture(f, trackId);
+  if (picture === null) return null;
+  return hasIdr(f.bytes, picture.at, picture.end) ? "idr" : "intra";
+}
+
+/**
+ * The fragment with its H.264 track's keyframe no longer one when it is an intra picture, not an
+ * IDR, in its bytes too: its sync flag cleared, and its recovery point SEIs hidden, since Chrome
+ * starts decoding at a recovery point whatever the flags say, and fails on the frames after one
+ * that refer to frames before it. Unchanged when it is an IDR or nothing locates its sample.
+ */
+export function demoteKeyframe(f: Fragment, trackId: number): Fragment {
+  if (keyframePicture(f, trackId) !== "intra") return f;
+  const picture = firstPicture(f, trackId);
+  if (picture === null) return f;
+  const bytes = Buffer.from(f.bytes);
+  bytes.writeUInt32BE((bytes.readUInt32BE(picture.flagsAt) | NON_SYNC) >>> 0, picture.flagsAt);
+  hideRecoveryPoints(bytes, picture.at, picture.end);
+  const trafs = new Map(f.trafs);
+  const timing = trafs.get(trackId);
+  if (timing !== undefined) trafs.set(trackId, { ...timing, sync: false });
+  return { ...f, bytes, trafs };
 }
 
 /** Writes a track's decode time into its tfdt (v1: 64 bits, v0: 32 bits, held to them). */
