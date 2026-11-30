@@ -84,6 +84,17 @@ describe("a stream's pull", () => {
     ]);
   });
 
+  it("starts parts only at IDRs, not at the scene cuts YouTube flags as keyframes", async () => {
+    const { streamId } = await watched("on_demand");
+    const d = await deps({ steps: [] }, { steps: [fragments(12, [6])] });
+    await streamPullProcessor(d, FAST).process(job(streamId));
+    const spans = (await parts(streamId)).map((part) => [part.start_s, part.duration_s]);
+    expect(spans).toEqual([
+      [0, 8],
+      [8, 5],
+    ]);
+  });
+
   /** A pull job carrying its probe's answer, trusted until `until`. */
   const withReplay = (streamId: string, until = Date.now() + 3_600_000) => ({
     data: {

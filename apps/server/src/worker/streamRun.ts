@@ -1,7 +1,7 @@
 import { pull, type PullPlan, type StreamReplay } from "@uroboros/ytdlp";
 import type { StreamQuality } from "@uroboros/contract";
 import type { StreamMode } from "../db/streamsSchema.ts";
-import { GrowingSegmenter } from "../streams/growingSegmenter.ts";
+import { type GrowingSegment, GrowingSegmenter } from "../streams/growingSegmenter.ts";
 import { LiveTimeline } from "../streams/liveTimeline.ts";
 import type { StreamPlan } from "../streams/plan.ts";
 import { streamWatched } from "../streams/views.ts";
@@ -11,6 +11,7 @@ import {
   type Init,
   presentationTime,
   steadyInit,
+  trueSync,
 } from "../transcode/fmp4.ts";
 import type { WorkerDeps } from "./deps.ts";
 import { withLoginsOf } from "./logins.ts";
@@ -126,63 +127,73 @@ function runClock(ctx: RunContext, start: RunStart) {
   };
 }
 
+/** What a run cuts its fMP4 with, from its init. */
+interface Cutting {
+  init: Init;
+  /** The video's track, whose keyframes count only when they are IDRs (`trueSync`). */
+  video: number | null;
+  /** A live stream's, mending its timeline; null on demand. */
+  timeline: LiveTimeline | null;
+  segmenter: GrowingSegmenter;
+}
+
+function cuttingFor(ctx: RunContext, start: RunStart, box: Init): Cutting {
+  const trackId = referenceTrack(box, ctx.stream.plan);
+  return {
+    // Its stated bitrates differ on every run: without them, a restart's init is the stored one.
+    init: { ...box, bytes: steadyInit(box.bytes) },
+    video: ctx.stream.plan.hasVideo ? trackId : null,
+    timeline:
+      ctx.stream.mode === "live"
+        ? new LiveTimeline({
+            trackId,
+            maxJump: MAX_JUMP_SECONDS,
+            ...(start.kind === "restart" ? { carryOn: start.offset } : {}),
+          })
+        : null,
+    // A live stream's first parts come from the segments it starts behind its edge; a video on
+    // demand's from a pull that only just began, so they start short.
+    segmenter: new GrowingSegmenter({
+      trackId,
+      target: ctx.timings.target,
+      ...(ctx.stream.mode === "on_demand" ? { rampFrom: ctx.timings.rampFrom } : {}),
+    }),
+  };
+}
+
 /** Cuts the run's fMP4 into parts and stores each; a resume skips what was stored already. */
 function consumer(ctx: RunContext, start: RunStart, stopped: () => boolean, onBytes: () => void) {
   const clock = runClock(ctx, start);
   let stored = 0;
   const consume = async (fmp4: AsyncIterable<Buffer>) => {
     const reader = new Fmp4Reader();
-    let init: Init | null = null;
-    let segmenter: GrowingSegmenter | null = null;
-    let timeline: LiveTimeline | null = null;
+    let cut: Cutting | null = null;
     let skipping = start.kind === "resume";
-    const keep = async (raw: Fragment) => {
-      for (const f of timeline === null ? [raw] : timeline.fix(raw)) await keepOne(f);
+    const store = async (c: Cutting, seg: GrowingSegment) => {
+      await ctx.writer.part(c.init.bytes, seg);
+      stored++;
+      clock.part();
     };
-    const keepOne = async (f: Fragment) => {
-      if (init === null || segmenter === null) return;
-      const t = presentationTime(f, referenceTrack(init, ctx.stream.plan));
+    const keepOne = async (c: Cutting, f: Fragment) => {
+      const t = presentationTime(f, referenceTrack(c.init, ctx.stream.plan));
       if (skipping && (t === null || t + EPSILON < start.from)) return;
       skipping = false;
-      for (const seg of segmenter.push(f)) {
-        await ctx.writer.part(init.bytes, seg);
-        stored++;
-        clock.part();
-      }
+      for (const seg of c.segmenter.push(f)) await store(c, seg);
+    };
+    const keep = async (c: Cutting, raw: Fragment) => {
+      const f = c.video === null ? raw : trueSync(raw, c.video);
+      for (const g of c.timeline === null ? [f] : c.timeline.fix(f)) await keepOne(c, g);
     };
     for await (const chunk of fmp4) {
       onBytes();
       clock.bytes();
       for (const box of reader.push(chunk)) {
-        if (box.kind === "init") {
-          // Its stated bitrates differ on every run: without them, a restart's init is the stored one.
-          init = { ...box, bytes: steadyInit(box.bytes) };
-          timeline =
-            ctx.stream.mode === "live"
-              ? new LiveTimeline({
-                  trackId: referenceTrack(box, ctx.stream.plan),
-                  maxJump: MAX_JUMP_SECONDS,
-                  ...(start.kind === "restart" ? { carryOn: start.offset } : {}),
-                })
-              : null;
-          // A live stream's first parts come from the segments it starts behind its edge; a video
-          // on demand's from a pull that only just began, so they start short.
-          segmenter = new GrowingSegmenter({
-            trackId: referenceTrack(box, ctx.stream.plan),
-            target: ctx.timings.target,
-            ...(ctx.stream.mode === "on_demand" ? { rampFrom: ctx.timings.rampFrom } : {}),
-          });
-        } else {
-          await keep(box);
-        }
+        if (box.kind === "init") cut = cuttingFor(ctx, start, box);
+        else if (cut !== null) await keep(cut, box);
       }
     }
-    const last = stopped() ? null : (segmenter?.end() ?? null);
-    if (last !== null && init !== null) {
-      await ctx.writer.part(init.bytes, last);
-      stored++;
-      clock.part();
-    }
+    const last = stopped() || cut === null ? null : cut.segmenter.end();
+    if (last !== null && cut !== null) await store(cut, last);
   };
   return { consume, stored: () => stored };
 }

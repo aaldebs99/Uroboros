@@ -151,6 +151,24 @@ export interface TestTraf {
    * sample", and a fragment that starts on a keyframe says so of its first sample in the trun.
    */
   keyframe?: boolean;
+  /**
+   * Its first sample's H.264 NAL unit types, written into the mdat as ffmpeg writes them (4-byte
+   * lengths), its size and where it starts in the trun. An SEI (6) is a recovery point's, as
+   * YouTube puts on its scene cuts' I-frames; 6.5 is an SEI of user data.
+   */
+  nals?: number[];
+}
+
+/** An H.264 sample of these NAL unit types: each a 4-byte length, its header byte and one more. */
+function sampleOf(nals: number[]): Buffer {
+  return Buffer.concat(
+    nals.map((n) => {
+      const type = Math.floor(n);
+      // An SEI's next byte is its first message's type: 6 a recovery point, 5 user data.
+      const next = type !== 6 ? 0 : n === 6 ? 6 : 5;
+      return Buffer.concat([u32(2), Buffer.from([(type === 6 ? 0 : 0x60) | type, next])]);
+    }),
+  );
 }
 
 /** ffmpeg's flags: tfhd's default (depends on others, not a sync sample) and a keyframe's own. */
@@ -179,25 +197,28 @@ function tfhdOf(t: TestTraf): Buffer {
   );
 }
 
-function traf(t: TestTraf): Buffer {
+function traf(t: TestTraf, dataOffset = 0): Buffer {
   const time = Buffer.alloc(8);
   time.writeBigInt64BE(t.decodeTime);
   const tfdt = fullBox("tfdt", 1, 0, time);
   const cts = (i: number) => signed(i === 0 ? (t.cts ?? 0) : 0);
-  // trun flags: data offset (0x1), first sample flags (0x4), sample durations (0x100),
-  // composition offsets (0x800).
+  // trun flags: data offset (0x1), first sample flags (0x4), sample durations (0x100), sizes
+  // (0x200, the first sample's only), composition offsets (0x800).
   const first =
     t.keyframe === true ? { flag: 0x4, field: [u32(KEYFRAME_FIRST)] } : { flag: 0, field: [] };
+  const sized = t.nals === undefined ? 0 : 0x200;
+  const size = (i: number) =>
+    t.nals === undefined ? [] : [u32(i === 0 ? sampleOf(t.nals).length : 0)];
   const trun =
     t.defaulted === undefined
       ? fullBox(
           "trun",
           1,
-          0x000901 | first.flag,
+          0x000901 | first.flag | sized,
           u32((t.durations ?? [1000]).length),
-          u32(0),
+          u32(dataOffset),
           ...first.field,
-          ...(t.durations ?? [1000]).flatMap((d, i) => [u32(d), cts(i)]),
+          ...(t.durations ?? [1000]).flatMap((d, i) => [u32(d), ...size(i), cts(i)]),
         )
       : fullBox(
           "trun",
@@ -211,29 +232,44 @@ function traf(t: TestTraf): Buffer {
   return box("traf", tfhdOf(t), tfdt, trun);
 }
 
-/** moof + mdat: one traf per track, with a tfdt (v1) and a trun (one sample of 1000 by default). */
+/**
+ * moof + mdat: one traf per track, with a tfdt (v1) and a trun (one sample of 1000 by default);
+ * the mdat holds the trafs' `nals` samples, in order, else `payload`.
+ */
 export function fragment(seq: number, trafs: TestTraf[], payload = Buffer.from("data")): Buffer {
-  const parts = trafs.map(traf);
-  return Buffer.concat([
-    box("moof", fullBox("mfhd", 0, 0, u32(seq)), ...parts),
-    box("mdat", payload),
-  ]);
+  const samples = trafs.map((t) => (t.nals === undefined ? Buffer.alloc(0) : sampleOf(t.nals)));
+  const moof = (offsets: number[]) =>
+    box("moof", fullBox("mfhd", 0, 0, u32(seq)), ...trafs.map((t, i) => traf(t, offsets[i])));
+  // Each sample's offset from the moof's start: past the moof, the mdat's header, those before.
+  const before = moof([]).length + 8;
+  const offsets = samples.map((_, i) => before + Buffer.concat(samples.slice(0, i)).length);
+  const data = samples.some((b) => b.length > 0) ? Buffer.concat(samples) : payload;
+  return Buffer.concat([moof(offsets), box("mdat", data)]);
 }
 
 /**
  * A whole fragmented MP4 as ffmpeg would write it to stdout: the init (video at timescale 1000,
  * audio at 48000; its sample descriptions stating `bitrate`, if given), then one fragment per
- * keyframe time (seconds), audio alongside.
+ * keyframe time (seconds), audio alongside. With `scenes`, every video fragment says its first
+ * sample is a sync sample and carries its NAL units: an IDR, but at those times an I-frame that
+ * isn't one, as YouTube flags its scene cuts.
  */
-export function fmp4Stream(keyframes: number[], o: { bitrate?: number } = {}): Buffer {
+export function fmp4Stream(
+  keyframes: number[],
+  o: { bitrate?: number; scenes?: number[] } = {},
+): Buffer {
   const rate = o.bitrate === undefined ? {} : { bitrate: o.bitrate };
   const init = initSegment([
     { id: 1, kind: "vide", timescale: 1000, ...rate },
     { id: 2, kind: "soun", timescale: 48000, ...rate },
   ]);
+  const pictures = (t: number) =>
+    o.scenes === undefined
+      ? {}
+      : { keyframe: true, nals: o.scenes.includes(t) ? [9, 6, 1] : [9, 7, 8, 5] };
   const frags = keyframes.map((t, i) =>
     fragment(i + 1, [
-      { trackId: 1, decodeTime: BigInt(Math.round(t * 1000)) },
+      { trackId: 1, decodeTime: BigInt(Math.round(t * 1000)), ...pictures(t) },
       { trackId: 2, decodeTime: BigInt(Math.round(t * 48000)) },
     ]),
   );

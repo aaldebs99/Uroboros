@@ -23,12 +23,16 @@ export const FAST: StreamTimings = {
   rampFrom: 6,
 };
 
-/** fMP4 with a keyframe every 2 s from 0 up to `last`, as the fake ffmpeg's stdout. */
-export const fragments = (last: number) =>
+/**
+ * fMP4 with a keyframe every 2 s from 0 up to `last`, as the fake ffmpeg's stdout; at `scenes`, an
+ * I-frame flagged as one that isn't an IDR.
+ */
+export const fragments = (last: number, scenes?: number[]) =>
   ({
-    stdoutBase64: fmp4Stream(Array.from({ length: last / 2 + 1 }, (_, i) => i * 2)).toString(
-      "base64",
-    ),
+    stdoutBase64: fmp4Stream(
+      Array.from({ length: last / 2 + 1 }, (_, i) => i * 2),
+      scenes === undefined ? {} : { scenes },
+    ).toString("base64"),
   }) as const;
 
 /** yt-dlp's probe JSON for the fixture video, live or not. */

@@ -207,6 +207,95 @@ export function fragmentDuration(f: Fragment, trackId: number): number | null {
   return traf.duration / timescale;
 }
 
+/** H.264's IDR slice: the only picture a decoder can start from without the ones before. */
+const NAL_IDR = 5;
+/** H.264's SEI, the type of its message that says decoding can start there, and a type to skip. */
+const NAL_SEI = 6;
+const SEI_RECOVERY_POINT = 6;
+const NAL_UNSPECIFIED = 30;
+
+/** The offset of a trun's field after its data offset and first-sample flags, or -1 without it. */
+function sampleFieldAt(buf: Buffer, trun: Box, field: (typeof SAMPLE_FIELDS)[number]): number {
+  const flags = buf.readUInt32BE(trun.body) & 0xffffff;
+  if ((flags & field) === 0) return -1;
+  const start = trun.body + 8 + (flags & 0x1 ? 4 : 0) + (flags & 0x4 ? 4 : 0);
+  return start + SAMPLE_FIELDS.filter((f) => (flags & f) !== 0).indexOf(field) * 4;
+}
+
+/**
+ * Where a traf's first sample is in its fragment, and its size: the trun's data offset, from the
+ * moof's start (default-base-is-moof, as ffmpeg writes), and its own size, else tfhd's default;
+ * null when anything doesn't say.
+ */
+function firstSample(buf: Buffer, tfhd: Box, trun: Box): { at: number; end: number } | null {
+  const tf = buf.readUInt32BE(tfhd.body) & 0xffffff;
+  const flags = buf.readUInt32BE(trun.body) & 0xffffff;
+  if ((tf & 0x020000) === 0 || (tf & 0x01) !== 0 || (flags & 0x1) === 0) return null;
+  const at = buf.readInt32BE(trun.body + 8);
+  const sizeAt = sampleFieldAt(buf, trun, 0x200);
+  const defaultAt = tfhd.body + 8 + (tf & 0x01 ? 8 : 0) + (tf & 0x02 ? 4 : 0) + (tf & 0x08 ? 4 : 0);
+  const size =
+    sizeAt >= 0 ? buf.readUInt32BE(sizeAt) : tf & 0x10 ? buf.readUInt32BE(defaultAt) : null;
+  return size === null || at < 0 || at + size > buf.length ? null : { at, end: at + size };
+}
+
+/** Whether an H.264 sample (NAL units after 4-byte lengths, as ffmpeg's muxer writes) has an IDR. */
+function hasIdr(buf: Buffer, at: number, end: number): boolean {
+  for (let p = at; p + 5 <= end; p += 4 + buf.readUInt32BE(p)) {
+    if (((buf[p + 4] ?? 0) & 0x1f) === NAL_IDR) return true;
+  }
+  return false;
+}
+
+/**
+ * Makes an H.264 sample's recovery point SEIs a type decoders skip (unspecified), in place and the
+ * same size: Chrome starts decoding at a recovery point whatever the container's flags say.
+ */
+function hideRecoveryPoints(buf: Buffer, at: number, end: number): void {
+  for (let p = at; p + 6 <= end; p += 4 + buf.readUInt32BE(p)) {
+    const header = buf[p + 4] ?? 0;
+    if ((header & 0x1f) === NAL_SEI && buf[p + 5] === SEI_RECOVERY_POINT) {
+      buf[p + 4] = (header & 0xe0) | NAL_UNSPECIFIED;
+    }
+  }
+}
+
+/** Where a trun states its first sample's flags: its first-sample flags, else that sample's own. */
+function firstFlagsAt(buf: Buffer, trun: Box): number {
+  const flags = buf.readUInt32BE(trun.body) & 0xffffff;
+  if (flags & 0x4) return trun.body + 8 + (flags & 0x1 ? 4 : 0);
+  return sampleFieldAt(buf, trun, 0x400);
+}
+
+/**
+ * The fragment with its H.264 track's first sample no longer a sync sample when that picture isn't
+ * an IDR, in its bytes too (docs/streams.md "The pull"): YouTube flags its scene cuts' I-frames as
+ * sync samples, with a recovery point SEI, and a browser that starts decoding at one, as it does to
+ * seek, fails on the frames after it, which refer to frames before it. Its recovery points are
+ * hidden as well, since Chrome takes one for a keyframe on its own. Unchanged when it is an IDR or
+ * nothing says.
+ */
+export function trueSync(f: Fragment, trackId: number): Fragment {
+  if (!isKeyframe(f, trackId)) return f;
+  const moofEnd = f.bytes.readUInt32BE(0);
+  for (const traf of children(f.bytes, 8, moofEnd)) {
+    const tfhd = traf.type === "traf" ? child(f.bytes, traf, "tfhd") : undefined;
+    const trun = traf.type === "traf" ? child(f.bytes, traf, "trun") : undefined;
+    if (!tfhd || !trun || f.bytes.readUInt32BE(tfhd.body + 4) !== trackId) continue;
+    const sample = firstSample(f.bytes, tfhd, trun);
+    const flagsAt = firstFlagsAt(f.bytes, trun);
+    if (sample === null || flagsAt < 0 || hasIdr(f.bytes, sample.at, sample.end)) return f;
+    const bytes = Buffer.from(f.bytes);
+    bytes.writeUInt32BE((bytes.readUInt32BE(flagsAt) | NON_SYNC) >>> 0, flagsAt);
+    hideRecoveryPoints(bytes, sample.at, sample.end);
+    const trafs = new Map(f.trafs);
+    const timing = trafs.get(trackId);
+    if (timing !== undefined) trafs.set(trackId, { ...timing, sync: false });
+    return { ...f, bytes, trafs };
+  }
+  return f;
+}
+
 /** Writes a track's decode time into its tfdt (v1: 64 bits, v0: 32 bits, held to them). */
 function writeDecodeTime(buf: Buffer, tfdt: Box, value: bigint): void {
   if (buf[tfdt.body] === 1) buf.writeBigInt64BE(value, tfdt.body + 4);

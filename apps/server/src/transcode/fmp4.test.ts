@@ -8,6 +8,7 @@ import {
   presentationTime,
   shiftFragment,
   steadyInit,
+  trueSync,
 } from "./fmp4.ts";
 
 const tracks = [
@@ -126,6 +127,38 @@ describe("Fmp4Reader", () => {
     expect(isKeyframe(unsaid as Fragment, 1)).toBe(true);
     // A track the fragment doesn't carry starts nothing there.
     expect(isKeyframe(between as Fragment, 2)).toBe(false);
+  });
+
+  it("takes an H.264 keyframe that isn't an IDR for none, in its bytes too", () => {
+    // YouTube flags its scene cuts' I-frames as sync samples: a browser that starts decoding at one
+    // fails on the frames after it, which refer to frames before (docs/streams.md).
+    const [, scene, idr, between] = read([
+      initSegment(tracks),
+      // An access unit delimiter, a recovery point SEI, a non-IDR slice.
+      fragment(1, [{ trackId: 1, decodeTime: 0n, keyframe: true, nals: [9, 6, 1] }]),
+      // A delimiter, SPS, PPS, an IDR slice.
+      fragment(2, [{ trackId: 1, decodeTime: 12288n, keyframe: true, nals: [9, 7, 8, 5] }]),
+      fragment(3, [{ trackId: 1, decodeTime: 24576n, keyframe: false, nals: [9, 1] }]),
+    ]) as Fragment[];
+    const fixed = trueSync(scene as Fragment, 1);
+    expect(isKeyframe(fixed, 1)).toBe(false);
+    expect(isKeyframe(read([initSegment(tracks), fixed.bytes])[1] as Fragment, 1)).toBe(false);
+    expect(trueSync(idr as Fragment, 1)).toBe(idr);
+    expect(trueSync(between as Fragment, 1)).toBe(between);
+  });
+
+  it("hides a scene cut's recovery point, which Chrome starts decoding at whatever the flags say", () => {
+    // Its SEI made a type decoders skip (30), its size unchanged; an SEI of anything else stays.
+    const [, scene] = read([
+      initSegment(tracks),
+      fragment(1, [{ trackId: 1, decodeTime: 0n, keyframe: true, nals: [9, 6, 6.5, 1] }]),
+    ]) as Fragment[];
+    const before = scene?.bytes as Buffer;
+    const after = trueSync(scene as Fragment, 1).bytes;
+    const headers = (b: Buffer) => [...b.subarray(b.length - 24)].filter((_, i) => i % 6 === 4);
+    expect(headers(before)).toEqual([0x69, 0x06, 0x06, 0x61]);
+    expect(headers(after)).toEqual([0x69, 0x1e, 0x06, 0x61]);
+    expect(after.length).toBe(before.length);
   });
 
   it("shifts a fragment's decode times on every track, in its bytes too", () => {
