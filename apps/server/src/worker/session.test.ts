@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Scenario } from "@uroboros/ytdlp/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { fakeGate } from "../../test/fakeGate.ts";
 import { fmp4Stream } from "../../test/fmp4.ts";
 import { seedEntry } from "../../test/library.ts";
 import { TestDb } from "../../test/testDb.ts";
@@ -241,19 +242,18 @@ describe("a playback session's runner", () => {
 
   it("stops writing when another runner has taken the session over", async () => {
     const tail = fmp4Stream([0, 6, 12]).subarray(fmp4Stream([0, 6]).length);
+    // Segment 1 comes only once the session has changed hands, however slow the runner.
+    const gate = await fakeGate();
     const d = await deps({
-      steps: [
-        stream([0, 6]),
-        { sleepMs: 400 },
-        { stdoutBase64: tail.toString("base64") },
-        { hang: true },
-      ],
+      steps: [stream([0, 6]), gate.step, { stdoutBase64: tail.toString("base64") }, { hang: true }],
     });
     const sid = await newSession();
     const { done } = start(d, sid);
     await until(async () => stored(sid, 0));
     await nextRunToken(keys(), sid);
-    await done;
+    // Let ffmpeg write segment 1 now; the old runner must refuse it and end.
+    await Promise.all([gate.go(), done]);
+    await gate.close();
     expect(await stored(sid, 1)).toBe(false);
     // The new runner owns the files now: the old one leaves them.
     expect(await d.store.stat(segmentKey(sid, 0))).not.toBeNull();
@@ -333,9 +333,11 @@ describe("a playback session's runner", () => {
     await until(async () => stored(sid, 2));
     await new Promise((r) => setTimeout(r, 900));
     // The gate is checked per read, and fragments written while a read was busy arrive together,
-    // so the pause can land a segment or two past 2; it lands well short of 6.
-    expect(await stored(sid, 6)).toBe(false);
-    await d.playbackBus.publish({ t: "want", sid, n: 2 });
+    // so the pause can land a segment or two past 2, well short of 6; the player catches up there.
+    let paused = 2;
+    while (await stored(sid, paused + 1)) paused++;
+    expect(paused).toBeLessThan(6);
+    await d.playbackBus.publish({ t: "want", sid, n: paused });
     // Reading on (what ffmpeg wrote meanwhile may arrive at once, so no second pause is checked).
     await until(async () => stored(sid, 8));
     await leave(sid);
