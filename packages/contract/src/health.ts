@@ -64,7 +64,7 @@ export type SiteCooldown = z.infer<typeof SiteCooldown>;
 
 /** The kind of work a site's rate limit held. */
 export const RateLimitSource = z
-  .enum(["download", "link", "search", "subscription", "preview", "subtitles"])
+  .enum(["download", "link", "search", "subscription", "preview", "subtitles", "live_check"])
   .openapi("RateLimitSource");
 export type RateLimitSource = z.infer<typeof RateLimitSource>;
 

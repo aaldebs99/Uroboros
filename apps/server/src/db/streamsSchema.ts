@@ -96,6 +96,72 @@ export interface StreamLiveTable {
   run_id: string | null;
 }
 
+type Nullable<T> = ColumnType<T | null, T | null | undefined, T | null>;
+type NullableTime = ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+
+export type StreamCheckOutcome =
+  | "live"
+  | "upcoming"
+  | "on_demand"
+  | "offline"
+  | "not_a_stream"
+  | "unsupported"
+  | "failed";
+
+/** `stream_checks`: a pasted link checked before it is watched (docs/streams.md#channels). */
+export interface StreamChecksTable {
+  id: Generated<string>;
+  user_id: string;
+  url: string;
+  quality: StreamQualityColumn;
+  video_codecs: Generated<string[]>;
+  /** Null while its probe runs. */
+  outcome: Nullable<StreamCheckOutcome>;
+  title: Nullable<string>;
+  thumbnail_url: Nullable<string>;
+  release_at: NullableTime;
+  /** streamChannels/identity.ts's FoundChannel. */
+  channel: ColumnType<unknown, string | null | undefined, string | null>;
+  /** The pull to link: streams/link.ts's NewStream without its key and starter. */
+  pending: ColumnType<unknown, string | null | undefined, string | null>;
+  /** yt-dlp's answer, which the pull loads rather than asking the site again. */
+  replay: ColumnType<unknown, string | null | undefined, string | null>;
+  error_kind: Nullable<string>;
+  error_message: Nullable<string>;
+  stderr_tail: Generated<string[]>;
+  created_at: Created;
+  checked_at: NullableTime;
+}
+
+export type ChannelLiveStateColumn = "unknown" | "offline" | "live" | "upcoming";
+
+/** `stream_channels`: a live channel a person saved, checked in the background. */
+export interface StreamChannelsTable {
+  id: Generated<string>;
+  user_id: string;
+  channel_key: string;
+  aliases: Generated<string[]>;
+  site: string;
+  name: string;
+  live_url: string;
+  quality: Generated<StreamQualityColumn>;
+  /** Null: never checked in the background. */
+  check_minutes: Nullable<number>;
+  notify: Generated<boolean>;
+  next_check_at: NullableTime;
+  live_state: Generated<ChannelLiveStateColumn>;
+  live_video_id: Nullable<string>;
+  notified_video_id: Nullable<string>;
+  live_title: Nullable<string>;
+  live_thumbnail_url: Nullable<string>;
+  live_since: NullableTime;
+  release_at: NullableTime;
+  last_checked_at: NullableTime;
+  failures: Generated<number>;
+  last_error_message: Nullable<string>;
+  created_at: Created;
+}
+
 /** The streams tables, as `Database` (schema.ts) takes them in. */
 export interface StreamsTables {
   streams: StreamsTable;
@@ -104,4 +170,6 @@ export interface StreamsTables {
   stream_views: StreamViewsTable;
   stream_view_live: StreamViewLiveTable;
   stream_live: StreamLiveTable;
+  stream_checks: StreamChecksTable;
+  stream_channels: StreamChannelsTable;
 }

@@ -16,6 +16,8 @@ const PREF = {
   shares: "shares",
   groups: "groups",
   subscriptions: null,
+  // Pushed as each channel's own switch says (docs/streams.md#channels), as subscriptions are.
+  streams: null,
 } as const satisfies Record<NoticeKind, keyof NotificationPrefs | null>;
 
 export interface NoticeDeps {

@@ -17,7 +17,8 @@ export type RateLimitSourceValue =
   | "search"
   | "subscription"
   | "preview"
-  | "subtitles";
+  | "subtitles"
+  | "live_check";
 
 /** `rate_limit_events`: each rate limit a site answered with, for the admin; kept a week. */
 export interface RateLimitEventsTable {

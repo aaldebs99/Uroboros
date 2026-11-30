@@ -981,6 +981,20 @@
           },
           {
             "properties": {
+              "type": {
+                "enum": [
+                  "streamChannels"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
               "entryId": {
                 "format": "uuid",
                 "type": "string"
@@ -2519,7 +2533,8 @@
           "downloads",
           "shares",
           "subscriptions",
-          "groups"
+          "groups",
+          "streams"
         ],
         "type": "string"
       },
@@ -3542,7 +3557,8 @@
           "search",
           "subscription",
           "preview",
-          "subtitles"
+          "subtitles",
+          "live_check"
         ],
         "type": "string"
       },

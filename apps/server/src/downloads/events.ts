@@ -9,7 +9,8 @@ import type { Database } from "../db/schema.ts";
  * person's notification list changed (docs/push.md#the-list-in-the-app), or their pasted links
  * waiting for a pick did (docs/downloads.md), that some people's
  * hover previews being made changed (docs/library.md "Hover previews"), and how a person's
- * SponsorBlock refetch went (`found` segments to skip, or the `error`; docs/automation.md).
+ * SponsorBlock refetch went (`found` segments to skip, or the `error`; docs/automation.md), and that
+ * a check of their saved stream channels changed what it says (docs/streams.md#channels).
  */
 export type InternalEvent =
   | { kind: "state"; downloadId: string; userId: string }
@@ -19,6 +20,8 @@ export type InternalEvent =
   | { kind: "requests"; userId: string }
   /** An upload of the person's was filed: their library changed. */
   | { kind: "library"; userId: string }
+  /** A check of one of the person's saved stream channels changed what it says. */
+  | { kind: "streamChannels"; userId: string }
   | {
       kind: "skips";
       userId: string;

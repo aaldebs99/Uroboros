@@ -259,6 +259,15 @@ describe("GET /api/downloads/events", () => {
     expect(events).toEqual([{ type: "library" }]);
   });
 
+  it("nudges only its person when a check of their stream channels changes what it says", async () => {
+    const [a, b] = [await user(), await user()];
+    const events = await collect(await app(b).request("/api/downloads/events"), b, async () => {
+      await publishDownloadEvent(testDb.db, { kind: "streamChannels", userId: a.userId });
+      await publishDownloadEvent(testDb.db, { kind: "streamChannels", userId: b.userId });
+    });
+    expect(events).toEqual([{ type: "streamChannels" }]);
+  });
+
   it("nudges only the people who have a video when its preview is queued", async () => {
     const [a, b] = [await user(), await user()];
     const [first, second] = [

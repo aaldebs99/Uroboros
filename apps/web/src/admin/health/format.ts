@@ -36,6 +36,7 @@ export const SOURCE_NAME = {
   subscription: "Subscription check",
   preview: "Hover preview",
   subtitles: "Subtitles",
+  live_check: "Live check",
 } as const satisfies Record<RateLimitSource, string>;
 
 /** The viewer's own time of day, "14:05". */

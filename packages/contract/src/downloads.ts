@@ -336,6 +336,11 @@ export const DownloadEvent = z
      */
     z.object({ type: z.literal("library") }),
     /**
+     * A check of one of the caller's saved stream channels changed what it says (docs/streams.md#channels):
+     * fetch them again.
+     */
+    z.object({ type: z.literal("streamChannels") }),
+    /**
      * How the caller's SponsorBlock refetch of an entry went (docs/automation.md#sponsorblock):
      * `found` segments the caller's setting shows or skips now, of the `total` SponsorBlock has in
      * any category, and whether the file has a `highlight`; or why it failed (`error`, and `found`

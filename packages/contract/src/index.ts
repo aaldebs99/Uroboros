@@ -207,6 +207,18 @@ export {
 } from "./preferences.ts";
 export { PreviewWork } from "./previews.ts";
 export {
+  ChannelLiveState,
+  DEFAULT_LIVE_CHECK_MINUTES,
+  LIVE_CHECK_CHOICES,
+  LiveCheckMinutes,
+  NewStreamChannel,
+  StreamChannel,
+  StreamChannelEdit,
+  StreamCheck,
+  StreamCheckOutcome,
+  StreamWatch,
+} from "./streamChannels.ts";
+export {
   STREAM_ERROR_KINDS,
   StreamErrorKind,
   StreamJump,
