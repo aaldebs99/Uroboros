@@ -1,7 +1,8 @@
 /** `push_devices`: the browsers that take a user's notifications. */
 import { createHash } from "node:crypto";
 import type { Kysely, Selectable } from "kysely";
-import type { Database, PushDevicesTable } from "../db/schema.ts";
+import type { PushDevicesTable } from "../db/pushSchema.ts";
+import type { Database } from "../db/schema.ts";
 
 export type DeviceRow = Selectable<PushDevicesTable>;
 

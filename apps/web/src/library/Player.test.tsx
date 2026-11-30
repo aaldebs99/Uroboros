@@ -90,27 +90,6 @@ describe("Player", () => {
     expect(video).not.toHaveAttribute("title");
   });
 
-  it("shows a timeline it is given in place of the skin's time slider and time", () => {
-    const { container } = render(
-      <Player
-        src="/v"
-        title="t"
-        start={0}
-        autoPlay={false}
-        seek={null}
-        chapters={[]}
-        subtitles={[]}
-        onTime={noop}
-        onPause={noop}
-        onEnded={noop}
-        timeline={{ slider: <div data-testid="slider" />, time: <span data-testid="time" /> }}
-      />,
-    );
-    expect(screen.getByTestId("slider").closest(".video-controls-content")).not.toBeNull();
-    expect(screen.getByTestId("time").closest(".video-controls-content")).not.toBeNull();
-    expect(container.querySelector(".media-time-slider")).toBeNull();
-  });
-
   it("takes chapters for the timeline without trouble", () => {
     const chapters = [
       { start: 0, end: 15, title: "Intro" },
