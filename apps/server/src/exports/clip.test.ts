@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api/errors.ts";
 import { remapChapters } from "./cuts.ts";
-import {
-  checkClip,
-  clipCuts,
-  clipFileLabel,
-  clipLabel,
-  clipTitle,
-  copyFilename,
-  readyBody,
-} from "./clip.ts";
+import { checkClip, clipCuts, clipLabel, clipTitle, copyFilename, readyBody } from "./clip.ts";
 
 describe("checkClip", () => {
   it("keeps a range inside the file, rounded to milliseconds", () => {
@@ -62,21 +54,16 @@ describe("a clip's names", () => {
     expect(clipLabel({ start: 3599.6, end: 3725 })).toBe("1:00:00–1:02:05");
   });
 
-  it("names a clip's file without a colon, which Windows and macOS don't take", () => {
-    expect(clipFileLabel({ start: 62, end: 90 })).toBe("1m02s–1m30s");
-    expect(clipFileLabel({ start: 3600, end: 3725 })).toBe("1h00m00s–1h02m05s");
-    expect(
-      copyFilename({ title: "Trip", video_id: "v", format: "mp4", clip_start: 62, clip_end: 90 }),
-    ).toBe("Trip (clip 1m02s–1m30s).mp4");
-    expect(
-      copyFilename({
-        title: "Trip",
-        video_id: "v",
-        format: "mp4",
-        clip_start: null,
-        clip_end: null,
-      }),
-    ).toBe("Trip (no sponsors).mp4");
+  it("saves a clip under its name in Clips, else the video's title, with no times in it", () => {
+    const clip = { title: "Trip", video_id: "v", format: "mp4", clip_start: 62, clip_end: 90 };
+    expect(copyFilename(clip)).toBe("Trip.mp4");
+    expect(copyFilename({ ...clip, clip_name: null })).toBe("Trip.mp4");
+    expect(copyFilename({ ...clip, clip_name: "The beach" })).toBe("The beach.mp4");
+    expect(copyFilename({ ...clip, clip_name: "Day/night" })).toBe("Day_night.mp4");
+    expect(copyFilename({ ...clip, title: null })).toBe("v.mp4");
+    expect(copyFilename({ ...clip, clip_start: null, clip_end: null })).toBe(
+      "Trip (no sponsors).mp4",
+    );
   });
 
   it("titles a clip and says when it is ready", () => {

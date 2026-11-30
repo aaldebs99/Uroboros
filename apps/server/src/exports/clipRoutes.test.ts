@@ -2,7 +2,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import { ApiErrorBody, Export } from "@uroboros/contract";
+import { ApiErrorBody, Export, SaveClipAnswer } from "@uroboros/contract";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
@@ -154,12 +154,9 @@ describe("asking for a clip", () => {
     expect((await ask(app(me, false), e.entryId)).status).toBe(201);
   });
 
-  it("saves a finished clip as '<title> (clip 1m02s–1m30s).mp4', even with clips off since", async () => {
-    const me = await user();
-    const e = await film(me);
-    const made = Export.parse(
-      await (await ask(app(me), e.entryId, { clip: { start: 62, end: 90 } })).json(),
-    );
+  /** A finished clip of `range` of the entry, as its owner's copy; returns the copy's id. */
+  async function finished(me: SignedIn, entryId: string, range: { start: number; end: number }) {
+    const made = Export.parse(await (await ask(app(me), entryId, { clip: range })).json());
     const src = join(await mkdtemp(join(tmpdir(), "uroboros-clips-src-")), "clip.mp4");
     await writeFile(src, "0123456789");
     await store.put(exportKey(made.id, "mp4"), src, "video/mp4");
@@ -174,10 +171,46 @@ describe("asking for a clip", () => {
       })
       .where("id", "=", made.id)
       .execute();
-    const file = await app(me, false).request(`/api/exports/${made.id}/file`);
+    return made.id;
+  }
+  const savedAs = (name: string) => `attachment; filename*=UTF-8''${encodeURIComponent(name)}`;
+
+  it("saves a finished clip as '<title>.mp4', with no times in it, even with clips off since", async () => {
+    const me = await user();
+    const e = await film(me);
+    const id = await finished(me, e.entryId, { start: 62, end: 90 });
+    const file = await app(me, false).request(`/api/exports/${id}/file`);
     expect(file.status).toBe(200);
-    expect(file.headers.get("content-disposition")).toContain(
-      encodeURIComponent("(clip 1m02s–1m30s).mp4"),
-    );
+    expect(file.headers.get("content-disposition")).toBe(savedAs(`Film ${String(n)}.mp4`));
+  });
+
+  it("saves the owner's clip under its name in Clips, and under the title once that is cleared", async () => {
+    const me = await user();
+    const e = await film(me);
+    const title = `Film ${String(n)}`;
+    const id = await finished(me, e.entryId, { start: 62, end: 90 });
+    const saved = await app(me).request(`/api/library/${e.entryId}/clips`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ start: 62, end: 90 }),
+    });
+    const clipId = SaveClipAnswer.parse(await saved.json()).clip.id;
+    const rename = (name: string | null) =>
+      app(me).request(`/api/library/clips/${clipId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+    const disposition = async () =>
+      (await app(me).request(`/api/exports/${id}/file`)).headers.get("content-disposition");
+    expect(await disposition()).toBe(savedAs(`${title}.mp4`));
+    expect((await rename("The beach")).status).toBe(200);
+    expect(await disposition()).toBe(savedAs("The beach.mp4"));
+    // Another range of the same video isn't that clip.
+    const other = await finished(me, e.entryId, { start: 10, end: 40 });
+    const otherFile = await app(me).request(`/api/exports/${other}/file`);
+    expect(otherFile.headers.get("content-disposition")).toBe(savedAs(`${title}.mp4`));
+    expect((await rename(null)).status).toBe(200);
+    expect(await disposition()).toBe(savedAs(`${title}.mp4`));
   });
 });

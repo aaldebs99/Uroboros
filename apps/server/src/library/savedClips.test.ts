@@ -66,6 +66,25 @@ describe("saving a clip", () => {
     ]);
   });
 
+  it("checks the range against the file's own length first, as a copy does", async () => {
+    const alice = await person();
+    const fileLength = (renditionId: string, seconds: number) =>
+      t.db
+        .updateTable("renditions")
+        .set({ duration: seconds })
+        .where("id", "=", renditionId)
+        .execute();
+    // A plain file's link: the site gave no length, only the file's probe did.
+    const e = await seedEntry(t.db, alice.userId);
+    await t.db.updateTable("media").set({ duration: null }).where("id", "=", e.mediaId).execute();
+    await fileLength(e.renditionId, 100);
+    expect((await save(alice, e.entryId, { start: 62, end: 90 })).status).toBe(201);
+    // The file is shorter than the site says: the file's length counts.
+    const f = await seedEntry(t.db, alice.userId);
+    await fileLength(f.renditionId, 80);
+    expect((await save(alice, f.entryId, { start: 62, end: 90 })).status).toBe(400);
+  });
+
   it("answers the clip already saved for the same range", async () => {
     const alice = await person();
     const e = await seedEntry(t.db, alice.userId);

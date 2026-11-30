@@ -9,7 +9,8 @@ import type { DownloadContext } from "../downloads/dispatch.ts";
 import { serve } from "../downloads/libraryRoutes.ts";
 import { contentTypeOf } from "../storage/contentType.ts";
 import type { MediaStore } from "../storage/index.ts";
-import { copyFilename } from "./clip.ts";
+import { clipNameFor } from "../library/savedClips.ts";
+import { clipOf, copyFilename } from "./clip.ts";
 import { createExport, listExports, ownExport, removeExport } from "./store.ts";
 
 /**
@@ -107,7 +108,9 @@ export async function exportFile(
   id: string,
 ) {
   const row = await finishedExport(db, userId, id);
-  const filename = copyFilename(row);
+  const clip = clipOf(row);
+  const name = clip === null ? null : await clipNameFor(db, userId, row.entry_id, clip);
+  const filename = copyFilename({ ...row, clip_name: name });
   const url = await store.downloadUrl(row.storage_key, filename);
   if (url !== null) return c.redirect(url, 302);
   return serve(c, store, row.storage_key, contentTypeOf(row.format), filename);

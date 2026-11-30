@@ -306,8 +306,10 @@ cutting its SponsorBlock segments: `POST /api/library/{id}/export` with `{ "clip
   before. An audio clip trims its range from the start of the file, as a seek in a VBR MP3 lands on
   an estimate and decoding sound up to it is cheap. Its chapters are the ones it overlaps, on its
   timeline. Progress counts against its length.
-- **Done**: it saves as `<title> (clip 1m02s–1m30s).<format>` (no colon, which Windows and macOS
-  don't take in a file name), and "Ready to save" says "A clip of _title_ (1:02–1:30)".
+- **Done**: its person saves it under their name for that range in Library › Clips
+  ([library.md](library.md#clips)), else as `<title>.<format>`, with no times in the name
+  (`clipNameFor`, `copyFilename`). Someone it is shared with saves it as `<title>.<format>`: the
+  name stays its owner's. "Ready to save" says "A clip of _title_ (1:02–1:30)".
 - **Off** (`UROBOROS_CLIPS_ENABLED=false`): asking for a clip is 409; clips already made still save,
   and a job already queued still runs.
 

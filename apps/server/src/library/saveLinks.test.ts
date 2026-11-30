@@ -128,7 +128,7 @@ describe("POST /api/library/{id}/save-link", () => {
     const whole = await window().request(link.url);
     expect(whole.status).toBe(200);
     expect(whole.headers.get("content-disposition")).toBe(
-      `attachment; filename*=UTF-8''${encodeURIComponent("Big Buck Bunny [Best available].mp4")}`,
+      `attachment; filename*=UTF-8''${encodeURIComponent("Big Buck Bunny.mp4")}`,
     );
     expect(await whole.text()).toBe("0123456789");
     const part = await window().request(link.url, { headers: { range: "bytes=2-4" } });
