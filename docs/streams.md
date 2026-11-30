@@ -216,11 +216,11 @@ and gives a live stream no seekable range.
 ## Low latency
 
 A live stream plays a few seconds behind its newest piece rather than three parts behind its newest
-part: about 5 s on Twitch (8–12 s behind the broadcast) instead of 18 s, and about 3 s on YouTube
-live. The player's settings menu has a Low latency row, on unless the viewer turns it off
-(remembered on this browser, `@/lib/playerPrefs`), which loads the other playlist at once. Apple's
-own player (Safari, iPhones) keeps the normal one: it is untried at low latency, which it wants over
-HTTP/2.
+part: it aims for 3 s on Twitch, and stalls (below) leave it about 5 s behind on average, 8–12 s
+behind the broadcast, instead of 18 s; about 3 s on YouTube live, instead of 30. The player's
+settings menu has a Low latency row, on unless the viewer turns it off (remembered on this browser,
+`@/lib/playerPrefs`), which loads the other playlist at once. Apple's own player (Safari, iPhones)
+keeps the normal one: it is untried at low latency, which it wants over HTTP/2.
 
 **Pieces.** Each live fragment kept in a part (under 0.9 s, or shorter where a keyframe cuts it) is
 stored as it comes, a piece (`GrowingSegmenter`'s `lastPiece`): `.streams/<id>/part-<n>.<p>.m4s`
@@ -238,10 +238,11 @@ a keyframe) and the pieces of the part being filled after the last, with
 preload hint (hls.js never asks for one) and no delta updates. **The hold-back** comes from when the
 newest 30 pieces were stored (`holdBackFor`): a source's segments come whole (Twitch's every 2 s,
 about three pieces at once), so a player closer than the spacing of those bursts runs dry before the
-next, and hls.js takes a playlist's age for the edge moving on, so it starts up to one burst closer
-than asked. Twice that spacing (its 80th percentile, so one late burst doesn't move it) and a part
-target, never under 3 s, 5 s until there are bursts to say. hls.js doesn't speed up to catch up (its
-default): it would just before a burst, when the least is buffered.
+next. That spacing (its 80th percentile, so one late burst doesn't move it) and a part target: 3 s
+on Twitch, 2 s for a source of 1 s segments, never under the two part targets HLS requires, and 3 s
+until there are bursts to say. hls.js doesn't speed up to catch up (its default): it takes a
+playlist's age for the edge moving on, so it would speed up just before a burst, when the least is
+buffered.
 
 **Held requests.** hls.js asks for the playlist with `_HLS_msn` and `_HLS_part`: the request waits
 until that piece (or anything after it) is stored on any replica (`waitForStored`,
@@ -250,13 +251,23 @@ message be lost; no database connection held), at most 3 s (inside hls.js's own 
 answers with the playlist as it stands. One more than two parts past the newest is refused (400).
 About 1.4 playlists and 1.4 pieces a second for each viewer, against 0.17 of each normally.
 
+**Running dry.** A late burst runs a player that close dry, and going on the moment the next arrives
+would leave it as dry before the one after, stalling every burst: the page holds it instead (at rate
+0, so the controls still say it plays) until 3 s are buffered (`LiveRefill`,
+`stream/liveRefill.ts`), a wait of a burst or two, after which it plays that much further behind. A
+player making no progress at all for 8 s is reloaded: hls.js gives up on loading pieces when the
+server goes away a moment (a replica restarted), though its playlist goes on. Measured over two
+minutes on Twitch: a stall or two a minute, most a burst's wait (about 2 s), the refill's longer.
+
 **Going back to live** lands on the player's target behind the newest piece, not the newest second
 (which leaves nothing buffered): the replay bar's end (`liveTarget`) and the Live button
 (`patches/@videojs__core.patch`).
 
-**Known:** in Chrome, playback sometimes pauses for 0.1–0.3 s just before a burst arrives, though
-seconds are buffered, a few times in a row about once a minute, and now and then for a whole burst
-(about 2 s); hls.js only reports it ("stalling due to low buffer"). The normal playlist doesn't.
+**Known:** in Chrome, playback sometimes pauses for 0.1–0.5 s just before a burst arrives, though
+seconds are buffered, a few times in a row about once a minute; hls.js only reports it ("stalling
+due to low buffer"), and the refill can't help, as nothing ran dry. The normal playlist doesn't.
+Twitch's own low-latency feed (segments it lists before they are finished) would come smoother than
+2 s bursts, but ffmpeg doesn't read it.
 
 ## On demand: periods and jumps
 
