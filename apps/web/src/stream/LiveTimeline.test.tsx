@@ -75,6 +75,16 @@ describe("LiveTimeline", () => {
     expect(to).toBeGreaterThan(100);
   });
 
+  it("goes back to where live plays when let go at the edge, not to the newest second", () => {
+    // The newest second leaves nothing buffered: at low latency playback would stall at once.
+    state = { ...state, currentTime: 50 };
+    render(<LiveTimeline />);
+    act(() => {
+      fireEvent.keyDown(screen.getByRole("slider", { name: "Replay" }), { key: "End" });
+    });
+    expect(seek).toHaveBeenCalledWith(132);
+  });
+
   it("shows nothing until there is a window to scrub", () => {
     state = { ...state, seekable: [] };
     const { container } = render(<LiveTimeline />);

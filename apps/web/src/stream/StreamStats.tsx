@@ -16,13 +16,14 @@ export interface StatsToggle {
 }
 
 /**
- * A stream player's settings menu, a Stats row alone (a stream has one rendition, so no Quality),
- * and its Stats panel over the picture while on: how the stream plays, then what the panel reads
- * off the player, its parts' downloads included.
+ * A stream player's settings menu, a Stats row (a stream has one rendition, so no Quality) and a
+ * live stream's Low latency row where it applies, and its Stats panel over the picture while on:
+ * how the stream plays, then what the panel reads off the player, its parts' downloads included.
  */
 export function streamStats(
   view: StreamView,
   stats: StatsToggle,
+  lowLatency: { on: boolean; onToggle: () => void } | null = null,
 ): { settings: ReactNode; overlay: ReactNode } {
   return {
     settings: (
@@ -32,6 +33,7 @@ export function streamStats(
         onStats={() => {
           stats.set(!stats.on);
         }}
+        lowLatency={lowLatency}
       />
     ),
     overlay: stats.on ? (

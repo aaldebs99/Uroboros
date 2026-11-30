@@ -44,6 +44,11 @@ allowBuilds:
 #   no end to hls.js's live sync position on the first play, ignoring EXT-X-START; a playlist that
 #   says where to start (a stream's video on demand's, docs/streams.md) now stays there
 #   (apps/web/src/library/hlsjsLive.test.ts checks both builds).
+# - @videojs/core, the Live button (dist/*/core/ui/live-button/core.js), in both builds: it goes
+#   back to where live plays (the player's target behind the newest part, a low-latency playlist's
+#   PART-HOLD-BACK), not to the newest second, which leaves nothing buffered and stalls at once
+#   (apps/web/src/library/liveButton.test.ts checks both builds).
 patchedDependencies:
+  "@videojs/core": patches/@videojs__core.patch
   "@videojs/hlsjs-video": patches/@videojs__hlsjs-video.patch
   "@videojs/react": patches/@videojs__react.patch

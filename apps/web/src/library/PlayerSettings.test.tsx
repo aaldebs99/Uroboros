@@ -56,4 +56,25 @@ describe("PlayerSettings", () => {
     expect(screen.getByRole("menuitem", { name: /stats/i, ...hidden })).toHaveTextContent("On");
     expect(screen.queryByRole("menuitem", { name: /quality/i, ...hidden })).toBeNull();
   });
+
+  it("turns a live stream's low latency on and off, saying which it is", () => {
+    const onToggle = vi.fn();
+    renderPlayer(
+      <PlayerSettings
+        quality={null}
+        stats={false}
+        onStats={noop}
+        lowLatency={{ on: true, onToggle }}
+      />,
+    );
+    const low = screen.getByRole("menuitem", { name: /low latency/i, ...hidden });
+    expect(low).toHaveTextContent("On");
+    fireEvent.click(low);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no low latency row where it doesn't apply", () => {
+    renderPlayer(<PlayerSettings quality={null} stats={false} onStats={noop} />);
+    expect(screen.queryByRole("menuitem", { name: /low latency/i, ...hidden })).toBeNull();
+  });
 });

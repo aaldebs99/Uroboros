@@ -42,10 +42,19 @@ export function liveSpan(
 }
 
 /**
+ * Where a drag let go at `at` plays from: where live begins (the player's target behind the newest
+ * part) when it was let go there or past it, else where it was let go. The newest second itself
+ * leaves nothing buffered: at low latency playback would stall at once.
+ */
+export function liveTarget(at: number, liveEdgeStart: number): number {
+  return Number.isFinite(liveEdgeStart) && at >= liveEdgeStart ? liveEdgeStart : at;
+}
+
+/**
  * A live stream's replay bar (docs/streams.md), in the live skin's timeline slot above its buttons:
  * the whole bar is what the replay window keeps, full at the live edge, since a live stream has no
- * length to show. Dragging moves back within the window, seeking where it is let go; behind live,
- * its end says how far. The skin's Live button goes back to the edge.
+ * length to show. Dragging moves back within the window, seeking where it is let go (to where live
+ * plays, at its end); behind live, its end says how far. The skin's Live button goes back to live.
  */
 export function LiveTimeline() {
   const seekable = usePlayer((s) => s.seekable);
@@ -71,7 +80,7 @@ export function LiveTimeline() {
         onValueChange={setDragged}
         onValueCommit={(at) => {
           setDragged(null);
-          void store.seek(at);
+          void store.seek(liveTarget(at, liveEdgeStart));
         }}
         // The controls stay up while a drag lasts, however long.
         onDragStart={() => {

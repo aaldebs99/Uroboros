@@ -54,3 +54,24 @@ export function storeSubtitleLang(lang: string | null): void {
     // As with the volume: the choice just won't outlive the page.
   }
 }
+
+/** Live streams at low latency (docs/streams.md "Low latency"): saved only when turned off. */
+export const LOW_LATENCY_KEY = "uroboros-live-low-latency";
+
+/** Whether live streams play at low latency here: on unless the viewer turned it off. */
+export function readLowLatency(): boolean {
+  try {
+    return localStorage.getItem(LOW_LATENCY_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function storeLowLatency(on: boolean): void {
+  try {
+    if (on) localStorage.removeItem(LOW_LATENCY_KEY);
+    else localStorage.setItem(LOW_LATENCY_KEY, "off");
+  } catch {
+    // As with the volume: the choice just won't outlive the page.
+  }
+}

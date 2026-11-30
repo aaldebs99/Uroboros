@@ -1,0 +1,30 @@
+diff --git a/dist/default/core/ui/live-button/core.js b/dist/default/core/ui/live-button/core.js
+index d807574dcc916a082d92d24aebc588e80de90713..52e45c7b6ce2e96d129632d37366bf87acb06a37 100644
+--- a/dist/default/core/ui/live-button/core.js
++++ b/dist/default/core/ui/live-button/core.js
+@@ -78,7 +78,9 @@ var LiveButtonCore = class LiveButtonCore {
+ 		if (this.getState().disabled) return;
+ 		if (!isLiveMedia(media)) return;
+ 		if (this.#isAtLiveEdge(media)) return;
+-		const target = liveEdgeTarget(media);
++		// Where live plays: the player's target behind the newest part (a low-latency playlist's
++		// PART-HOLD-BACK), not the newest second, which leaves nothing buffered and stalls at once.
++		const target = Number.isFinite(media.liveEdgeStart) ? media.liveEdgeStart : liveEdgeTarget(media);
+ 		if (target == null) return;
+ 		await media.seek(target);
+ 	}
+diff --git a/dist/dev/core/ui/live-button/core.js b/dist/dev/core/ui/live-button/core.js
+index 7f782d5f150aaf868121b74a56f569339229b222..38b7a6a226e889d41424d8ea405f246a450827a8 100644
+--- a/dist/dev/core/ui/live-button/core.js
++++ b/dist/dev/core/ui/live-button/core.js
+@@ -78,7 +78,9 @@ var LiveButtonCore = class LiveButtonCore {
+ 		if (this.getState().disabled) return;
+ 		if (!isLiveMedia(media)) return;
+ 		if (this.#isAtLiveEdge(media)) return;
+-		const target = liveEdgeTarget(media);
++		// Where live plays: the player's target behind the newest part (a low-latency playlist's
++		// PART-HOLD-BACK), not the newest second, which leaves nothing buffered and stalls at once.
++		const target = Number.isFinite(media.liveEdgeStart) ? media.liveEdgeStart : liveEdgeTarget(media);
+ 		if (target == null) return;
+ 		await media.seek(target);
+ 	}
