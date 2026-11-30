@@ -1,4 +1,9 @@
-import { StreamView, type StreamQuality, type StreamRequest } from "@uroboros/contract";
+import {
+  StreamView,
+  type StreamQuality,
+  type StreamRequest,
+  type StreamState,
+} from "@uroboros/contract";
 import { useQuery } from "@tanstack/react-query";
 
 import { ApiError, deleteJson, errorText, getJson, postJson } from "./client";
@@ -7,9 +12,33 @@ import { ApiError, deleteJson, errorText, getJson, postJson } from "./client";
 
 export const streamKey = (id: string) => ["api", "streams", id] as const;
 
-/** How often to look while a stream gets ready, and to keep a playing one watched. */
-const WAITING_POLL_MS = 1000;
+/**
+ * How often to look while a stream gets ready (a quarter second, so it plays the moment its first
+ * part is there), and to keep a playing one watched.
+ */
+const WAITING_POLL_MS = 250;
 const ALIVE_PING_MS = 20_000;
+
+/**
+ * How often a stream's page asks about it in `state`: often while it gets ready, and while `fast`
+ * (a jump's period, until it plays); a playing one only to keep it watched; one that is over, never.
+ */
+export function pollIntervalOf(state: StreamState | undefined, fast: boolean): number | false {
+  switch (state) {
+    case "running":
+    case "ended":
+      return fast ? WAITING_POLL_MS : ALIVE_PING_MS;
+    case "probing":
+    case "upcoming":
+    case "queued":
+    case "starting":
+      return WAITING_POLL_MS;
+    case "failed":
+    case "stopped":
+    case undefined:
+      return false;
+  }
+}
 
 /** The quality a stream starts at unless picked: the Stream dialog's first, and the palette's. */
 export const DEFAULT_STREAM_QUALITY: StreamQuality = "best";
@@ -30,19 +59,7 @@ export function useStream(id: string, { fast = false }: { fast?: boolean } = {})
     queryFn: ({ signal }) => getJson(`/api/streams/${id}`, StreamView, { signal }),
     retry: false,
     refetchIntervalInBackground: true,
-    refetchInterval: (query) => {
-      const state = query.state.data?.state;
-      if (state === "running" || state === "ended") return fast ? WAITING_POLL_MS : ALIVE_PING_MS;
-      if (
-        state === "probing" ||
-        state === "upcoming" ||
-        state === "queued" ||
-        state === "starting"
-      ) {
-        return WAITING_POLL_MS;
-      }
-      return false;
-    },
+    refetchInterval: (query) => pollIntervalOf(query.state.data?.state, fast),
   });
 }
 
