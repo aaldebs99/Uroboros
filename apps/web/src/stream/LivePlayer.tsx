@@ -1,7 +1,9 @@
-import "@videojs/react/live-video/neutral-skin.css";
 // The video skin's menu rows (the settings menu's trigger and its Stats row), which the live
 // skin's sheet lacks: its layout rules are the video preset's alone, so they leave this one be.
+// It comes first: both sheets size every button square, and the live skin widens its Live button
+// at the same weight, so the later sheet wins and the live skin's must be the later one.
 import "@videojs/react/video/neutral-skin.css";
+import "@videojs/react/live-video/neutral-skin.css";
 import "@/library/player.css";
 
 import type { StreamView } from "@uroboros/contract";

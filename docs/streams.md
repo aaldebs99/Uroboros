@@ -279,8 +279,10 @@ minutes on Twitch: a stall or two a minute, most a burst's wait (about 2 s), the
 (which leaves nothing buffered): the replay bar's end (`liveTarget`) and the Live button
 (`patches/@videojs__core.patch`). The Live button sits on the right, just before the settings
 button (`patches/@videojs__react.patch`; between Play and Volume, the volume slider opened over it):
-a pill filled with the live color while playback is at live, muted once the replay bar took it
-back (`library/player.css`).
+its dot in the live color while playback is at live, grey and the button muted once the replay
+bar took it back (`library/player.css`). The live player loads the video skin's sheet before the
+live skin's: both size every button square, and the live skin's wider Live button wins only as
+the later sheet.
 
 **Known:** in Chrome, playback sometimes pauses for 0.1–0.5 s just before a burst arrives, though
 seconds are buffered, a few times in a row about once a minute; hls.js only reports it ("stalling

@@ -49,6 +49,7 @@ const liveFile = (build: "dev" | "default", path: string) =>
   );
 const ourCss = readFileSync(resolve(import.meta.dirname, "player.css"), "utf8");
 const qualityMenu = readFileSync(resolve(import.meta.dirname, "QualityMenu.tsx"), "utf8");
+const livePlayer = readFileSync(resolve(import.meta.dirname, "../stream/LivePlayer.tsx"), "utf8");
 
 describe("player.css against the Neutral video skin", () => {
   // player.css styles the timeline through the skin's own class names, which Video.js does not
@@ -61,12 +62,15 @@ describe("player.css against the Neutral video skin", () => {
   });
 
   // The live skin's Live button says whether playback is at live through `data-live-edge`: lit
-  // there (a filled pill in the live color), muted once the replay bar took it back.
+  // there (its dot in the live color, the skin's own, on no fill), muted once the replay bar took
+  // it back.
   it("lights the Live button at live and mutes it behind", () => {
-    expect(liveSkinCss).toContain(".media-live-button[data-live-edge]");
-    expect(ourCss).toMatch(
-      /\.uro-player \.media-live-button\[data-live-edge\] \{[^}]*background-color: var\(--media-live-color\);/,
+    expect(liveSkinCss).toMatch(
+      /\.media-live-button\[data-live-edge\]:before \{[^}]*background-color: var\(--media-live-color\);/,
     );
+    const atLive = /\.uro-player \.media-live-button\[data-live-edge\] \{([^}]*)\}/.exec(ourCss);
+    expect(atLive?.[1]).not.toMatch(/background|box-shadow/);
+    expect(ourCss).not.toMatch(/\.media-live-button\[data-live-edge\]::?before/);
     // At live it has nothing to do, so it is aria-disabled, which the skin shows at half opacity.
     expect(liveSkinCss).toMatch(/\.media-button\[aria-disabled="true"\] \{[^}]*opacity: \.5;/);
     expect(ourCss).toMatch(
@@ -75,6 +79,27 @@ describe("player.css against the Neutral video skin", () => {
     expect(ourCss).toMatch(
       /\.uro-player \.media-live-button:not\(\[data-live-edge\]\) \{[^}]*opacity: 0\.6;/,
     );
+  });
+
+  // Both skins' sheets size every button 2.25rem square with no padding, and the live skin widens
+  // its Live button at the same weight, so whichever sheet comes later wins. The live player loads
+  // the video skin's too (for its menu rows): first, or the Live button is squashed into a square
+  // with LIVE spilling over its neighbors.
+  it("loads the video skin's sheet before the live skin's in the live player", () => {
+    const square =
+      /:where\(\.media-skin\[data-theme="neutral"\]\) \.media-button \{\s*width: var\(--media-control-size\);/;
+    expect(skinCss).toMatch(square);
+    expect(liveSkinCss).toMatch(square);
+    expect(liveSkinCss).toMatch(
+      /:where\(\.media-skin\[data-theme="neutral"\]\) \.media-live-button \{[^}]*width: auto;/,
+    );
+    const imports = [...livePlayer.matchAll(/^import "(@videojs\/react\/[^"]+\.css)";$/gm)].map(
+      (m) => m[1],
+    );
+    expect(imports).toEqual([
+      "@videojs/react/video/neutral-skin.css",
+      "@videojs/react/live-video/neutral-skin.css",
+    ]);
   });
 
   // Captions are turned on and off from the settings menu's Captions submenu alone, so the control
