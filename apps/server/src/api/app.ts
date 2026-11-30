@@ -11,10 +11,13 @@ import { authGuard, type ResolveToken } from "../auth/guard.ts";
 import { createLimiter } from "../auth/limiter.ts";
 import type { DownloadContext } from "../downloads/dispatch.ts";
 import { registerLibraryRoutes } from "../downloads/libraryRoutes.ts";
+import { registerSavedClipRoutes } from "../library/savedClipRoutes.ts";
 import { registerProfileRoutes } from "../downloads/profileRoutes.ts";
 import { registerDownloadRoutes } from "../downloads/routes.ts";
 import { registerEventRoutes, type EventHub } from "../downloads/sse.ts";
 import { registerItemRoutes } from "../library/itemRoutes.ts";
+import { registerSaveLinkRoutes } from "../library/saveLinkRoutes.ts";
+import { MAX_SHORT } from "../transcode/ladder.ts";
 import { registerPreferenceRoutes } from "../library/preferences.ts";
 import { registerPlaylistRoutes } from "../playlists/routes.ts";
 import { linkPreviews } from "../sharing/previews.ts";
@@ -22,11 +25,13 @@ import { registerPublicRoutes } from "../sharing/publicRoutes.ts";
 import { openApiConfig, registerSecuritySchemes } from "./openapiDoc.ts";
 import { registerSharingRoutes } from "../sharing/routes.ts";
 import { registerGroupRoutes } from "../groups/routes.ts";
+import { registerHealthRoutes } from "../health/routes.ts";
 import { registerStatsRoutes } from "../stats/routes.ts";
 import { registerNotificationPrefRoutes } from "../push/prefsRoutes.ts";
 import type { StorageConfig } from "../storage/config.ts";
 import type { MediaStore } from "../storage/index.ts";
 import { registerUploadRoutes } from "../uploads/routes.ts";
+import { registerClipRoutes } from "../clips/routes.ts";
 import { registerExportRoutes, type ExportContext } from "../exports/routes.ts";
 import { registerStreamRoutes, type StreamContext } from "../streams/routes.ts";
 import { registerNoticeRoutes } from "../notices/routes.ts";
@@ -59,6 +64,8 @@ import { createSpaHandler } from "./spa.ts";
 export interface Deps {
   db: Kysely<Database>;
   version: string;
+  /** This replica's check-in id (`replicas`, docs/health.md), so Admin › Health marks it. */
+  replicaId?: string;
   /** Defaults to a JSON-to-stdout pino logger; tests pass a silent one. */
   logger?: Logger;
   /** Web Push; defaults to off (what `gen` uses). */
@@ -88,6 +95,8 @@ export interface Deps {
   uploadPartBytes?: number;
   /** Whether videos get hover previews (`UROBOROS_GENERATE_PREVIEWS`); on unless said. */
   generatePreviews?: boolean;
+  /** The tallest encode, on the short side (`UROBOROS_TRANSCODE_MAX_HEIGHT`); 2160 unless said. */
+  transcodeMaxShort?: number;
 }
 
 export interface AuthDeps {
@@ -150,7 +159,12 @@ export interface AppOptions {
   publicBaseUrl?: string | null;
   /** `UROBOROS_MCP_ENABLED`: whether `/api/mcp` answers and tokens may be made for it. Default on. */
   mcpEnabled?: boolean;
+  /** `UROBOROS_CLIPS_ENABLED`: whether people may make and share clips. Default on. */
+  clipsEnabled?: boolean;
 }
+
+/** Whether clips are on (`AppOptions.clipsEnabled`, default on). */
+export const clipsOn = (opts: AppOptions): boolean => opts.clipsEnabled ?? true;
 
 /** What uploads need; without downloads, a store or its settings they answer 503. */
 function uploadContext(deps: Deps): UploadContext | undefined {
@@ -177,6 +191,9 @@ function streamContext(deps: Deps): StreamContext | undefined {
   return { ...deps.downloads, store: deps.store };
 }
 
+/** The tallest encode (`UROBOROS_TRANSCODE_MAX_HEIGHT`): what every item's qualities stop at. */
+const maxShortOf = (deps: Deps): number => deps.transcodeMaxShort ?? MAX_SHORT;
+
 /** What playback sessions need; without downloads, a store or the bus they answer 503. */
 function playbackContext(deps: Deps): SessionContext | undefined {
   if (deps.downloads === undefined || deps.store === undefined || deps.playbackBus === undefined) {
@@ -187,6 +204,7 @@ function playbackContext(deps: Deps): SessionContext | undefined {
     store: deps.store,
     bus: deps.playbackBus,
     waitMs: deps.playbackWaitMs ?? SEGMENT_WAIT_MS,
+    maxShort: maxShortOf(deps),
   };
 }
 
@@ -240,7 +258,10 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   const spa =
     opts.webDist === null
       ? null
-      : createSpaHandler(opts.webDist, linkPreviews(deps.db, opts.publicBaseUrl ?? null));
+      : createSpaHandler(
+          opts.webDist,
+          linkPreviews(deps.db, opts.publicBaseUrl ?? null, clipsOn(opts)),
+        );
   const attached = deps.attached ?? (() => true);
 
   app.use("*", async (c, next) => {
@@ -290,6 +311,7 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
     name: "uroboros" as const,
     version: deps.version,
     publicBaseUrl: opts.publicBaseUrl ?? null,
+    clips: clipsOn(opts),
   };
   app.openapi(infoRoute, (c) => c.json(info, 200));
   registerAuthRoutes(app, deps, logger, opts.mcpEnabled);
@@ -297,11 +319,21 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   registerDownloadRoutes(app, deps.downloads);
   registerEventRoutes(app, deps.downloads, deps.downloadEvents);
   registerLibraryRoutes(app, deps.db, deps.store);
-  registerItemRoutes(app, deps.db, deps.store, deps.storage, deps.downloads?.queues.probe);
+  // Before the item routes: `/api/library/clips` is the clips, not an entry.
+  registerSavedClipRoutes(app, deps.db, clipsOn(opts));
+  registerItemRoutes(
+    app,
+    deps.db,
+    deps.store,
+    deps.storage,
+    deps.downloads?.queues.probe,
+    maxShortOf(deps),
+  );
   registerPlaylistRoutes(app, deps.db);
-  registerSharingRoutes(app, deps.db, deps.downloads?.queues.notify);
-  registerGroupRoutes(app, deps.db, deps.downloads?.queues.notify);
+  registerSharingRoutes(app, deps.db, deps.downloads?.queues.notify, clipsOn(opts));
+  registerGroupRoutes(app, deps.db, deps.downloads?.queues.notify, clipsOn(opts));
   registerStatsRoutes(app, deps.db);
+  registerHealthRoutes(app, deps);
   registerNotificationPrefRoutes(app, deps.db);
   registerPreferenceRoutes(app, deps.db);
   registerNoticeRoutes(app, deps.db);
@@ -309,15 +341,18 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   registerSiteLoginRoutes(app, deps.db, deps.secretsKey ?? null);
   registerSubscriptionRoutes(app, deps.downloads);
   registerUploadRoutes(app, uploadContext(deps));
-  registerExportRoutes(app, exportContext(deps));
+  registerExportRoutes(app, exportContext(deps), clipsOn(opts));
+  registerSaveLinkRoutes(app, deps.db, deps.store);
+  registerClipRoutes(app, deps.db, deps.store, clipsOn(opts));
   registerStreamRoutes(app, streamContext(deps));
   const playback = playbackContext(deps);
   registerPlaybackSessionRoutes(app, playback);
-  registerPublicRoutes(app, deps.db, deps.store, playback);
+  registerPublicRoutes(app, deps.db, deps.store, playback, maxShortOf(deps), clipsOn(opts));
   registerPushRoutes(app, deps.db, deps.push ?? disabledPush);
   registerMcpRoute(app, {
     db: deps.db,
     downloads: deps.downloads,
+    maxShort: maxShortOf(deps),
     logger,
     version: deps.version,
     enabled: opts.mcpEnabled,

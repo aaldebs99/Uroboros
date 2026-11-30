@@ -1,6 +1,6 @@
 {
   "name": "@uroboros/server",
-  "version": "0.1.0",
+  "version": "0.1.9",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,31 +8,31 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1173.0",
-    "@aws-sdk/lib-storage": "3.1173.0",
-    "@aws-sdk/s3-request-presigner": "3.1173.0",
+    "@aws-sdk/client-s3": "3.1178.0",
+    "@aws-sdk/lib-storage": "3.1178.0",
+    "@aws-sdk/s3-request-presigner": "3.1178.0",
     "@hono/node-server": "2.1.11",
     "@hono/zod-openapi": "1.6.3",
     "@modelcontextprotocol/server": "2.4.0",
     "@uroboros/contract": "workspace:*",
     "@uroboros/ytdlp": "workspace:*",
-    "cron-parser": "5.10.6",
-    "hono": "4.13.19",
+    "cron-parser": "5.10.7",
+    "hono": "4.13.23",
     "kysely": "0.29.9",
-    "openid-client": "6.9.0",
+    "openid-client": "6.9.1",
     "pg": "8.23.1",
     "pino": "10.4.0",
-    "swagger-ui-dist": "5.35.0",
+    "swagger-ui-dist": "5.36.0",
     "web-push": "4.0.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@testcontainers/postgresql": "12.2.1",
+    "@testcontainers/postgresql": "12.2.2",
     "@types/node": "24.13.0",
     "@types/pg": "8.23.1",
     "@types/web-push": "3.6.4",
     "jose": "6.2.18",
-    "testcontainers": "12.2.1",
+    "testcontainers": "12.2.2",
     "tsdown": "0.23.7",
     "tsx": "4.23.15",
     "vitest": "5.0.3"

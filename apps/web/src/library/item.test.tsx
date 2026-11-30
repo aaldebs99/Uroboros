@@ -1,7 +1,6 @@
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Toaster } from "@/components/ui/sonner";
 import { fakeApi } from "@/test/fakeApi";
@@ -18,54 +17,21 @@ vi.mock("./playable", () => ({
   capabilities: () => ({ copyVideo: true, copyAudio: true }),
 }));
 
-/** The settings slot's Quality menu, as buttons: jsdom has no Video.js menus to open. */
-type Settings = ReactElement<{
-  options: { value: string; label: string }[];
-  onChange: (v: string) => void;
-}>;
-
-vi.mock("./Player", () => ({
-  Player: (props: {
-    src: string;
-    hls?: { native: boolean };
-    start: number;
-    seek: { time: number } | null;
-    subtitles: { lang: string }[];
-    settings?: Settings;
-    onTime: (at: number, duration: number) => void;
-    onError?: () => void;
-  }) => (
-    <div
-      data-testid="player"
-      data-src={props.src}
-      data-hls={props.hls === undefined ? "" : props.hls.native ? "native" : "mse"}
-      data-start={String(props.start)}
-      data-seek={props.seek === null ? "" : String(props.seek.time)}
-      data-subs={props.subtitles.map((s) => s.lang).join(",")}
-    >
-      {props.settings?.props.options.map((o) => (
-        <button key={o.value} type="button" onClick={() => props.settings?.props.onChange(o.value)}>
-          quality {o.label}
-        </button>
-      ))}
-      <button
-        type="button"
-        onClick={() => {
-          props.onTime(30, 596);
-        }}
-      >
-        play to 0:30
-      </button>
-      <button type="button" onClick={() => props.onError?.()}>
-        fail to play
-      </button>
-    </div>
-  ),
-}));
+vi.mock("./Player", () => import("@/test/fakePlayer"));
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+/** Opens the watch page's ⋮ menu (a bottom sheet in jsdom, which has no `matchMedia`). */
+async function openMenu() {
+  await userEvent.click(await screen.findByRole("button", { name: "More actions" }));
+}
+
+// The player is a lazy chunk: loaded here, a test's wait covers rendering it, not loading it.
+beforeAll(async () => {
+  await import("./Player");
 });
 
 describe("ItemPage", () => {
@@ -106,7 +72,13 @@ describe("ItemPage", () => {
       [`PUT /api/library/${ID}/tags`]: () => Response.json({ tags: ["movies", "open"] }),
     });
     await renderInRouter(<ItemPage entryId={ID} />);
-    await userEvent.click(await screen.findByRole("switch", { name: "Watched" }));
+    await openMenu();
+    // Started but not finished: neither watched nor unwatched.
+    expect(screen.getByRole("button", { name: "Mark as unwatched" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Mark as watched", pressed: false }));
     await waitFor(() => {
       expect(calls.find((c) => c.path.endsWith("/watched"))?.body).toEqual({ watched: true });
     });
@@ -119,124 +91,87 @@ describe("ItemPage", () => {
   });
 });
 
-describe("ItemPage playback", () => {
-  const SID = "0190a3f2-7c1e-7000-8000-00000000005e";
-  const url = `/api/library/${ID}/playback/sessions/${SID}`;
-  const session = (over: Record<string, unknown>) => ({
-    id: SID,
-    state: "running",
-    mode: "encode",
-    quality: "720",
-    encoder: "nvenc",
-    width: 1280,
-    height: 720,
-    reason: "picked",
-    url,
-    masterUrl: `${url}/master.m3u8`,
-    error: null,
-    ...over,
-  });
-  const offered = { ...item, qualities: ["1080", "720", "480"] };
-
-  it("plays the original as it is, and says so", async () => {
-    fakeApi({ [`GET /api/library/${ID}`]: () => Response.json(offered) });
-    await renderInRouter(<ItemPage entryId={ID} />);
-    expect(await screen.findByTestId("player")).toHaveAttribute("data-src", item.streamUrl);
-    expect(screen.getByText("Direct play")).toBeInTheDocument();
-  });
-
-  it("transcodes at a picked quality from where the viewer is", async () => {
-    const calls = fakeApi({
-      [`GET /api/library/${ID}`]: () => Response.json(offered),
-      [`POST /api/library/${ID}/playback`]: () => Response.json(session({}), { status: 201 }),
-      [`GET ${url}`]: () => Response.json(session({})),
-      [`DELETE ${url}`]: () => new Response(null, { status: 204 }),
-    });
-    await renderInRouter(<ItemPage entryId={ID} />);
-    await userEvent.click(await screen.findByRole("button", { name: "play to 0:30" }));
-    await userEvent.click(screen.getByRole("button", { name: "quality 720p" }));
-    await waitFor(() => {
-      expect(screen.getByTestId("player")).toHaveAttribute("data-src", `${url}/master.m3u8`);
-    });
-    expect(calls.find((c) => c.method === "POST")?.body).toEqual({
-      quality: "720",
-      start: 30,
-      copyVideo: true,
-      copyAudio: true,
-    });
-    expect(screen.getByTestId("player")).toHaveAttribute("data-start", "30");
-    expect(screen.getByText("Transcoding to 720p · NVIDIA GPU")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "quality Original" }));
-    await waitFor(() => {
-      expect(screen.getByTestId("player")).toHaveAttribute("data-src", item.streamUrl);
-    });
-    await waitFor(() => {
-      expect(calls.some((c) => c.method === "DELETE" && c.path === url)).toBe(true);
-    });
-  });
-
-  it("transcodes the original when it fails to play here, from where it stopped", async () => {
-    const calls = fakeApi({
-      [`GET /api/library/${ID}`]: () => Response.json(offered),
-      [`POST /api/library/${ID}/playback`]: () =>
-        Response.json(
-          session({ quality: "original", reason: "video_unsupported", encoder: "libx264" }),
-          {
-            status: 201,
-          },
-        ),
-      [`GET ${url}`]: () =>
-        Response.json(
-          session({ quality: "original", reason: "video_unsupported", encoder: "libx264" }),
-        ),
-    });
-    await renderInRouter(<ItemPage entryId={ID} />);
-    await userEvent.click(await screen.findByRole("button", { name: "play to 0:30" }));
-    await userEvent.click(screen.getByRole("button", { name: "fail to play" }));
-    await waitFor(() => {
-      expect(calls.find((c) => c.method === "POST")?.body).toEqual({
-        quality: "original",
-        start: 30,
-        copyVideo: false,
-        copyAudio: true,
-      });
-    });
-    expect(
-      await screen.findByText("Transcoding to 720p · CPU · this browser can't play H.264"),
-    ).toBeInTheDocument();
-  });
+const fromSub = (hasRetention: boolean) => ({
+  ...item,
+  subscription: { id: "0190a3f2-7c1e-7000-8000-0000000000aa", title: "Blender", hasRetention },
 });
 
-describe("ItemPage Keep", () => {
-  it("toggles Keep on an entry from a subscription", async () => {
-    const fromSub = {
-      ...item,
-      subscription: { id: "0190a3f2-7c1e-7000-8000-0000000000aa", title: "Blender" },
-    };
+describe("ItemPage ⋮ menu", () => {
+  it("toggles Keep on an entry whose subscription's retention could remove it", async () => {
     const calls = fakeApi({
-      [`GET /api/library/${ID}`]: () => Response.json(fromSub),
+      [`GET /api/library/${ID}`]: () => Response.json(fromSub(true)),
       [`PUT /api/library/${ID}/kept`]: () => new Response(null, { status: 204 }),
     });
     await renderInRouter(<ItemPage entryId={ID} />);
-    await userEvent.click(await screen.findByRole("switch", { name: "Keep" }));
+    await openMenu();
+    await userEvent.click(screen.getByRole("button", { name: "Keep", pressed: false }));
     await waitFor(() => {
       expect(calls.find((c) => c.path.endsWith("/kept"))?.body).toEqual({ kept: true });
     });
   });
 
-  it("shows its actions as icon buttons, each named in a tooltip", async () => {
-    fakeApi({ [`GET /api/library/${ID}`]: () => Response.json(item) });
+  it("offers no Keep when the subscription keeps every video", async () => {
+    fakeApi({ [`GET /api/library/${ID}`]: () => Response.json(fromSub(false)) });
     await renderInRouter(<ItemPage entryId={ID} />);
-    const share = await screen.findByRole("button", { name: "Share" });
-    for (const name of ["Save to playlist", "Share", "Remove"]) {
-      expect(screen.getByRole("button", { name })).toHaveTextContent("");
-    }
-    expect(screen.getByRole("link", { name: "Save" })).toHaveTextContent("");
-    await userEvent.hover(share);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Share");
+    await openMenu();
+    expect(screen.getByRole("button", { name: "Mark as watched" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Keep" })).not.toBeInTheDocument();
   });
 
-  it("fetches the video's SponsorBlock segments again when asked", async () => {
+  it("offers no Keep on an entry no subscription brought", async () => {
+    fakeApi({ [`GET /api/library/${ID}`]: () => Response.json(item) });
+    await renderInRouter(<ItemPage entryId={ID} />);
+    await openMenu();
+    expect(screen.getByRole("button", { name: "Mark as watched" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Keep" })).not.toBeInTheDocument();
+  });
+
+  it("sends nothing for the watched state the video is already in", async () => {
+    const calls = fakeApi({
+      [`GET /api/library/${ID}`]: () => Response.json({ ...item, progress: null }),
+    });
+    await renderInRouter(<ItemPage entryId={ID} />);
+    await openMenu();
+    await userEvent.click(screen.getByRole("button", { name: "Mark as unwatched", pressed: true }));
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+    expect(screen.getByTestId("player")).toHaveAttribute("data-seek", "");
+  });
+
+  it.each([
+    ["started", item.progress],
+    ["watched", { position: 596, duration: 596, watched: true }],
+  ])(
+    "starts a %s video over on Mark as unwatched, the player back at the start and paused",
+    async (_, progress) => {
+      const calls = fakeApi({
+        [`GET /api/library/${ID}`]: () => Response.json({ ...item, progress }),
+        [`PUT /api/library/${ID}/watched`]: () => new Response(null, { status: 204 }),
+      });
+      await renderInRouter(<ItemPage entryId={ID} />);
+      await openMenu();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Mark as unwatched", pressed: false }),
+      );
+      await waitFor(() => {
+        expect(calls.find((c) => c.path.endsWith("/watched"))?.body).toEqual({ watched: false });
+      });
+      // So its next report doesn't put the old place back.
+      const player = screen.getByTestId("player");
+      expect(player).toHaveAttribute("data-seek", "0");
+      expect(player).toHaveAttribute("data-seek-pause", "true");
+    },
+  );
+
+  it("opens the video on its site in a new tab", async () => {
+    fakeApi({ [`GET /api/library/${ID}`]: () => Response.json(item) });
+    await renderInRouter(<ItemPage entryId={ID} />);
+    await openMenu();
+    const link = screen.getByRole("link", { name: "Open on original site" });
+    expect(link).toHaveAttribute("href", item.webpageUrl);
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("refreshes the video's SponsorBlock segments when asked", async () => {
     const calls = fakeApi({
       [`GET /api/library/${ID}`]: () =>
         Response.json({ ...item, sponsorSegmentsRefetchable: true }),
@@ -248,9 +183,8 @@ describe("ItemPage Keep", () => {
         <Toaster />
       </>,
     );
-    const refetch = await screen.findByRole("button", { name: "Refetch SponsorBlock segments" });
-    expect(refetch).toHaveTextContent("");
-    await userEvent.click(refetch);
+    await openMenu();
+    await userEvent.click(screen.getByRole("button", { name: "Refresh SponsorBlock segments" }));
     await waitFor(() => {
       expect(
         calls.some(
@@ -261,11 +195,37 @@ describe("ItemPage Keep", () => {
     expect(await screen.findByText("Fetching SponsorBlock segments")).toBeInTheDocument();
   });
 
-  it("offers no refetch on a video with no SponsorBlock segments to fetch", async () => {
+  it("offers no refresh on a video with no SponsorBlock segments to fetch", async () => {
     fakeApi({ [`GET /api/library/${ID}`]: () => Response.json(item) });
     await renderInRouter(<ItemPage entryId={ID} />);
-    await screen.findByRole("button", { name: "Share" });
-    expect(screen.queryByRole("button", { name: "Refetch SponsorBlock segments" })).toBeNull();
+    await openMenu();
+    expect(screen.queryByRole("button", { name: "Refresh SponsorBlock segments" })).toBeNull();
+  });
+
+  it("offers the watched pair but not Keep on a video shared with the person", async () => {
+    fakeApi({
+      [`GET /api/library/${ID}`]: () =>
+        Response.json({ ...fromSub(true), sharedBy: "Alice", subscription: null }),
+    });
+    await renderInRouter(<ItemPage entryId={ID} />);
+    await openMenu();
+    expect(screen.getByRole("button", { name: "Mark as watched" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark as unwatched" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Keep" })).not.toBeInTheDocument();
+  });
+});
+
+describe("ItemPage actions", () => {
+  it("shows its actions as icon buttons, each named in a tooltip", async () => {
+    fakeApi({ [`GET /api/library/${ID}`]: () => Response.json(item) });
+    await renderInRouter(<ItemPage entryId={ID} />);
+    const share = await screen.findByRole("button", { name: "Share" });
+    for (const name of ["Save to playlist", "Share", "More actions"]) {
+      expect(screen.getByRole("button", { name })).toHaveTextContent("");
+    }
+    expect(screen.getByRole("link", { name: "Save" })).toHaveTextContent("");
+    await userEvent.hover(share);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Share");
   });
 
   it("links the URLs in the description, opening them in a new tab", async () => {
@@ -277,13 +237,6 @@ describe("ItemPage Keep", () => {
     const link = await screen.findByRole("link", { name: "https://blender.org/fund" });
     expect(link).toHaveAttribute("href", "https://blender.org/fund");
     expect(link).toHaveAttribute("target", "_blank");
-  });
-
-  it("shows no Keep for an entry no subscription brought", async () => {
-    fakeApi({ [`GET /api/library/${ID}`]: () => Response.json(item) });
-    await renderInRouter(<ItemPage entryId={ID} />);
-    await screen.findByRole("switch", { name: "Watched" });
-    expect(screen.queryByRole("switch", { name: "Keep" })).not.toBeInTheDocument();
   });
 });
 
@@ -313,8 +266,12 @@ describe("ItemPage actions", () => {
       "href",
       "/?tag=movies",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    // In the ⋮ menu (a bottom sheet in jsdom), not the row of icon buttons.
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+    await openMenu();
     await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    const ask = await screen.findByRole("alertdialog");
+    await userEvent.click(within(ask).getByRole("button", { name: "Remove" }));
     await waitFor(() => {
       expect(calls.some((c) => c.method === "DELETE")).toBe(true);
     });
@@ -342,6 +299,7 @@ describe("ItemPage editing an upload", () => {
         Response.json({ ...upload, thumbnailUrl: `/api/library/${ID}/thumbnail?v=12345678` }),
     });
     await renderInRouter(<ItemPage entryId={ID} />);
+    await openMenu();
     await userEvent.click(await screen.findByRole("button", { name: "Edit details" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit details" });
     const title = within(dialog).getByLabelText("Title");
@@ -375,6 +333,7 @@ describe("ItemPage editing an upload", () => {
   it("refuses a blank title and an image over 5 MiB", async () => {
     fakeApi({ [`GET /api/library/${ID}`]: () => Response.json(upload) });
     await renderInRouter(<ItemPage entryId={ID} />);
+    await openMenu();
     await userEvent.click(await screen.findByRole("button", { name: "Edit details" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit details" });
     await userEvent.clear(within(dialog).getByLabelText("Title"));
@@ -388,14 +347,18 @@ describe("ItemPage editing an upload", () => {
   it("warns that removing it deletes the upload", async () => {
     fakeApi({ [`GET /api/library/${ID}`]: () => Response.json(upload) });
     await renderInRouter(<ItemPage entryId={ID} />);
+    await openMenu();
     await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
     expect(await screen.findByText(/an upload can't be downloaded again/i)).toBeInTheDocument();
   });
 
-  it("offers no editing on a downloaded video", async () => {
-    fakeApi({ [`GET /api/library/${ID}`]: () => Response.json(item) });
+  it("offers no editing on a video shared with the person", async () => {
+    const shared = { ...item, sharedBy: "Alice", editable: false, personalEditable: false };
+    fakeApi({ [`GET /api/library/${ID}`]: () => Response.json(shared) });
     await renderInRouter(<ItemPage entryId={ID} />);
     await screen.findByRole("heading", { name: "Big Buck Bunny" });
+    await openMenu();
+    await screen.findByRole("button", { name: "Mark as watched" });
     expect(screen.queryByRole("button", { name: "Edit details" })).not.toBeInTheDocument();
   });
 });

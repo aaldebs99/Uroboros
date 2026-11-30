@@ -14,14 +14,29 @@ import type {
 import type { CaptionSegmentsTable, SubtitlesTable } from "./captionsSchema.ts";
 import type { StreamsTables } from "./streamsSchema.ts";
 import type { ExportsTable } from "./exportsSchema.ts";
+import type {
+  FormatProfilesTable,
+  HiddenProfilesTable,
+  UserDefaultProfilesTable,
+} from "./profilesSchema.ts";
 import type { NoticesTable } from "./noticesSchema.ts";
-import type { UserPreferencesTable } from "./preferencesSchema.ts";
-import type { SiteCooldownsTable } from "./rateLimitsSchema.ts";
+import type { HiddenChannelsTable, UserPreferencesTable } from "./preferencesSchema.ts";
+import type { ReplicasTable } from "./healthSchema.ts";
+import type { RateLimitEventsTable, SiteCooldownsTable } from "./rateLimitsSchema.ts";
+import type { MediaEditsTable } from "./editsSchema.ts";
+import type { SaveLinksTable } from "./saveLinksSchema.ts";
+import type { SavedClipsTable } from "./savedClipsSchema.ts";
 import type { GroupMembersTable, GroupsTable } from "./groupsSchema.ts";
-import type { NotificationPrefsTable, SharePeopleTable, SharesTable } from "./sharingSchema.ts";
+import type {
+  ClipSharesTable,
+  NotificationPrefsTable,
+  SharePeopleTable,
+  SharesTable,
+} from "./sharingSchema.ts";
 import type { UploadPartsTable, UploadsTable } from "./uploadsSchema.ts";
 
 export type { ShareMode, SharesTable } from "./sharingSchema.ts";
+export type { FormatProfilesTable } from "./profilesSchema.ts";
 
 export type { PlaybackSessionEncoder, PlaybackState } from "./playbackSchema.ts";
 
@@ -124,35 +139,6 @@ type Defaulted<T> = ColumnType<T, T | undefined, T>;
 /** A JSONB column: read parsed, written as JSON text. */
 type Json<T> = ColumnType<T, string, string>;
 
-/** `format_profiles`: an admin-defined yt-dlp preset (docs/downloads.md). */
-export interface FormatProfilesTable {
-  id: Generated<string>;
-  /** The owner; null for a built-in, everyone's until a person edits or deletes it for themselves. */
-  user_id: string | null;
-  name: string;
-  format: string;
-  merge_format: string | null;
-  audio_only: Defaulted<boolean>;
-  audio_format: string | null;
-  extra_args: Defaulted<string[]>;
-  is_default: Defaulted<boolean>;
-  revision: string;
-  created_at: Created;
-  updated_at: Defaulted<Date | string>;
-}
-
-/** `hidden_profiles`: built-ins a person deleted or edited into their own, hidden from them. */
-export interface HiddenProfilesTable {
-  user_id: string;
-  profile_id: string;
-}
-
-/** `user_default_profiles`: the profile a person downloads with when they pick none. */
-export interface UserDefaultProfilesTable {
-  user_id: string;
-  profile_id: string;
-}
-
 /** `media`: one video, by extractor and id, shared by every user. */
 export interface MediaTable {
   id: Generated<string>;
@@ -206,6 +192,8 @@ export interface RenditionsTable {
   skip_segments: ColumnType<unknown, string | undefined, string>;
   /** SponsorBlock's highlight, in seconds on the file's timeline; null when it has none. */
   sponsor_highlight: ColumnType<number | null, number | null | undefined, number | null>;
+  /** When its owner's opening it last asked for a quiet SponsorBlock refresh (once an hour at most). */
+  skips_refreshed_at: Timestamp | null;
   orphaned_at: Timestamp | null;
   created_at: Created;
 }
@@ -356,6 +344,8 @@ export interface DownloadsTable {
   size_held_at: Timestamp | null;
   /** Its owner said yes to a large download: no fetch for it holds again. */
   size_ok_at: Timestamp | null;
+  /** A subscription's new video whose "New from" notice is still to go out once it settles. */
+  announce: Defaulted<boolean>;
 }
 
 /** `sources`: a playlist someone queued from a preview. */
@@ -405,7 +395,10 @@ export interface PlaylistsTable {
   user_id: string;
   name: string;
   description: string | null;
-  /** Its videos stay out of Library › Videos and Audio (docs/library.md "Hidden playlists"). */
+  /**
+   * Its videos stay out of Library › Videos and Audio (docs/library.md "Hiding from the
+   * library").
+   */
   hide_from_library: Generated<boolean>;
   created_at: Created;
   updated_at: Defaulted<Date | string>;
@@ -454,6 +447,7 @@ export interface Database extends StreamsTables {
   source_items: SourceItemsTable;
   entry_tags: EntryTagsTable;
   watch_progress: WatchProgressTable;
+  media_edits: MediaEditsTable;
   subscriptions: SubscriptionsTable;
   subscription_items: SubscriptionItemsTable;
   storage_trash: StorageTrashTable;
@@ -465,11 +459,17 @@ export interface Database extends StreamsTables {
   playlist_items: PlaylistItemsTable;
   shares: SharesTable;
   share_people: SharePeopleTable;
+  clip_shares: ClipSharesTable;
+  clip_share_people: SharePeopleTable;
+  saved_clips: SavedClipsTable;
   groups: GroupsTable;
   group_members: GroupMembersTable;
   notification_prefs: NotificationPrefsTable;
   user_preferences: UserPreferencesTable;
+  hidden_channels: HiddenChannelsTable;
   site_cooldowns: SiteCooldownsTable;
+  rate_limit_events: RateLimitEventsTable;
+  replicas: ReplicasTable;
   jobs: JobsTable;
   job_limits: JobLimitsTable;
   download_progress: DownloadProgressTable;
@@ -477,5 +477,6 @@ export interface Database extends StreamsTables {
   uploads: UploadsTable;
   upload_parts: UploadPartsTable;
   exports: ExportsTable;
+  save_links: SaveLinksTable;
   notices: NoticesTable;
 }

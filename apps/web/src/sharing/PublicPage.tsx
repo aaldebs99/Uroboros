@@ -1,16 +1,17 @@
-import type { PublicItem, PublicListItem } from "@uroboros/contract";
+import type { ClipRange, PublicItem, PublicListItem } from "@uroboros/contract";
 import { Download, Link2Off, ListVideo } from "lucide-react";
 import { useState } from "react";
 
-import { ApiError, errorText } from "@/api/client";
+import { ApiError, errorText, useInfo } from "@/api/client";
 import { usePublicItem, usePublicShare } from "@/api/public";
 import { LinkifiedText } from "@/components/LinkifiedText";
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatDuration } from "@/downloads/format";
 import { cn } from "@/lib/utils";
 
-import { WatchPlayer } from "../library/WatchPlayer";
+import { SaveButton } from "../library/SaveButton";
+import { PlayerPlaceholder, WatchPlayer } from "../library/WatchPlayer";
+import { ClipView } from "./ClipView";
 
 const nothing = () => undefined;
 
@@ -29,11 +30,9 @@ function Details({ item }: { item: PublicItem }) {
             .join(" · ")}
         </p>
         {item.fileUrl === null ? null : (
-          <Button variant="secondary" asChild>
-            <a href={item.fileUrl} download>
-              <Download aria-hidden /> Download
-            </a>
-          </Button>
+          <SaveButton variant="secondary" href={item.fileUrl}>
+            <Download aria-hidden /> Download
+          </SaveButton>
         )}
       </div>
       {item.description === null || item.description.trim() === "" ? null : (
@@ -114,16 +113,48 @@ function LinkFailed({ error }: { error: unknown }) {
  * chapters, subtitles, playback sessions and the Quality menu, for anyone and without signing in. It never says
  * who shared it.
  */
-export function PublicPage({ code }: { code: string }) {
+/**
+ * Where a video link opens: at its `?t=`, marking a clip when `&end=` comes with it and the server
+ * has clips on (docs/sharing.md#clips). A playlist's link opens each video at its start.
+ */
+function useOpening(
+  video: boolean,
+  startAt: number | null | undefined,
+  range: ClipRange | null | undefined,
+): { start: number; range: ClipRange | null } {
+  const clipsOn = useInfo().data?.clips === true;
+  if (!video) return { start: 0, range: null };
+  return { start: startAt ?? 0, range: clipsOn ? (range ?? null) : null };
+}
+
+interface PageProps {
+  code: string;
+  /** A video link's `?t=`, and its `&end=` with it: the whole video opened at a clip. */
+  startAt?: number | null;
+  range?: ClipRange | null;
+}
+
+/**
+ * A public link's page: a clip shared on its own (docs/sharing.md#clips) is its own file, nothing
+ * else of its video; anything else is its video or playlist.
+ */
+export function PublicPage(props: PageProps) {
+  const share = usePublicShare(props.code);
+  const clip = share.data?.clip ?? null;
+  if (clip !== null) return <ClipView clip={clip} />;
+  return <LinkVideos {...props} />;
+}
+
+function LinkVideos({ code, startAt, range }: PageProps) {
   const share = usePublicShare(code);
+  const opening = useOpening(share.data?.kind === "entry", startAt, range);
   const [picked, setPicked] = useState<string | null>(null);
   const items = share.data?.items ?? [];
   const currentId = picked ?? items[0]?.id ?? null;
   const item = usePublicItem(code, currentId);
   const failed = share.isError ? share.error : item.isError ? item.error : null;
   if (failed !== null) return <LinkFailed error={failed} />;
-  if (share.data === undefined)
-    return <div aria-busy="true" className="aspect-video w-full rounded-[0.75rem] bg-raised" />;
+  if (share.data === undefined) return <PlayerPlaceholder />;
   if (items.length === 0) {
     return (
       <EmptyState icon={ListVideo} title="Nothing in this playlist yet">
@@ -144,13 +175,14 @@ export function PublicPage({ code }: { code: string }) {
       >
         <article className="grid min-w-0 content-start gap-4">
           {item.data === undefined ? (
-            <div aria-busy="true" className="aspect-video w-full rounded-[0.75rem] bg-raised" />
+            <PlayerPlaceholder />
           ) : (
             <>
               <WatchPlayer
                 key={item.data.id}
                 item={item.data}
-                start={0}
+                start={opening.start}
+                range={opening.range}
                 autoPlay
                 seek={null}
                 onTime={nothing}

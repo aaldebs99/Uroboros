@@ -28,8 +28,8 @@ person's subscription is 404, admins included.
 ## Checks
 
 Each enabled subscription keeps when its next check is due (`next_check_at`). Every 5 s the leader
-queues the due ones on the `automation` queue (`src/subscriptions/due.ts`, as Djinn's scheduler
-does). It claims each with a conditional update that moves its next check on, so a pass racing
+queues the due ones on the `automation` queue (`src/subscriptions/due.ts`). It claims
+each with a conditional update that moves its next check on, so a pass racing
 another queues nothing twice, and runs missed meanwhile are skipped, never replayed. A scheduled
 check shares the `check|<id>` key with "check now", so one that falls due while another waits or
 runs is absorbed. A subscription's schedule (`CheckSchedule`, `src/subscriptions/schedule.ts`) is
@@ -173,7 +173,7 @@ those. Format profiles carry no categories, and no file is marked or cut for any
 - **Every YouTube file keeps every category's segments, and its highlight.** After a download the
   fetch asks SponsorBlock's API itself (`src/sponsorblock/client.ts`, `src/worker/fetchSegments.ts`)
   for the video's segments and highlight, by the first four hex digits of its id's SHA-256 as yt-dlp does, so SponsorBlock
-  never learns which video it was, fits them to the file's length as yt-dlp does (a start within a
+  never learns which video it was, fits the segments to the file's length as yt-dlp does (a start within a
   second of 0 is 0, an end within a second of the end is the end, and a segment SponsorBlock timed
   on a video of another length, an older cut of it, is dropped unless that is under a second, or
   under 5 s and under 5 % of the segment), and stores their "skip" action's segments on the rendition
@@ -187,19 +187,28 @@ those. Format profiles carry no categories, and no file is marked or cut for any
   isn't one) goes by the audio choice. Each segment says whether it is shown (`show`) and skipped
   (`skip`); one neither shown nor skipped is left out.
 - **The player** draws the shown ones as bands on the timeline (lighter where playback doesn't
-  jump them) and jumps over a skipped one, without a toast, when playback runs into its start
-  (`apps/web/src/library/SponsorSkip.tsx`), audio and video alike. Only playback skips: a segment
-  the viewer seeks into plays out (seeking back to a skipped one's start is how to watch it), and a
-  jump of more than 2 s between two looks counts as a seek.
+  jump them) and jumps over a skipped one when playback runs into its start
+  (`apps/web/src/library/SponsorSkip.tsx`), audio and video alike. Each jump puts a small pill in
+  the player's bottom-right corner, "Skipped sponsor Unskip" (`SkipNotice.tsx`; not a page toast).
+  The whole pill is the Unskip button, which goes back to the segment's start and plays it through,
+  and that segment isn't skipped again unless a seek lands 5 s or more before it. The pill leaves
+  after 4 s, but not while it is pointed at or focused. It rides above the control bar while that
+  shows; on a phone the center play/pause button steps aside for it meanwhile. Only playback
+  skips: a segment the viewer seeks into plays out (seeking back to a skipped one's start is how to
+  watch it), and a jump of more than 2 s between two looks counts as a seek.
 - **The highlight** (`poi_highlight`, SponsorBlock's `poi` action: one moment, the part most people
   are looking for) comes with the segments and is kept on the rendition
-  (`renditions.sponsor_highlight`, seconds). It is fitted as yt-dlp fits a point of interest, as a
-  second-long segment: a start within a second of 0 is 0, one timed on a video of another length
-  is dropped unless the lengths are within a second, and one at or past the file's end is dropped.
-  When SponsorBlock has several, the most-voted wins. Every route hands it out as
+  (`renditions.sponsor_highlight`, seconds). A start within a second of 0 is 0, and one at or
+  past the file's end is dropped. Unlike a segment (and unlike yt-dlp, which fits a point of
+  interest as a second-long segment), it is kept whatever length of video it was marked on, as the
+  SponsorBlock extension shows it: an older cut of the video can put the point a few seconds off,
+  which only lands the jump a little early or late, where a segment that far off would skip the
+  wrong part. When SponsorBlock has several, the most-voted wins. Every route hands it out as
   `sponsorHighlight`, whatever the person's setting. The player marks it on the timeline in its
   color and, while playback is short of it, offers Jump to highlight in its top corner, coming
-  and going with the controls (`apps/web/src/library/HighlightJump.tsx`).
+  and going with the controls (`apps/web/src/library/HighlightJump.tsx`). Enter does the same,
+  in the player and page-wide like its other shortcuts, except on a focused button or link (which
+  Enter presses), in a field, or while the focus is in a dialog, a menu or a list.
 - **Files cut by their own profile keep none.** A profile whose extra arguments cut or trim the file
   (`--sponsorblock-remove`, `--remove-chapters`, `--download-sections`) moves its timeline, so
   SponsorBlock's times would point at the wrong moments in it: such a file stores no segments and
@@ -215,21 +224,38 @@ request (below). A whole file also keeps `media.chapters` on its timeline.
 **Fetching them again.** The segments a download stored are SponsorBlock's at that moment, and
 people keep submitting them, most of all in a video's first days, just when a subscription fetches
 it. The owner of an entry whose file keeps segments (a YouTube file, video or audio, whose extra
-arguments don't move its timeline; the item's `sponsorSegmentsRefetchable`) has a Refetch
-SponsorBlock segments button on its item page: `POST /api/library/{id}/skip-segments/refetch`
+arguments don't move its timeline; the item's `sponsorSegmentsRefetchable`) has Refresh
+SponsorBlock segments in its item page's ⋮ menu: `POST /api/library/{id}/skip-segments/refetch`
 (202; 404 for anyone else's entry, a shared one included; 409 when there is nothing to fetch)
 queues a `skips` job on the `probe` queue, one per entry at a time (key `skips:<entryId>`, one
 attempt). The job (`src/worker/refetchSkips.ts`) finds the video from the latest download that made
 the file (`src/library/skipRefetch.ts`), asks SponsorBlock again (`src/sponsorblock/client.ts`, no
 yt-dlp run and no request to YouTube), and puts every category's segments and the highlight on the
 rendition, for everyone whose entry it is. A failed lookup keeps what the file had. Either way a `skips`
-event on the live stream tells the person who asked what came of it, counting the segments their
-own setting shows or skips (not the highlight): the web app fetches the entry again and toasts the
-segments found, none yet, or the failure.
+event on the live stream tells the person who asked what came of it: `found`, the segments their
+own setting shows or skips, `total`, all SponsorBlock has in any category, and whether the file has
+a `highlight`. The web app fetches the entry again and toasts the segments found (and the
+highlight), or, when it found none, whether SponsorBlock has no segments for the video at all
+(with the highlight said when there is one) or only ones in categories they neither show nor skip
+(pointing at Settings › SponsorBlock), or the failure. A replica of the release before sends only
+the count, which reads as no segments at all.
+
+Opening such a video refreshes its segments quietly too: the item page posts
+`POST /api/library/{id}/skip-segments/refresh` (the owner's own entry, 404 for anyone else's),
+which queues a quiet `skips` job (key `skips-quiet:<entryId>`, apart from Refetch's, so a Refetch
+asked meanwhile still runs and says how it went) and answers 202, or 204 when the file's segments
+can't be fetched or one was asked for in the last hour. The hour is per file
+(`renditions.skips_refreshed_at`), claimed by the request that queues the job, so pages opening
+together queue one (`requestQuietRefresh`, `src/library/skipRefetch.ts`). The job puts what it
+finds on the file as Refetch does, but its `skips` event goes out only when the segments or the
+highlight changed, marked `quiet`: the page fetches the entry again and shows no toast. A failure
+is only logged.
 
 To save a file to a device without the segments its person skips, the item page's Save offers a
 copy re-encoded without them, cut exactly and in sync
-([transcoding.md](transcoding.md#saving-without-sponsorblock-segments)).
+([transcoding.md](transcoding.md#saving-without-sponsorblock-segments)). A clip picked in the player
+([sharing.md](sharing.md#clips)) keeps everything in its range, the segments in it too: it is cut
+by its range alone, and plays as it was cut.
 
 Exact cuts in the stored file need a re-encode too: extra arguments `--sponsorblock-remove=…
 --force-keyframes-at-cuts` do that, with ffmpeg's default encoder for the container, slowly and at
@@ -246,9 +272,18 @@ been dispatched yet, and leaves its library entries in the library as ordinary e
 
 Through `sendNotice` ([push.md](push.md)): each notice is filed in the person's notification list
 and pushed through the `notify` queue, whose consumer (`src/worker/notify.ts`) drops it while push
-is off. A check that queued at least one video outside a backfill sends "N new videos from
-<subscription>" (one: "New from <subscription>") with the first three titles, opening the
-subscription's page; a newer one replaces it (tag `subscription-<id>`). The third failed check in a
+is off. With auto-download on, each new video a check queues outside a backfill is announced
+once it is in the library: "New from <subscription>" with the video's title, opening the video
+(its own tag, `subscription-video-<downloadId>`, so each stays on a device). A video already stored
+for someone else is in the library at once, so it is announced at the check; the rest are
+announced when their fetch settles (`noticeSettled`, `src/worker/settledNotices.ts`), and one whose
+download fails for good says so, opening Downloads. The check marks such a download `announce`,
+and whoever first sees it settled clears the mark and sends the notice
+(`src/subscriptions/videoNotices.ts`), so it goes out once; a video picked by hand from the
+subscription's page is not marked. With auto-download off, a check that left at least one video
+`new` sends "N new videos from <subscription>" (one: "New from <subscription>") with the first
+three titles, opening the subscription's page, where they are picked; a newer one replaces it (tag
+`subscription-<id>`). The third failed check in a
 row sends "<subscription>: checks are failing" at high urgency, once per failing streak. Each
 subscription can turn its pushes off; its notices still reach the list.
 
@@ -261,8 +296,8 @@ brought, in that person's library:
 - **Remove watched after D days**, counted from `watch_progress.watched_at`, the moment the video
   first counted as watched (unwatching clears it).
 
-An entry marked **Keep** (`PUT /api/library/{id}/kept`; a switch on the item page of an entry from
-a subscription) neither counts toward N nor goes, and neither does one in one of its owner's
+An entry marked **Keep** (`PUT /api/library/{id}/kept`; in the item page's ⋮ menu on an entry from
+a subscription that has retention) neither counts toward N nor goes, and neither does one in one of its owner's
 playlists or shared on its own ([sharing.md](sharing.md)); one reached only through a shared
 YouTube playlist still counts. Removing means deleting the library entry (its
 tags go with it); the video stays in the seen set, so it is not downloaded again, and its file is

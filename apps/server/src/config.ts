@@ -4,6 +4,7 @@ import { z } from "zod";
 import { authEnvProblems, authEnvSchema, toAuthConfig, type AuthConfig } from "./auth/config.ts";
 import { DEFAULT_ALLOWED_HOSTS } from "./push/endpoint.ts";
 import { vapidPairProblem } from "./push/keys.ts";
+import { secretsKeyFrom } from "./secrets/key.ts";
 import {
   storageEnvProblems,
   storageEnvSchema,
@@ -41,8 +42,8 @@ export interface Config {
   /** The job consumers' settings (probe, download, notify): yt-dlp, scratch space, concurrency. */
   worker: WorkerSettings;
   /**
-   * `UROBOROS_SECRETS_KEY`, the 32-byte key saved site logins are sealed with
-   * (`src/secrets/seal.ts`); null leaves saving logins off.
+   * The 32-byte key saved site logins are sealed with (`src/secrets/seal.ts`), made from the
+   * `UROBOROS_SECRETS_KEY` passphrase (`src/secrets/key.ts`); null leaves saving logins off.
    */
   secretsKey: Buffer | null;
   /**
@@ -50,6 +51,12 @@ export interface Config {
    * docs/mcp.md), read at start. Off, `/api/mcp` answers 404 and no token can be made for MCP.
    */
   mcpEnabled: boolean;
+  /**
+   * Whether people can make clips of their videos, to save or share (`UROBOROS_CLIPS_ENABLED`, on
+   * unless false; docs/sharing.md#clips), read at start. Off, new clips and clip shares are refused
+   * and clip links stop working; copies already made still save.
+   */
+  clipsEnabled: boolean;
 }
 
 /** What the manual migrate command needs: the database and where the SQL files are. */
@@ -87,6 +94,8 @@ export interface WorkerSettings {
     hwaccel: "none" | "nvenc" | "vaapi";
     /** The VA-API render node (`UROBOROS_TRANSCODE_VAAPI_DEVICE`). */
     vaapiDevice: string;
+    /** The tallest encode, on the short side (`UROBOROS_TRANSCODE_MAX_HEIGHT`, a rung). */
+    maxShort: number;
   };
   /**
    * Whether videos get hover preview clips (`UROBOROS_GENERATE_PREVIEWS`, on by default): off, none
@@ -107,7 +116,7 @@ const DEFAULT_SUBTITLE_LANGS = "en.*";
 const DEFAULT_BIND = "127.0.0.1:18081";
 const DEFAULT_SHUTDOWN_GRACE_MS = 20_000;
 const DEFAULT_BODY_LIMIT_BYTES = 64 * 1024;
-/** Djinn's default: wait for the database as long as it takes. */
+/** Wait for the database as long as it takes. */
 const DEFAULT_DB_STARTUP_GRACE_SECS = 0;
 
 const bindSchema = z.string().transform((value, ctx) => {
@@ -233,6 +242,9 @@ const workerEnvSchema = z.object({
       .transform(Number)
       .prefault("4"),
   ),
+  UROBOROS_CLIPS_ENABLED: unsetIfEmpty(
+    z.enum(["true", "false"], { error: "UROBOROS_CLIPS_ENABLED must be true or false" }).optional(),
+  ),
   UROBOROS_TRANSCODE_CONCURRENCY: unsetIfEmpty(
     z
       .string()
@@ -253,16 +265,24 @@ const workerEnvSchema = z.object({
       .regex(/^\//, "UROBOROS_TRANSCODE_VAAPI_DEVICE must be an absolute path (a render node)")
       .prefault("/dev/dri/renderD128"),
   ),
+  UROBOROS_TRANSCODE_MAX_HEIGHT: unsetIfEmpty(
+    z
+      .enum(["2160", "1440", "1080", "720", "480", "360"], {
+        error: "UROBOROS_TRANSCODE_MAX_HEIGHT must be 2160, 1440, 1080, 720, 480 or 360",
+      })
+      .transform(Number)
+      .prefault("2160"),
+  ),
 });
 
-/** 32 random bytes in standard base64, as `openssl rand -base64 32` prints them. */
+/** Any passphrase of 8 or more characters, made into the 32-byte key by `secretsKeyFrom`. */
 const secretsKey = z
   .string()
-  .regex(
-    /^[A-Za-z0-9+/]{43}=$/,
-    "UROBOROS_SECRETS_KEY must be 32 random bytes in base64 (openssl rand -base64 32)",
+  .min(
+    8,
+    "UROBOROS_SECRETS_KEY must be at least 8 characters (openssl rand -hex 32 makes a strong one)",
   )
-  .transform((value) => Buffer.from(value, "base64"))
+  .transform(secretsKeyFrom)
   .optional();
 
 const configSchema = z
@@ -391,12 +411,14 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
         concurrency: e.UROBOROS_TRANSCODE_CONCURRENCY,
         hwaccel: e.UROBOROS_TRANSCODE_HWACCEL,
         vaapiDevice: e.UROBOROS_TRANSCODE_VAAPI_DEVICE,
+        maxShort: e.UROBOROS_TRANSCODE_MAX_HEIGHT,
       },
       generatePreviews: e.UROBOROS_GENERATE_PREVIEWS !== "false",
       previewMethod: e.UROBOROS_PREVIEW_METHOD,
     },
     secretsKey: e.UROBOROS_SECRETS_KEY ?? null,
     mcpEnabled: e.UROBOROS_MCP_ENABLED !== "false",
+    clipsEnabled: e.UROBOROS_CLIPS_ENABLED !== "false",
   };
 }
 

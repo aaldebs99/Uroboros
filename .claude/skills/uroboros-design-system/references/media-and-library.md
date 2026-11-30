@@ -91,13 +91,25 @@ A bare tile with no card: the thumbnail, and the details under it beside a chann
 - Under the player: the title (20/700), the channel row with the actions, the clamped
   description, tags, the playlists it is in, and chapters.
 - The actions: Watched, Keep on a subscription's entry, then a row of
-  [icon buttons](actions-and-forms.md#icon-buttons) each named in a tooltip (Edit details on an
-  upload, Save, Save to playlist, Share, Remove, the last one tonal danger; `gap-4`, `md:gap-2`),
-  and Open on the site.
+  [icon buttons](actions-and-forms.md#icon-buttons) each named in a tooltip (Clip, Save, Save to
+  playlist, Share; `gap-4`, `md:gap-2`), and the ⋮ menu, whose rows include Edit details on any
+  video of the person's own, Open on the site and, last in a group of its own, Remove in danger
+  text (it asks first).
+- Edit details (from the ⋮ menu) on an upload of the person's: title, description, creator and thumbnail, for
+  everyone. On any other video of theirs (their own details, docs/library.md#your-own-details): a
+  muted line saying only they see them, title, description and a free `ComboboxField` Channel
+  suggesting their channels, no thumbnail. While their own show, each changed field's help says
+  "On the site: …" ("From the uploader: …" on an upload), and the footer leads with a quiet
+  **Reset to the site's details** (`mr-auto`, the footer wraps on a phone) before Cancel and Save,
+  which asks first in a confirmation whose Reset is danger text.
 - The description's http(s) URLs are accent links opening in a new tab (`LinkifiedText`); nothing
   else in it becomes markup. Playlist descriptions and a public link's do the same.
-- The player has no `title` (it is `aria-label`led, so no tooltip hangs over the picture) and no
-  focus ring of its own: it takes the focus for its shortcuts, and its controls keep theirs.
+- The player has no `title` attribute (it is `aria-label`led, so no tooltip hangs over the
+  picture) and no focus ring of its own: it takes the focus for its shortcuts, and its controls
+  keep theirs.
+- What the player says about itself goes over the picture, never in a page toast: a small
+  `bg-overlay` pill, as Jump to highlight (top right) and the skip notice (bottom right, the whole
+  pill its Unskip button, `SkipNotice`) are, riding above the control bar while it shows.
 - The columns follow the page's width (`@container`, two columns from `@6xl`); on a narrower page
   the suggestions stack under the details.
 - The suggestions are "From your library" rows, one per row however wide the column (beside the
@@ -120,12 +132,31 @@ custom properties (accent, radius, font) and, for the timeline only, `library/pl
   color comes from data rather than a token: the viewer's own (Settings › SponsorBlock), the
   SponsorBlock extension's until they choose (`DEFAULT_SPONSORBLOCK_COLORS` in the contract), set
   on the skin as `--uro-sb-<category>`.
+- **The video's title** over the picture's top left: the skin's own line (`.media-title`, filled
+  from `VideoPlayer`'s `title`), white over a shade from the top, one line ending in an ellipsis,
+  coming and going with the controls, fullscreen too. It sits under our corner overlays
+  (`player.css`): it stops short of Jump to highlight while that shows, gives the corner to the
+  Stats panel while it is open, and has a clip's label just under it.
 - **Jump to highlight** (`HighlightJump.tsx`): while playback is short of the highlight, a
   `bg-overlay` pill in the player's top-right corner, 44px tall (36px from `md`), a `Sparkles`
   icon in the highlight's color beside the label. It comes and goes with the controls and keeps
   the skin's gestures off its press.
 - Under the timeline, play, volume and the time sit at the left; captions, settings, cast,
   picture-in-picture and fullscreen sit at the right.
+- **Clip** (with clips on): an icon button in the watch page's row under the title, before Save
+  (`ItemActions.tsx`; `Scissors`, `aria-pressed`, `bg-accent text-primary` while on). A picked clip
+  is a white band over the timeline (`ClipControls.tsx`, in the slot the patch adds), as thick as
+  the bar, between two accent handles that are `role="slider"` above the thumb (2.75rem hit areas
+  below `md`, 1.5rem from it, the 3px focus ring); a `bg-overlay` pill under the title in the
+  top-left corner says its range and length, coming and going with the controls. A range a link
+  opens at is the band alone. With a clip picked, Save's menu starts with "This clip
+  (1:02–1:30)", and the Share dialog opens on a radio group (Only the clip, The whole video opened
+  at it) with a help line under each choice (`components/ui/radio.tsx`). On the person's own video,
+  a **Save clip** icon button (`BookmarkPlus`) sits beside the pressed Clip; it reports in a toast
+  ("Saved to Clips." or "Already in Clips.", with View). A saved clip played on its own fills the
+  timeline (0:00 to its length), its name over the picture and "Clip 1:02–1:30" muted under the
+  video's title; **Show full video** (the icon buttons' fill, labeled, with `Film`) stands where
+  Clip was.
 - The settings menu's **Quality** submenu is ours (`library/QualityMenu.tsx`, in the slot the
   patch adds): Original, then the rungs a video offers, in the skin's own menu classes
   (`playerSkin.test.ts` checks they exist). Under the player, one muted 12px line says how it plays
@@ -173,6 +204,19 @@ A video tile that looks like a stack, with a count on the thumbnail:
 - Two layers peek above the thumbnail: 12px and 6px tall, inset, `bg-raised` at 60% and 85%.
 - A count badge at the bottom right (`bg-overlay`, a `ListVideo` icon and "14 videos").
 - Below: the title, "Channel · Playlist" muted, and a "View full playlist" link.
+
+## Clip tile
+
+Library › Clips (`library/ClipsPage.tsx`): a saved clip as a video tile, playing the clip on its
+own.
+
+- The video's thumbnail, its badge the clip's length with a `Scissors` icon (`0:28`), not the
+  video's.
+- Below: the avatar, the clip's own name (else the video's title), the video's title as a muted line
+  when the clip has a name of its own, then "1:02–1:30 · Channel" muted.
+- ⋮ holds Rename (a dialog with one outlined Name field, its help saying empty uses the video's
+  title) and Remove, which asks first.
+- None yet: `EmptyState` with `Scissors`, "No clips yet." and how a clip gets there.
 
 ## Download progress
 

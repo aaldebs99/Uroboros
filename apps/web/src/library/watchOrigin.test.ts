@@ -56,6 +56,7 @@ describe("placeName", () => {
     ["/library/channels/yt%3AUC123", "Channel"],
     ["/library/playlists", "Playlists"],
     ["/library/playlists/0190a3f2-7c1e-7000-8000-000000000300", "Playlist"],
+    ["/library/clips", "Clips"],
     ["/subscriptions", "Subscriptions"],
     ["/subscriptions/new", "New subscription"],
     ["/subscriptions/0190a3f2-7c1e-7000-8000-000000000400", "Subscription"],

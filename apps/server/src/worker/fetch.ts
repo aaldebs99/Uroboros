@@ -5,7 +5,7 @@ import { dispatchFor } from "../downloads/dispatch.ts";
 import { RequeueError, UnrecoverableError } from "../jobs/errors.ts";
 import { StorageError, toDownloadError, type DownloadFailure } from "../downloads/errors.ts";
 import { publishDownloadEvents } from "../downloads/events.ts";
-import { noticeFinishedRequests } from "../downloads/requestNotices.ts";
+import { noticeSettled } from "./settledNotices.ts";
 import { ytdlpArgsFor } from "../downloads/profiles.ts";
 import type { FetchJob } from "../downloads/queues.ts";
 import { loginsForFetch } from "../siteLogins/forJobs.ts";
@@ -133,7 +133,7 @@ export async function settleDone(
   if (settled === null) return false;
   await publishAll(deps, settled);
   await dispatchUsers(deps, settled);
-  await noticeFinishedRequests(
+  await noticeSettled(
     deps,
     settled.map((r) => r.id),
   );
@@ -304,7 +304,7 @@ async function recordFailure(
   await publishAll(deps, rows);
   if (final) {
     await dispatchUsers(deps, rows);
-    await noticeFinishedRequests(
+    await noticeSettled(
       deps,
       rows.map((r) => r.id),
     );
@@ -356,23 +356,17 @@ async function downloadAndSettle(
       onProgress: progress,
       onSize,
     });
-  const { result, subtitles, heldUntil } = await runWithSubtitles(
-    deps,
-    data.url,
-    run,
-    profileArgs,
-    signal,
-  );
+  const outcome = await runWithSubtitles(deps, data, run, profileArgs, signal);
   // Held for its size even when yt-dlp got to the end before the stop reached it.
   if (signal.reason instanceof TooLarge) throw signal.reason;
-  const file = result.files[0];
+  const file = outcome.result.files[0];
   if (file === undefined) throw new StorageError("yt-dlp finished without a file");
   progress({ phase: "storing" });
   const rendition = await store(deps, data, file);
   if (!(await settleDone(deps, data, rendition))) {
     throw new StorageError("the rendition was not recorded");
   }
-  await afterAnswered(deps, data, rendition, subtitles, heldUntil);
+  await afterAnswered(deps, data, rendition, outcome);
 }
 
 /** Downloads one video in one profile revision and settles everyone waiting on it. */

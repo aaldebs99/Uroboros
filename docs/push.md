@@ -4,8 +4,7 @@ Uroboros is an installable web app (a PWA), and it can push native notifications
 and phones a person turns them on for, through Web Push. This step builds the framework: the
 manifest and icons, the service worker, the devices and their Settings section, the key, and the
 sender. What gets pushed comes with the features that have news (a download that finished or
-failed, a subscription that found something); each sends through the same `Pusher`. The design is
-taken from Djinn's (`docs/design/push.md` there), ported in behaviour rather than code.
+failed, a subscription that found something); each sends through the same `Pusher`.
 
 ## The installable app
 
@@ -13,7 +12,9 @@ taken from Djinn's (`docs/design/push.md` there), ported in behaviour rather tha
 serves the same manifest as a build (iOS reads it when the icon is added to the Home Screen). Its
 `id`, `start_url` and `scope` are `/`, it opens `standalone`, and its theme and background color
 is the shell's dark sidebar token (`#010611`, the `.dark` `--sidebar` in `index.css`), also in the
-`theme-color` meta.
+`theme-color` meta. In the installed iPhone app, Save hands the file to Safari rather than
+following a link to it, which iOS would show in place of the app with no way back
+([downloads.md](downloads.md#saving-a-file)).
 
 The icons are generated from `assets/logos/uroboros-transparent.svg`, the one source of truth.
 `mise run icons` copies it to `apps/web/public/uroboros.svg` (the favicon) and runs a pinned
@@ -82,8 +83,10 @@ download.
 - **The table.** `notices` holds the kind (`downloads`, `shares`, `subscriptions` or `groups`), the
   push's title, body and path, its tag, when, and when it was read. A newer notice with the same
   tag replaces the older one, comes to the top and is unread again (a request's "Ready" replacing
-  its progress, the latest "N new videos"); an untagged one never replaces anything. The leader's
-  sweeper drops notices after 30 days.
+  its progress, the latest "N new videos"); an untagged one never replaces anything. A notice
+  told once (a download, link or download's subtitles waiting out a site's rate limit, never pushed;
+  [downloads.md](downloads.md#rate-limits)) is filed only if its tag isn't there yet, and never
+  replaces anything. The leader's sweeper drops notices after 30 days.
 - **The routes.** `GET /api/notices` answers the newest 50 and the unread count. `POST
   /api/notices/read` with `upTo`, the newest one the person saw, marks those created at or before
   it read, so one that arrived while the panel was open stays unread. `DELETE /api/notices` clears
@@ -113,8 +116,7 @@ download.
 ## How a push is sent
 
 Encryption (RFC 8291, `aes128gcm`) and the VAPID signature (RFC 8292) come from the `web-push`
-package, which runs on Node's crypto. Djinn hand-rolled both only because its cargo-deny policy
-banned OpenSSL; nothing like that applies here. The request itself is ours
+package, which runs on Node's crypto. The request itself is ours
 (`apps/server/src/push/sender.ts`): `web-push`'s `generateRequestDetails` builds the body and
 headers and `fetch` posts them, so redirects are never followed and one time limit (15 s) covers
 the whole exchange.
@@ -211,7 +213,7 @@ unasked), so its Turn on is that tap. A browser tab never shows it, nor does a w
 push the player down) or Settings › Notifications (its own button offers the same). Turning
 notifications on in Settings meanwhile settles the permission, and the banner goes.
 
-Not here yet, and deliberately: Djinn's presence reporting (pushing only when no copy of the app is
+Not here yet, and deliberately: presence reporting (pushing only when no copy of the app is
 on screen), which matters for chat replies and not for downloads.
 
 ## Setting it up

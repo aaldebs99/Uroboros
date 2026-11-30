@@ -8,6 +8,7 @@ import {
   inSettings,
   inShared,
   LIBRARY_VIEWS,
+  libraryViews,
   NAV_ITEMS,
   SETTINGS_VIEWS,
   SHARED_VIEWS,
@@ -47,16 +48,21 @@ export function SidebarNav({
   const info = useInfo();
   return (
     <div className="flex h-full flex-col">
+      {/* Its rows never shrink to fit (flex items do by default): a short screen scrolls it. */}
       <nav
         aria-label="Primary"
-        className={cn("flex flex-1 flex-col overflow-y-auto pt-2", mini ? "px-1" : "px-3")}
+        className={cn(
+          "flex flex-1 flex-col overflow-y-auto pt-2 *:shrink-0",
+          mini ? "px-1" : "px-3",
+        )}
       >
         {NAV_ITEMS.map((item) => {
           const section = SECTIONS[item.to];
-          return section === undefined ? (
-            <NavLink key={item.to} item={item} mini={mini} />
-          ) : (
-            <SectionLinks key={item.to} item={item} section={section} mini={mini} />
+          if (section === undefined) return <NavLink key={item.to} item={item} mini={mini} />;
+          // The library's Clips view only while the server has clips on.
+          const views = item.to === "/" ? libraryViews(info.data?.clips === true) : section.views;
+          return (
+            <SectionLinks key={item.to} item={item} section={{ ...section, views }} mini={mini} />
           );
         })}
         {isAdmin ? (

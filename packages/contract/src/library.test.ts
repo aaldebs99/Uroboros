@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LibraryPage, TagsBody } from "./index.ts";
+import { EntryDetailsBody, LibraryEntry, LibraryItem, LibraryPage, TagsBody } from "./index.ts";
 
 describe("library contract", () => {
   it("normalizes tags and limits them", () => {
@@ -11,10 +11,54 @@ describe("library contract", () => {
     expect(() => TagsBody.parse({ tags: ["   "] })).toThrow();
   });
 
+  it("takes only the details that change, each as an upload's", () => {
+    expect(EntryDetailsBody.parse({})).toEqual({});
+    expect(EntryDetailsBody.parse({ creator: " Me " })).toEqual({ creator: "Me" });
+    expect(EntryDetailsBody.parse({ description: "  " })).toEqual({ description: null });
+    expect(EntryDetailsBody.parse({ title: "T", description: null, creator: "C" })).toEqual({
+      title: "T",
+      description: null,
+      creator: "C",
+    });
+    expect(() => EntryDetailsBody.parse({ title: " " })).toThrow();
+    expect(() => EntryDetailsBody.parse({ title: "x".repeat(201) })).toThrow();
+  });
+
+  it("reads an item from an older server as nobody's own details, and not editable for oneself", () => {
+    const fields = LibraryItem.pick({ personalEditable: true, edited: true, original: true });
+    expect(fields.parse({})).toEqual({ personalEditable: false, edited: false, original: null });
+  });
+
   it("parses a page", () => {
     expect(LibraryPage.parse({ entries: [], nextCursor: null })).toEqual({
       entries: [],
       nextCursor: null,
     });
+  });
+
+  it("reads an entry from a replica that doesn't say whether its subscription has retention as having it", () => {
+    const entry = {
+      id: "0190a3f2-7c1e-7000-8000-000000000001",
+      mediaId: "0190a3f2-7c1e-7000-8000-000000000002",
+      title: "Big Buck Bunny",
+      channel: "Blender",
+      uploadDate: null,
+      duration: null,
+      thumbnailUrl: null,
+      previewUrl: null,
+      hasVideo: true,
+      profileName: null,
+      origin: "download",
+      sizeBytes: 1,
+      container: "mp4",
+      addedAt: "2026-11-26T00:00:00.000Z",
+      progress: null,
+      tags: [],
+      kept: false,
+      subscription: { id: "0190a3f2-7c1e-7000-8000-0000000000aa", title: "Blender" },
+      channelKey: null,
+    };
+    // Keep shows, as it did before replicas said.
+    expect(LibraryEntry.parse(entry).subscription?.hasRetention).toBe(true);
   });
 });

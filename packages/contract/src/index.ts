@@ -13,6 +13,17 @@ export {
 } from "./push.ts";
 export { LOGIN_SITES, LoginSite, SiteLoginBody, SiteLogins, SiteLoginView } from "./siteLogins.ts";
 export { DependencyName, Info, Liveness, Readiness, ReadinessStatus } from "./system.ts";
+export { CancelledBatch, DownloadBatch } from "./downloadBatches.ts";
+export {
+  AdminHealth,
+  CooldownScope,
+  RateLimitEvent,
+  RateLimitSource,
+  Replica,
+  ReplicaCheck,
+  ReplicaStatus,
+  SiteCooldown,
+} from "./health.ts";
 export {
   AdminUser,
   AdminUserPatch,
@@ -60,21 +71,26 @@ export {
   SPONSORBLOCK_CATEGORIES,
   SponsorSegment,
   SponsorBlockCategory,
+  VideoCodec,
   WatchProgress,
   YOUTUBE_SEARCH_RESULTS,
 } from "./downloads.ts";
 export {
   Chapter,
+  ChannelHiddenBody,
   ChannelSummary,
   EntryRef,
   LIBRARY_PAGE_SIZE,
   LibraryItem,
+  OriginalDetails,
   LibraryKind,
   LibraryPage,
   LibraryPageEntry,
   LibrarySort,
   MAX_TAGS,
   ProgressBody,
+  SaveLink,
+  SaveLinkBody,
   SEARCH_MAX_CHARS,
   SEARCH_MAX_TERMS,
   SEARCH_MIN_CHARS,
@@ -161,6 +177,22 @@ export {
   UploadState,
 } from "./uploads.ts";
 export { Export, ExportState } from "./exports.ts";
+export {
+  answersClip,
+  CLIP_END_SLACK,
+  CLIP_MIN_SECONDS,
+  ClipRange,
+  ExportBody,
+  roundClip,
+} from "./clips.ts";
+export { ClipItem } from "./clipItem.ts";
+export {
+  CLIP_NAME_CHARS,
+  RenameClipBody,
+  SavedClip,
+  SaveClipAnswer,
+  SaveClipBody,
+} from "./savedClips.ts";
 export { MarkNoticesReadBody, Notice, NoticeKind, NoticeList } from "./notices.ts";
 export {
   DEFAULT_SPONSORBLOCK,

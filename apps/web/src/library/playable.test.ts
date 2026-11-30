@@ -124,7 +124,7 @@ describe("hasNativeHls", () => {
     expect(hasNativeHls(claimsHls())).toBe(true);
   });
 
-  it("leaves HLS to Video.js's engine where MSE is, though the browser claims HLS (Chrome, Android)", () => {
+  it("leaves HLS to hls.js where MSE is, though the browser claims HLS (Chrome, Android)", () => {
     vi.stubGlobal("MediaSource", { isTypeSupported: () => true });
     expect(hasNativeHls(claimsHls())).toBe(false);
   });

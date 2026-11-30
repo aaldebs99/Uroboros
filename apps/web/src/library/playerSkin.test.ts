@@ -56,6 +56,51 @@ describe("player.css against the Neutral video skin", () => {
     expect(missing).toEqual([]);
   });
 
+  // Captions are turned on and off from the settings menu's Captions submenu alone, so the control
+  // bar has no button of its own for them.
+  it("hides the skin's own captions button", () => {
+    expect(ourCss).toMatch(
+      /\.uro-player \.video-controls-captions-button \{\s*display: none;\s*\}/,
+    );
+  });
+
+  // On phones the player runs edge to edge (WatchPlayer), so its corners are square there: the
+  // skin rounds itself through this variable, which a rename would quietly bring back.
+  /** Our phone-only rules for the player: the body of `@media (width < 48rem) { .uro-player { … } }`. */
+  const phoneRules = () =>
+    /@media \(width < 48rem\) \{\s*\.uro-player \{([^}]*)\}\s*\}/.exec(ourCss)?.[1] ?? "";
+
+  it("squares the player's corners below md, through the variable the skin rounds it with", () => {
+    expect(skinCss).toMatch(
+      /\.media-container[^{]*\{[^}]*border-radius: var\(--media-video-border-radius\)/,
+    );
+    expect(phoneRules()).toMatch(/--media-video-border-radius: 0;/);
+  });
+
+  // On phones a play/pause button sits over the middle of the picture, coming and going with the
+  // controls: the skin's own center play button, which it hides once playback starts through these
+  // two variables.
+  it("keeps the skin's center play button once playing, below md", () => {
+    expect(skinCss).toMatch(
+      /\.video-controls-center-play\[data-started\][^{]*\{[^}]*pointer-events: var\(--media-center-play-started-pointer-events, none\)[^}]*opacity: var\(--media-center-play-started-opacity, 0\)/,
+    );
+    expect(phoneRules()).toMatch(/--media-center-play-started-opacity: 1;/);
+    expect(phoneRules()).toMatch(/--media-center-play-started-pointer-events: auto;/);
+  });
+
+  // The title over the picture is the skin's own (its top-left line over a shade, coming and going
+  // with the controls), filled from the player's `title`. An upgrade that dropped it would quietly
+  // take the title away.
+  it.each(["dev", "default"] as const)(
+    "still draws its own title, which the player's title fills (%s build)",
+    (build) => {
+      const skin = skinFile(build, "neutral-video/skin.js");
+      expect(skin).toContain('import { Title } from "../shared/components/display/title.js";');
+      expect(skin).toContain("jsx(Title, {})");
+      expect(skinCss).toMatch(/\.media-title \{[^}]*position: absolute;/);
+    },
+  );
+
   // QualityMenu dresses itself in the skin's menu classes, so it looks like the skin's own.
   it("dresses the Quality menu only in class names the shipped skin still has", () => {
     const used = [...new Set(qualityMenu.match(/media-[a-z-]+/g) ?? [])];
@@ -66,6 +111,15 @@ describe("player.css against the Neutral video skin", () => {
 
 describe("patches/@videojs__react.patch", () => {
   // pnpm applies it on install (patchedDependencies); this proves the installed skin has it.
+  it.each(["dev", "default"] as const)(
+    "exposes the player's extension registrar, through which a saved clip windows the timeline (%s build)",
+    (build) => {
+      expect(presetFile(build, "extensions.js")).toContain(
+        'export { useExtensionRegistrar } from "../../player/context.js";',
+      );
+    },
+  );
+
   it.each(["dev", "default"] as const)(
     "opens the volume slider as soon as the pointer reaches the mute button (%s build)",
     (build) => {
@@ -154,7 +208,31 @@ describe("patches/@videojs__react.patch", () => {
       // highlight ("point:…") aren't. The id's second part, the category, picks the color.
       expect(slider).toContain('"data-skips": marker.cue.id.startsWith("skip:") ? "" : void 0');
       expect(slider).toContain('"data-category": marker.cue.id.split(":")[1]');
-      expect(slider).toMatch(/children: \[\s*t4,\s*uroSkipMarkers,\s*t5,\s*t11\s*\]/);
+      expect(slider).toMatch(
+        /children: \[\s*t4,\s*uroSkipMarkers,\s*uroTimeSliderSlot,\s*t5,\s*t11\s*\]/,
+      );
+    },
+  );
+
+  it.each(["dev", "default"] as const)(
+    "makes the time slider slot, empty by default (%s build)",
+    (build) => {
+      expect(presetFile(build, "time-slider-slot.js")).toMatch(
+        /const TimeSliderSlot = createContext\(null\);[\s\S]*export \{ TimeSliderSlot \}/,
+      );
+    },
+  );
+
+  it.each(["dev", "default"] as const)(
+    "draws what the time slider slot holds over the SponsorBlock marks, under the thumb (%s build)",
+    (build) => {
+      const slider = timeSlider(build);
+      expect(slider).toContain(
+        'import { TimeSliderSlot } from "../../../../../presets/video/time-slider-slot.js";',
+      );
+      expect(slider).toMatch(
+        /function TimeSliderSlotOutlet\(\) \{\s*return useContext\(TimeSliderSlot\);/,
+      );
     },
   );
 });

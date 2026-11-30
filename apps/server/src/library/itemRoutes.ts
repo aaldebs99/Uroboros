@@ -26,10 +26,11 @@ import type { StorageConfig } from "../storage/config.ts";
 import type { MediaStore } from "../storage/index.ts";
 import { extname } from "node:path";
 import { editDetails, replaceThumbnail } from "./details.ts";
+import { resetOwnDetails } from "./ownDetails.ts";
 import { getItem } from "./item.ts";
 import { setKept } from "./kept.ts";
 import { saveProgress, setWatched } from "./progress.ts";
-import { requestSkipsRefetch } from "./skipRefetch.ts";
+import { requestQuietRefresh, requestSkipsRefetch } from "./skipRefetch.ts";
 import { replaceTags } from "./tags.ts";
 
 const json = <S extends z.ZodType>(schema: S, description: string) => ({
@@ -144,16 +145,43 @@ const refetchSkipsRoute = createRoute({
   },
 });
 
+const refreshSkipsRoute = createRoute({
+  method: "post",
+  path: "/api/library/{id}/skip-segments/refresh",
+  tags: ["library"],
+  summary:
+    "Refresh the video's SponsorBlock segments quietly as its page opens (at most once an hour per file)",
+  request: { params: z.object({ id }) },
+  responses: {
+    202: { description: "Queued; a quiet `skips` live event follows only if something changed" },
+    204: { description: "Not due, or the video has no segments to fetch: nothing queued" },
+    404: error("No such entry of the caller's own"),
+  },
+});
+
 const detailsRoute = createRoute({
   method: "patch",
   path: "/api/library/{id}/details",
   tags: ["library"],
-  summary: "Change an uploaded video's title, description and creator (its uploader only)",
+  summary:
+    "Change the video's title, description and channel (creator), each only when given: for everyone on the caller's own upload, for the caller alone on any other video of theirs",
   request: { params: z.object({ id }), ...body(EntryDetailsBody) },
   responses: {
     200: json(LibraryItem, "The item as it is now"),
     400: error("A blank title or creator, or one too long"),
-    403: error("A downloaded video, or someone else's upload"),
+    404: error("Not the caller's entry"),
+  },
+});
+
+const detailsResetRoute = createRoute({
+  method: "delete",
+  path: "/api/library/{id}/details",
+  tags: ["library"],
+  summary:
+    "Drop the caller's own title, description and channel of the video, back to its site's (or its uploader's)",
+  request: { params: z.object({ id }) },
+  responses: {
+    204: { description: "Reset, or nothing of the caller's own to reset" },
     404: error("Not the caller's entry"),
   },
 });
@@ -191,11 +219,12 @@ export function registerItemRoutes(
   app: OpenAPIHono,
   db: Kysely<Database>,
   store: MediaStore | undefined,
-  storage?: StorageConfig,
-  probe?: DownloadQueues["probe"],
+  storage: StorageConfig | undefined,
+  probe: DownloadQueues["probe"] | undefined,
+  maxShort: number,
 ): void {
   app.openapi(itemRoute, async (c) =>
-    c.json(await getItem(db, currentPrincipal(c).userId, c.req.valid("param").id), 200),
+    c.json(await getItem(db, currentPrincipal(c).userId, c.req.valid("param").id, maxShort), 200),
   );
 
   app.openapi(streamRoute, async (c) => {
@@ -265,11 +294,22 @@ export function registerItemRoutes(
     return c.body(null, 202);
   });
 
+  app.openapi(refreshSkipsRoute, async (c) => {
+    const { userId } = currentPrincipal(c);
+    const queued = await requestQuietRefresh(db, probe, userId, c.req.valid("param").id);
+    return c.body(null, queued ? 202 : 204);
+  });
+
   app.openapi(detailsRoute, async (c) => {
     const { userId } = currentPrincipal(c);
     const { id: entryId } = c.req.valid("param");
     await editDetails(db, userId, entryId, c.req.valid("json"));
-    return c.json(await getItem(db, userId, entryId), 200);
+    return c.json(await getItem(db, userId, entryId, maxShort), 200);
+  });
+
+  app.openapi(detailsResetRoute, async (c) => {
+    await resetOwnDetails(db, currentPrincipal(c).userId, c.req.valid("param").id);
+    return c.body(null, 204);
   });
 
   app.openapi(thumbnailPutRoute, async (c) => {
@@ -279,7 +319,7 @@ export function registerItemRoutes(
     const { id: entryId } = c.req.valid("param");
     const bytes = new Uint8Array(await c.req.raw.arrayBuffer());
     await replaceThumbnail(db, s, storage, userId, entryId, bytes);
-    return c.json(await getItem(db, userId, entryId), 200);
+    return c.json(await getItem(db, userId, entryId, maxShort), 200);
   });
 
   app.openapi(tagsRoute, async (c) => {

@@ -81,6 +81,16 @@ export const SubtitleTrack = z
   .openapi("SubtitleTrack");
 export type SubtitleTrack = z.infer<typeof SubtitleTrack>;
 
+/** A video's own details, its site's (or its uploader's), under the caller's own. */
+export const OriginalDetails = z
+  .object({
+    title: z.string(),
+    description: z.string().nullable(),
+    channel: z.string().nullable(),
+  })
+  .openapi("OriginalDetails");
+export type OriginalDetails = z.infer<typeof OriginalDetails>;
+
 /** One entry with what its page and player need. */
 export const LibraryItem = LibraryEntry.extend({
   description: z.string().nullable(),
@@ -112,11 +122,46 @@ export const LibraryItem = LibraryEntry.extend({
   playbackUrl: z.string(),
   /** The owner's name when the caller sees it through a share (docs/sharing.md); null for their own. */
   sharedBy: z.string().nullable(),
-  /** The caller uploaded it and may edit its details and thumbnail (docs/uploads.md). */
+  /** The caller uploaded it and may edit its details and thumbnail, for everyone (docs/uploads.md). */
   editable: z.boolean(),
+  /**
+   * Any other video of the caller's own: they may give it details of their own, for them alone
+   * (docs/library.md#your-own-details).
+   */
+  personalEditable: z.boolean().default(false),
+  /** The caller's own details are showing; `original` holds the ones they replaced. */
+  edited: z.boolean().default(false),
+  original: OriginalDetails.nullable().default(null),
   ...PlaybackFacts.shape,
 }).openapi("LibraryItem");
 export type LibraryItem = z.infer<typeof LibraryItem>;
+
+/**
+ * A short-lived link that saves one file without the session cookie (docs/downloads.md#saving-a-file):
+ * the installed iPhone app hands it to Safari, which doesn't have the app's cookies.
+ */
+export const SaveLink = z
+  .object({
+    /** Same-origin, under `/api/public/saves/`; it works for any number of requests until it expires. */
+    url: z.string(),
+    expiresAt: z.iso.datetime(),
+  })
+  .openapi("SaveLink");
+export type SaveLink = z.infer<typeof SaveLink>;
+
+/**
+ * Asks for a save link, optionally with its token chosen by the app (32 random bytes, base64url),
+ * so the app knows the link inside the tap and can hand it to Safari at once.
+ */
+export const SaveLinkBody = z
+  .object({
+    token: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{43}$/)
+      .optional(),
+  })
+  .openapi("SaveLinkBody");
+export type SaveLinkBody = z.infer<typeof SaveLinkBody>;
 
 /** An entry of the caller's, by id. */
 export const EntryRef = z.object({ id: z.uuid() }).openapi("EntryRef");
@@ -130,9 +175,15 @@ export const ChannelSummary = z
     count: z.number().int(),
     latestUpload: z.string().nullable(),
     coverThumbnailUrl: z.string().nullable(),
+    /** Whether the caller keeps this channel's videos out of the library (`hidden=false`). */
+    hideFromLibrary: z.boolean(),
   })
   .openapi("ChannelSummary");
 export type ChannelSummary = z.infer<typeof ChannelSummary>;
+
+/** `PUT /api/library/channels/{key}/hidden`: whether the channel keeps its videos out of the library. */
+export const ChannelHiddenBody = z.object({ hidden: z.boolean() }).openapi("ChannelHiddenBody");
+export type ChannelHiddenBody = z.infer<typeof ChannelHiddenBody>;
 
 export const ProgressBody = z
   .object({ position: z.number().min(0), duration: z.number().positive() })

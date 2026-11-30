@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAppRouter } from "../router";
 import { fakeApi } from "../test/fakeApi";
@@ -76,6 +76,11 @@ const signedOut = {
 afterEach(() => {
   playable.original = true;
   vi.unstubAllGlobals();
+});
+
+// The player is a lazy chunk: loaded here, a test's wait covers rendering it, not loading it.
+beforeAll(async () => {
+  await import("../library/Player");
 });
 
 describe("a public link", () => {
@@ -206,6 +211,7 @@ describe("a public link", () => {
             encoder: "libx264",
             width: 1280,
             height: 720,
+            bitrate: null,
             reason: "video_unsupported",
             url: `${base(1)}/playback/sessions/0190a3f2-7c1e-7000-8000-00000000005e`,
             masterUrl: `${base(1)}/playback/sessions/0190a3f2-7c1e-7000-8000-00000000005e/master.m3u8`,

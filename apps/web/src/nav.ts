@@ -1,4 +1,5 @@
 import {
+  Activity,
   ChartColumn,
   Download,
   Library,
@@ -19,7 +20,8 @@ export type NavItem = {
     | "/settings"
     | "/admin/users"
     | "/admin/groups"
-    | "/admin/stats";
+    | "/admin/stats"
+    | "/admin/health";
   label: string;
   icon: LucideIcon;
   blurb: string;
@@ -54,7 +56,13 @@ export const LIBRARY_VIEWS = [
   { to: "/library/audio", label: "Audio" },
   { to: "/library/channels", label: "Channels" },
   { to: "/library/playlists", label: "Playlists" },
+  { to: "/library/clips", label: "Clips" },
 ] as const;
+
+/** The library's views this server offers: Clips only while clips are on (docs/sharing.md#clips). */
+export function libraryViews(clipsOn: boolean): readonly (typeof LIBRARY_VIEWS)[number][] {
+  return clipsOn ? LIBRARY_VIEWS : LIBRARY_VIEWS.filter((v) => v.to !== "/library/clips");
+}
 
 /** Shared's views, the same way: indented under Shared in the side navigation, tabs on phones. */
 export const SHARED_VIEWS = [
@@ -100,7 +108,8 @@ export function isWatchPage(pathname: string): boolean {
     parts[0] === "library" &&
     parts[1] !== "audio" &&
     parts[1] !== "channels" &&
-    parts[1] !== "playlists"
+    parts[1] !== "playlists" &&
+    parts[1] !== "clips"
   );
 }
 
@@ -123,5 +132,11 @@ export const ADMIN_ITEMS: readonly NavItem[] = [
     label: "Stats",
     icon: ChartColumn,
     blurb: "What the library holds, and what it takes up.",
+  },
+  {
+    to: "/admin/health",
+    label: "Health",
+    icon: Activity,
+    blurb: "The replicas, the version, and the sites limiting requests.",
   },
 ];

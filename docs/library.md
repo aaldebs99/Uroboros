@@ -20,8 +20,9 @@ public links in [sharing.md](sharing.md).
   404, and `source` with `playlist` is 400.
 - `inPlaylist`: `true` keeps only the videos in one of the caller's playlists, of either kind, and
   `false` only those in none.
-- `hidden`: `false` leaves out the videos one of the caller's playlists hides from the library, and
-  `true` keeps only those (see [Hidden playlists](#hidden-playlists)).
+- `hidden`: `false` leaves out the videos the caller keeps out of the library, by a playlist or a
+  channel that hides, and `true` keeps only those (see
+  [Hiding from the library](#hiding-from-the-library)).
 - `kind`: `video` keeps only the files with a picture and `audio` only those with sound alone (see
   [Videos and audio](#videos-and-audio)).
 - `sort`: `added` (newest first; the default), `uploaded`, `title`, `duration`, `relevance` (best
@@ -32,9 +33,13 @@ public links in [sharing.md](sharing.md).
 
 Each entry carries the caller's progress and tags, and the key of its channel page.
 
+The web app fetches its lists again when a download of the caller's finishes or an upload of theirs
+is filed, over the live stream it already holds ([downloads.md](downloads.md#live-progress)), so a
+new video shows up on an open library page without a reload.
+
 ### Search
 
-A search finds substrings, as Djinn's does: `ILIKE '%…%'` through `pg_trgm` trigram GIN indexes, so
+A search finds substrings: `ILIKE '%…%'` through `pg_trgm` trigram GIN indexes, so
 part of a word finds it ("kube" finds Kubernetes), names, numbers and any language work, and nothing
 is stemmed (`src/library/searchTerms.ts`, `src/library/search.ts`).
 
@@ -47,6 +52,9 @@ is stemmed (`src/library/searchTerms.ts`, `src/library/search.ts`).
   together (the channel is the uploader when there is none), one chapter title, or one run of
   caption lines (see [Subtitles and chapters](#subtitles-and-chapters)). A word in the title and
   another in a chapter don't match, nor do words in neighbouring runs.
+- **Your own details.** A video the searcher (or, through a share, its owner) gave details of their
+  own ([below](#your-own-details)) is matched on those instead: their title finds it and the site's
+  old one doesn't. Those few are matched outside `media_search_idx`, every other video through it.
 - **Rank.** The best place a video matched (title, then channel, then a chapter, then the
   description, then the captions), then the newest entry; the cursor carries both.
 - **Indexes.** `media_search_idx` is an expression index over `media_search_text(title, channel,
@@ -69,7 +77,7 @@ is stemmed (`src/library/searchTerms.ts`, `src/library/search.ts`).
   description, else the first caption run holding every term, or null when only its title or
   channel did. So a title match whose captions hold the words too still shows them. A match is
   `in` (`chapter`, `description` or `captions`), a `snippet` of parts with every term marked
-  (`src/library/snippet.ts`, ported from Djinn's: one line, 40 characters before the first match
+  (`src/library/snippet.ts`: one line, 40 characters before the first match
   and 120 after, `…` where it was cut), and `start`, the chapter's start or the start of the
   caption line holding the match (`caption_segments.line_at`/`line_start`), null for a
   description. It is asked of the page's media alone, inside the search's bound, with every
@@ -110,7 +118,9 @@ no channel: their `channel` is the site's name instead (`src/library/platform.ts
 and other well-known sites by name, any other site, a direct link included, by its page's host),
 with a null `channelKey`, so the web shows the site where the channel would be and links nowhere.
 `GET /api/library/channels` lists the caller's channels, most entries first. An uploaded video's
-channel is its creator, under the `upload` extractor ([uploads.md](uploads.md)).
+channel is its creator, under the `upload` extractor ([uploads.md](uploads.md)). A video someone
+moved to another channel ([Your own details](#your-own-details)) is in that one, for them: on the
+channels page, its channel's page and its own link.
 
 Queueing a **playlist** from a preview, or following one with a subscription, records it
 (`sources`, shared by extractor and id), that this person has it (`user_sources`), and its entries
@@ -119,7 +129,7 @@ row until it is fetched). A YouTube playlist shows only to the people who have i
 not recorded. People also make playlists of their own; `GET /api/playlists` lists both kinds
 ([sharing.md](sharing.md)).
 
-### Hidden playlists
+### Hiding from the library
 
 Each playlist the person has, one they made or a YouTube one, has a **Hide from library** button in
 its header (`PUT /api/playlists/{id}/hidden` with `{ hidden }`; `hideFromLibrary` on a
@@ -131,12 +141,25 @@ YouTube playlist, which everyone who queued it shares, hides for each person apa
 A video is hidden when any of the person's playlists that hide holds it (a manual one by entry, a
 YouTube one by extractor and video id), whatever other playlists it is in.
 
+A **channel** hides the same way: its page has the same **Hide from library** button
+(`PUT /api/library/channels/{key}/hidden` with `{ hidden }`; `hideFromLibrary` on a
+`ChannelSummary`), and while it is pressed its page and its tile on Channels say "Hidden from
+library". It hides for the person alone (`hidden_channels`, keyed as a channel key is: the
+extractor, then the site's channel id or, without one, the name), and keeps out every video of
+theirs that shows in that channel, the ones they download later included: its site's channel, or
+the one they moved it to ([Your own details](#your-own-details)), so a video moved into a hidden
+channel hides and one moved out of it shows. Which channel a video is in is decided in one place
+(`src/library/channelMatch.ts`), so a channel's page and hiding always agree.
+Hiding a channel needs a video of the person's in it (404 otherwise); showing it again always
+works, so a channel whose videos all left the library can still be let back.
+
 Library › Videos and Audio ask for `hidden=false`, tag and watched filters included. While one of
-the person's playlists hides, the chip row has a **Show hidden** chip after All, Unwatched and
-Watched, off on every visit and kept in the address (`?showHidden=true`), which asks for everything;
-when hiding leaves a view empty, the page says "Everything here is hidden by its playlists." with a
-button that does the same. A search finds hidden videos too, and so do playlist and channel pages,
-the search palette, Up next, Shared and API callers that don't ask for `hidden`.
+the person's playlists or channels hides, the chip row has a **Show hidden** chip after All,
+Unwatched and Watched, off on every visit and kept in the address (`?showHidden=true`), which asks
+for everything; when hiding leaves a view empty, the page says "Everything here is hidden by its
+playlists or channels." with a button that does the same. A search finds hidden videos too, and so
+do playlist and channel pages, the search palette, Up next, Shared and API callers that don't ask
+for `hidden`.
 
 This replaced an account-wide **Hide playlist videos** chip (0.1.0), which hid every playlist's
 videos: the migration that brought the per-playlist setting marked every playlist of whoever had
@@ -153,6 +176,30 @@ Under the switches, a color picker per category and one for the highlight
 (`sponsorBlockColors`, SponsorBlock's own until changed) saves once the picking stops; the player
 reads the colors straight from the preferences, so nothing is fetched again.
 
+## Clips
+
+Library › Clips (`/library/clips`, a view while clips are on; [sharing.md](sharing.md#clips)) lists
+the person's saved clips, newest first (`GET /api/library/clips`, `src/library/savedClips.ts`):
+ranges of videos in their own library, kept to open again. A clip is a bookmark, not a file. Its
+tile shows its video's thumbnail with the clip's length on the badge, the clip's own name (else
+the video's title; a named clip shows the video's title under it), its range and the channel, and
+plays the clip on its own (`/library/{id}?clip=<clip id>`). Its ⋮ menu renames it (`PATCH
+/api/library/clips/{id}`: the clip's own name, up to 200 characters, apart from the video's title,
+which Edit details changes; empty goes back to the title) or removes it, asking first (`DELETE`).
+Removing the video from the library removes its clips.
+
+Played on its own, a clip is the player's whole timeline: the time, the seek bar and seeking count
+the clip, from 0:00 to its length, and playback stays inside it, pausing at its end and playing it
+again from its start. The real file plays on its own timeline underneath (a player extension,
+`library/clipWindow.ts`, through the registrar the skin patch exports), so watch progress, captions
+and the page's seeks stay in the video's times, and a playback session is windowed as a file is.
+The player calls it by its own name and shows the chapters it overlaps, and nothing of
+SponsorBlock's. Under the video's title, "Clip 1:02–1:30" says where it lies. **Show full video**
+stands in for the Clip button and goes on to the whole video from where playback is, in place of
+the clip's page in the tab's history, so the back link still leads to Clips; Save and Share offer
+the clip. A clip no longer saved opens the whole video. Saved to the device (Save › This clip), a
+named clip's file takes its name, `The beach.mp4`; any other clip's takes the video's title.
+
 ## The item page
 
 `GET /api/library/{id}` gives an entry with its description, chapters, subtitles, playlists (its
@@ -161,7 +208,7 @@ entry or one shared with them (`sharedBy` names its owner then; [sharing.md](sha
 to a presigned URL when `UROBOROS_S3_PUBLIC_URL` is set; the CSP's `media-src` allows that origin),
 and `GET /api/library/{id}/subtitles/{subId}` serves a WebVTT file. The web app plays it with
 Video.js 10 (`@videojs/react`, the Neutral video skin in the app's accent): subtitles are `<track>`s
-in its captions menu, chapters are a text track its time slider divides into sections, and the page
+in its settings menu's Captions submenu (the skin's own captions button is hidden, `player.css`), chapters are a text track its time slider divides into sections, and the page
 also lists the chapters to jump to (`apps/web/src/library/Player.tsx`). An audio file (no video
 stream, as Library › Audio counts it) shows its thumbnail where the picture would be, whole over a
 blurred copy of itself, or a music glyph when it has none; it lies behind the media element, so
@@ -173,11 +220,29 @@ over a skipped one when it runs into it, without a toast; a segment the viewer s
 color. The file's SponsorBlock highlight (`sponsorHighlight`) is a mark on the timeline, and a
 Jump to highlight pill in the player's corner goes there while playback is short of it
 (`HighlightJump.tsx`). The owner can fetch a file's
-segments again from the page (Refetch SponsorBlock segments,
-[automation.md](automation.md#sponsorblock)). When the browser cannot play
-the file (MKV, or a codec it lacks), it plays a compatible HLS copy made on demand instead
-([transcoding.md](transcoding.md)). The page starts where the person left off, or at `?t=<seconds>`
+segments again from the page's ⋮ menu (Refresh SponsorBlock segments,
+[automation.md](automation.md#sponsorblock)). That menu (`ItemMenu.tsx`, a dropdown from `md` up
+and a bottom sheet on phones) also holds Mark as watched and Mark as unwatched (which starts the
+video over, below), the current one checked, Keep (below), Edit details on a video of the
+person's own (below), Open on original site and, last in danger text, Remove (which asks first);
+the row beside it has Clip (below), Save, Save to playlist and Share. When the browser
+cannot play the file (MKV, or a codec it lacks), it plays a compatible HLS copy made on demand
+instead ([transcoding.md](transcoding.md)). The page starts where the person left off, or at `?t=<seconds>`
 (a search match's moment) when the address has it; the next video of a queue never carries it.
+With `&end=<seconds>` too (a video shared opened at a clip), the player marks the range on the
+timeline and pauses once at its end.
+
+With clips on (`UROBOROS_CLIPS_ENABLED`, [sharing.md](sharing.md#clips)), a Clip button sits in the
+row under the title, before Save and Share (`ItemActions.tsx`). Pressed, it picks 30 s from the
+playhead (the whole video when shorter), drawn as a band on the timeline (`ClipControls.tsx`,
+through a slot the skin's patch adds) between two handles: sliders of their own, "Clip start" and
+"Clip end", above the timeline's thumb, dragged, or moved
+by key (the arrows a second, Shift or the page keys ten, Home and End to the bounds), never seeking
+the timeline or reaching the player's shortcuts; Escape or the button again drops the clip. A label
+over the picture says the range and its length, and playback pauses at its end. Save then offers
+**This clip** first, and Share asks whether to share only the clip or the whole video opened at it.
+On the person's own video, **Save clip** beside the pressed Clip button keeps the clip in
+Library › Clips ([Clips](#clips)) and says so, or that it is there already.
 Above the player, a back link names the page the video was opened from and returns to it as the
 browser's Back would, past the videos played since, so its search and filters are as they were; a
 page opened from outside the app (a link, a notification) leads to the Library
@@ -188,7 +253,41 @@ and its format profile's name (`profileName`, null for an upload, or once a down
 with its owner's account; the queries left-join the profile). Thumbnail URLs end in `?v=` and a hash
 of the thumbnail's storage key, so a replaced thumbnail shows at once although browsers cache them
 for a day. An item the caller uploaded is `editable`: its title, description, creator and thumbnail
-can be changed ([uploads.md](uploads.md#editing)).
+can be changed for everyone ([uploads.md](uploads.md#editing)). Any other video of their own is
+`personalEditable`: they may give it details of their own (below).
+
+## Your own details
+
+A person can give any video in their library a title, description and channel of their own, from
+Edit details in its page's ⋮ menu (`OwnDetailsForm.tsx`): for them alone, and for whoever they
+share it with.
+Another person holding the same video sees its site's details, or their own. An upload's uploader
+still edits its details for everyone ([uploads.md](uploads.md#editing)); anyone else who holds it
+gets details of their own, under any the uploader changes later.
+
+- **Storage.** `media_edits` keeps them per person and media, like watch progress, apart from the
+  media row that every paste and fetch of the video rewrites from its site, so they outlast those,
+  hold for every profile's copy, and come back when the video is removed and added again. Only what
+  differs from the site's is kept (a field equal to it is the site's, and follows it); a cleared
+  description is `''`. Every query that shows a video's title, description or channel reads them
+  through the entry's owner (`src/library/edits.ts`).
+- **Saving.** `PATCH /api/library/{id}/details` takes only the fields that change (`title`,
+  `description`, `creator` for the channel), since a site's title may be longer than an upload's
+  limit; `DELETE` drops them all (Reset, which asks first). An item says `edited` while they show, with the site's
+  (or uploader's) in `original`, which the dialog shows beside each changed field.
+- **Channels.** Naming the channel moves the video. A name matching one of the person's channels
+  (in any case, on any site) joins it, under that channel's own name and key: one named exactly
+  so first, then one of the video's site, then one keyed by the site's id, then the biggest
+  (`pickChannel`). Any other name starts a channel of its own, keyed by name on the video's site.
+  Naming the site's own channel (or, without one, the site's name) is no move. A subscription still
+  links to the site's channel, which the video has left.
+- **Shares and copies.** Whoever a share or public link reaches sees the owner's version, in its
+  Open Graph tags too, and a saved file is named by it. A copy or clip is named as the owner of the
+  entry it was cut from shows it. Add to my library and Save as my playlist give the recipient the
+  owner's version as theirs, for videos they held none of ([sharing.md](sharing.md)).
+- **Left as they were.** Stored files (their paths, and the title an MP3 or M4A carries inside),
+  the Downloads list and notices already sent keep the site's title. The MCP tools read a person's
+  own details and can't change them.
 
 ## Watch progress
 
@@ -196,13 +295,16 @@ Progress is per person and media (two profiles of one video share it). The playe
 position at most every 10 s and on pause and at the end (`PUT /api/library/{id}/progress`); the
 position is clamped to the duration, and the video counts as watched once past 90%, which a later
 report from earlier in it (a rewatch, a late report) doesn't undo. `PUT /api/library/{id}/watched`
-sets it by hand; unwatching also starts it over. Tiles show a watched bar; the item page resumes
-where the person left off.
+sets it by hand (the item page's ⋮ menu); unwatching also starts it over, forgetting the position,
+so Mark as unwatched clears a video started but not finished too (neither Mark is checked on one).
+Since the page's player would report its old place again, Mark as unwatched also takes it back to
+the start, paused. Tiles show a watched bar once a video is started (none after Mark as
+unwatched); the item page resumes where the person left off.
 
 ## Hover previews
 
 A video's tile plays the whole video, smaller, while it is hovered with a mouse (after 300 ms), or
-after a press and hold of 400 ms on a touch screen. It starts at the beginning, muted, with captions
+after a press and hold of 200 ms on a touch screen. It starts at the beginning, muted, with captions
 on, and has its own controls: a scrub bar along the bottom, a sound button in the top right and a
 captions button below it. What it plays is, best first:
 
@@ -231,7 +333,8 @@ A source that fails to play gives way to the next.
   the preview shows what the library holds) and a video the site no longer gives (gone, private,
   blocked); with `transcode`, for every video.
 - **The job** (`preview` queue, `src/worker/previewRun.ts`) runs on replicas that run sessions, one
-  at a time, encoding on the CPU with the transcoder's ffmpeg; from the stored file, it reads the
+  at a time, encoding with the transcoder's ffmpeg on the replica's GPU when it has one, else on the
+  CPU ([transcoding.md](transcoding.md#configuration)); from the stored file, it reads the
   media's smallest stored video of at least 480p (else its tallest). It stores the preview at
   `.previews/<media id>.mp4` (`media.preview_key`). Two attempts; one that fails for good sets
   `media.preview_failed_at`.
@@ -275,7 +378,9 @@ search, channels, playlists, a shared playlist and Shared › With me); the rows
 
 An entry a subscription brought carries it (`subscription`), and that subscription's retention may
 remove it; **Keep** (`PUT /api/library/{id}/kept`), being in one of the person's playlists, or
-being shared on its own exempts it ([automation.md](automation.md)).
+being shared on its own exempts it ([automation.md](automation.md)). The item page's ⋮ menu offers
+Keep, checked while kept, only while the subscription has retention (`subscription.hasRetention`):
+one that keeps every video has nothing to exempt it from.
 Removing an entry, by hand or by retention, deletes the row; the reaper frees the file a day after
 its last entry goes.
 

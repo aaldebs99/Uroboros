@@ -18,16 +18,23 @@ import {
   SettingsSponsorBlockPage,
   SettingsTokensPage,
 } from "./routes";
-import { AccountRoute, AdminGroupsRoute, AdminStatsRoute, AdminUsersRoute } from "./routes/account";
+import {
+  AccountRoute,
+  AdminGroupsRoute,
+  AdminHealthRoute,
+  AdminStatsRoute,
+  AdminUsersRoute,
+} from "./routes/account";
 import { DownloadsRoute } from "./routes/downloads";
 import { GroupRoute } from "./routes/groups";
+import { ClipsPage } from "./library/ClipsPage";
 import { AudioRoute, ChannelRoute, ItemRoute, LibraryRoute, PlaylistRoute } from "./routes/library";
 import { StreamRoute } from "./routes/stream";
 import { RootLayout } from "./routes/root";
 import { NewSubscriptionRoute, SubscriptionRoute } from "./routes/subscriptions";
 import { SubscriptionsPage } from "./subscriptions/SubscriptionsPage";
 import { PublicRoute } from "./routes/public";
-import { SharedPlaylistRoute } from "./routes/shared";
+import { SharedClipRoute, SharedPlaylistRoute } from "./routes/shared";
 import { SharedByMe } from "./sharing/SharedByMe";
 import { SharedPage } from "./sharing/SharedPage";
 
@@ -56,6 +63,7 @@ const routeTree = rootRoute.addChildren([
     path: "/library/playlists/$playlistId",
     component: PlaylistRoute,
   }),
+  createRoute({ getParentRoute: () => rootRoute, path: "/library/clips", component: ClipsPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/library/$entryId", component: ItemRoute }),
   createRoute({ getParentRoute: () => rootRoute, path: "/stream/$viewId", component: StreamRoute }),
   createRoute({ getParentRoute: () => rootRoute, path: "/downloads", component: DownloadsRoute }),
@@ -91,6 +99,11 @@ const routeTree = rootRoute.addChildren([
     beforeLoad: ({ params }) => {
       redirect({ to: "/settings/groups/$groupId", params, replace: true, throw: true });
     },
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/shared/clips/$exportId",
+    component: SharedClipRoute,
   }),
   createRoute({
     getParentRoute: () => rootRoute,
@@ -143,6 +156,11 @@ const routeTree = rootRoute.addChildren([
     getParentRoute: () => rootRoute,
     path: "/admin/stats",
     component: AdminStatsRoute,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/health",
+    component: AdminHealthRoute,
   }),
 ]);
 

@@ -8,11 +8,13 @@ import type { Kysely } from "kysely";
 import { z } from "zod";
 import type { Database } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
+import { eff } from "../library/edits.ts";
 import { sponsorBlockOf } from "../library/preferences.ts";
 import { dashed } from "../library/query.ts";
 import { sponsorSegmentsFor } from "../library/sponsorSegments.ts";
 import { playlistEntryIds } from "../playlists/listing.ts";
 import { linkShare, visibleEntry, type LiveShare, type VisibleEntry } from "./access.ts";
+import { publicClip } from "./clipPublic.ts";
 import { describeTarget } from "./targets.ts";
 import { playbackFacts } from "../transcode/itemFacts.ts";
 import { platformName } from "../library/platform.ts";
@@ -53,16 +55,20 @@ async function heldIds(db: Db, share: LiveShare): Promise<string[]> {
 
 async function listItems(db: Db, code: string, ids: string[]): Promise<PublicListItem[]> {
   if (ids.length === 0) return [];
+  // In the owner's own details (docs/library.md#your-own-details).
   const rows = await db
     .selectFrom("library_entries as e")
     .innerJoin("media as m", "m.id", "e.media_id")
+    .leftJoin("media_edits as ed", (j) =>
+      j.onRef("ed.media_id", "=", "e.media_id").onRef("ed.user_id", "=", "e.user_id"),
+    )
     .select([
       "e.id",
-      "m.title",
+      eff.title.as("title"),
       "m.video_id",
       "m.extractor",
       "m.webpage_url",
-      "m.channel",
+      eff.channel.as("channel"),
       "m.uploader",
       "m.duration",
       "m.upload_date",
@@ -87,9 +93,17 @@ async function listItems(db: Db, code: string, ids: string[]): Promise<PublicLis
   });
 }
 
-/** What a public link shows; it never names who shared it. */
-export async function publicShare(db: Db, code: string): Promise<PublicShare> {
-  const share = await liveLink(db, code);
+/**
+ * What a public link shows; it never names who shared it. A code that is no video's or playlist's
+ * may be a clip's (docs/sharing.md#clips), while clips are on.
+ */
+export async function publicShare(db: Db, code: string, clips = true): Promise<PublicShare> {
+  const share = await linkShare(db, code);
+  if (share === undefined) {
+    const clip = await publicClip(db, code, clips);
+    if (clip === null) throw new ApiError("not_found", DEAD);
+    return clip;
+  }
   const facts = await describeTarget(db, share.ownerId, share.target.kind, share.target.id);
   return {
     kind: share.target.kind === "entry" ? "entry" : "playlist",
@@ -97,6 +111,7 @@ export async function publicShare(db: Db, code: string): Promise<PublicShare> {
     description: facts.description,
     allowDownload: share.allowDownload,
     items: await listItems(db, code, await heldIds(db, share)),
+    clip: null,
   };
 }
 
@@ -107,15 +122,23 @@ const Chapters = z.array(Chapter);
  * go by the link owner's setting: whoever opens it, signed in or not, sees it as its owner set it;
  * its highlight goes to everyone.
  */
-export async function publicItem(db: Db, code: string, entryId: string): Promise<PublicItem> {
+export async function publicItem(
+  db: Db,
+  code: string,
+  entryId: string,
+  maxShort: number,
+): Promise<PublicItem> {
   const e = await linkEntry(db, code, entryId);
   const base = itemBase(code, entryId);
   const [extra, subs, sponsorBlock] = await Promise.all([
     db
       .selectFrom("media as m")
       .innerJoin("renditions as r", "r.media_id", "m.id")
+      .leftJoin("media_edits as ed", (j) =>
+        j.onRef("ed.media_id", "=", "m.id").on("ed.user_id", "=", e.user_id),
+      )
       .select([
-        "m.description",
+        eff.description.as("description"),
         "m.chapters",
         "m.webpage_url",
         "r.skip_segments",
@@ -162,6 +185,6 @@ export async function publicItem(db: Db, code: string, entryId: string): Promise
     videoCodec: extra.video_codec,
     audioCodec: extra.audio_codec,
     playbackUrl: `${base}/playback`,
-    ...playbackFacts(extra),
+    ...playbackFacts(extra, maxShort),
   };
 }

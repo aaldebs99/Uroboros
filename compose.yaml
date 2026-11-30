@@ -39,6 +39,7 @@ x-storage-env: &storage-env
   UROBOROS_TRANSCODE_CONCURRENCY: ${UROBOROS_TRANSCODE_CONCURRENCY:-}
   UROBOROS_TRANSCODE_HWACCEL: ${UROBOROS_TRANSCODE_HWACCEL:-}
   UROBOROS_TRANSCODE_VAAPI_DEVICE: ${UROBOROS_TRANSCODE_VAAPI_DEVICE:-}
+  UROBOROS_TRANSCODE_MAX_HEIGHT: ${UROBOROS_TRANSCODE_MAX_HEIGHT:-}
   UROBOROS_GENERATE_PREVIEWS: ${UROBOROS_GENERATE_PREVIEWS:-}
   UROBOROS_PREVIEW_METHOD: ${UROBOROS_PREVIEW_METHOD:-}
 
@@ -75,6 +76,8 @@ x-server-env: &server-env
   UROBOROS_OIDC_SYNC_INTERVAL_SECS: ${UROBOROS_OIDC_SYNC_INTERVAL_SECS:-}
   # The MCP server at /api/mcp (docs/mcp.md): on unless false. Read at start.
   UROBOROS_MCP_ENABLED: ${UROBOROS_MCP_ENABLED:-}
+  # Clips of videos, to save or share (docs/sharing.md#clips): on unless false. Read at start.
+  UROBOROS_CLIPS_ENABLED: ${UROBOROS_CLIPS_ENABLED:-}
   UROBOROS_PUSH_MAX_DEVICES: ${UROBOROS_PUSH_MAX_DEVICES:-}
   # The largest request body /api/* accepts (default 65536 bytes).
   UROBOROS_BODY_LIMIT_BYTES: ${UROBOROS_BODY_LIMIT_BYTES:-}
@@ -94,8 +97,9 @@ x-server-env: &server-env
   # replay a live stream keeps, in gigabytes (default 4).
   UROBOROS_STREAM_CONCURRENCY: ${UROBOROS_STREAM_CONCURRENCY:-}
   UROBOROS_STREAM_REPLAY_GB: ${UROBOROS_STREAM_REPLAY_GB:-}
-  # The key people's saved site logins (Settings › Logins) are sealed with: 32 random bytes in
-  # base64 (openssl rand -base64 32). Unset, saving logins is off; changing it voids saved ones.
+  # The passphrase people's saved site logins (Settings › Logins) are sealed with: 8 or more
+  # characters (openssl rand -hex 32 makes a strong one). Unset, saving logins is off; changing it
+  # voids saved ones.
   UROBOROS_SECRETS_KEY: ${UROBOROS_SECRETS_KEY:-}
   UROBOROS_SUBTITLE_LANGS: ${UROBOROS_SUBTITLE_LANGS-en.*}
   UROBOROS_AUTO_SUBTITLES: ${UROBOROS_AUTO_SUBTITLES:-}
@@ -122,7 +126,7 @@ services:
   # :9001 (the dev overlay publishes them on 127.0.0.1:19000 and :19001). Pinned by version and
   # digest; Renovate bumps both. The credentials are dev-only. The image runs as uid 10001 and owns /data on a fresh volume.
   rustfs:
-    image: rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     restart: unless-stopped
     environment:
       RUSTFS_ACCESS_KEY: uroboros
@@ -140,7 +144,7 @@ services:
   # Creates the media bucket once (idempotent: RustFS answers 200 for a bucket that exists), with
   # the RustFS image's own curl signing the request.
   rustfs-init:
-    image: rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     restart: "no"
     entrypoint:
       - sh

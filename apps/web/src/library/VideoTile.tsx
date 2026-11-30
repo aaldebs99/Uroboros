@@ -2,6 +2,7 @@ import type { LibraryEntry, LibraryPageEntry } from "@uroboros/contract";
 import { Link } from "@tanstack/react-router";
 import { Download, Eye, EyeOff, Film, ListPlus, MoreVertical, Trash2 } from "lucide-react";
 
+import { entrySaveLink } from "@/api/library";
 import { Avatar } from "@/components/Avatar";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import { ResponsiveMenu } from "@/components/ui/responsive-menu";
 import { formatBytes, formatDuration } from "@/downloads/format";
 
 import { MatchLine } from "./MatchLine";
+import { saveAction } from "./saveInWindow";
 import { PreviewSurface } from "./ThumbnailPreview";
 
 const added = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
@@ -34,12 +36,15 @@ export function VideoThumbnail({
   preview?: boolean;
 }) {
   const watched = entry.progress;
+  // No bar until started: a video started over (Mark as unwatched) has none either.
   const fraction =
     watched === null || watched.duration <= 0
       ? null
       : watched.watched
         ? 1
-        : Math.min(1, watched.position / watched.duration);
+        : watched.position <= 0
+          ? null
+          : Math.min(1, watched.position / watched.duration);
   return (
     <PreviewSurface
       entryId={preview && entry.hasVideo ? entry.id : null}
@@ -138,7 +143,9 @@ export function EntryTile({
         <ResponsiveMenu
           title={`Actions for ${entry.title}`}
           actions={[
-            { label: "Save", icon: Download, href: `/api/library/${entry.id}/file` },
+            saveAction("Save", Download, `/api/library/${entry.id}/file`, (token) =>
+              entrySaveLink(entry.id, token),
+            ),
             { label: "Save to playlist", icon: ListPlus, onSelect: onSaveToPlaylist },
             {
               label: watched ? "Mark unwatched" : "Mark watched",

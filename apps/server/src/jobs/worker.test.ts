@@ -307,8 +307,9 @@ describe("the job worker", () => {
     const h = held();
     const w = worker([consumer("download", h.process)]);
     await new JobQueue(t.db, "download").add("fetch", { n: 1 }, { key: "taken" });
-    await eventually(async () => {
-      expect((await liveJobs(t.db, "download"))[0]?.state).toBe("running");
+    // The run has started, so the drain below can't find the claim still on its way in.
+    await eventually(() => {
+      expect(h.state.running).toBe(1);
     });
     await t.db
       .updateTable("jobs")
@@ -327,8 +328,9 @@ describe("the job worker", () => {
     const w = worker([consumer("download", h.process)]);
     const q = new JobQueue(t.db, "download");
     await q.add("fetch", { n: 1 }, { key: "a" });
-    await eventually(async () => {
-      expect((await liveJobs(t.db, "download"))[0]?.state).toBe("running");
+    // The run has started (not only its row: that turns running before the worker has the claim).
+    await eventually(() => {
+      expect(h.state.running).toBe(1);
     });
     await q.add("fetch", { n: 2 }, { key: "b" });
     // Draining starts while "a" still runs, so nothing may claim "b" once "a" ends.
@@ -342,10 +344,12 @@ describe("the job worker", () => {
   });
 
   it("abandons: puts running jobs back as stalls, their attempt returned", async () => {
-    const w = worker([consumer("download", () => wait(5000))]);
+    const h = held();
+    const w = worker([consumer("download", h.process)]);
     await new JobQueue(t.db, "download").add("fetch", { n: 1 }, { key: "hung", attempts: 3 });
-    await eventually(async () => {
-      expect((await liveJobs(t.db, "download"))[0]?.state).toBe("running");
+    // The run has started, so the worker holds it: a claim it has yet to take in goes back unspent.
+    await eventually(() => {
+      expect(h.state.running).toBe(1);
     });
     await w.abandon();
     const [job] = await liveJobs(t.db, "download");

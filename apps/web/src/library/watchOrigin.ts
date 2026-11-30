@@ -23,6 +23,7 @@ const PLACES: readonly (readonly [RegExp, string])[] = [
   [/^\/library\/channels\/[^/]+$/, "Channel"],
   [/^\/library\/playlists$/, "Playlists"],
   [/^\/library\/playlists\/[^/]+$/, "Playlist"],
+  [/^\/library\/clips$/, "Clips"],
   [/^\/downloads$/, "Downloads"],
   [/^\/subscriptions$/, "Subscriptions"],
   [/^\/subscriptions\/new$/, "New subscription"],

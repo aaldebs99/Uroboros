@@ -10,6 +10,7 @@ export interface RouteTab {
     | "/library/audio"
     | "/library/channels"
     | "/library/playlists"
+    | "/library/clips"
     | "/shared"
     | "/shared/by-me"
     | "/settings"
@@ -42,6 +43,9 @@ export function RouteTabs({
 }) {
   const row = useRef<HTMLElement>(null);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // The tabs too: a view the server turns on (Library › Clips) arrives after the row, and may be
+  // the current one.
+  const shown = tabs.map((t) => t.to).join(" ");
   useLayoutEffect(() => {
     const nav = row.current;
     const current = nav?.querySelector('[aria-current="page"]');
@@ -50,7 +54,7 @@ export function RouteTabs({
     const tab = current.getBoundingClientRect();
     if (tab.left < edges.left) nav.scrollLeft -= edges.left - tab.left;
     else if (tab.right > edges.right) nav.scrollLeft += tab.right - edges.right;
-  }, [pathname]);
+  }, [pathname, shown]);
   return (
     <nav
       ref={row}

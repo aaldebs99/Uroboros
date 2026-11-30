@@ -8,7 +8,9 @@ import {
 import { sql, type Kysely, type RawBuilder, type SelectQueryBuilder } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
+import { EDITED_COLUMNS } from "./edits.ts";
 import { channelKey, parseChannelKey } from "./channelKey.ts";
+import { channelHides, inChannel } from "./channelMatch.ts";
 import { linkMatch } from "./linkMatch.ts";
 import { originOf, platformName } from "./platform.ts";
 import { thumbnailUrl } from "./thumbnailUrl.ts";
@@ -31,7 +33,10 @@ export interface LibraryFilters {
   watched?: boolean | undefined;
   /** Only the entries in one of the owner's playlists, of either kind (true), or in none (false). */
   inPlaylist?: boolean | undefined;
-  /** Only the entries one of the owner's playlists hides from the library (true), or none hides (false). */
+  /**
+   * Only the entries the owner keeps out of the library, by a playlist or a channel that hides
+   * (true), or those nothing keeps out (false).
+   */
   hidden?: boolean | undefined;
   /** Only the files with a picture (video), or only those without (audio). */
   kind?: LibraryKind | undefined;
@@ -64,7 +69,7 @@ function sortSpec(sort: LibrarySort): SortSpec {
       return { expr: sql`coalesce(m.upload_date, '')`, dir: "desc", cast: (k) => sql`${k}::text` };
     case "title":
       return {
-        expr: sql`lower(coalesce(m.title, m.video_id))`,
+        expr: sql`lower(coalesce(ed.title, m.title, m.video_id))`,
         dir: "asc",
         cast: (k) => sql`${k}::text`,
       };
@@ -91,9 +96,9 @@ function sortSpec(sort: LibrarySort): SortSpec {
 }
 
 /**
- * `ownerId`'s entries with `viewerId`'s progress (the same person, unless through a share). The
- * profile is a left join: an upload's rendition has none, nor has one whose profile went with its
- * owner's account.
+ * `ownerId`'s entries with `viewerId`'s progress (the same person, unless through a share) and the
+ * owner's own details of each video (`ed`, docs/library.md#your-own-details). The profile is a left
+ * join: an upload's rendition has none, nor has one whose profile went with its owner's account.
  */
 export function base(db: Kysely<Database>, viewerId: string, ownerId: string = viewerId) {
   return db
@@ -104,20 +109,19 @@ export function base(db: Kysely<Database>, viewerId: string, ownerId: string = v
     .leftJoin("watch_progress as wp", (j) =>
       j.onRef("wp.media_id", "=", "e.media_id").on("wp.user_id", "=", viewerId),
     )
+    .leftJoin("media_edits as ed", (j) =>
+      j.onRef("ed.media_id", "=", "e.media_id").onRef("ed.user_id", "=", "e.user_id"),
+    )
     .where("e.user_id", "=", ownerId);
 }
 
 type Base = ReturnType<typeof base>;
 
+/** The channel a video shows in, the one the owner moved it to included (`listChannels`). */
 function channelFilter(qb: Base, key: string): Base {
   const c = parseChannelKey(key);
   if (c === null) throw new ApiError("bad_request", "not a valid channel key");
-  const scoped = qb.where("m.extractor", "=", c.extractor);
-  return c.kind === "id"
-    ? scoped.where("m.channel_id", "=", c.value)
-    : scoped
-        .where("m.channel_id", "is", null)
-        .where(sql<string>`coalesce(m.channel, m.uploader)`, "=", c.value);
+  return qb.where(inChannel(c));
 }
 
 /** The entries of the video a pasted link points at (`linkMatch`). */
@@ -131,9 +135,10 @@ function linkFilter(qb: Base, link: string): Base {
 /**
  * The entries in one of the owner's playlists (`listed`), or in none: one they made
  * (`playlist_items`), or a YouTube one they have (`user_sources`), which lists videos by extractor
- * and id. With `hiding`, only the playlists that keep their videos out of the library count
- * (docs/library.md "Hidden playlists"). Both lookups are on an index: `playlist_items_entry_idx`
- * and `source_items`' key.
+ * and id. With `hiding`, only what keeps videos out of the library counts (docs/library.md "Hiding
+ * from the library"): the playlists that hide, and the channels the owner hides. The playlist
+ * lookups are on an index, `playlist_items_entry_idx` and `source_items`' key, and the channel's on
+ * `hidden_channels`' key.
  */
 function playlistFilter(qb: Base, listed: boolean, hiding = false): Base {
   return qb.where((eb) => {
@@ -152,6 +157,7 @@ function playlistFilter(qb: Base, listed: boolean, hiding = false): Base {
     const inAny = eb.or([
       eb.exists(hiding ? made.where("p.hide_from_library", "=", true) : made),
       eb.exists(hiding ? youtube.where("us.hide_from_library", "=", true) : youtube),
+      ...(hiding ? [channelHides] : []),
     ]);
     return listed ? inAny : eb.not(inAny);
   });
@@ -307,6 +313,7 @@ export async function listLibraryPage(
         ? null
         : await matchesFor(
             tx,
+            as?.ownerId ?? userId,
             terms,
             pageRows.map((r) => ({ media_id: r.media_id, tiers: r.tiers ?? [] })),
           );
@@ -332,11 +339,9 @@ export const ENTRY_COLUMNS = [
   "e.id",
   "e.media_id",
   "e.added_at",
-  "m.title",
+  ...EDITED_COLUMNS,
   "m.video_id",
   "m.extractor",
-  "m.channel",
-  "m.channel_id",
   "m.uploader",
   // Aliased: the item query also selects m.webpage_url itself.
   "m.webpage_url as page_url",
@@ -356,6 +361,9 @@ export const ENTRY_COLUMNS = [
   sql<string | null>`(SELECT s.title FROM subscriptions s WHERE s.id = e.subscription_id)`.as(
     "subscription_title",
   ),
+  // Whether retention may remove it, so Keep matters (null without a subscription).
+  sql<boolean | null>`(SELECT s.keep_last IS NOT NULL OR s.delete_watched_after_days IS NOT NULL
+    FROM subscriptions s WHERE s.id = e.subscription_id)`.as("subscription_has_retention"),
   sql<
     string[]
   >`coalesce((SELECT array_agg(t.tag ORDER BY t.tag) FROM entry_tags t WHERE t.entry_id = e.id), '{}')`.as(
@@ -372,6 +380,8 @@ export interface EntryRow {
   extractor: string;
   channel: string | null;
   channel_id: string | null;
+  /** Whose channels it is in: its own site's, unless the owner moved it to another's. */
+  channel_extractor: string;
   uploader: string | null;
   page_url: string | null;
   upload_date: string | null;
@@ -388,6 +398,7 @@ export interface EntryRow {
   kept: boolean;
   subscription_id: string | null;
   subscription_title: string | null;
+  subscription_has_retention: boolean | null;
   tags: string[];
   /** With a search: every tier its media matched in (`hitsTable`). */
   tiers?: number[];
@@ -433,7 +444,11 @@ export function toEntry(r: EntryRow, own = true): LibraryEntry {
     subscription:
       !own || r.subscription_id === null
         ? null
-        : { id: r.subscription_id, title: r.subscription_title },
-    channelKey: channelKey(r.extractor, r.channel_id, r.channel ?? r.uploader),
+        : {
+            id: r.subscription_id,
+            title: r.subscription_title,
+            hasRetention: r.subscription_has_retention ?? false,
+          },
+    channelKey: channelKey(r.channel_extractor, r.channel_id, r.channel ?? r.uploader),
   };
 }

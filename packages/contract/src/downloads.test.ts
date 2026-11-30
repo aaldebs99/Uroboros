@@ -67,7 +67,21 @@ describe("downloads contract", () => {
       }).type,
     ).toBe("progress");
     expect(DownloadEvent.parse({ type: "removed", id: download.id }).type).toBe("removed");
+    expect(DownloadEvent.parse({ type: "library" })).toEqual({ type: "library" });
     expect(() => DownloadEvent.parse({ type: "nope" })).toThrow();
+  });
+
+  it("reads a SponsorBlock refetch's event from a replica that knows only the count", () => {
+    const entryId = "0190a3f2-7c1e-7000-8000-000000000009";
+    expect(DownloadEvent.parse({ type: "skips", entryId, found: 0, error: null })).toEqual({
+      type: "skips",
+      entryId,
+      found: 0,
+      error: null,
+      total: null,
+      highlight: false,
+      quiet: false,
+    });
   });
 
   it("takes a trimmed search of 1 to 200 characters with no control characters", () => {

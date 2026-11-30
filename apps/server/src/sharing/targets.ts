@@ -2,8 +2,10 @@ import type { ShareKind } from "@uroboros/contract";
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
+import { eff } from "../library/edits.ts";
 import { thumbnailUrl } from "../library/thumbnailUrl.ts";
 import { getPlaylist } from "../playlists/listing.ts";
+import { clipFacts } from "./clipShares.ts";
 
 /** What a shared thing looks like from its owner's library. */
 export interface TargetFacts {
@@ -24,7 +26,10 @@ export interface TargetFacts {
 const coverOf = (url: string | null) =>
   /^\/api\/library\/([0-9a-f-]+)\/thumbnail(?:\?.*)?$/.exec(url ?? "")?.[1] ?? null;
 
-/** The facts of `ownerId`'s entry, manual playlist or YouTube playlist; 404 when it is not theirs. */
+/**
+ * The facts of `ownerId`'s entry, manual playlist, YouTube playlist or clip (clipShares.ts); 404
+ * when it is not theirs.
+ */
 export async function describeTarget(
   db: Kysely<Database>,
   ownerId: string,
@@ -32,14 +37,18 @@ export async function describeTarget(
   id: string,
 ): Promise<TargetFacts> {
   if (kind === "entry") {
+    // In the owner's own details (docs/library.md#your-own-details).
     const row = await db
       .selectFrom("library_entries as e")
       .innerJoin("media as m", "m.id", "e.media_id")
       .innerJoin("renditions as r", "r.id", "e.rendition_id")
+      .leftJoin("media_edits as ed", (j) =>
+        j.onRef("ed.media_id", "=", "e.media_id").onRef("ed.user_id", "=", "e.user_id"),
+      )
       .select([
-        "m.title",
+        eff.title.as("title"),
         "m.video_id",
-        "m.description",
+        eff.description.as("description"),
         "m.thumbnail_key",
         "m.preview_key",
         "r.video_codec",
@@ -58,6 +67,7 @@ export async function describeTarget(
       coverEntryId: row.thumbnail_key === null ? null : id,
     };
   }
+  if (kind === "clip") return clipFacts(db, ownerId, id);
   const playlist = await getPlaylist(db, ownerId, id);
   if (playlist.kind !== (kind === "playlist" ? "manual" : "youtube")) {
     throw new ApiError("not_found", "no such playlist");

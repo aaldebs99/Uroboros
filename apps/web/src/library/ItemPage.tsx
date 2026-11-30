@@ -1,4 +1,4 @@
-import type { LibraryItem } from "@uroboros/contract";
+import type { ClipRange, LibraryItem } from "@uroboros/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ListVideo, SearchX, Share2 } from "lucide-react";
@@ -12,13 +12,17 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { notify } from "@/components/ui/sonner";
 import { formatDuration } from "@/downloads/format";
 
+import { clipLabel } from "./clipRange";
 import { ItemActions } from "./ItemActions";
 import { Suggestions } from "./Suggestions";
 import { TagEditor } from "./TagEditor";
 import { nextInQueue, UpNext, useQueue, type PlayQueue } from "./UpNext";
+import { usePickedClip } from "./usePickedClip";
 import { useProgressReporter } from "./useProgressReporter";
+import { useQuietSkipsRefresh } from "./useQuietSkipsRefresh";
+import { type SavedClipView, useSavedClipView } from "./useSavedClipView";
 import { WatchBack } from "./WatchBack";
-import { WatchPlayer } from "./WatchPlayer";
+import { PlayerPlaceholder, WatchPlayer } from "./WatchPlayer";
 
 function Description({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
@@ -121,6 +125,37 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 /**
+ * Where the player starts: a saved clip at its start, a link (a search match's moment) at `?t=`,
+ * otherwise where the person left off, unless they watched it all.
+ */
+function startFor(viewing: SavedClipView, startAt: number | null, it: LibraryItem): number {
+  if (viewing.range !== null) return viewing.range.start;
+  if (startAt !== null) return startAt;
+  return it.progress !== null && !it.progress.watched ? it.progress.position : 0;
+}
+
+/**
+ * What the player gets of the page's clips: a saved clip on its own is the player's whole timeline
+ * (its window, called by its own name), with nothing to pick; otherwise the clip picked and the
+ * range a link opened the video at.
+ */
+function savedClipPlayer(viewing: SavedClipView, picked: ReturnType<typeof usePickedClip>) {
+  if (viewing.range === null) return { clip: picked.control, range: picked.shown };
+  return {
+    clipWindow: viewing.range,
+    clip: undefined,
+    range: null,
+    ...(viewing.clip?.name == null ? {} : { title: viewing.clip.name }),
+  };
+}
+
+/** Under a saved clip's title: where in the video it is. */
+function ClipPlace({ range }: { range: ClipRange | null }) {
+  if (range === null) return null;
+  return <p className="text-sm text-muted-foreground tabular-nums">Clip {clipLabel(range)}</p>;
+}
+
+/**
  * One video, laid out like a watch page across the whole page: the player at the top left with its
  * details, description, tags and chapters below it, and suggestions in a column on the right. The
  * side navigation is a drawer here (the shell); the player takes 65% of the page and the
@@ -131,21 +166,30 @@ export function ItemPage({
   entryId,
   queue = null,
   startAt = null,
+  range,
+  savedClipId = null,
 }: {
   entryId: string;
   queue?: PlayQueue | null;
   /** Where to start (a search match's moment, `?t=`), over where the person left off. */
   startAt?: number | null;
+  /** A clip a link opens the whole video at (`?t=&end=`): drawn, paused at its end. */
+  range?: ClipRange | null;
+  /** A saved clip to play on its own (`?clip=`, from Library › Clips). */
+  savedClipId?: string | null;
 }) {
   const item = useItem(entryId);
+  const viewing = useSavedClipView(entryId, savedClipId);
+  const picked = usePickedClip(entryId, range, item.data);
   const colors = useSponsorColors();
   const client = useQueryClient();
-  const [seek, setSeek] = useState<{ time: number } | null>(null);
+  const [seek, setSeek] = useState<{ time: number; pause?: boolean } | null>(null);
   const navigate = useNavigate();
   const q = useQueue(queue);
   const reporter = useProgressReporter((position, duration) =>
     reportProgress(entryId, position, duration),
   );
+  useQuietSkipsRefresh(entryId, item.data);
   if (item.isError)
     return (
       <Frame>
@@ -155,10 +199,10 @@ export function ItemPage({
         />
       </Frame>
     );
-  if (item.isPending)
+  if (item.isPending || viewing.pending)
     return (
       <Frame>
-        <div aria-busy="true" className="aspect-video w-full rounded-[0.75rem] bg-raised" />
+        <PlayerPlaceholder />
       </Frame>
     );
   const it = item.data;
@@ -181,19 +225,35 @@ export function ItemPage({
       <div className="grid gap-6 @6xl:grid-cols-[minmax(0,13fr)_minmax(18rem,7fr)]">
         <article className="grid min-w-0 content-start gap-4">
           <WatchPlayer
-            key={`${it.id}@${String(startAt)}`}
+            key={`${it.id}@${String(startAt)}@${viewing.key}`}
             item={it}
-            start={
-              startAt ?? (it.progress !== null && !it.progress.watched ? it.progress.position : 0)
-            }
+            {...savedClipPlayer(viewing, picked)}
+            start={startFor(viewing, startAt, it)}
             autoPlay
             seek={seek}
             sponsorColors={colors}
             {...reporter}
+            onTime={(position, duration) => {
+              viewing.track(position);
+              picked.track(position);
+              reporter.onTime(position, duration);
+            }}
             onEnded={onEnded}
           />
-          <h1 className="text-xl font-bold">{it.title}</h1>
-          <ItemActions item={it} />
+          <div className="grid gap-1">
+            <h1 className="text-xl font-bold">{it.title}</h1>
+            <ClipPlace range={viewing.range} />
+          </div>
+          <ItemActions
+            item={it}
+            clip={picked.clip}
+            onClip={picked.toggle}
+            canClip={picked.canClip}
+            viewing={viewing.actions}
+            onStartOver={() => {
+              setSeek({ time: 0, pause: true });
+            }}
+          />
           {it.description === null || it.description.trim() === "" ? null : (
             <Description text={it.description} />
           )}

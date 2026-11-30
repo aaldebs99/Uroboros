@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -64,11 +64,11 @@ describe("Player", () => {
     }
   });
 
-  it("wraps the video in Video.js controls, branded with the app's accent", () => {
+  it("wraps the video in Video.js controls, branded with the app's accent, its title over the picture", () => {
     const { container } = render(
       <Player
         src="/v"
-        title="t"
+        title="Big Buck Bunny"
         start={0}
         autoPlay={false}
         seek={null}
@@ -82,9 +82,11 @@ describe("Player", () => {
     expect(screen.getAllByRole("button", { name: /play/i }).length).toBeGreaterThan(0);
     const skin = container.querySelector<HTMLElement>("[style*='--media-accent-color']");
     expect(skin?.style.getPropertyValue("--media-accent-color")).toBe("var(--primary)");
-    // Named for screen readers, with no title to hang a tooltip over the picture.
+    // The skin's own title line over the picture; named for screen readers, with no title
+    // attribute to hang a tooltip over the picture.
+    expect(container.querySelector(".media-title")).toHaveTextContent("Big Buck Bunny");
     const video = container.querySelector("video");
-    expect(video).toHaveAttribute("aria-label", "t");
+    expect(video).toHaveAttribute("aria-label", "Big Buck Bunny");
     expect(video).not.toHaveAttribute("title");
   });
 
@@ -168,7 +170,7 @@ describe("Player autoplay and volume", () => {
     const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     try {
       const { container } = render(<Player {...base} start={42} autoPlay />);
-      await vi.waitFor(() => {
+      await waitFor(() => {
         expect(play).toHaveBeenCalledTimes(1);
       });
       expect((container.querySelector("video") as HTMLVideoElement).currentTime).toBe(42);
@@ -184,7 +186,7 @@ describe("Player autoplay and volume", () => {
       .mockRejectedValue(new DOMException("blocked", "NotAllowedError"));
     try {
       expect(() => render(<Player {...base} autoPlay />)).not.toThrow();
-      await vi.waitFor(() => {
+      await waitFor(() => {
         expect(play).toHaveBeenCalledTimes(1);
       });
       render(<Player {...base} src="/w" autoPlay={false} />);
@@ -217,7 +219,7 @@ describe("Player keyboard", () => {
    * Renders the player at `at` seconds of a 100 s video, beside `page` (the rest of the watch page),
    * and a way to press a key on it.
    */
-  async function playerAt(at: number, page: ReactNode = null) {
+  async function playerAt(at: number, page: ReactNode = null, highlight: number | null = null) {
     const restore = withMetadata();
     const duration = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "duration");
     Object.defineProperty(HTMLMediaElement.prototype, "duration", {
@@ -226,7 +228,7 @@ describe("Player keyboard", () => {
     });
     const { container } = render(
       <>
-        <Player {...base} autoPlay={false} />
+        <Player {...base} autoPlay={false} sponsorHighlight={highlight} />
         {page}
       </>,
     );
@@ -247,7 +249,12 @@ describe("Player keyboard", () => {
       restore();
       if (duration) Object.defineProperty(HTMLMediaElement.prototype, "duration", duration);
     };
-    return { video, press, cleanup };
+    /** The viewer seeking back to `t` (jsdom fires no `seeked` itself). */
+    const seekTo = (t: number) => {
+      video.currentTime = t;
+      fireEvent(video, new Event("seeked"));
+    };
+    return { video, skin, press, seekTo, cleanup };
   }
 
   it("seeks 5 s with the arrows, overriding the skin's 10 s", async () => {
@@ -330,12 +337,79 @@ describe("Player keyboard", () => {
     }
   });
 
+  it("jumps to the highlight and plays with Enter, in the player and page-wide", async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    const { video, press, seekTo, cleanup } = await playerAt(10, <p>The description</p>, 60);
+    try {
+      press("Enter");
+      expect(video.currentTime).toBe(60);
+      await waitFor(() => {
+        expect(play).toHaveBeenCalled();
+      });
+      seekTo(10);
+      press("Enter", screen.getByText("The description"));
+      expect(video.currentTime).toBe(60);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("leaves Enter alone past the highlight and without one", async () => {
+    const past = await playerAt(70, null, 60);
+    try {
+      past.press("Enter");
+      expect(past.video.currentTime).toBe(70);
+    } finally {
+      past.cleanup();
+    }
+    const none = await playerAt(10);
+    try {
+      none.press("Enter");
+      expect(none.video.currentTime).toBe(10);
+    } finally {
+      none.cleanup();
+    }
+  });
+
+  it("leaves Enter to a field, a dialog and a focused button", async () => {
+    const { video, skin, press, cleanup } = await playerAt(
+      10,
+      <>
+        <input aria-label="Add a tag" />
+        <div role="dialog" tabIndex={-1} aria-label="Share">
+          A dialog
+        </div>
+      </>,
+      60,
+    );
+    try {
+      press("Enter", screen.getByLabelText("Add a tag"));
+      expect(video.currentTime).toBe(10);
+      const dialog = screen.getByRole("dialog", { name: "Share" });
+      act(() => {
+        dialog.focus();
+      });
+      press("Enter", dialog);
+      expect(video.currentTime).toBe(10);
+      // Enter on one of the player's own buttons presses that button instead.
+      const button = skin.querySelector("button");
+      if (button === null) throw new Error("no button in the player");
+      act(() => {
+        button.focus();
+      });
+      press("Enter", button);
+      expect(video.currentTime).toBe(10);
+    } finally {
+      cleanup();
+    }
+  });
+
   it("plays and pauses with k", async () => {
     const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     const { press, cleanup } = await playerAt(0);
     try {
       press("k");
-      await vi.waitFor(() => {
+      await waitFor(() => {
         expect(play).toHaveBeenCalled();
       });
     } finally {
@@ -368,7 +442,7 @@ describe("Player keyboard", () => {
     act(() => {
       video.dispatchEvent(new Event("error"));
     });
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(onError).toHaveBeenCalledTimes(1);
     });
     act(() => {

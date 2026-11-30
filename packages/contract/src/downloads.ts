@@ -74,6 +74,13 @@ export const SponsorSegment = z
 export type SponsorSegment = z.infer<typeof SponsorSegment>;
 
 /**
+ * The video codec a profile prefers among copies of the same height, the highest resolution still
+ * first; a video without it gets the closest codec yt-dlp ranks (docs/downloads.md#format-profiles).
+ */
+export const VideoCodec = z.enum(["av1", "vp9", "h265", "h264"]).openapi("VideoCodec");
+export type VideoCodec = z.infer<typeof VideoCodec>;
+
+/**
  * A yt-dlp preset: a built-in the caller kept, or one of their own; nobody sees another person's.
  * Editing a built-in makes it the caller's own copy, and deleting one hides it, for them alone.
  * `revision` changes whenever the file-shaping arguments do.
@@ -84,6 +91,8 @@ export const FormatProfile = z
     name: z.string(),
     format: z.string(),
     mergeFormat: z.string().nullable(),
+    /** Null: no preference, yt-dlp's own order. */
+    videoCodec: VideoCodec.nullable(),
     audioOnly: z.boolean(),
     audioFormat: z.string().nullable(),
     extraArgs: z.array(z.string()),
@@ -101,6 +110,7 @@ export const NewFormatProfileBody = z
     name: ProfileName,
     format: z.string().min(1).max(512),
     mergeFormat: Word.nullable().default(null),
+    videoCodec: VideoCodec.nullable().default(null),
     audioOnly: z.boolean().default(false),
     audioFormat: Word.nullable().default(null),
     extraArgs: z.array(z.string().max(512)).max(64).default([]),
@@ -113,6 +123,7 @@ export const FormatProfilePatch = z
     name: ProfileName.optional(),
     format: z.string().min(1).max(512).optional(),
     mergeFormat: Word.nullable().optional(),
+    videoCodec: VideoCodec.nullable().optional(),
     audioOnly: z.boolean().optional(),
     audioFormat: Word.nullable().optional(),
     extraArgs: z.array(z.string().max(512)).max(64).optional(),
@@ -320,15 +331,26 @@ export const DownloadEvent = z
     /** The caller's pasted links waiting for a pick changed (one is ready, or went): fetch them again. */
     z.object({ type: z.literal("requests") }),
     /**
+     * An upload of the caller's was filed (docs/uploads.md): their library changed, fetch its lists
+     * again. A finished download says so by its `state` event instead.
+     */
+    z.object({ type: z.literal("library") }),
+    /**
      * How the caller's SponsorBlock refetch of an entry went (docs/automation.md#sponsorblock):
-     * `found` segments to skip now, or why it failed (`error`, and `found` null). Fetch the entry
-     * again.
+     * `found` segments the caller's setting shows or skips now, of the `total` SponsorBlock has in
+     * any category, and whether the file has a `highlight`; or why it failed (`error`, and `found`
+     * and `total` null). Fetch the entry again. A `quiet` one is a refresh as the entry's page
+     * opened (docs/automation.md#sponsorblock), sent only when something changed: no toast. A
+     * replica of the release before sends neither `total`, `highlight` nor `quiet`.
      */
     z.object({
       type: z.literal("skips"),
       entryId: Id,
       found: z.number().int().min(0).nullable(),
       error: z.string().nullable(),
+      total: z.number().int().min(0).nullable().default(null),
+      highlight: z.boolean().default(false),
+      quiet: z.boolean().default(false),
     }),
   ])
   .openapi("DownloadEvent");
@@ -376,7 +398,17 @@ export const LibraryEntry = z
     /** Retention never removes a kept entry. */
     kept: z.boolean(),
     /** The subscription that brought it, if any. */
-    subscription: z.object({ id: Id, title: z.string().nullable() }).nullable(),
+    subscription: z
+      .object({
+        id: Id,
+        title: z.string().nullable(),
+        /**
+         * Its retention may remove this entry (keep the last N, or remove watched after N days), so
+         * Keep matters; false when it keeps every video. True from a replica that doesn't say.
+         */
+        hasRetention: z.boolean().default(true),
+      })
+      .nullable(),
     /** The channel page's key; null when the site gives no channel. */
     channelKey: z.string().nullable(),
   })

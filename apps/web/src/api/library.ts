@@ -4,6 +4,7 @@ import {
   LibraryItem,
   TagsBody,
   LibraryPage,
+  SaveLink,
   type EntryDetailsBody,
   type FormatProfilePatch,
   type LibraryKind,
@@ -12,6 +13,7 @@ import {
 } from "@uroboros/contract";
 import {
   keepPreviousData,
+  type QueryClient,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -33,6 +35,19 @@ import {
 import { downloadKeys } from "./downloads";
 
 const libraryKey = ["api", "library"] as const;
+
+/**
+ * Fetches the library's lists again (the first page, the grid's pages, the palette's lookup, the
+ * channels), not the entries' own pages: what a finished download or upload changes. Only the lists
+ * on screen fetch at once; the rest do when next shown. A fetch already under way starts over, as
+ * its answer may predate the change.
+ */
+export function refreshLibraryLists(client: QueryClient): Promise<void> {
+  return client.invalidateQueries({
+    queryKey: libraryKey,
+    predicate: (query) => query.queryKey[2] !== "item",
+  });
+}
 
 /** What the library is narrowed to; every field maps to a query parameter of `GET /api/library`. */
 export interface LibraryFilters {
@@ -122,6 +137,19 @@ export function useChannels() {
   });
 }
 
+/**
+ * Keeps a channel's videos out of Library › Videos and Audio, or lets them back (docs/library.md
+ * "Hiding from the library"), refreshing the channels and every library list.
+ */
+export function useSetChannelHidden() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, hidden }: { key: string; hidden: boolean }) =>
+      putNoContent(`/api/library/channels/${encodeURIComponent(key)}/hidden`, { hidden }),
+    onSettled: () => client.invalidateQueries({ queryKey: libraryKey }),
+  });
+}
+
 export function useRemoveEntry() {
   const client = useQueryClient();
   return useMutation({
@@ -170,6 +198,19 @@ export function useItem(id: string) {
 export const reportProgress = (id: string, position: number, duration: number) =>
   putNoContent(`/api/library/${encodeURIComponent(id)}/progress`, { position, duration });
 
+/**
+ * Registers a short-lived link that saves the entry's file without the session cookie, under the
+ * token the app chose, for the installed iPhone app's Save (docs/downloads.md#saving-a-file). It
+ * keeps going as Safari puts the app away.
+ */
+export const entrySaveLink = (id: string, token: string) =>
+  postJson(
+    `/api/library/${encodeURIComponent(id)}/save-link`,
+    SaveLink,
+    { token },
+    { keepalive: true },
+  );
+
 export const setWatched = (id: string, watched: boolean) =>
   putNoContent(`/api/library/${encodeURIComponent(id)}/watched`, { watched });
 
@@ -184,9 +225,24 @@ export const setKept = (id: string, kept: boolean) =>
 export const refetchSkipSegments = (id: string) =>
   postNoContent(`/api/library/${encodeURIComponent(id)}/skip-segments/refetch`);
 
-/** An uploaded video's new details (its uploader only, docs/uploads.md). */
+/**
+ * Refresh the video's SponsorBlock segments quietly, as its page opens (its owner's, at most once
+ * an hour per file, docs/automation.md#sponsorblock): a quiet `skips` event follows only if
+ * something changed.
+ */
+export const refreshSkipSegments = (id: string) =>
+  postNoContent(`/api/library/${encodeURIComponent(id)}/skip-segments/refresh`);
+
+/**
+ * A video's new details, only those given: for everyone on the person's own upload
+ * (docs/uploads.md), for them alone on any other video of theirs (docs/library.md#your-own-details).
+ */
 export const editDetails = (id: string, details: EntryDetailsBody) =>
   patchJson(`/api/library/${encodeURIComponent(id)}/details`, LibraryItem, details);
+
+/** Drops the person's own details of a video, back to its site's (or its uploader's). */
+export const resetDetails = (id: string) =>
+  deleteJson(`/api/library/${encodeURIComponent(id)}/details`);
 
 /** An uploaded video's new thumbnail (its uploader only). */
 export const replaceThumbnail = (id: string, image: Blob) =>

@@ -32,19 +32,27 @@ stopped, transcoding the video.
 The player's settings menu has a **Quality** submenu:
 
 - **Original**: direct play, or the smallest change that plays.
-- **2160p, 1440p, 1080p, 720p, 480p and 360p**, up to the video's short side, so a vertical video
-  gets the same rungs. Each rung has a bitrate cap: 20, 12, 8, 4, 1.5 and 0.8 Mb/s.
+- **2160p, 1440p, 1080p, 720p, 480p and 360p**, up to the video's short side and the server's
+  tallest encode (`UROBOROS_TRANSCODE_MAX_HEIGHT`, 2160 by default), so a vertical video gets the
+  same rungs. Each rung has a bitrate cap: 20, 12, 8, 4, 1.5 and 0.8 Mb/s.
 
 Picking a rung starts a session at the current position. Picking Original goes back. The menu takes
 the place of the skin's own, which lists only an HLS stream's renditions, through a slot that
 `patches/@videojs__react.patch` adds (`SettingsMenuSlot`).
 
-A line under the player says how it plays:
+The settings menu's **Stats** row turns on a panel over the picture, in fullscreen too
+(`PlaybackStats`, its words in `playbackStats.ts`). It says:
 
-- "Direct play";
-- "Direct stream", with "· converting the audio" when only the audio is converted;
-- "Transcoding to 720p · NVIDIA GPU", with the reason when it is not your pick ("this browser
-  can't play VP9").
+- **Playback**: how it plays. "Direct play"; "Direct stream", with "· converting the audio" when
+  only the audio is converted; or "Transcoding to 720p · NVIDIA GPU", with the reason when it is
+  not your pick ("this browser can't play VP9").
+- **Source**: the file's codecs, container, size, and bitrate (its size over its length).
+- **Output**, for a session: the encode's size and target bitrate (the session's `bitrate`), or
+  the video copied.
+- **Viewport, Frames, Buffer**, read off the player every second: its size on screen and the
+  picture it decodes, the frames dropped of those shown, and the seconds buffered ahead.
+- **Network**, for a session: the newest segment's size and download time, from the browser's
+  Resource Timing.
 
 ## Sessions
 
@@ -65,9 +73,13 @@ the stored rendition (`src/transcode/sessionPlan.ts`):
 - **remux** when the quality is Original, the browser decodes the video, and fragmented MP4 carries
   it (H.264, HEVC, VP9 or AV1). The video is copied (an MKV becomes fMP4 untouched), and so is the
   audio when the browser plays it; otherwise the audio becomes AAC stereo 160 kb/s.
-- **encode** otherwise: H.264 High at the rung, or at the source's size up to 1080 lines for
-  Original, with the rung's cap and the H.264 level that carries that size at 60 fps. The same
-  level goes into the playlist's CODECS.
+- **encode** otherwise: H.264 High at the rung, or at the source's own size for Original, both no
+  taller than `UROBOROS_TRANSCODE_MAX_HEIGHT`, with the H.264 level that carries that size at 60
+  fps (the same level goes into the playlist's CODECS). The bitrate follows the source: its video
+  bitrate (the file's size over its length, less 160 kb/s of audio) times what H.264 needs more
+  than its codec (2 for AV1, 1.5 for VP9, HEVC and the rest, 1.25 for H.264, a margin for
+  encoding it again), under the rung's cap and over 500 kb/s; the rung's cap when the size is
+  unknown. The CPU's encode aims at CRF 23 under it, a GPU's at it.
 - **audio** for an audio file.
 
 Each session is one viewer's (`playback_sessions`): a signed-in person, or a public link's code. A
@@ -207,12 +219,22 @@ Safari's native HLS, and VA-API on Intel, are built to spec but untested.
 | `UROBOROS_TRANSCODE_CONCURRENCY`  | `10`                  | Sessions this replica runs at once; `0` runs none here   |
 | `UROBOROS_TRANSCODE_HWACCEL`      | `none`                | This replica's GPU: `none` (the CPU), `nvenc` or `vaapi` |
 | `UROBOROS_TRANSCODE_VAAPI_DEVICE` | `/dev/dri/renderD128` | The VA-API render node                                   |
+| `UROBOROS_TRANSCODE_MAX_HEIGHT`   | `2160`                | The tallest encode, on the short side (a rung)           |
+
+`UROBOROS_TRANSCODE_MAX_HEIGHT` is read by the replica that answers the page, which plans the
+session, so set it the same on every replica. A CPU can't encode 4K in real time: a server without
+a GPU should set 1080.
 
 A paused viewer's session holds its slot while their tab is open, but its run is paused, so it
 costs nothing.
 
 Replicas that run sessions also make the hover previews (the whole video at 480p with its sound),
-one at a time, on the CPU with the same ffmpeg ([library.md](library.md#hover-previews));
+one at a time, with the same ffmpeg on the same pipelines ([library.md](library.md#hover-previews)):
+on the GPU when the replica has one, starting from the first pipeline its sessions haven't found
+broken on that kind of source. A preview whose GPU run fails before encoding anything moves on
+through the chain to the CPU for itself alone, marking nothing failed, so a passing failure
+(playback holding every encoder session, say) never costs playback the GPU; one that fails partway
+fails that attempt, as a copy does, rather than encoding the whole video again.
 `UROBOROS_GENERATE_PREVIEWS=false` turns them off. A video whose preview isn't made yet, and whose
 original the browser can't play, previews through a live 480p session of its own, stopped as soon
 as the preview stops.
@@ -262,7 +284,35 @@ re-encoded:
 - **Copies stay** until their person removes them. Deleting a row any way (Remove, or its person,
   entry or source file going) puts its file in `storage_trash` for the reaper. The leader's sweep
   (`src/exports/sweep.ts`) only fails a copy whose job is gone, so it can be asked for again.
-- **Public links** offer no copies: a link's download is the original file.
+- **Public links** offer no copies: a link's download is the original file. A clip shared on its
+  own is the exception: its link's download is the clip ([sharing.md](sharing.md#clips)).
+
+## Clips
+
+A clip ([sharing.md](sharing.md#clips)) is a copy that keeps one range of the file rather than
+cutting its SponsorBlock segments: `POST /api/library/{id}/export` with `{ "clip": { "start", "end" } }`
+(seconds on the file's timeline).
+
+- **Asking**: the range is at least a second long and inside the file (an end within a second past
+  it ends at the end; a file whose length isn't known can't be clipped), rounded to milliseconds
+  (`src/exports/clip.ts`). The same range answers the same copy; a clip and a copy without sponsors
+  never answer for each other. Everything in the range stays, segments and all, so a clip never goes
+  stale (`current` is always true) and a shared one doesn't change with its owner's settings.
+- **The release before**: the row keeps the range (`clip_start`, `clip_end`) and also its
+  complement as `cuts`, so a worker of the release before, which reads only `cuts`, makes the same
+  clip from the job rather than the whole video.
+- **The encode** (`src/worker/exportRanges.ts`): a video clip seeks the input to its start (`-ss`
+  before `-i`; re-encoding, ffmpeg decodes from the keyframe before and drops the frames ahead of
+  it, so the cut stays exact) and trims its length from there, skipping the decode of everything
+  before. An audio clip trims its range from the start of the file, as a seek in a VBR MP3 lands on
+  an estimate and decoding sound up to it is cheap. Its chapters are the ones it overlaps, on its
+  timeline. Progress counts against its length.
+- **Done**: its person saves it under their name for that range in Library › Clips
+  ([library.md](library.md#clips)), else as `<title>.<format>`, with no times in the name
+  (`clipNameFor`, `copyFilename`). Someone it is shared with saves it as `<title>.<format>`: the
+  name stays its owner's. "Ready to save" says "A clip of _title_ (1:02–1:30)".
+- **Off** (`UROBOROS_CLIPS_ENABLED=false`): asking for a clip is 409; clips already made still save,
+  and a job already queued still runs.
 
 ## Not yet
 

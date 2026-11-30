@@ -52,7 +52,12 @@ request handler.
      list again. This is how a playlist added from the Ctrl+K palette (or the Download a link
      dialog, which close while the link is still being looked at) is found again;
    - past its day it reads as gone at once (404, so the picker says it expired), and the leader's
-     sweeper deletes it within the hour.
+     sweeper deletes it within the hour;
+   - the picker's **Cancel playlist** (or Cancel channel) throws it away at once, after asking
+     (`DELETE /api/downloads/requests/{id}`, `discardRequest` in `src/downloads/batches.ts`): only
+     the person's own, and only while it waits for its pick (409 otherwise, since a probe still
+     looking at the link would write into a missing row). Nothing of it was queued; it leaves Ready
+     to pick and the bell with one `requests` event.
 4. Queueing a download (`queueDownload` in `src/downloads/dispatch.ts`) snapshots the profile's
    arguments and revision on the row. If the rendition is already stored, the download is `done`
    at once and a library entry is added; otherwise it waits as `queued`.
@@ -102,21 +107,44 @@ instead of finishing quietly.
 ## Rate limits
 
 A site that answers yt-dlp with a rate limit (`rate_limited`: an HTTP 429, "Too Many Requests",
-YouTube's "rate-limited" or bot check) puts the site in a **cooldown** (`site_cooldowns`, by the
+YouTube's "rate-limited", its bot check, its captcha challenge, which yt-dlp words "requiring a
+captcha", or its IP block, "Your IP is likely being blocked"; no other site's captcha, since a site
+that always asks for one would wait forever) puts
+the site in a **cooldown** (`site_cooldowns`, by the
 link's host without `www.`, `m.`, `mobile.` or `music.`; youtu.be is youtube.com;
 `src/downloads/rateLimits.ts`). It lasts as long as the site said, when its message says
-(`cooldownHintMs` in `@uroboros/ytdlp`: YouTube's "for up to an hour", "try again in 30 seconds",
+(`cooldownHintMs` in `@uroboros/ytdlp`: YouTube's "for up to an hour", or its "isn't available,
+try again later", which means the same and which yt-dlp leaves as it is beside a captcha, "try
+again in 30 seconds",
 a quoted Retry-After; yt-dlp never prints the response's headers), and otherwise an estimate that
-doubles with each limit in a row: 1, 2, 4… minutes, up to an hour. A cooldown already running
-longer stands, and the first run the site answers after it ends clears the count.
+doubles with each limit in a row: 5, 10, 20… minutes, up to 2 hours, and for subtitles (which nobody
+waits on to watch) 15, 30, 60… minutes, up to 6 hours. A cooldown already running longer stands,
+and the first run the site answers after it ends clears the count.
 
 While a site cools down, nothing asks it anything: a fetch, a pasted link's probe, a
 subscription check and a hover preview's download ([library.md](library.md#hover-previews)) each go
 back to their queue for just after the cooldown (spread over 15 s), without spending an attempt,
-and a run the site limits does the same. A waiting download is
+and a run the site limits does the same. That includes the probe a subscription check runs on a
+video a filter needs (`probed` in `src/subscriptions/decisions.ts`): the check records the cooldown
+and waits it out, recording nothing, rather than probing the next video. A waiting download is
 `queued` with `errorKind: "rate_limited"` and `retryAt`, and a waiting link stays `probing` with
 the same two; the web says "The site is limiting requests. Trying again at 14:05." A rate limit
 never fails anything, however long it lasts; a person can cancel a waiting download.
+
+Each waiting download, and each waiting pasted link or search, gets one entry in its person's bell
+("Waiting: <title>", `<site> is limiting requests. It will try again on its own.`), never pushed
+(`src/downloads/waitNotices.ts`). It is told when the item starts waiting (its `error_kind`
+becomes `rate_limited`), and tagged by the item (`rate-limit:download:<id>`,
+`rate-limit:request:<id>`) and filed only if that tag isn't there, so the passes that wait out the
+cooldown never file it again or mark it unread, even for someone who cleared their bell meanwhile;
+a fetch several people wait on tells each of them. A download stored without its subtitles, which
+the site limited (or whose cooldown was running), tells each of its people once too ("Subtitles
+waiting: <title>", opening the video in their library; tag `rate-limit:subtitles:<id>`).
+Subscription checks and hover previews hold nobody's item, so they tell no one.
+
+Every limit a site answers with is also logged for the admin (`rate_limit_events`, kept a week):
+the kind of work it held, yt-dlp's message, the video and the cooldown it set. Admin › Health shows
+the log and the cooldowns ([health.md](health.md#rate-limits)).
 
 **Subtitles** have a cooldown of their own (`subtitles`), since YouTube limits its caption files
 apart from its videos. A fetch whose subtitles the site limits stores the video at once, without
@@ -124,6 +152,9 @@ them; while that cooldown lasts, fetches ask for none; and each such video gets 
 on the probe queue (key `subtitles:<media id>`, `src/worker/subtitlesJob.ts`) for just after the
 cooldown, which fetches its subtitles alone (`downloadSubtitles`, yt-dlp's `--skip-download`),
 signed in as the fetch's earliest waiter, and stores and indexes them as the fetch would have.
+yt-dlp asks YouTube for subtitles while impersonating a browser, through curl_cffi, which the image
+carries beside it (`scripts/image/requirements.txt`). Without it yt-dlp warns that no impersonate
+target is available and asks as a plain client, which YouTube answered with a 429 every time.
 
 ## Large downloads
 
@@ -166,6 +197,18 @@ the fetch key is the fetch stopped: a waiting job is removed, a running one gets
 group is killed and its partial files removed). Retrying a failed or cancelled download queues it again from scratch.
 Members act on their own downloads; admins on anyone's.
 
+### Cancelling a playlist
+
+A queued playlist or channel whose videos still wait or download is listed on Downloads, under
+"Downloading from playlists" (`GET /api/downloads/batches`, `listBatches`: the person's own
+requests in `queued`, not a single video nor a search's results, with how many wait, are done and
+failed). **Cancel the rest** cancels every one of its videos still queued or running together,
+after asking (`POST /api/downloads/requests/{id}/cancel`, `cancelBatch`): one statement, then each
+fetch nobody else waits on is stopped as above, the person's next downloads are dispatched, and
+one `requests` event refreshes their open tabs (rather than one per video). What already downloaded
+stays, a failed one stays failed, and each cancelled one can be retried on its own. Like a single
+cancel, it sends no "ready" notice for the videos that finished.
+
 ## Live progress
 
 The replica running a fetch publishes progress and state changes on the `uroboros_downloads`
@@ -178,8 +221,13 @@ channel ([jobs.md](jobs.md)).
   table, which the leader sweeps.
 - **The stream.** Every replica's listener feeds `GET /api/downloads/events` (`src/downloads/sse.ts`),
   which streams `DownloadEvent`s for the caller's downloads (`?all=true`: everyone's, admins only),
-  a `notice` event whenever the caller's notification list changes, and a `previews` event whenever
-  their hover previews being made change ([push.md](push.md#the-list-in-the-app)).
+  a `notice` event whenever the caller's notification list changes, a `previews` event whenever
+  their hover previews being made change ([push.md](push.md#the-list-in-the-app)), and a `library`
+  event when an upload of theirs is filed ([uploads.md](uploads.md)).
+- **The library keeps up.** A download reaching `done`, or a `library` event, fetches the library's
+  lists again (the grid, a channel's videos, the search palette, the channels), so a new video
+  shows up where the person is looking without a reload. Only the lists on screen fetch at once,
+  and one already fetching starts over, since its answer may predate the change.
 - **One stream per browser.** The web app follows the caller's stream from the shell, for the bell
   and the Downloads page alike, and only in one tab: a browser allows about six HTTP/1.1
   connections to one origin, so the tab holding a Web Lock streams and passes every message to the
@@ -194,7 +242,7 @@ channel ([jobs.md](jobs.md)).
 ## Format profiles
 
 yt-dlp presets (`format_profiles`, `src/downloads/profiles.ts`): a format selector, a container to
-merge into, or audio-only with an audio format, and extra arguments from the wrapper's allowlist (each value checked against its flag's pattern, and the pacing ones
+merge into and a preferred video codec, or audio-only with an audio format, and extra arguments from the wrapper's allowlist (each value checked against its flag's pattern, and the pacing ones
 bounded: `--limit-rate` at least 100K, retries at most 50, sleeps at most 300 s, and no
 `--throttled-rate`, whose re-extraction loop sleeps again on every pass. The floor still lets a
 download of more than about 2 GB, or one from a slow server, run into the 6-hour fetch timeout,
@@ -205,14 +253,45 @@ again, with the server's own subtitle arguments, when the job runs; its one extr
 profile and revision, so editing a profile makes new downloads fetch a fresh file instead of
 reusing one made with the old arguments; files already in libraries stay.
 
+Settings › Profiles shows a profile as plain choices (`apps/web/src/settings/profileShape.ts`), and
+writes the selector from them:
+
+- **Quality**: best available (`bv*+ba/b`) or up to 4K, 1440p, 1080p, 720p, 480p or 360p
+  (`bv*[height<=N]+ba/b[height<=N]`). A selector the form doesn't write stays under Advanced, in
+  place of the quality, beside the extra arguments.
+- **Video codec** (`video_codec`): any, AV1, VP9, H.265 or H.264, preferred among copies of the same
+  resolution. The highest resolution still comes first, and a video without the codec gets the
+  closest one yt-dlp ranks: the profile restates yt-dlp's own order with its codec in it,
+  `--format-sort=lang,quality,res,fps,hdr:12,vcodec:<codec>,channels,acodec[:<audio>]`. YouTube
+  offers AV1 and VP9 up to 4K and H.264 only up to 1080p, and no H.265 at all, so an uncapped H.264
+  profile still gets VP9 at 4K there.
+- **Container** (`merge_format`): any, MP4, MKV or WebM, the format the video and audio are merged
+  into; a site that serves one ready-made file keeps its container. MP4 prefers AAC audio, which
+  plays wherever MP4 does, and WebM Opus, the only one it holds besides Vorbis. WebM holds only AV1
+  or VP9 video, so the server refuses H.264 or H.265 with it, and the form doesn't offer them.
+- **Audio only**: the audio format (Opus, M4A, MP3, FLAC or WAV). The lossy ones take stereo first:
+  yt-dlp ranks a format's channels above its codec, so a bare `ba/b` takes a 5.1 track where one
+  is offered (YouTube's AAC 5.1), and converts it. Opus and M4A take the site's own when it has
+  one, so nothing is converted (`ba[acodec=opus]/ba[audio_channels<=2]/ba/b`,
+  `ba[ext=m4a][audio_channels<=2]/ba[ext=m4a]/ba/b`), and MP3 the best stereo
+  (`ba[audio_channels<=2]/ba/b`). FLAC and WAV, which hold surround, take the best audio (`ba/b`).
+  A profile saved with another selector keeps it, shown under Advanced.
+
 - **Built-ins** (`user_id` null) are everyone's to start with. None of them marks or cuts
   SponsorBlock segments: what a person's player shows and skips is their own setting, Settings ›
   SponsorBlock ([automation.md](automation.md#sponsorblock)):
   - "Best available" (the default), "Best up to 1080p (MP4)" and "Up to 720p (MP4)", the smaller
-    one for phones and tight storage;
-  - "Audio only (Opus)";
+    one for phones and tight storage, each AV1 in MP4 with AAC audio at the height its name says
+    (AV1 is yt-dlp's own first choice; the MP4 makes the file play outside browsers too);
+  - "Audio only (Opus)": the site's own Opus, kept as it is when there is one;
   - "Music (MP3)": VBR best (`--audio-quality=0`) with metadata and cover art embedded;
   - "Podcasts (M4A)": AAC with metadata and chapters embedded.
+
+  The three audio ones write the form's selectors above, so they take stereo first, since 0.1.6
+  (`20261128022852_audio_presets_stereo.sql`). Nobody edits a built-in in place, an admin included:
+  an edit makes a person's own copy (below), which keeps the selector it had. So that migration's
+  check of each row's seeded revision only spares a built-in changed by hand in SQL; its comment's
+  "an admin has edited" means that.
 
   A person may change them, for themselves alone (`src/downloads/profileEdits.ts`): editing one
   makes it a profile of their own (copy-on-write: a new row, the built-in hidden from them in
@@ -258,7 +337,7 @@ another file holds the path, `freeKey` adds the short revision, and then the pro
   into place. The stored key is the relative path, so a new layout affects new files only.
 
 `GET /api/library/{id}/file` streams the file with range support, named
-`<title> [<profile>].<ext>`; with `UROBOROS_S3_PUBLIC_URL` set it redirects to a URL presigned
+`<title>.<ext>` (the stored path keeps the profile; the saved name doesn't); with `UROBOROS_S3_PUBLIC_URL` set it redirects to a URL presigned
 against that endpoint for 15 minutes instead. `GET /api/library/{id}/thumbnail` serves the
 thumbnail. Removing a library entry deletes the row only; the reaper deletes a file once no entry
 has referenced it for a day ([automation.md](automation.md#the-reaper)). Every stored file's size
@@ -267,6 +346,39 @@ is recorded beside its key, for Admin › Stats ([library.md](library.md#stats))
 Pasted links and new uploads dispatch before a subscription's backfill (`downloads.priority`), and
 every YouTube download keeps its SponsorBlock segments for each person's player to show or skip by
 their own setting ([automation.md](automation.md#sponsorblock)).
+
+### Saving a file
+
+Save is a plain download link to the file (`GET /api/library/{id}/file`, a copy's `GET
+/api/exports/{id}/file`, a public link's file) everywhere but the installed iPhone or iPad app.
+There, following a link to a file hands the app's only page to iOS's file view ("Open in…"), and
+a home-screen app has no browser chrome to leave it by: the person must force-quit the app (WebKit
+bug 290847; the `download` attribute doesn't stop it for a video). A window the app opens is no
+way out either: iOS shows it as an in-app Safari sheet, which can't download a file and shows a
+blank page. So in that app (`savesInWindow`, `apps/web/src/library/saveInWindow.ts`) Save hands
+the file to Safari itself, through its `x-safari-https:` scheme (iOS 17 and later; undocumented,
+so it may change), where Safari's downloader saves it to Files › Downloads and the app stays as it
+was. An app still in front 1.5 s later (an older iOS) says it couldn't open Safari. iOS has no
+`x-safari-http:`, so on an http address (a LAN install) Save stays the plain download link, and
+iOS's file view takes the app over as before.
+
+Safari doesn't have the app's cookies (iOS gives a home-screen app its own storage), so what it gets
+is a **save link**, which needs none. `POST /api/library/{id}/save-link` (an entry the caller sees,
+own or shared) and `POST /api/exports/{id}/save-link` (a finished copy of theirs) answer 201 with
+`{ url, expiresAt }`, a URL under `/api/public/saves/{token}` that works for an hour, for any
+number of requests (the downloader resumes with ranges). The app chooses the token itself (`{
+token }`, 32 random bytes in base64url; 409 if it is taken), so it knows the link inside the tap
+and hands it to Safari at once, registering it alongside with a request kept alive as Safari puts
+the app away; a link Safari asks for before it is registered is waited for up to 1.5 s. Without a
+body the server picks the token. Only the token's SHA-256 is stored (`save_links`); every use
+checks access again as its person, so a share revoked since stops it, and serves exactly what the
+file route would (ranges, or the presigned redirect). The leader's sweeper deletes expired links. A
+public link's file needs no session, so it is handed to Safari as it is.
+
+A clip ([sharing.md](sharing.md#clips)) saves from Copies to save like any copy, and a clip shared
+on its own from `GET /api/clips/{id}/file` (or its link's `…/clip/file`). In the installed iPhone app
+a clip shared with someone saves through a plain link: save links resolve a copy as its own
+person's, so a recipient's Save hits iOS's file view, as on an http address.
 
 ## Scratch space
 
@@ -306,10 +418,16 @@ yt-dlp's netrc machine names, generated into `packages/contract/src/generated/lo
 while the committed list differs from the image's yt-dlp, so a yt-dlp bump regenerates it.
 
 - **At rest:** one `site_logins` row per person and site. The password is sealed with AES-256-GCM
-  under `UROBOROS_SECRETS_KEY` (`src/secrets/seal.ts`; nonce, ciphertext and tag, with the owner
-  and site as additional data) and never leaves the server. Without the key saving is off (409)
-  and the jobs use no logins; a changed key leaves old rows unreadable, listed as such for their
-  owner to enter again. There is no key rotation.
+  (`src/secrets/seal.ts`; nonce, ciphertext and tag, with the owner and site as additional data)
+  and never leaves the server. Without `UROBOROS_SECRETS_KEY` saving is off (409) and the jobs use
+  no logins; a changed key leaves old rows unreadable, listed as such for their owner to enter
+  again. There is no key rotation.
+- **The key:** `UROBOROS_SECRETS_KEY` is any passphrase of 8 or more characters, stretched into the
+  32-byte key with argon2id (19 MiB, 2 passes, a fixed salt; `src/secrets/key.ts`) once when a
+  process starts. The stretching makes each guess slow, but a short passphrase is still only as
+  safe as it is hard to guess for someone holding a copy of the database, so use
+  `openssl rand -hex 32`. A value in the older form, 32 bytes of standard base64 (44 characters
+  ending in `=`), is used as the key itself, so the logins saved under it keep opening.
 - **Whose logins a run uses:** a probe signs in with the requester's logins (a channel's tab
   probes too), and a subscription's listing and full probes with its owner's (`withLoginsOf`,
   `src/worker/logins.ts`). A fetch is shared, so right before each attempt it takes, per site, the
