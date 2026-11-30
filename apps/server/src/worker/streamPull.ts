@@ -37,6 +37,11 @@ export interface StreamTimings {
   evictGraceMs: number;
   /** The shortest part, in seconds. */
   target: number;
+  /**
+   * A video on demand's first part in a period, in seconds, each next twice the last until
+   * `target`: it plays sooner, and the pull, faster than playback, keeps ahead of it.
+   */
+  rampFrom: number;
 }
 
 export const DEFAULT_STREAM_TIMINGS: StreamTimings = {
@@ -45,6 +50,7 @@ export const DEFAULT_STREAM_TIMINGS: StreamTimings = {
   restartDelaysMs: [2000, 5000, 15_000],
   evictGraceMs: 60_000,
   target: 6,
+  rampFrom: 1,
 };
 
 /** Runs in a row that store nothing before the stream fails. */

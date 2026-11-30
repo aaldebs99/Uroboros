@@ -53,7 +53,7 @@ export interface RunContext {
   deps: WorkerDeps;
   stream: PullStream;
   writer: StreamWriter;
-  timings: { checkMs: number; watchdogMs: number; target: number };
+  timings: { checkMs: number; watchdogMs: number; target: number; rampFrom: number };
   /** The job's lease (lost: another run has it) and the replica's shutdown. */
   jobSignal: AbortSignal;
   shutdown: AbortSignal;
@@ -77,8 +77,39 @@ function referenceTrack(init: Init, plan: StreamPlan): number {
   return found?.[0] ?? [...init.tracks.keys()][0] ?? 1;
 }
 
+/**
+ * How long a run takes to its first bytes and its first part stored (docs/streams.md "How fast it
+ * starts"), logged once each: what a person waits through when a stream starts or jumps.
+ */
+function runClock(ctx: RunContext, start: RunStart) {
+  const began = Date.now();
+  const fields = { streamId: ctx.stream.id, kind: start.kind, from: start.from };
+  let bytes = false;
+  let part = false;
+  ctx.deps.logger.info(fields, "a stream's run began");
+  return {
+    bytes: () => {
+      if (bytes) return;
+      bytes = true;
+      ctx.deps.logger.info(
+        { ...fields, ms: Date.now() - began },
+        "a stream's run sent its first bytes",
+      );
+    },
+    part: () => {
+      if (part) return;
+      part = true;
+      ctx.deps.logger.info(
+        { ...fields, ms: Date.now() - began },
+        "a stream's run stored its first part",
+      );
+    },
+  };
+}
+
 /** Cuts the run's fMP4 into parts and stores each; a resume skips what was stored already. */
 function consumer(ctx: RunContext, start: RunStart, stopped: () => boolean, onBytes: () => void) {
+  const clock = runClock(ctx, start);
   let stored = 0;
   const consume = async (fmp4: AsyncIterable<Buffer>) => {
     const reader = new Fmp4Reader();
@@ -97,10 +128,12 @@ function consumer(ctx: RunContext, start: RunStart, stopped: () => boolean, onBy
       for (const seg of segmenter.push(f)) {
         await ctx.writer.part(init.bytes, seg);
         stored++;
+        clock.part();
       }
     };
     for await (const chunk of fmp4) {
       onBytes();
+      clock.bytes();
       for (const box of reader.push(chunk)) {
         if (box.kind === "init") {
           // Its stated bitrates differ on every run: without them, a restart's init is the stored one.
@@ -113,9 +146,12 @@ function consumer(ctx: RunContext, start: RunStart, stopped: () => boolean, onBy
                   ...(start.kind === "restart" ? { carryOn: start.offset } : {}),
                 })
               : null;
+          // A live stream's first parts come from the segments it starts behind its edge; a video
+          // on demand's from a pull that only just began, so they start short.
           segmenter = new GrowingSegmenter({
             trackId: referenceTrack(box, ctx.stream.plan),
             target: ctx.timings.target,
+            ...(ctx.stream.mode === "on_demand" ? { rampFrom: ctx.timings.rampFrom } : {}),
           });
         } else {
           await keep(box);
@@ -126,6 +162,7 @@ function consumer(ctx: RunContext, start: RunStart, stopped: () => boolean, onBy
     if (last !== null && init !== null) {
       await ctx.writer.part(init.bytes, last);
       stored++;
+      clock.part();
     }
   };
   return { consume, stored: () => stored };

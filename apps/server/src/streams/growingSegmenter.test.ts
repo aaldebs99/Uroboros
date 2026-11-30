@@ -34,6 +34,27 @@ function fragments(times: number[], lastDuration = 2): Fragment[] {
   });
 }
 
+/**
+ * ffmpeg's `-frag_duration` as well as its keyframes: a fragment every `step` seconds up to `until`,
+ * those at a keyframe saying so in their flags, the rest not.
+ */
+function fragmentsBetween(keyframes: number[], step: number, until: number): Fragment[] {
+  const reader = new Fmp4Reader();
+  reader.push(initSegment([{ id: VIDEO, kind: "vide", timescale: 1000 }]));
+  const times = Array.from({ length: Math.round(until / step) }, (_, i) => i * step);
+  return times.flatMap((t, i) => {
+    const bytes = fragment(i + 1, [
+      {
+        trackId: VIDEO,
+        decodeTime: BigInt(Math.round(t * 1000)),
+        durations: [Math.round(step * 1000)],
+        keyframe: keyframes.includes(t),
+      },
+    ]);
+    return reader.push(bytes) as Fragment[];
+  });
+}
+
 /** Every part the segmenter gives for `frags`, the one in progress included. */
 function cut(frags: Fragment[], segmenter = new GrowingSegmenter({ trackId: VIDEO, target: 6 })) {
   const parts: GrowingSegment[] = frags.flatMap((f) => segmenter.push(f));
@@ -125,6 +146,43 @@ describe("GrowingSegmenter", () => {
 
   it("holds any part to ten targets, whatever its next fragment's start says", () => {
     expect(spans(cut(fragments([0, 2, 500])))[0]).toEqual([0, 60]);
+  });
+
+  it("cuts only where a fragment starts on a keyframe, and as soon as that one comes", () => {
+    // A keyframe every 4 s and a fragment every second: 6 s in is no keyframe, 8 s is.
+    const frags = fragmentsBetween([0, 4, 8, 12], 1, 14);
+    const segmenter = new GrowingSegmenter({ trackId: VIDEO, target: 6 });
+    expect(frags.slice(0, 8).flatMap((f) => segmenter.push(f))).toEqual([]);
+    // Finished by the keyframe fragment at 8 itself, not one keyframe later.
+    expect(spans(segmenter.push(frags[8] as Fragment))).toEqual([[0, 8]]);
+    expect(spans(cut(frags))).toEqual([
+      [0, 8],
+      [8, 6],
+    ]);
+  });
+
+  it("drops what comes before the first keyframe: a part starts on one", () => {
+    const frags = fragmentsBetween([2, 4, 6, 8, 10], 1, 11);
+    const parts = cut(frags);
+    expect(spans(parts)).toEqual([
+      [2, 6],
+      [8, 3],
+    ]);
+    expect(parts[0]?.bytes.equals(Buffer.concat(frags.slice(2, 8).map((f) => f.bytes)))).toBe(true);
+  });
+
+  it("ramps a period's first parts up from `rampFrom`, doubling to the target", () => {
+    const keyframes = Array.from({ length: 16 }, (_, i) => i * 2);
+    const ramped = new GrowingSegmenter({ trackId: VIDEO, target: 6, rampFrom: 1 });
+    expect(spans(cut(fragmentsBetween(keyframes, 1, 32), ramped))).toEqual([
+      [0, 2],
+      [2, 2],
+      [4, 4],
+      [8, 6],
+      [14, 6],
+      [20, 6],
+      [26, 6],
+    ]);
   });
 
   it("has nothing to end before any part began", () => {

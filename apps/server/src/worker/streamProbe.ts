@@ -44,11 +44,14 @@ function offline(err: unknown) {
 
 /** The view's link probed with its person's logins; a failure fails the view (null). */
 async function probeView(deps: WorkerDeps, view: ViewToProbe): Promise<ProbeResult | null> {
+  const began = Date.now();
   try {
-    return await probe(view.url, {
+    const info = await probe(view.url, {
       ...ytdlpOptions(await withLoginsOf(deps, view.user_id)),
       stream: view.quality,
     });
+    deps.logger.info({ viewId: view.id, ms: Date.now() - began }, "a stream's probe answered");
+    return info;
   } catch (err) {
     deps.logger.info({ err, viewId: view.id }, "a stream's probe failed");
     await failView(deps.db, view.id, offline(err) ?? toDownloadError(err));

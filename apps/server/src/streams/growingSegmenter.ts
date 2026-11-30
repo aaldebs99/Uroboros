@@ -1,4 +1,9 @@
-import { type Fragment, fragmentDuration, presentationTime } from "../transcode/fmp4.ts";
+import {
+  type Fragment,
+  fragmentDuration,
+  isKeyframe,
+  presentationTime,
+} from "../transcode/fmp4.ts";
 
 /** The longest a part may be, in targets: past it, its next fragment's start is not to be trusted. */
 const MAX_PART_TARGETS = 10;
@@ -21,16 +26,25 @@ export interface GrowingSegmenterOptions {
   trackId: number;
   /** The shortest part, in seconds: a part ends at the first keyframe at least this far in. */
   target: number;
+  /**
+   * The first part's shortest length, each next one's twice the last until `target`, so a period
+   * plays from a short first part while the pull gets ahead (a video on demand's). Unset: every
+   * part `target`.
+   */
+  rampFrom?: number;
 }
 
 /**
  * Cuts a stream's fragmented MP4 into parts as it comes (docs/streams.md). Unlike a playback
  * session's segmenter it knows no boundaries in advance: ffmpeg starts a fragment at every
- * keyframe, so a part starts at one and ends at the first that is `target` seconds or more in. A
- * part is finished when the next begins; `end()` finishes the last.
+ * keyframe (and, for a video on demand, every second between them too), so a part starts at a
+ * keyframe and ends at the first that is `target` seconds or more in, finished as soon as that
+ * keyframe's fragment comes. `end()` finishes the last.
  */
 export class GrowingSegmenter {
   readonly #o: GrowingSegmenterOptions;
+  /** The part in progress's shortest length. */
+  #partTarget: number;
   #start: number | null = null;
   /** The last reference fragment's start, and where it ends. */
   #lastT = 0;
@@ -39,6 +53,7 @@ export class GrowingSegmenter {
 
   constructor(options: GrowingSegmenterOptions) {
     this.#o = options;
+    this.#partTarget = Math.min(options.rampFrom ?? options.target, options.target);
   }
 
   push(f: Fragment): GrowingSegment[] {
@@ -48,11 +63,17 @@ export class GrowingSegmenter {
       if (this.#start !== null) this.#parts.push(f.bytes);
       return [];
     }
+    const keyframe = isKeyframe(f, this.#o.trackId);
     // A timeline that goes back closes the part where it ended, so no part stays open for good.
     const back = this.#start !== null && t + EPSILON < this.#lastT;
-    const done = back || (this.#start !== null && t + EPSILON >= this.#start + this.#o.target);
-    const finished = done ? this.#finish(back ? Math.max(this.#end, this.#start ?? t) : t) : null;
-    if (this.#start === null) this.#start = t;
+    const due = this.#start !== null && keyframe && t + EPSILON >= this.#start + this.#partTarget;
+    const finished =
+      back || due ? this.#finish(back ? Math.max(this.#end, this.#start ?? t) : t) : null;
+    if (this.#start === null) {
+      // A part starts on a keyframe: what comes before one has nothing to decode from.
+      if (!keyframe) return finished === null ? [] : [finished];
+      this.#start = t;
+    }
     this.#parts.push(f.bytes);
     this.#lastT = t;
     // A last fragment's duration is only a claim (an abrupt end can leave a wild one): held to a
@@ -78,6 +99,7 @@ export class GrowingSegmenter {
     };
     this.#start = null;
     this.#parts = [];
+    this.#partTarget = Math.min(this.#partTarget * 2, this.#o.target);
     return segment;
   }
 }

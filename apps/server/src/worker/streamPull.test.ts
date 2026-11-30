@@ -5,7 +5,15 @@ import { join } from "node:path";
 import { fixture, type Scenario } from "@uroboros/ytdlp/testing";
 import { describe, expect, it } from "vitest";
 import { eventually } from "../../test/eventually.ts";
-import { FAST, fragments, job, probeJson, pullHarness, twoParts } from "../../test/streamPulls.ts";
+import {
+  FAST,
+  fragments,
+  job,
+  OFFLINE,
+  probeJson,
+  pullHarness,
+  twoParts,
+} from "../../test/streamPulls.ts";
 import { RequeueError } from "../jobs/errors.ts";
 import type { MediaStore } from "../storage/index.ts";
 import { segmentKey } from "../streams/keys.ts";
@@ -43,6 +51,37 @@ describe("a stream's pull", () => {
       height: 240,
     });
     expect(await p.lastArgv()).toContain("ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0");
+  });
+
+  it("ramps a video on demand's first parts up from 1 s, and keeps a live stream's at 6 s", async () => {
+    const ramped = { ...FAST, rampFrom: 1 };
+    const spansOf = async (id: string) =>
+      (await parts(id)).map((part) => [part.start_s, part.duration_s]);
+    const onDemand = await watched("on_demand");
+    await streamPullProcessor(
+      await deps({ steps: [] }, { steps: [fragments(20)] }),
+      ramped,
+    ).process(job(onDemand.streamId));
+    expect(await spansOf(onDemand.streamId)).toEqual([
+      [0, 2],
+      [2, 2],
+      [4, 4],
+      [8, 6],
+      [14, 6],
+      [20, 1],
+    ]);
+    // Never longer than the target, which the playlist states.
+    expect(await stream(onDemand.streamId)).toMatchObject({ target_seconds: 6 });
+    const live = await watched("live");
+    await streamPullProcessor(await deps(OFFLINE, { steps: [fragments(20)] }), ramped).process(
+      job(live.streamId),
+    );
+    expect(await spansOf(live.streamId)).toEqual([
+      [0, 6],
+      [6, 6],
+      [12, 6],
+      [18, 3],
+    ]);
   });
 
   it("names AAC whose profile ffprobe can't tell as AAC-LC, which browsers take", async () => {

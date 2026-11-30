@@ -19,6 +19,8 @@ export const FAST: StreamTimings = {
   restartDelaysMs: [50, 50, 50],
   evictGraceMs: 60_000,
   target: 6,
+  // No ramp: every part 6 s, as most tests count them; the ramp's own test sets it.
+  rampFrom: 6,
 };
 
 /** fMP4 with a keyframe every 2 s from 0 up to `last`, as the fake ffmpeg's stdout. */
