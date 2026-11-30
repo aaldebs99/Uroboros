@@ -236,7 +236,46 @@ describe("StreamPage", () => {
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({
       url: "https://www.twitch.tv/somebody",
       quality: "720",
+      videoCodecs: [],
     });
+  });
+
+  it("offers to start an AV1 stream again for a browser that can't play it smoothly", async () => {
+    // Started where AV1 plays, opened here: jsdom can't say it decodes AV1.
+    const { calls, router } = setup(
+      { ...onDemand(0, 0), video: { codec: "av1", height: 2160 } },
+      {
+        "POST /api/streams": () => Response.json(streamView({ id: NEXT }), { status: 201 }),
+        [`GET /api/streams/${NEXT}`]: () => Response.json(streamView({ id: NEXT })),
+      },
+    );
+    expect(
+      await screen.findByText("This stream is AV1, which this browser can't play smoothly."),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("on-demand-player")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Start again for this browser" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/stream/${NEXT}`);
+    });
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+      url: "https://www.twitch.tv/somebody",
+      quality: "1080",
+      videoCodecs: [],
+    });
+  });
+
+  it("plays a VP9 stream in a browser that decodes it smoothly", async () => {
+    Object.defineProperty(navigator, "mediaCapabilities", {
+      value: { decodingInfo: () => Promise.resolve({ supported: true, smooth: true }) },
+      configurable: true,
+    });
+    try {
+      setup({ ...onDemand(0, 0), video: { codec: "vp9", height: 2160 } });
+      expect(await screen.findByTestId("on-demand-player")).toBeInTheDocument();
+      expect(screen.queryByText(/which this browser can't play/)).not.toBeInTheDocument();
+    } finally {
+      Reflect.deleteProperty(navigator, "mediaCapabilities");
+    }
   });
 
   it("offers to start a stopped stream again", async () => {

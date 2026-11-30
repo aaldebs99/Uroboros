@@ -72,6 +72,8 @@ describe("StreamDialog", () => {
     expect(calls.find((c) => c.method === "POST" && c.path === "/api/streams")?.body).toEqual({
       url: "https://www.twitch.tv/x",
       quality: "720",
+      // jsdom can't say what it decodes: H.264 alone.
+      videoCodecs: [],
     });
     expect(screen.queryByRole("dialog", { name: "Stream a link" })).not.toBeInTheDocument();
   });
@@ -101,6 +103,7 @@ describe("StreamDialog", () => {
       expect(calls.find((c) => c.method === "POST" && c.path === "/api/streams")?.body).toEqual({
         url: "https://twitch.tv/x",
         quality: "best",
+        videoCodecs: [],
       });
     });
   });

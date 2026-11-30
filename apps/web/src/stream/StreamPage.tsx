@@ -1,5 +1,5 @@
-import type { StreamView } from "@uroboros/contract";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { StreamVideoCodec, StreamView } from "@uroboros/contract";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { CircleAlert, CircleStop, Clock, LoaderCircle } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
@@ -16,6 +16,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/sonner";
 import { formatDuration } from "@/downloads/format";
 import { hasNativeHls } from "@/library/playable";
@@ -23,6 +24,7 @@ import { Suggestions } from "@/library/Suggestions";
 import { WatchBack } from "@/library/WatchBack";
 
 import type { StatsToggle } from "./StreamStats";
+import { decodesSmoothly } from "./videoCodecs";
 
 // The players come with hls.js, half a megabyte only streams use: loaded when a stream first plays.
 const LivePlayer = lazy(() => import("./LivePlayer").then((m) => ({ default: m.LivePlayer })));
@@ -82,6 +84,49 @@ function StartAgain({ view, label }: { view: StreamView; label: string }) {
         <p className="text-sm text-destructive">{streamErrorText(again.error)}</p>
       )}
     </div>
+  );
+}
+
+const CODEC_NAMES: Record<StreamVideoCodec, string> = { h264: "H.264", av1: "AV1", vp9: "VP9" };
+
+/** Whether this browser decodes the stream's video smoothly (null while it's asked): H.264 does. */
+function useDecodes(video: StreamView["video"]): boolean | null {
+  const codec = video?.codec ?? "h264";
+  const height = video?.height ?? 2160;
+  const asked = useQuery({
+    queryKey: ["decodes", codec, height],
+    queryFn: () => decodesSmoothly(codec, height),
+    staleTime: Infinity,
+    enabled: codec !== "h264",
+  });
+  return codec === "h264" ? true : (asked.data ?? null);
+}
+
+/**
+ * A stream started in a browser that plays its AV1 or VP9, opened in one that can't play it
+ * smoothly: starting it again here picks a version this browser plays.
+ */
+function OtherBrowser({ view, codec }: { view: StreamView; codec: StreamVideoCodec }) {
+  const again = useStartAgain(view);
+  return (
+    <Notice
+      tone="warning"
+      title={`This stream is ${CODEC_NAMES[codec]}, which this browser can't play smoothly.`}
+      actions={
+        <Button
+          onClick={() => {
+            again.mutate();
+          }}
+          disabled={again.isPending}
+        >
+          Start again for this browser
+        </Button>
+      }
+    >
+      {again.error === null
+        ? "It was started in a browser that plays it. Start it again to get a version this one plays."
+        : streamErrorText(again.error)}
+    </Notice>
   );
 }
 
@@ -149,6 +194,18 @@ function Playing({ view, jumping, onJump }: { view: StreamView } & JumpProps) {
   );
 }
 
+/** The stream's player, once this browser is known to decode its video; else why not. */
+function Watchable({ view, ...jump }: { view: StreamView } & JumpProps) {
+  const decodes = useDecodes(view.video);
+  if (decodes === null) return <Waiting text="Starting the stream…" />;
+  if (!decodes && view.video !== null) return <OtherBrowser view={view} codec={view.video.codec} />;
+  return (
+    <Suspense fallback={<Waiting text="Starting the stream…" />}>
+      <Playing view={view} {...jump} />
+    </Suspense>
+  );
+}
+
 /** What the page shows for the view's state. */
 function Body({ view, ...jump }: { view: StreamView } & JumpProps) {
   switch (view.state) {
@@ -162,9 +219,7 @@ function Body({ view, ...jump }: { view: StreamView } & JumpProps) {
       return view.masterUrl === null ? (
         <Waiting text="Starting the stream…" />
       ) : (
-        <Suspense fallback={<Waiting text="Starting the stream…" />}>
-          <Playing view={view} {...jump} />
-        </Suspense>
+        <Watchable view={view} {...jump} />
       );
     case "upcoming":
       return (

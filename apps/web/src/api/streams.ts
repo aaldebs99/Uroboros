@@ -1,6 +1,8 @@
 import { StreamView, type StreamQuality, type StreamRequest } from "@uroboros/contract";
 import { useQuery } from "@tanstack/react-query";
 
+import { smoothVideoCodecs } from "@/stream/videoCodecs";
+
 import { ApiError, deleteJson, errorText, getJson, postJson } from "./client";
 
 /** Streams (docs/streams.md): start one, follow it, jump it, leave it. */
@@ -49,7 +51,15 @@ export function pollIntervalOf(
 /** The quality a stream starts at unless picked: the Stream dialog's first, and the palette's. */
 export const DEFAULT_STREAM_QUALITY: StreamQuality = "best";
 
-export const startStream = (body: StreamRequest) => postJson("/api/streams", StreamView, body);
+/**
+ * Starts a stream of `url`, saying which video codecs beyond H.264 this browser decodes smoothly
+ * at the quality's height, so a video on demand can come in AV1 or VP9 (YouTube's only codecs above
+ * 1080p).
+ */
+export async function startStream(body: Pick<StreamRequest, "url" | "quality">) {
+  const videoCodecs = await smoothVideoCodecs(body.quality);
+  return postJson("/api/streams", StreamView, { ...body, videoCodecs });
+}
 
 export const jumpStream = (id: string, at: number) =>
   postJson(`/api/streams/${id}/jump`, StreamView, { at });
