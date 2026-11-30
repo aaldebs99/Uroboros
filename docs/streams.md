@@ -30,23 +30,38 @@ settings slot, since the live skin has no settings menu of its own.
 
 ## Starting
 
-`POST /api/streams {url, quality}` makes a person's **view** of the link and queues its probe, a
-`stream` job on the `probe` queue (`src/worker/streamProbe.ts`). A person watches at most three
-streams at once (429 beyond); a view whose stream stopped doesn't count. The probe asks yt-dlp for
-the one video (`--no-playlist`) at the formats a stream takes (`-f
-bv*+ba[audio_channels<=2]/bv*+ba/b`, `--format-sort=vcodec:h264,res:<height>,acodec:aac`, or `res`
-uncapped for the best available; audio alone `-f ba[audio_channels<=2]/ba/b`; H.264 sorts first,
-since video is copied, never encoded, so the tallest H.264 format wins over a taller VP9 or AV1 one,
-1440p on a Twitch channel that sends it, 1080p on YouTube; stereo audio first, as yt-dlp otherwise
-ranks YouTube's AAC 5.1 above it), with `--ignore-no-formats-error` so a scheduled stream answers
-too, and the person's saved logins (`src/streams/plan.ts` decides):
+`POST /api/streams {url, quality, videoCodecs}` makes a person's **view** of the link and queues
+its probe, a `stream` job on the `probe` queue (`src/worker/streamProbe.ts`) that carries
+`videoCodecs`. A person watches at most three streams at once (429 beyond); a view whose stream
+stopped doesn't count.
 
-| yt-dlp says                              | The view                                                                                                               |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| a playlist, or a channel that isn't live | fails as `not_a_stream`; a channel that isn't live says "This channel isn't live right now."                           |
-| `is_upcoming`                            | waits, showing when it starts; the probe asks again within a minute (sooner as the start nears) while the page is open |
-| no H.264 video at that quality           | fails as `unsupported_stream`: video is never encoded                                                                  |
-| anything else                            | links to its pull, live or on demand                                                                                   |
+Video is copied, never encoded, so a stream takes only a codec the viewer's browser plays: H.264,
+which every browser does, and AV1 or VP9 where the browser says it decodes them smoothly. YouTube
+has H.264 only up to 1080p; its 1440p and 4K are AV1 or VP9. The page asks before it starts a
+stream (`stream/videoCodecs.ts`): `navigator.mediaCapabilities.decodingInfo` for MSE, at the
+quality's tallest height (2160p for the best available) and 60 fps, with a codec string and bitrate
+like YouTube's, keeping each that is `supported` and `smooth`. A browser without MediaCapabilities,
+or Apple's own HLS player (Safari, iPhones: not MSE, and untried with AV1 and VP9), says none, as
+does a client that sends nothing: H.264 alone, today's choice.
+
+The probe asks yt-dlp for the one video (`--no-playlist`) at the formats a stream takes (`-f
+bv*[vcodec~=?'^(avc1|h264|av01|vp0?9)'][dynamic_range=SDR]+ba[audio_channels<=2]/…+ba/b` for the
+codecs allowed, `--format-sort=res:<height>,fps,vcodec,acodec:aac`, or `res` uncapped for the best
+available; audio alone `-f ba[audio_channels<=2]/ba/b`). The tallest wins, and at one height
+yt-dlp's own order picks AV1, then VP9, then H.264. Only SDR: YouTube's HDR (10-bit AV1, `vp09.02`)
+shows washed out on most screens, and a video whose AV1 is HDR alone gets its VP9. A format whose
+codec yt-dlp doesn't know counts too (`~=?`), as a site's often has none. Stereo audio comes first,
+as yt-dlp otherwise ranks YouTube's AAC 5.1 above it. `--ignore-no-formats-error` lets a scheduled
+stream answer too, and the person's saved logins go with it (`src/streams/plan.ts` decides). A live
+stream is H.264, shared by everyone at its quality whatever their browsers decode: one whose answer
+picked another codec is asked again for H.264 alone (no live source tried offers any other).
+
+| yt-dlp says                                  | The view                                                                                                               |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| a playlist, or a channel that isn't live     | fails as `not_a_stream`; a channel that isn't live says "This channel isn't live right now."                           |
+| `is_upcoming`                                | waits, showing when it starts; the probe asks again within a minute (sooner as the start nears) while the page is open |
+| no video in an allowed codec at that quality | fails as `unsupported_stream` ("no H.264 or VP9 version at 720p", naming what the browser decodes)                     |
+| anything else                                | links to its pull, live or on demand                                                                                   |
 
 Audio that isn't AAC (or whose codec yt-dlp doesn't know, like YouTube's live audio) is encoded to
 AAC, which is cheap. A live view links to the one pull for its key,
@@ -59,9 +74,14 @@ fast it starts](#how-fast-it-starts)).
 ## The pull
 
 A pull (`src/worker/streamPull.ts`, `streamRun.ts`) runs yt-dlp with its ffmpeg downloader (`-o -
---downloader ffmpeg`), which writes MPEG-TS on stdout, piped into an ffmpeg that reads only MPEG-TS
-from the pipe and copies it into fragmented MP4 (`packages/ytdlp/src/pull.ts`, `pullArgs.ts`): `-c:v
-copy`, the audio copied with `-bsf:a aac_adtstoasc` (or encoded), a fragment at every keyframe (a
+--downloader ffmpeg`), which writes MPEG-TS on stdout, piped into an ffmpeg that reads only that
+from the pipe and copies it into fragmented MP4 (`packages/ytdlp/src/pull.ts`, `pullArgs.ts`). AV1
+and VP9 come as Matroska instead (`-f matroska` at the end of the one `ffmpeg_o`, after yt-dlp's
+own `-f`; a second `ffmpeg_o` would replace the first): ffmpeg writes them into MPEG-TS as
+unreadable data. H.264 stays on MPEG-TS, as a Twitch VOD's ADTS audio can't start a Matroska file.
+A pull asks yt-dlp only for the codec its plan names (`videoCodecOf`), so an extraction without
+the probe's answer can't hand over another its pipe can't carry. The copy is `-c:v copy`, the
+audio copied (with `-bsf:a aac_adtstoasc` from MPEG-TS) or encoded, a fragment at every keyframe (a
 video on demand's every second between them too, every 2 s of audio alone), bit-exact so a restarted
 pull's init comes out the same. The init waits for the first packets (`delay_moov`): copied AAC's
 config comes from its first ADTS packet, and browsers refuse an init without it. A video on demand
@@ -92,7 +112,9 @@ first part opens its **period** (`stream_periods`): the stream's first, a live r
 A period reuses the last init when the bytes match, else stores its own (`init-<period>.mp4`), and
 the codecs the master playlist names are read with ffprobe from the first part under each new
 init, before that part is listed: yt-dlp's guess can be wrong, and the browser builds its decoders
-from them. AAC whose profile ffprobe can't tell is named `mp4a.40.2`.
+from them. AAC whose profile ffprobe can't tell is named `mp4a.40.2`. YouTube's WebM VP9 is named
+just `vp9`, which hls.js refuses as fatal: the plan names it `vp09.00.<level>.08` by its height
+until ffprobe names it exactly.
 
 A live source's timestamps can jump (Twitch switching from an ad to the broadcast). A player places
 each part by the times inside it, so a live pull keeps its timeline continuous
@@ -220,6 +242,11 @@ deadline two minutes on (`stream_view_live`). Leaving the page sends `DELETE` wi
 leaves it watched 15 s more, for a reload. A pull checks every 2 s whether any linked view is still
 watched, and stops once none is.
 
+A stream's view says its video (`video: {codec, height}`). Opened in a browser that can't play an
+AV1 or VP9 stream smoothly (started on another), the page asks it as it asked at the start and
+shows a notice in place of the player, "This stream is AV1, which this browser can't play
+smoothly.", with Start again for this browser: a new stream with this browser's codecs.
+
 The leader's duty (`src/streams/duties.ts`, every minute) gives a watched stream whose pull job went
 missing (a replica that died) its job back and stops an unwatched one; stops an ended live stream
 once nobody watches its replay; fails a view whose probe went missing as `lost`; and forgets streams
@@ -243,7 +270,8 @@ leave or jump one.
 ## What a stream can reach
 
 The same as a download ([downloads.md](downloads.md#what-a-download-can-reach)): yt-dlp fetches
-the link from the server's own network. Our ffmpeg reads only MPEG-TS from its pipe.
+the link from the server's own network. Our ffmpeg reads only MPEG-TS, or Matroska for AV1 and VP9,
+from its pipe.
 
 ## Saving later
 
@@ -256,8 +284,8 @@ saved stream is its init and parts joined with `ffmpeg -c copy`, filed as a medi
 - saving a stream into the library;
 - Admin › Stats counting streams' storage;
 - an on-demand pull pausing when it is far ahead of its viewer: it runs at the network's speed,
-  so a video on demand is stored whole while it is watched (about 1.1 GB an hour of 1080p), and
-  deleted once nobody watches;
+  so a video on demand is stored whole while it is watched (about 1.1 GB an hour of 1080p H.264,
+  4.9 GB of 4K AV1 at 30 fps, 11 GB of 4K VP9 at 60 fps), and deleted once nobody watches;
 - blocking playlist reloads (`EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD`), so the player hears of a new
   part the moment it is stored rather than at its next reload: a seek past the player's copy reloads
   the player today;
