@@ -46,7 +46,17 @@ describe("pullYtdlpArgs", () => {
       "--format-sort=vcodec:h264,res:720,acodec:aac",
       "--downloader-args",
       "ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0",
+      "--downloader-args",
+      "ffmpeg_i:-request_size 10485760",
     ]);
+  });
+
+  it("reads a video on demand in 10 MB requests, which YouTube doesn't hold to its bitrate", () => {
+    // One open-ended request came at 5 Mbit/s, twice a 1080p60 video's bitrate; each 10 MB one
+    // (what yt-dlp's own downloader asks for) at hundreds.
+    const args = pullYtdlpArgs({ ...onDemand, quality: "audio" });
+    expect(args).toContain("ffmpeg_i:-request_size 10485760");
+    expect(pullYtdlpArgs(live).join(" ")).not.toContain("request_size");
   });
 
   it("takes the best H.264 there is for the best quality, whatever its height", () => {

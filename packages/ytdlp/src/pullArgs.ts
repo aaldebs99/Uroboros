@@ -51,10 +51,17 @@ export function streamFormatArgs(quality: StreamQuality): string[] {
 const LIVE_START_SEGMENTS = 5;
 
 /**
+ * The most a video on demand's ffmpeg asks a server for at once, in bytes: YouTube holds one
+ * open-ended request to about twice the video's bitrate, but sends each 10 MB range at once (what
+ * yt-dlp's own downloader asks for). A server that ignores ranges answers the first in full.
+ */
+const REQUEST_BYTES = 10 * 1024 * 1024;
+
+/**
  * yt-dlp's own arguments for a pull. Its ffmpeg downloader writes MPEG-TS on stdout (its native
  * ones would write the raw format). A live stream starts a few segments behind its edge; a video
  * on demand keeps the source's timestamps, so a period that starts part-way in sits where it
- * belongs on the video's timeline.
+ * belongs on the video's timeline, and is read in ranges so it comes as fast as the network does.
  */
 export function pullYtdlpArgs(p: PullPlan): string[] {
   return [
@@ -67,7 +74,12 @@ export function pullYtdlpArgs(p: PullPlan): string[] {
     ...streamFormatArgs(p.quality),
     ...(p.live
       ? ["--downloader-args", `ffmpeg_i:-live_start_index -${String(LIVE_START_SEGMENTS)}`]
-      : ["--downloader-args", "ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0"]),
+      : [
+          "--downloader-args",
+          "ffmpeg_o:-copyts -muxdelay 0 -muxpreload 0",
+          "--downloader-args",
+          `ffmpeg_i:-request_size ${String(REQUEST_BYTES)}`,
+        ]),
     ...(!p.live && p.from > 0 ? ["--download-sections", `*${seconds(p.from)}-inf`] : []),
   ];
 }
