@@ -51,16 +51,23 @@ from the pipe and copies it into fragmented MP4 (`packages/ytdlp/src/pull.ts`, `
 copy`, the audio copied with `-bsf:a aac_adtstoasc` (or encoded), a fragment at every keyframe (a
 video on demand's every second between them too, every 2 s of audio alone), bit-exact so a restarted
 pull's init comes out the same. The init waits for the first packets (`delay_moov`): copied AAC's
-config comes from its first ADTS packet, and browsers refuse an init without it. Each replica runs
+config comes from its first ADTS packet, and browsers refuse an init without it. A video on demand
+is read in 10 MB ranges (`ffmpeg_i:-request_size`, as yt-dlp's own downloader asks): YouTube holds
+one open-ended request to about twice the video's bitrate but sends each range at once, so a pull
+runs at the network's speed, an hour of 1080p in well under a minute. Each replica runs
 `UROBOROS_STREAM_CONCURRENCY` pulls at once on a queue of their own: they last hours and wait on the
 network, so they neither starve downloads nor take transcoding slots.
 
 The fMP4 is cut into parts as it comes (`src/streams/growingSegmenter.ts`): a part starts at a
 keyframe and ends at the first one at least 6 s in (2 s keyframes make 6 s parts, YouTube live's
 5 s ones 10 s), finished as soon as that keyframe's fragment comes, and never lasts more than ten
-targets. Which fragments start on a keyframe their first sample's flags say (`isKeyframe`). A video
-on demand's period starts on shorter parts, each the double of the last (1, 2, 4, then 6 s), so it
-plays sooner while the pull, faster than playback, gets ahead of it. Each part is stored under
+targets. Which fragments start on a keyframe their first sample's flags say (`isKeyframe`), and for
+H.264 only an IDR counts (`trueSync`): YouTube flags its scene cuts' I-frames as sync samples too,
+with a recovery point SEI, and a browser that starts decoding at one (to seek) fails on the frames
+after it, which refer to frames before it. The pull clears their flag and makes their recovery
+point an unspecified NAL type decoders skip, since Chrome takes one for a keyframe on its own. A
+video on demand's period starts on shorter parts, each the double of the last (1, 2, 4, then 6 s),
+so it plays sooner while the pull, faster than playback, gets ahead of it. Each part is stored under
 `.streams/<id>/seg-<n>.m4s` (`src/worker/streamWriter.ts`), every write fenced by the pull's token
 (`stream_live.run_id`) so a pull that lost the stream never writes over the next, and recorded in
 `stream_segments` with where it starts on the stream's timeline and how long it lasts. A run's
@@ -121,11 +128,20 @@ part, the probe how long it took):
 - **Stereo audio:** ffmpeg read seconds of YouTube's AAC 5.1 before writing anything.
 - **Nothing waits on a poll:** the pull hears a jump on the bus, and the page asks four times a
   second while a stream gets ready.
+- **A video on demand comes at the network's speed** (its 10 MB ranges, [The pull](#the-pull)):
+  a jump's keyframes are there at once, and the pull is soon far enough ahead that most seeks need
+  no jump at all.
 
-Measured on 2026-11-30 (median of three, a throwaway stack): a YouTube video started in 3.2 s
-and jumped in 2.6 s (13.8 s and 10.1 s before); Twitch and Kick live streams started in 1.7 s and
-2.0 s (6.7 s and 5.8 s). What is left is mostly one extraction (about 1.8 s on YouTube, with its JS
-challenge solved) and, on a jump, yt-dlp's ffmpeg seeking into the video's files.
+**YouTube's ads hold a start back.** A video YouTube shows a pre-roll ad before has its formats
+refused (403) until the ad would have played or been skippable: yt-dlp reads when from the ad
+(`available_at`) and waits that out before downloading. Nothing in the app can shorten it; a jump
+later finds the time long past.
+
+Measured on 2026-11-30 (a throwaway stack): a YouTube video started in 2.5 s without an ad and in
+about 8 s with one (13.8 s before), and jumped in about 0.9 s (10.1 s before); a seek inside what
+was pulled played in 0.1 to 0.7 s. Twitch and Kick live streams started in 1 to 4 s and 2.0 s (6.7 s
+and 5.8 s before). What is left is the probe's extraction (about 2 s on YouTube, with its JS
+challenge solved) and any ad's wait.
 
 ## Live: the replay window
 
@@ -156,23 +172,31 @@ A video on demand keeps the source's timestamps (`ffmpeg_o:-copyts -muxdelay 0 -
 yt-dlp's ffmpeg, `-copyts` and `frag_discont` for ours), so a part's start is where it sits in the
 video. Its playlist is an EVENT playlist of its current period, growing until the pull ends, which
 is all the player knows: hls.js takes it for live, with no length, and its time counts from the
-period's start. So the page puts its own timeline and time in the player's controls in place of
-Video.js's (`StreamTimeline` and `StreamTime`, in a timeline slot the Video.js patch adds to the
-video skin): the video's whole length, what has been pulled shaded. A spot inside it seeks; any
+period's start. The playlist says where to start (`EXT-X-START`): the period's start, or a jump's
+spot, whose audio starts there while its video starts at the keyframe before (seconds without sound
+otherwise). Video.js would seek a playlist with no end to its newest parts on the first play unless
+the video autoplays, so the stream's video does (the player's `hls.fromPlaylist`). The view says
+where the period plays from (`period.fromS`), and what is pulled counts from there. So the page
+puts its own timeline and time in the player's controls in place of Video.js's (`StreamTimeline`
+and `StreamTime`, in a timeline slot the Video.js patch adds to the video skin): the video's whole
+length, what has been pulled shaded. A spot inside it seeks; any
 other spot jumps (`POST /api/streams/{id}/jump {at}`), announced on the `uroboros_streams` channel
 so the pull hears of it at once. The pull starts again there (`--download-sections "*<at>-inf"`,
 starting at the keyframe before it, its kept answer loaded) as a new period. The old period plays
 on until the new one's first part is stored, and only then are its parts dropped. The page asks
 four times a second until the new period plays, then reloads its player on the new playlist,
-mapping the player's time onto the video's through the period's start; a jump the server refuses
-says why in a toast. A jump on a pull that had ended starts it again. Each period records the start
-it answers (`wanted_s`), so a jump asked for while no pull ran, or whose first run broke before a
-part, is still made when the pull goes on.
+mapping the player's time onto the video's through the period's start. hls.js reads a playlist with
+no end only once a part, so a seek to a spot pulled since the player last read it reloads the
+player there rather than seeking (the browser would hold it at the playlist's end). A jump the
+server refuses says why in a toast. A jump on a pull that had ended starts it again. Each period
+records the start it answers (`wanted_s`), so a jump asked for while no pull ran, or whose first
+run broke before a part, is still made when the pull goes on.
 
 ## Watching and stopping
 
 A view is watched while its page asks about it: `GET /api/streams/{id}` (polled four times a second
-while the stream gets ready, every 20 s once it plays) and every playlist and part request push its
+while the stream gets ready, every 2 s while a video on demand's pull runs so its timeline knows
+what is pulled, every 20 s otherwise once it plays) and every playlist and part request push its
 deadline two minutes on (`stream_view_live`). Leaving the page sends `DELETE` with keepalive, which
 leaves it watched 15 s more, for a reload. A pull checks every 2 s whether any linked view is still
 watched, and stops once none is.
@@ -212,9 +236,11 @@ saved stream is its init and parts joined with `ffmpeg -c copy`, filed as a medi
 
 - saving a stream into the library;
 - Admin › Stats counting streams' storage;
-- an on-demand pull pausing when it is far ahead of its viewer;
+- an on-demand pull pausing when it is far ahead of its viewer: it runs at the network's speed,
+  so a video on demand is stored whole while it is watched (about 1.1 GB an hour of 1080p), and
+  deleted once nobody watches;
 - blocking playlist reloads (`EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD`), so the player hears of a new
-  part the moment it is stored rather than at its next reload: a video on demand's first parts
-  arrive barely ahead of playback, which can catch them up for a frame or two;
+  part the moment it is stored rather than at its next reload: a seek past the player's copy reloads
+  the player today;
 - a stream's probe on a queue of its own: it shares the `probe` queue with downloads' probes,
   SponsorBlock refreshes and subtitles, so a busy library makes it wait.
