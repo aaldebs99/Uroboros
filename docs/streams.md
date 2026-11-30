@@ -78,18 +78,20 @@ fast it starts](#how-fast-it-starts)).
 A pull (`src/worker/streamPull.ts`, `streamRun.ts`) runs yt-dlp with its ffmpeg downloader (`-o -
 --downloader ffmpeg`), which writes MPEG-TS on stdout, piped into an ffmpeg that reads only that
 from the pipe and copies it into fragmented MP4 (`packages/ytdlp/src/pull.ts`, `pullArgs.ts`). AV1
-and VP9 come as Matroska instead (`-f matroska` at the end of the one `ffmpeg_o`, after yt-dlp's
-own `-f`; a second `ffmpeg_o` would replace the first): ffmpeg writes them into MPEG-TS as
-unreadable data. H.264 stays on MPEG-TS, as a Twitch VOD's ADTS audio can't start a Matroska file.
-A pull asks yt-dlp only for the codec its plan names (`videoCodecOf`), so an extraction without
-the probe's answer can't hand over another its pipe can't carry. The copy is `-c:v copy`, the
-audio copied (with `-bsf:a aac_adtstoasc` from MPEG-TS) or encoded, a fragment at every keyframe (a
-video on demand's every second between them too, every 2 s of audio alone), bit-exact so a restarted
-pull's init comes out the same. The init waits for the first packets (`delay_moov`): copied AAC's
-config comes from its first ADTS packet, and browsers refuse an init without it. A video on demand
-is read in 10 MB ranges (`ffmpeg_i:-request_size`, as yt-dlp's own downloader asks): YouTube holds
-one open-ended request to about twice the video's bitrate but sends each range at once, so a pull
-runs at the network's speed, an hour of 1080p in well under a minute. Each replica runs
+and VP9 come as Matroska instead (`-f matroska` at the end of the one `ffmpeg_o`, after yt-dlp's own
+`-f`; a second `ffmpeg_o` would replace the first): ffmpeg writes them into MPEG-TS as unreadable
+data. H.264 stays on MPEG-TS, as a Twitch VOD's ADTS audio can't start a Matroska file. A pull asks
+yt-dlp only for the codec its plan names (`videoCodecOf`), so an extraction without the probe's
+answer can't hand over another its pipe can't carry. The copy is `-c:v copy`, the audio copied (with
+`-bsf:a aac_adtstoasc` from MPEG-TS) or encoded, a fragment at every keyframe and between them every
+second on demand (every 2 s of audio alone), every 0.9 s live, its low-latency pieces ([Low
+latency](#low-latency)), bit-exact so a restarted pull's init comes out the same. ffmpeg writes a
+fragment out only once the next one starts, so a part's end shows as soon as its keyframe does, not
+one keyframe later. The init waits for the first packets (`delay_moov`): copied AAC's config comes
+from its first ADTS packet, and browsers refuse an init without it. A video on demand is read in 10
+MB ranges (`ffmpeg_i:-request_size`, as yt-dlp's own downloader asks): YouTube holds one open-ended
+request to about twice the video's bitrate but sends each range at once, so a pull runs at the
+network's speed, an hour of 1080p in well under a minute. Each replica runs
 `UROBOROS_STREAM_CONCURRENCY` pulls at once on a queue of their own: they last hours and wait on the
 network, so they neither starve downloads nor take transcoding slots.
 
@@ -120,10 +122,13 @@ until ffprobe names it exactly.
 
 A live source's timestamps can jump (Twitch switching from an ad to the broadcast). A player places
 each part by the times inside it, so a live pull keeps its timeline continuous
-(`src/streams/liveTimeline.ts`), trusting only where fragments start: one more than 10 s from the
-last is held until the next comes. A lone outlier between fragments that carry on is dropped; a
-real jump is moved, with everything after it, to carry on the timeline (its fragments' decode times
-rewritten in their bytes, `shiftFragment`). A restarted run carries on exactly where the stored
+(`src/streams/liveTimeline.ts`). A fragment more than 10 s from the last is held, with those that
+carry on from it: an outlier (one keyframe interval or so, which comes as up to three fragments) is
+dropped once a fragment carries on from before it; a run spanning more than 2.5 s is a real jump,
+moved with everything after it to carry on the timeline (its fragments' decode times rewritten in
+their bytes, `shiftFragment`), its first where the last fragment's frames end (`steadyDuration`:
+ffmpeg times a fragment's last sample by the next packet, so the one before a jump claims to last
+until it). A restarted run carries on exactly where the stored
 parts end: ffmpeg's `-output_ts_offset` only comes near it (the source's lead-in differs on every
 run), so its first fragment is moved onto that end, and a player meets no hole there. Its init comes
 out the same as the stored one too: the bitrates an init states (esds, btrt), which `delay_moov`
@@ -196,16 +201,62 @@ Its media playlist (`GET /api/streams/{id}/index.m3u8`, `src/streams/playlist.ts
 window: no playlist type, so players follow its live edge, the media sequence moving on as parts go,
 `ENDLIST` once the broadcast ends. A window that spans an init change lists from the newest init on,
 one init per playlist. The page plays it in Video.js's live player, whose Live button goes back to
-the edge, with a replay bar in its controls above the buttons (`LiveTimeline`, in a timeline slot
-the Video.js patch adds to the live skin). A live stream has no length to show, so the whole bar is
-the replay window, from the oldest part kept to the newest, and full while playback counts as live
-(Video.js's Live button's rule: within 5 s of where the player says live begins). Dragging back
-seeks within the window, and the bar's end says how far behind live playback is.
+live ([Low latency](#low-latency)), with a replay bar in its controls above the buttons
+(`LiveTimeline`, in a timeline slot the Video.js patch adds to the live skin). A live stream has no
+length to show, so the whole bar is the replay window, from the oldest part kept to the newest, and
+full while playback counts as live (Video.js's Live button's rule: within 5 s of where the player
+says live begins). Dragging back seeks within the window, and the bar's end says how far behind live
+playback is.
 
 Both kinds of stream play through hls.js, like every HLS the app plays, except on Safari and
 iPhones, which play HLS themselves (`hasNativeHls`; [transcoding.md](transcoding.md#sessions) says
 why). Chrome and Android claim HLS too, but Chrome's own player refuses a live stream's first part
 and gives a live stream no seekable range.
+
+## Low latency
+
+A live stream plays a few seconds behind its newest piece rather than three parts behind its newest
+part: about 5 s on Twitch (8–12 s behind the broadcast) instead of 18 s, and about 3 s on YouTube
+live. The player's settings menu has a Low latency row, on unless the viewer turns it off
+(remembered on this browser, `@/lib/playerPrefs`), which loads the other playlist at once. Apple's
+own player (Safari, iPhones) keeps the normal one: it is untried at low latency, which it wants over
+HTTP/2.
+
+**Pieces.** Each live fragment kept in a part (under 0.9 s, or shorter where a keyframe cuts it) is
+stored as it comes, a piece (`GrowingSegmenter`'s `lastPiece`): `.streams/<id>/part-<n>.<p>.m4s`
+and a `stream_partials` row (unlogged), announced on `uroboros_streams` (`{stored, n, p}`), as each
+finished part is (`{stored, n}`). Its part's number is the next a finished part takes. A run's
+first piece opens its period, as its first part does without them. A run that follows one broken
+mid-part drops that part's pieces and takes its number again, so a playlist's numbers go on without
+a hole; pieces of parts three behind the newest are swept a minute after they were stored. A video
+on demand stores none.
+
+**The playlist.** `index.m3u8?latency=low` (the master playlist `?latency=low` names it) lists each
+of the last three parts' pieces before the part (`EXT-X-PART`, `INDEPENDENT=YES` where one starts on
+a keyframe) and the pieces of the part being filled after the last, with
+`EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=…` and `EXT-X-PART-INF:PART-TARGET=1`. No
+preload hint (hls.js never asks for one) and no delta updates. **The hold-back** comes from when the
+newest 30 pieces were stored (`holdBackFor`): a source's segments come whole (Twitch's every 2 s,
+about three pieces at once), so a player closer than the spacing of those bursts runs dry before the
+next, and hls.js takes a playlist's age for the edge moving on, so it starts up to one burst closer
+than asked. Twice that spacing (its 80th percentile, so one late burst doesn't move it) and a part
+target, never under 3 s, 5 s until there are bursts to say. hls.js doesn't speed up to catch up (its
+default): it would just before a burst, when the least is buffered.
+
+**Held requests.** hls.js asks for the playlist with `_HLS_msn` and `_HLS_part`: the request waits
+until that piece (or anything after it) is stored on any replica (`waitForStored`,
+`src/streams/bus.ts`: the replica's listener first, then a look, and a look every 500 ms should a
+message be lost; no database connection held), at most 3 s (inside hls.js's own cut-off), then
+answers with the playlist as it stands. One more than two parts past the newest is refused (400).
+About 1.4 playlists and 1.4 pieces a second for each viewer, against 0.17 of each normally.
+
+**Going back to live** lands on the player's target behind the newest piece, not the newest second
+(which leaves nothing buffered): the replay bar's end (`liveTarget`) and the Live button
+(`patches/@videojs__core.patch`).
+
+**Known:** in Chrome, playback sometimes pauses for 0.1–0.3 s just before a burst arrives, though
+seconds are buffered, a few times in a row about once a minute, and now and then for a whole burst
+(about 2 s); hls.js only reports it ("stalling due to low buffer"). The normal playlist doesn't.
 
 ## On demand: periods and jumps
 
@@ -341,21 +392,21 @@ and puts the stream's page in its place, which says so if it isn't live after al
 Every route answers only the view's, check's or channel's owner (404 for anyone else); a read-only
 token can't start, leave or jump one, or check, save, change or remove anything.
 
-| Route                                               |                                                                |
-| --------------------------------------------------- | -------------------------------------------------------------- |
-| `POST /api/streams`                                 | start: 201 with the view, probing                              |
-| `GET /api/streams/{id}`                             | the view, its stream's state, what is pulled; keeps it watched |
-| `DELETE /api/streams/{id}`                          | leave it                                                       |
-| `POST /api/streams/{id}/jump`                       | a video on demand's jump (409 for a live stream)               |
-| `GET /api/streams/{id}/master.m3u8`, `index.m3u8`   | its playlists (409 before its first part)                      |
-| `GET /api/streams/{id}/init-<p>.mp4`, `seg-<n>.m4s` | its parts, unchanging (404 once deleted)                       |
-| `POST /api/stream-checks`                           | check a link: 201 with the check, checking                     |
-| `GET /api/stream-checks/{id}`                       | the check, its outcome once it says                            |
-| `POST /api/stream-checks/{id}/watch`                | watch it: 201 with the view (409 with nothing to watch)        |
-| `GET`, `POST /api/stream-channels`                  | the saved channels; save a check's channel (409 if saved)      |
-| `PATCH`, `DELETE /api/stream-channels/{id}`         | change a channel's name, quality, rate or notify; remove it    |
-| `POST /api/stream-channels/{id}/check`              | check it now: 202                                              |
-| `POST /api/stream-channels/{id}/watch`              | watch it at its live link: 201 with the view, probing          |
+| Route                                               |                                                                  |
+| --------------------------------------------------- | ---------------------------------------------------------------- |
+| `POST /api/streams`                                 | start: 201 with the view, probing                                |
+| `GET /api/streams/{id}`                             | the view, its stream's state, what is pulled; keeps it watched   |
+| `DELETE /api/streams/{id}`                          | leave it                                                         |
+| `POST /api/streams/{id}/jump`                       | a video on demand's jump (409 for a live stream)                 |
+| `GET /api/streams/{id}/master.m3u8`, `index.m3u8`   | its playlists (409 before its first part); `?latency=low` live   |
+| `GET /api/streams/{id}/init-<p>.mp4`, `seg-<n>.m4s` | its parts, unchanging (404 once deleted), and `part-<n>.<p>.m4s` |
+| `POST /api/stream-checks`                           | check a link: 201 with the check, checking                       |
+| `GET /api/stream-checks/{id}`                       | the check, its outcome once it says                              |
+| `POST /api/stream-checks/{id}/watch`                | watch it: 201 with the view (409 with nothing to watch)          |
+| `GET`, `POST /api/stream-channels`                  | the saved channels; save a check's channel (409 if saved)        |
+| `PATCH`, `DELETE /api/stream-channels/{id}`         | change a channel's name, quality, rate or notify; remove it      |
+| `POST /api/stream-channels/{id}/check`              | check it now: 202                                                |
+| `POST /api/stream-channels/{id}/watch`              | watch it at its live link: 201 with the view, probing            |
 
 ## What a stream can reach
 
@@ -371,14 +422,15 @@ saved stream is its init and parts joined with `ffmpeg -c copy`, filed as a medi
 
 ## Not yet
 
-- saving a stream into the library;
-- Admin › Stats counting streams' storage;
-- an on-demand pull pausing when it is far ahead of its viewer: it runs at the network's speed,
-  so a video on demand is stored whole while it is watched (about 1.1 GB an hour of 1080p H.264,
-  4.9 GB of 4K AV1 at 30 fps, 11 GB of 4K VP9 at 60 fps), and deleted once nobody watches;
-- blocking playlist reloads (`EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD`), so the player hears of a new
+- saving a stream into the library; - Admin › Stats counting streams' storage; - an on-demand pull
+  pausing when it is far ahead of its viewer: it runs at the network's speed, so a video on demand
+  is stored whole while it is watched (about 1.1 GB an hour of 1080p H.264, 4.9 GB of 4K AV1 at 30
+  fps, 11 GB of 4K VP9 at 60 fps), and deleted once nobody watches; - blocking playlist reloads for
+  a video on demand (a live stream's low-latency playlist has them), so the player hears of a new
   part the moment it is stored rather than at its next reload: a seek past the player's copy reloads
   the player today;
+- low latency on Safari and iPhones (Apple's own player), and finding why Chrome sometimes pauses
+  just before a low-latency piece arrives;
 - a stream's probe on a queue of its own: it shares the `probe` queue with downloads' probes,
   SponsorBlock refreshes and subtitles, so a busy library makes it wait;
 - one check of a channel several people saved: each person's is asked about apart, with their
