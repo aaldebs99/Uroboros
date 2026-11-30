@@ -196,7 +196,8 @@ The player calls it by its own name and shows the chapters it overlaps, and noth
 SponsorBlock's. Under the video's title, "Clip 1:02–1:30" says where it lies. **Show full video**
 stands in for the Clip button and goes on to the whole video from where playback is, in place of
 the clip's page in the tab's history, so the back link still leads to Clips; Save and Share offer
-the clip. A clip no longer saved opens the whole video.
+the clip. A clip no longer saved opens the whole video. Saved to the device (Save › This clip), a
+named clip's file takes its name, `The beach.mp4`; any other clip's takes the video's title.
 
 ## The item page
 

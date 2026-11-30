@@ -337,7 +337,7 @@ another file holds the path, `freeKey` adds the short revision, and then the pro
   into place. The stored key is the relative path, so a new layout affects new files only.
 
 `GET /api/library/{id}/file` streams the file with range support, named
-`<title> [<profile>].<ext>`; with `UROBOROS_S3_PUBLIC_URL` set it redirects to a URL presigned
+`<title>.<ext>` (the stored path keeps the profile; the saved name doesn't); with `UROBOROS_S3_PUBLIC_URL` set it redirects to a URL presigned
 against that endpoint for 15 minutes instead. `GET /api/library/{id}/thumbnail` serves the
 thumbnail. Removing a library entry deletes the row only; the reaper deletes a file once no entry
 has referenced it for a day ([automation.md](automation.md#the-reaper)). Every stored file's size
