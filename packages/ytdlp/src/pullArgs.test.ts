@@ -56,7 +56,7 @@ describe("pullYtdlpArgs", () => {
       `${H264}+ba[audio_channels<=2]/${H264}+ba/b`,
       "--format-sort=res:720,fps,vcodec,acodec:aac",
       "--downloader-args",
-      "ffmpeg_o:-copyts -start_at_zero -muxdelay 0 -muxpreload 0",
+      "ffmpeg_o:-copyts -start_at_zero -muxdelay 0 -muxpreload 0 -f mpegts",
       "--downloader-args",
       "ffmpeg_i:-request_size 10485760",
     ]);
@@ -116,6 +116,15 @@ describe("pullYtdlpArgs", () => {
     }
     // H.264 stays MPEG-TS: a Twitch VOD's ADTS audio can't start a Matroska file.
     expect(pullYtdlpArgs(onDemand).join(" ")).not.toContain("matroska");
+  });
+
+  it("has yt-dlp hand audio alone over as MPEG-TS, not the m4a muxer, which can't stream", () => {
+    // yt-dlp's ffmpeg picks the muxer from the format's extension: YouTube's AAC alone is m4a,
+    // whose ipod muxer refuses a pipe ("muxer does not support non seekable output").
+    const args = pullYtdlpArgs({ ...onDemand, quality: "audio" });
+    expect(args.filter((a) => a.startsWith("ffmpeg_o:"))).toEqual([
+      "ffmpeg_o:-copyts -start_at_zero -muxdelay 0 -muxpreload 0 -f mpegts",
+    ]);
   });
 
   it("starts a later period part-way in", () => {

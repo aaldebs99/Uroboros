@@ -85,8 +85,8 @@ const overMatroska = (p: PullPlan): boolean => !p.live && p.videoCodec !== "h264
 
 /**
  * yt-dlp's own arguments for a pull. Its ffmpeg downloader writes MPEG-TS on stdout (its native
- * ones would write the raw format); AV1 and VP9, which MPEG-TS can't carry (ffmpeg writes them as
- * unreadable data), come as Matroska. H.264 stays MPEG-TS: a Twitch VOD's ADTS audio can't start
+ * ones would write the raw format), audio alone too; AV1 and VP9, which MPEG-TS can't carry
+ * (ffmpeg writes them as unreadable data), come as Matroska. H.264 stays MPEG-TS: a Twitch VOD's ADTS audio can't start
  * a Matroska file. A live stream starts a few segments behind its edge; a video on demand keeps
  * the source's timestamps, so a period that starts part-way in sits where it belongs on the
  * video's timeline, counted from 0 (`-start_at_zero`: a Twitch VOD's clock is its broadcast's, a
@@ -105,8 +105,10 @@ export function pullYtdlpArgs(p: PullPlan): string[] {
       ? ["--downloader-args", `ffmpeg_i:-live_start_index -${String(LIVE_START_SEGMENTS)}`]
       : [
           "--downloader-args",
-          // One argument: a second ffmpeg_o would replace it. yt-dlp puts it after its own -f.
-          `ffmpeg_o:-copyts -start_at_zero -muxdelay 0 -muxpreload 0${overMatroska(p) ? " -f matroska" : ""}`,
+          // One argument: a second ffmpeg_o would replace it. yt-dlp puts it after its own -f,
+          // which it takes from the format's extension: an m4a (YouTube's AAC alone) would be
+          // the ipod muxer, which can't write to a pipe.
+          `ffmpeg_o:-copyts -start_at_zero -muxdelay 0 -muxpreload 0 -f ${overMatroska(p) ? "matroska" : "mpegts"}`,
           "--downloader-args",
           `ffmpeg_i:-request_size ${String(REQUEST_BYTES)}`,
         ]),

@@ -52,7 +52,7 @@ describe("a stream's pull", () => {
       height: 240,
     });
     expect(await p.lastArgv()).toContain(
-      "ffmpeg_o:-copyts -start_at_zero -muxdelay 0 -muxpreload 0",
+      "ffmpeg_o:-copyts -start_at_zero -muxdelay 0 -muxpreload 0 -f mpegts",
     );
     // Its playlist lists whole parts alone: no pieces, which only a live stream's lists.
     const pieces = await p.db
