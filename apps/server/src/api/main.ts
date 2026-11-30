@@ -16,6 +16,7 @@ import { URO_LEAD } from "../shared/lockKeys.ts";
 import { createDownloadQueues } from "../downloads/queues.ts";
 import { createPgBus } from "../db/notifications.ts";
 import { createEventHub } from "../downloads/sse.ts";
+import { createStreamBus } from "../streams/bus.ts";
 import { createPlaybackBus } from "../transcode/bus.ts";
 import { createStore } from "../storage/index.ts";
 import type { SharedResources } from "../worker/wiring.ts";
@@ -131,6 +132,8 @@ export async function startApi(
   const downloadEvents = createEventHub(bus, logger);
   // The same listener carries the playback sessions' want/ready/stop messages.
   const playbackBus = createPlaybackBus(bus, db, logger);
+  // And live streams' stored parts and pieces, which held low-latency playlist requests wait on.
+  const streamBus = createStreamBus(bus, logger);
   const downloadContext = {
     db,
     queues,
@@ -159,6 +162,7 @@ export async function startApi(
       store,
       storage: config.storage,
       playbackBus,
+      streamBus,
       secretsKey: config.secretsKey,
       generatePreviews: config.worker.generatePreviews,
       transcodeMaxShort: config.worker.transcode.maxShort,
@@ -290,6 +294,7 @@ export async function startApi(
       closeConsumers(),
     ]);
     playbackBus.close();
+    streamBus.close();
     await settlesWithin(bus.close(), cleanupMs);
     const cleaned = await settlesWithin(
       Promise.all([released, left.then(() => db.destroy())]),

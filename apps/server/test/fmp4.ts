@@ -255,13 +255,14 @@ export function fragment(seq: number, trafs: TestTraf[], payload = Buffer.from("
 /**
  * A whole fragmented MP4 as ffmpeg would write it to stdout: the init (video at timescale 1000,
  * audio at 48000; its sample descriptions stating `bitrate`, if given), then one fragment per
- * keyframe time (seconds), audio alongside. With `scenes`, the video is described as H.264 and
- * every video fragment says its first sample is a sync sample and carries its NAL units: an IDR,
- * but at those times an I-frame that isn't one, as YouTube flags its scene cuts.
+ * keyframe time (seconds), audio alongside; each video fragment lasts 1 s, or `lasting`. With
+ * `scenes`, the video is described as H.264 and every video fragment says its first sample is a
+ * sync sample and carries its NAL units: an IDR, but at those times an I-frame that isn't one, as
+ * YouTube flags its scene cuts.
  */
 export function fmp4Stream(
   keyframes: number[],
-  o: { bitrate?: number; scenes?: number[] } = {},
+  o: { bitrate?: number; scenes?: number[]; lasting?: number } = {},
 ): Buffer {
   const rate = o.bitrate === undefined ? {} : { bitrate: o.bitrate };
   const h264 = o.scenes === undefined ? {} : { codec: "avc1" };
@@ -275,7 +276,12 @@ export function fmp4Stream(
       : { keyframe: true, nals: o.scenes.includes(t) ? [9, 6, 1] : [9, 7, 8, 5] };
   const frags = keyframes.map((t, i) =>
     fragment(i + 1, [
-      { trackId: 1, decodeTime: BigInt(Math.round(t * 1000)), ...pictures(t) },
+      {
+        trackId: 1,
+        decodeTime: BigInt(Math.round(t * 1000)),
+        ...(o.lasting === undefined ? {} : { durations: [Math.round(o.lasting * 1000)] }),
+        ...pictures(t),
+      },
       { trackId: 2, decodeTime: BigInt(Math.round(t * 48000)) },
     ]),
   );

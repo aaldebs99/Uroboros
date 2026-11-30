@@ -13078,6 +13078,45 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "description": "low: a live stream's low-latency playlist, its pieces listed as they come",
+            "in": "query",
+            "name": "latency",
+            "required": false,
+            "schema": {
+              "description": "low: a live stream's low-latency playlist, its pieces listed as they come",
+              "enum": [
+                "low"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "At low latency: hold the request until this part is stored",
+            "in": "query",
+            "name": "_HLS_msn",
+            "required": false,
+            "schema": {
+              "description": "At low latency: hold the request until this part is stored",
+              "maximum": 10000000,
+              "minimum": 0,
+              "nullable": true,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "At low latency: hold it until this piece of that part is",
+            "in": "query",
+            "name": "_HLS_part",
+            "required": false,
+            "schema": {
+              "description": "At low latency: hold it until this piece of that part is",
+              "maximum": 10000000,
+              "minimum": 0,
+              "nullable": true,
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -13090,6 +13129,16 @@
               }
             },
             "description": "The playlist"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "A held request for a part more than two past the newest"
           },
           "404": {
             "content": {
@@ -13189,6 +13238,19 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "description": "low: a live stream's low-latency playlist, its pieces listed as they come",
+            "in": "query",
+            "name": "latency",
+            "required": false,
+            "schema": {
+              "description": "low: a live stream's low-latency playlist, its pieces listed as they come",
+              "enum": [
+                "low"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -13272,7 +13334,7 @@
             "description": "No such file"
           }
         },
-        "summary": "init-P.mp4 or seg-N.m4s, as the playlist names them",
+        "summary": "init-P.mp4, seg-N.m4s or part-N.P.m4s, as the playlist names them",
         "tags": [
           "streams"
         ]

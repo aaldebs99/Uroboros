@@ -24,6 +24,11 @@ export interface TrafTiming {
   cts: number;
   /** The samples' total duration in the track's timescale (0 when nothing says). */
   duration: number;
+  /**
+   * The same with its last sample counted as long as the one before: ffmpeg times a fragment's
+   * last sample by the next packet, so the fragment before a jump claims to last until it.
+   */
+  steady: number;
   /** Whether its first sample is a sync sample (a keyframe); so when no flags say otherwise. */
   sync: boolean;
 }
@@ -131,6 +136,8 @@ interface Trun {
   cts: number;
   count: number;
   total: number | null;
+  /** `total` with the last sample's duration replaced by the one before it (its own if alone). */
+  steady: number | null;
   /** The first sample's flags: the trun's first-sample flags, else its own; null when neither. */
   firstFlags: number | null;
 }
@@ -151,10 +158,12 @@ function readTrun(buf: Buffer, trun: Box): Trun {
   let firstFlags: number | null = null;
   if (flags & 0x4) firstFlags = buf.readUInt32BE(firstAt);
   else if (flagsAt >= 0 && count > 0) firstFlags = buf.readUInt32BE(start + flagsAt);
-  if ((flags & 0x100) === 0) return { cts, count, total: null, firstFlags };
+  if ((flags & 0x100) === 0) return { cts, count, total: null, steady: null, firstFlags };
   let total = 0;
   for (let i = 0; i < count; i++) total += buf.readUInt32BE(start + i * stride);
-  return { cts, count, total, firstFlags };
+  const lastOf = (i: number) => (i >= 0 ? buf.readUInt32BE(start + i * stride) : 0);
+  const steady = count < 2 ? total : total - lastOf(count - 1) + lastOf(count - 2);
+  return { cts, count, total, steady, firstFlags };
 }
 
 /** Every traf's timing; a negative decode time (encoder priming) is written back as 0. */
@@ -177,13 +186,16 @@ function readTrafs(moof: Buffer, defaults: ReadonlyMap<number, number>): Map<num
     }
     const trackId = moof.readUInt32BE(tfhd.body + 4);
     const trun = child(moof, traf, "trun");
-    const run = trun ? readTrun(moof, trun) : { cts: 0, count: 0, total: 0, firstFlags: null };
+    const run = trun
+      ? readTrun(moof, trun)
+      : { cts: 0, count: 0, total: 0, steady: 0, firstFlags: null };
     const each = tfhdDuration(moof, tfhd) ?? defaults.get(trackId) ?? 0;
     const first = run.firstFlags ?? tfhdFlags(moof, tfhd);
     trafs.set(trackId, {
       decodeTime,
       cts: run.cts,
       duration: run.total ?? run.count * each,
+      steady: run.steady ?? run.count * each,
       sync: first === null || (first & NON_SYNC) === 0,
     });
   }
@@ -209,6 +221,17 @@ export function fragmentDuration(f: Fragment, trackId: number): number | null {
   const timescale = f.timescales.get(trackId);
   if (traf === undefined || timescale === undefined || traf.duration === 0) return null;
   return traf.duration / timescale;
+}
+
+/**
+ * How long a track's samples in a fragment really last, in seconds: its last sample counted as long
+ * as the one before (`TrafTiming.steady`); null if it has none there or none say.
+ */
+export function steadyDuration(f: Fragment, trackId: number): number | null {
+  const traf = f.trafs.get(trackId);
+  const timescale = f.timescales.get(trackId);
+  if (traf === undefined || timescale === undefined || traf.steady === 0) return null;
+  return traf.steady / timescale;
 }
 
 /** H.264's IDR slice: the only picture a decoder can start from without the ones before. */

@@ -1,8 +1,10 @@
 import type { Scenario } from "@uroboros/ytdlp/testing";
 import { describe, expect, it } from "vitest";
+import { busFor } from "../../test/bus.ts";
 import { eventually } from "../../test/eventually.ts";
 import { fmp4Stream } from "../../test/fmp4.ts";
 import { FAST, fragments, job, OFFLINE, probeJson, pullHarness } from "../../test/streamPulls.ts";
+import { partialKey } from "../streams/keys.ts";
 import { streamPullProcessor } from "./streamPull.ts";
 
 /**
@@ -12,8 +14,90 @@ import { streamPullProcessor } from "./streamPull.ts";
 
 const p = pullHarness();
 const { deps, depsWith, parts, periods, stream, unwatch, watched } = p;
+const pieces = (id: string) =>
+  p.db
+    .selectFrom("stream_partials")
+    .select(["n", "p", "duration_s", "independent"])
+    .where("stream_id", "=", id)
+    .orderBy("n")
+    .orderBy("p")
+    .execute();
 
 describe("a live stream's pull", () => {
+  it("stores each fragment of a live part as a piece, listed before the part is finished", async () => {
+    // Low latency (docs/streams.md): a part's fragments come out as its partial segments.
+    const { streamId, viewId } = await watched("live");
+    const bus = await busFor(p.db);
+    const heard: string[] = [];
+    bus.on("uroboros_streams", (payload) => heard.push(payload));
+    await bus.ready;
+    const ytdlp: Scenario = {
+      steps: [],
+      variants: [
+        { whenArg: "--dump-single-json", steps: [{ stdout: await probeJson("is_live") }] },
+      ],
+    };
+    // Three fragments of the first part, then nothing more for a while: none is finished yet.
+    const first = fmp4Stream([0, 2, 4], { lasting: 2 }).toString("base64");
+    const d = await deps(ytdlp, { steps: [{ stdoutBase64: first }, { sleepMs: 10_000 }] });
+    const run = streamPullProcessor(d, FAST).process(job(streamId));
+    await eventually(async () => {
+      expect(await pieces(streamId)).toEqual([
+        { n: 0, p: 0, duration_s: 2, independent: true },
+        { n: 0, p: 1, duration_s: 2, independent: true },
+        { n: 0, p: 2, duration_s: 2, independent: true },
+      ]);
+    });
+    expect(await parts(streamId)).toEqual([]);
+    expect(await p.store.stat(partialKey(streamId, 0, 2))).not.toBeNull();
+    await eventually(() => {
+      expect(heard.map((m) => JSON.parse(m) as unknown)).toContainEqual({
+        stored: streamId,
+        n: 0,
+        p: 2,
+      });
+    });
+    await unwatch(viewId);
+    await run;
+    await bus.close();
+  });
+
+  it("takes a part's number again for a run that follows one broken mid-part", async () => {
+    // The broken run's pieces of an unfinished part are dropped: the playlist's numbers go on
+    // without a hole, the new run's first part taking that number.
+    const { streamId } = await watched("live");
+    await p.db
+      .insertInto("stream_partials")
+      .values(
+        [0, 1].map((n) => ({
+          stream_id: streamId,
+          n,
+          p: 0,
+          duration_s: 2,
+          independent: true,
+          size_bytes: 1,
+        })),
+      )
+      .execute();
+    const ytdlp: Scenario = {
+      steps: [],
+      variants: [
+        { whenArg: "--dump-single-json", steps: [{ stdout: await probeJson("was_live") }] },
+      ],
+    };
+    await streamPullProcessor(await deps(ytdlp, { steps: [fragments(8)] }), FAST).process(
+      job(streamId),
+    );
+    expect((await parts(streamId)).map((s) => s.n)).toEqual([0, 1]);
+    expect((await pieces(streamId)).map((s) => [s.n, s.p])).toEqual([
+      [0, 0],
+      [0, 1],
+      [0, 2],
+      [1, 0],
+      [1, 1],
+    ]);
+  });
+
   it("ends a live stream once yt-dlp says it is over", async () => {
     const { streamId } = await watched("live");
     const ytdlp: Scenario = {
@@ -38,13 +122,16 @@ describe("a live stream's pull", () => {
       ],
     };
     const jumping = {
-      stdoutBase64: fmp4Stream([0, 2, 4, 7972, 7974, 7976, 7978]).toString("base64"),
+      // Fragments lasting the 2 s between them: the jump lands where the last one's frames end.
+      stdoutBase64: fmp4Stream([0, 2, 4, 7972, 7974, 7976, 7978], { lasting: 2 }).toString(
+        "base64",
+      ),
     };
     await streamPullProcessor(await deps(ytdlp, { steps: [jumping] }), FAST).process(job(streamId));
     expect((await parts(streamId)).map((p) => [p.start_s, p.duration_s])).toEqual([
       [0, 6],
       [6, 6],
-      [12, 1],
+      [12, 2],
     ]);
   });
 

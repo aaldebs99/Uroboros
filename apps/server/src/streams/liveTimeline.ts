@@ -1,19 +1,36 @@
-import { type Fragment, presentationTime, shiftFragment } from "../transcode/fmp4.ts";
+import {
+  type Fragment,
+  presentationTime,
+  shiftFragment,
+  steadyDuration,
+} from "../transcode/fmp4.ts";
 
-/** A start this close to the last one's is the stream going on, whatever its gap said. */
+/** Where a fragment goes after the last when that one's own frames don't say how long it lasted. */
 const DEFAULT_GAP = 2;
+/**
+ * How long a run of far fragments may span and still be an outlier, in seconds: Twitch's lone
+ * outliers last a keyframe interval (about 2 s), which comes as up to three fragments now.
+ */
+const OUTLIER_SPAN = 2.5;
+
+interface Held {
+  f: Fragment;
+  at: number;
+}
 
 /**
  * A live stream's timeline kept continuous (docs/streams.md). A source's timestamps can jump (a
  * site switching from an ad to the broadcast, a reset upstream), and a player places each part by
  * the times inside it, so a jump would break playback and stall the cutting of parts.
  *
- * Only where fragments start is trusted (ffmpeg times a fragment's last sample by the next packet,
- * so the one before an outlier claims to last until it). A fragment that starts more than
- * `maxJump` from the last one is held until the next comes: if that one carries on from before it,
- * it was a lone outlier and is dropped (seen on Twitch); if it carries on from the held one, the
- * stream really jumped, and both, with every fragment after them, are moved to carry on the
- * timeline.
+ * Fragments come under a second long (the pull's low-latency partial segments), or shorter where
+ * a keyframe cuts one. A fragment that starts more than `maxJump` from the last one is held, with
+ * those that carry on from it: if one then carries on from before them, they were an outlier and
+ * are dropped (seen on Twitch); once they span more than `OUTLIER_SPAN`, the stream really jumped,
+ * and they, with every fragment after them, are moved to carry on the timeline: the first where
+ * the last one let out ends. That end is its frames' (`steadyDuration`), not its own claim: ffmpeg
+ * times a fragment's last sample by the next packet, so the one before a jump claims to last
+ * until it.
  *
  * A restarted run is given `carryOn`, where the stored parts end: its first fragment is moved
  * exactly there. ffmpeg's offset only comes near it (the source's lead-in differs on every run),
@@ -23,10 +40,12 @@ export class LiveTimeline {
   readonly #trackId: number;
   readonly #maxJump: number;
   #shift = 0;
-  /** Where the last fragment let out starts, on the kept timeline, and its gap from the one before. */
+  /** Where the last fragment let out starts and ends, on the kept timeline. */
   #last: number | null = null;
+  #lastEnd: number | null = null;
+  /** The last gap between fragments' starts: where one goes when its frames don't say. */
   #gap = DEFAULT_GAP;
-  #held: { f: Fragment; at: number } | null = null;
+  #held: Held[] = [];
   /** Where the first fragment goes, for a run that carries on stored parts. */
   #carryOn: number | null;
 
@@ -36,7 +55,7 @@ export class LiveTimeline {
     this.#carryOn = o.carryOn ?? null;
   }
 
-  /** The fragments to go on with, on the kept timeline: none while one is held, or two at once. */
+  /** The fragments to go on with, on the kept timeline: none while some are held, or several. */
   fix(f: Fragment): Fragment[] {
     const t = presentationTime(f, this.#trackId);
     if (t === null) return [this.#moved(f)];
@@ -45,30 +64,40 @@ export class LiveTimeline {
       this.#carryOn = null;
     }
     const at = t + this.#shift;
-    if (this.#held !== null) return this.#settle(this.#held, f, at);
+    if (this.#held.length > 0) return this.#settle(f, at);
     if (this.#last !== null && Math.abs(at - this.#last) > this.#maxJump) {
-      this.#held = { f, at };
+      this.#held = [{ f, at }];
       return [];
     }
     return [this.#letOut(f, at)];
   }
 
-  /** The held fragment, judged by the one after it. */
-  #settle(held: { f: Fragment; at: number }, f: Fragment, at: number): Fragment[] {
-    this.#held = null;
-    const last = this.#last ?? held.at;
-    const outlier = Math.abs(at - last) <= Math.abs(at - held.at);
-    if (outlier) return this.fix(f);
-    // The stream jumped: the held one carries on the timeline, and everything after it with it.
-    const jump = last + this.#gap - held.at;
+  /** The held run, judged by the fragment after it. */
+  #settle(f: Fragment, at: number): Fragment[] {
+    const held = this.#held;
+    const [first] = held;
+    const latest = held.at(-1);
+    if (first === undefined || latest === undefined) return this.fix(f);
+    const last = this.#last ?? first.at;
+    if (Math.abs(at - last) <= Math.abs(at - latest.at)) {
+      this.#held = [];
+      return this.fix(f);
+    }
+    held.push({ f, at });
+    if (at - first.at < OUTLIER_SPAN) return [];
+    // The stream jumped: the run carries on the timeline, and everything after it with it.
+    this.#held = [];
+    const jump = (this.#lastEnd ?? last + this.#gap) - first.at;
     this.#shift += jump;
-    return [this.#letOut(held.f, held.at + jump), this.#letOut(f, at + jump)];
+    return held.map((h) => this.#letOut(h.f, h.at + jump));
   }
 
   #letOut(f: Fragment, at: number): Fragment {
     if (this.#last !== null && at > this.#last)
       this.#gap = Math.min(at - this.#last, this.#maxJump);
     this.#last = at;
+    const lasts = steadyDuration(f, this.#trackId);
+    this.#lastEnd = at + (lasts !== null && lasts <= this.#maxJump ? lasts : this.#gap);
     return this.#moved(f);
   }
 

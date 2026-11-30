@@ -89,6 +89,41 @@ describe("GrowingSegmenter", () => {
     ]);
   });
 
+  it("gives each fragment it keeps as a piece of its part, as a live playlist lists them", () => {
+    // A live pull's fragments come every second between keyframes: its partial segments.
+    const segmenter = new GrowingSegmenter({ trackId: VIDEO, target: 6 });
+    const frags = fragmentsBetween([0, 2, 4, 6, 8], 1, 9);
+    const pieces = frags.map((f) => {
+      segmenter.push(f);
+      return segmenter.lastPiece;
+    });
+    expect(pieces.map((p) => p && [p.segment, p.part, p.start, p.duration, p.independent])).toEqual(
+      [
+        [0, 0, 0, 1, true],
+        [0, 1, 1, 1, false],
+        [0, 2, 2, 1, true],
+        [0, 3, 3, 1, false],
+        [0, 4, 4, 1, true],
+        [0, 5, 5, 1, false],
+        [1, 0, 6, 1, true],
+        [1, 1, 7, 1, false],
+        [1, 2, 8, 1, true],
+      ],
+    );
+    expect(pieces[3]?.bytes.equals(frags[3]?.bytes ?? Buffer.alloc(0))).toBe(true);
+  });
+
+  it("gives no piece for what comes before the first keyframe", () => {
+    const segmenter = new GrowingSegmenter({ trackId: VIDEO, target: 6 });
+    const [f0, f1, f2] = fragmentsBetween([2], 1, 3) as [Fragment, Fragment, Fragment];
+    segmenter.push(f0);
+    expect(segmenter.lastPiece).toBeNull();
+    segmenter.push(f1);
+    expect(segmenter.lastPiece).toBeNull();
+    segmenter.push(f2);
+    expect(segmenter.lastPiece).toMatchObject({ segment: 0, part: 0, start: 2 });
+  });
+
   it("gives a finished part only once the next one begins", () => {
     const segmenter = new GrowingSegmenter({ trackId: VIDEO, target: 6 });
     const [f0, f2, f4, f6] = fragments([0, 2, 4, 6]) as [Fragment, Fragment, Fragment, Fragment];

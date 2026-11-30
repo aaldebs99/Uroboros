@@ -1,7 +1,8 @@
 import { sql, type Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import type { StreamMode } from "../db/streamsSchema.ts";
-import type { ListedSegment } from "./playlist.ts";
+import { PIECE_PARTS } from "./evict.ts";
+import type { ListedPiece, ListedSegment } from "./playlist.ts";
 
 /**
  * A stream's stored parts (docs/streams.md), read back for its playlists and its page: a live
@@ -72,6 +73,40 @@ export async function playlistParts(
     startS: micro(playsFrom(newest) - newest.start_s),
     segments: rows.map((r) => ({ n: r.n, duration: r.duration_s })),
   };
+}
+
+/**
+ * The pieces a live stream's low-latency playlist lists: those of its last `PIECE_PARTS` parts and
+ * of the part being filled after them, unless that part opened a period under another init (a
+ * restart whose bytes changed), which this playlist can't name.
+ */
+export async function playlistPieces(
+  db: Kysely<Database>,
+  streamId: string,
+  parts: PlaylistParts,
+): Promise<ListedPiece[]> {
+  const last = parts.segments.at(-1);
+  if (last === undefined) return [];
+  const from = parts.segments[Math.max(0, parts.segments.length - PIECE_PARTS)]?.n ?? last.n;
+  const latest = await db
+    .selectFrom("stream_periods")
+    .select(["first_n", "init_period"])
+    .where("stream_id", "=", streamId)
+    .orderBy("period", "desc")
+    .limit(1)
+    .executeTakeFirst();
+  const otherInit =
+    latest !== undefined && latest.first_n > last.n && latest.init_period !== parts.initPeriod;
+  const rows = await db
+    .selectFrom("stream_partials")
+    .select(["n", "p", "duration_s", "independent"])
+    .where("stream_id", "=", streamId)
+    .where("n", ">=", from)
+    .where("n", "<=", otherInit ? last.n : last.n + 1)
+    .orderBy("n")
+    .orderBy("p")
+    .execute();
+  return rows.map((r) => ({ n: r.n, p: r.p, duration: r.duration_s, independent: r.independent }));
 }
 
 /**

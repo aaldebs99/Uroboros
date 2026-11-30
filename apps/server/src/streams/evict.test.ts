@@ -7,8 +7,8 @@ import { seedStream, type SeedPart } from "../../test/streams.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
-import { dropPeriodsBefore, markOverLimit, sweepEvicted } from "./evict.ts";
-import { initKey, segmentKey } from "./keys.ts";
+import { dropPeriodsBefore, markOverLimit, sweepEvicted, sweepPieces } from "./evict.ts";
+import { initKey, partialKey, segmentKey } from "./keys.ts";
 
 /** A live stream's replay window, and the parts it drops (docs/streams.md). */
 
@@ -142,6 +142,46 @@ describe("sweepEvicted", () => {
 });
 
 describe("dropPeriodsBefore", () => {
+  it("deletes the pieces of parts 3 behind the newest, a minute after they were stored", async () => {
+    // A low-latency playlist lists pieces of its last few parts alone; a player a little behind
+    // may still ask for one it listed a moment ago.
+    const id = await seedStream(t.db, store, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(6),
+    });
+    const piece = async (n: number, minutesAgo: number) => {
+      await store.putBytes(partialKey(id, n, 0), Buffer.from(`part-${String(n)}`), "video/mp4");
+      await t.db
+        .insertInto("stream_partials")
+        .values({
+          stream_id: id,
+          n,
+          p: 0,
+          duration_s: 1,
+          independent: true,
+          size_bytes: 6,
+          stored_at: sql<Date>`now() - make_interval(mins => ${minutesAgo})`,
+        })
+        .execute();
+    };
+    await piece(1, 5);
+    await piece(2, 5);
+    await piece(3, 5);
+    await piece(0, 0);
+    await sweepPieces(t.db, store, id, 60_000);
+    const left = await t.db
+      .selectFrom("stream_partials")
+      .select("n")
+      .where("stream_id", "=", id)
+      .orderBy("n")
+      .execute();
+    // Newest finished part 5: 1 and 2 go; 3 is still listed; 0 was stored just now.
+    expect(left.map((r) => r.n)).toEqual([0, 3]);
+    expect(await store.stat(partialKey(id, 1, 0))).toBeNull();
+    expect(await store.stat(partialKey(id, 3, 0))).not.toBeNull();
+  });
+
   it("drops every part of a video on demand's earlier periods after a jump", async () => {
     const id = await seedStream(t.db, store, {
       mode: "on_demand",

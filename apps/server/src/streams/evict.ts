@@ -1,7 +1,7 @@
 import { sql, type Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import type { MediaStore } from "../storage/index.ts";
-import { initKey, segmentKey } from "./keys.ts";
+import { initKey, partialKey, segmentKey } from "./keys.ts";
 
 /**
  * A stream's dropped parts (docs/streams.md): a live stream's replay window is a size, so its
@@ -76,6 +76,77 @@ async function unusedInits(db: Kysely<Database>, streamId: string): Promise<numb
         WHERE q.stream_id = p.stream_id AND q.init_period = p.init_period
       )`.execute(db);
   return rows.rows.map((r) => r.init_period);
+}
+
+/** How many finished parts back a low-latency playlist still lists pieces of (its last 3 targets). */
+export const PIECE_PARTS = 3;
+
+/** Deletes pieces' files (trashed if the store won't) and rows. */
+async function dropPieces(
+  db: Kysely<Database>,
+  store: MediaStore,
+  streamId: string,
+  pieces: readonly { n: number; p: number }[],
+): Promise<void> {
+  for (const { n, p } of pieces) await remove(db, store, partialKey(streamId, n, p));
+  for (const n of new Set(pieces.map((x) => x.n))) {
+    await db
+      .deleteFrom("stream_partials")
+      .where("stream_id", "=", streamId)
+      .where("n", "=", n)
+      .where(
+        "p",
+        "in",
+        pieces.filter((x) => x.n === n).map((x) => x.p),
+      )
+      .execute();
+  }
+}
+
+/**
+ * Deletes a live stream's pieces a playlist no longer lists, more than `graceMs` after they were
+ * stored (a player a little behind may still ask for one): those of parts more than
+ * `PIECE_PARTS` behind the newest finished one.
+ */
+export async function sweepPieces(
+  db: Kysely<Database>,
+  store: MediaStore,
+  streamId: string,
+  graceMs: number,
+): Promise<void> {
+  const newest = await db
+    .selectFrom("stream_segments")
+    .select(sql<number | null>`max(n)`.as("n"))
+    .where("stream_id", "=", streamId)
+    .executeTakeFirstOrThrow();
+  if (newest.n === null) return;
+  const due = await db
+    .selectFrom("stream_partials")
+    .select(["n", "p"])
+    .where("stream_id", "=", streamId)
+    .where("n", "<=", newest.n - PIECE_PARTS)
+    .where("stored_at", "<", sql<Date>`now() - make_interval(secs => ${graceMs / 1000})`)
+    .execute();
+  if (due.length > 0) await dropPieces(db, store, streamId, due);
+}
+
+/**
+ * Drops the pieces of parts from `n` on, which no finished part followed: a broken run's, whose
+ * last part the next run fills again under the same number.
+ */
+export async function dropUnfinishedPieces(
+  db: Kysely<Database>,
+  store: MediaStore,
+  streamId: string,
+  n: number,
+): Promise<void> {
+  const left = await db
+    .selectFrom("stream_partials")
+    .select(["n", "p"])
+    .where("stream_id", "=", streamId)
+    .where("n", ">=", n)
+    .execute();
+  if (left.length > 0) await dropPieces(db, store, streamId, left);
 }
 
 /**

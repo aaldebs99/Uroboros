@@ -33,6 +33,28 @@ function reader() {
 }
 
 const times = (fs: Fragment[], track = VIDEO) => fs.map((f) => presentationTime(f, track));
+const rounded = (fs: Fragment[]) => times(fs).map((t) => t?.toFixed(3));
+
+/**
+ * Fragments as a live pull now cuts them: under a second, or less where a keyframe comes, each
+ * of 30 fps frames. `last` is what its final frame claims to last: ffmpeg times it by the next
+ * packet, so the fragment before a jump claims to last until the jump.
+ */
+function clips() {
+  const r = new Fmp4Reader();
+  r.push(initSegment([{ id: VIDEO, kind: "vide", timescale: 90000 }]));
+  let seq = 0;
+  return (t: number, frames: number, last = 3000) =>
+    r.push(
+      fragment(++seq, [
+        {
+          trackId: VIDEO,
+          decodeTime: BigInt(Math.round(t * 90000)),
+          durations: [...Array.from({ length: frames - 1 }, () => 3000), last],
+        },
+      ]),
+    )[0] as Fragment;
+}
 
 /** Every fragment the timeline lets out for `fs`, in order. */
 const through = (line: LiveTimeline, fs: Fragment[]) => fs.flatMap((f) => line.fix(f));
@@ -65,11 +87,11 @@ describe("LiveTimeline", () => {
     const line = new LiveTimeline({ trackId: VIDEO, maxJump: 10 });
     const fixed = through(
       line,
-      [28, 30, 7972, 7974].map((t) => at(t)),
+      [28, 30, 7972, 7974, 7976].map((t) => at(t)),
     );
-    expect(times(fixed)).toEqual([28, 30, 32, 34]);
+    expect(times(fixed)).toEqual([28, 30, 32, 34, 36]);
     // The audio in the same fragments moves with it.
-    expect(times(fixed, AUDIO)).toEqual([28, 30, 32, 34]);
+    expect(times(fixed, AUDIO)).toEqual([28, 30, 32, 34, 36]);
   });
 
   it("takes out a jump back too, and moves audio between keyframes along", () => {
@@ -79,12 +101,12 @@ describe("LiveTimeline", () => {
       times(
         through(
           line,
-          [100, 102, 3, 5].map((t) => at(t)),
+          [100, 102, 3, 5, 7].map((t) => at(t)),
         ),
       ),
-    ).toEqual([100, 102, 104, 106]);
-    const [audio] = line.fix(at(6, 0, true));
-    expect(audio === undefined ? null : presentationTime(audio, AUDIO)).toBe(107);
+    ).toEqual([100, 102, 104, 106, 108]);
+    const [audio] = line.fix(at(8, 0, true));
+    expect(audio === undefined ? null : presentationTime(audio, AUDIO)).toBe(109);
   });
 
   it("drops a lone outlier between fragments that carry on (seen on Twitch)", () => {
@@ -107,6 +129,49 @@ describe("LiveTimeline", () => {
     const at = reader();
     const line = new LiveTimeline({ trackId: VIDEO, maxJump: 10 });
     expect(times(through(line, [at(0, 8905), at(8905), at(2), at(4)]))).toEqual([0, 2, 4]);
+  });
+
+  it("lands a jump where the last fragment's frames end, though it was cut short", () => {
+    // 0.9 s fragments, the last before the jump 0.4 s (a keyframe came): placed 0.9 s on, as the
+    // gap between starts would say, it would leave a 0.5 s hole the player stalls at.
+    const clip = clips();
+    const line = new LiveTimeline({ trackId: VIDEO, maxJump: 10 });
+    const fixed = through(line, [
+      clip(10, 27),
+      clip(10.9, 27),
+      // Its last frame claims to last until the jump; the frames before it say 1/30 s each.
+      clip(11.8, 12, Math.round((5000 - 11.8 - 11 / 30) * 90000)),
+      clip(5000, 27),
+      clip(5000.9, 27),
+      clip(5001.8, 27),
+      // Over 2.5 s of them: more than an outlier, the stream really jumped.
+      clip(5002.7, 27),
+    ]);
+    expect(rounded(fixed)).toEqual([
+      "10.000",
+      "10.900",
+      "11.800",
+      "12.200",
+      "13.100",
+      "14.000",
+      "14.900",
+    ]);
+  });
+
+  it("drops an outlier that came as several short fragments", () => {
+    // One 1.9 s outlier (seen on Twitch) comes as three fragments now.
+    const clip = clips();
+    const line = new LiveTimeline({ trackId: VIDEO, maxJump: 10 });
+    const fixed = through(line, [
+      clip(0, 27),
+      clip(0.9, 27),
+      clip(8630, 27),
+      clip(8630.9, 27),
+      clip(8631.8, 3),
+      clip(1.8, 27),
+      clip(2.7, 27),
+    ]);
+    expect(rounded(fixed)).toEqual(["0.000", "0.900", "1.800", "2.700"]);
   });
 
   it("keeps jumps within the limit, a stream's own small gaps", () => {

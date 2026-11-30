@@ -66,6 +66,18 @@ export interface StreamSegmentsTable {
   evicted_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
 }
 
+/** `stream_partials`: a live part's pieces, listed before it is finished (unlogged). */
+export interface StreamPartialsTable {
+  stream_id: string;
+  n: number;
+  p: number;
+  duration_s: number;
+  independent: boolean;
+  size_bytes: Bytes;
+  /** Defaulted on insert; a piece stored again (a run taking over mid-part) refreshes it. */
+  stored_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
 /** `stream_views`: one person's stream. */
 export interface StreamViewsTable {
   id: Generated<string>;
@@ -167,6 +179,7 @@ export interface StreamsTables {
   streams: StreamsTable;
   stream_periods: StreamPeriodsTable;
   stream_segments: StreamSegmentsTable;
+  stream_partials: StreamPartialsTable;
   stream_views: StreamViewsTable;
   stream_view_live: StreamViewLiveTable;
   stream_live: StreamLiveTable;

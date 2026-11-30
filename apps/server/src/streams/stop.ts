@@ -48,4 +48,5 @@ export async function clearStream(
       .execute();
   }
   await deps.db.deleteFrom("stream_segments").where("stream_id", "=", streamId).execute();
+  await deps.db.deleteFrom("stream_partials").where("stream_id", "=", streamId).execute();
 }

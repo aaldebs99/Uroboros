@@ -172,6 +172,8 @@ describe("pullFfmpegArgs", () => {
       "mp4",
       "-movflags",
       FRAGMENTED,
+      "-frag_duration",
+      "900000",
       "-use_editlist",
       "0",
       "-fflags",
@@ -250,12 +252,22 @@ describe("pullFfmpegArgs", () => {
       "-frag_duration",
       "1000000",
     ]);
-    // A live stream's stay at keyframes: its timeline mends whole fragments.
-    expect(pullFfmpegArgs(live)).not.toContain("-frag_duration");
   });
 
-  it("makes 2 s fragments of an audio stream", () => {
-    const args = pullFfmpegArgs({ ...live, quality: "audio" });
+  it("cuts a live stream's fragments under a second, its low-latency partial segments", () => {
+    // Each fragment is listed as it comes (EXT-X-PART): under 0.9 s, every one stays inside the
+    // playlist's 1 s part target, whatever the frame rate. Keyframes still cut too.
+    for (const quality of ["1080", "audio"] as const) {
+      const args = pullFfmpegArgs({ ...live, quality });
+      expect(
+        args.slice(args.indexOf("-frag_duration"), args.indexOf("-frag_duration") + 2),
+      ).toEqual(["-frag_duration", "900000"]);
+    }
+    expect(pullFfmpegArgs(live)[pullFfmpegArgs(live).indexOf("-movflags") + 1]).toBe(FRAGMENTED);
+  });
+
+  it("makes 2 s fragments of an audio stream on demand", () => {
+    const args = pullFfmpegArgs({ ...onDemand, quality: "audio" });
     expect(args).toEqual(expect.arrayContaining(["-map", "0:a:0", "-frag_duration", "2000000"]));
     expect(args).not.toContain("0:v:0");
     expect(args).not.toContain("-flags:v");

@@ -179,6 +179,9 @@ function consumer(ctx: RunContext, start: RunStart, stopped: () => boolean, onBy
       if (skipping && (t === null || t + EPSILON < start.from)) return;
       skipping = false;
       for (const seg of c.segmenter.push(f)) await store(c, seg);
+      // A live part's fragments are listed as they come (low latency), after the part they end.
+      const piece = c.segmenter.lastPiece;
+      if (piece !== null) await ctx.writer.piece(c.init.bytes, piece);
     };
     const keep = async (c: Cutting, raw: Fragment) => {
       const f = c.keyframes === null ? raw : c.keyframes.fix(raw);

@@ -54,6 +54,13 @@ describe("a stream's pull", () => {
     expect(await p.lastArgv()).toContain(
       "ffmpeg_o:-copyts -start_at_zero -muxdelay 0 -muxpreload 0",
     );
+    // Its playlist lists whole parts alone: no pieces, which only a live stream's lists.
+    const pieces = await p.db
+      .selectFrom("stream_partials")
+      .select("n")
+      .where("stream_id", "=", streamId)
+      .execute();
+    expect(pieces).toEqual([]);
   });
 
   it("has yt-dlp hand AV1 over as Matroska, and pulls that codec alone", async () => {

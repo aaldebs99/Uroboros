@@ -7,10 +7,11 @@ import { ApiError } from "../api/errors.ts";
 import { currentPrincipal } from "../api/principal.ts";
 import { masterPlaylist } from "../transcode/hls.ts";
 import { need, present, type StreamContext } from "./context.ts";
-import { initKey, pullJobKey, segmentKey } from "./keys.ts";
-import { playlistParts } from "./parts.ts";
+import { waitForStored } from "./bus.ts";
+import { initKey, partialKey, pullJobKey, segmentKey } from "./keys.ts";
+import { type PlaylistParts, playlistParts, playlistPieces } from "./parts.ts";
 import type { StreamPlan } from "./plan.ts";
-import { eventPlaylist, livePlaylist } from "./playlist.ts";
+import { eventPlaylist, livePlaylist, PART_HOLD_BACK } from "./playlist.ts";
 import { startView } from "./start.ts";
 import { leaveView, MAX_LIVE_VIEWS, ownView, touchView, type ViewRow } from "./views.ts";
 
@@ -31,9 +32,32 @@ const idParams = z.object({ id: z.uuid().openapi({ param: { name: "id", in: "pat
 const M3U8 = "application/vnd.apple.mpegurl";
 /** A stream's id is in every URL and a part is never written twice, so its files never change. */
 const IMMUTABLE = "private, max-age=31536000, immutable";
-const FILE = /^(?:init-(\d{1,6})\.mp4|seg-(\d{1,7})\.m4s)$/;
+const FILE = /^(?:init-(\d{1,6})\.mp4|seg-(\d{1,7})\.m4s|part-(\d{1,7})\.(\d{1,4})\.m4s)$/;
 /** States whose stream can still be watched (and jumped, on demand). */
 const WATCHABLE = new Set(["queued", "starting", "running", "ended"]);
+
+/** A live stream's low latency, asked for: its pieces listed, a held request until the next. */
+const latency = z
+  .enum(["low"])
+  .optional()
+  .openapi({
+    param: { name: "latency", in: "query" },
+    description: "low: a live stream's low-latency playlist, its pieces listed as they come",
+  });
+const hls = (name: string, description: string) =>
+  z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(10_000_000)
+    .optional()
+    .openapi({ param: { name, in: "query" }, description });
+const masterQuery = z.object({ latency });
+const mediaQuery = z.object({
+  latency,
+  _HLS_msn: hls("_HLS_msn", "At low latency: hold the request until this part is stored"),
+  _HLS_part: hls("_HLS_part", "At low latency: hold it until this piece of that part is"),
+});
 
 const routes = {
   create: createRoute({
@@ -83,7 +107,7 @@ const routes = {
     path: "/api/streams/{id}/master.m3u8",
     tags: ["streams"],
     summary: "The stream's multivariant HLS playlist",
-    request: { params: idParams },
+    request: { params: idParams, query: masterQuery },
     responses: {
       200: text("The playlist", M3U8),
       404: error("Not the caller's"),
@@ -95,9 +119,10 @@ const routes = {
     path: "/api/streams/{id}/index.m3u8",
     tags: ["streams"],
     summary: "The stream's media playlist: a live replay window, or a video on demand's period",
-    request: { params: idParams },
+    request: { params: idParams, query: mediaQuery },
     responses: {
       200: text("The playlist", M3U8),
+      400: error("A held request for a part more than two past the newest"),
       404: error("Not the caller's"),
       409: error("No part stored yet"),
     },
@@ -106,7 +131,7 @@ const routes = {
     method: "get",
     path: "/api/streams/{id}/{file}",
     tags: ["streams"],
-    summary: "init-P.mp4 or seg-N.m4s, as the playlist names them",
+    summary: "init-P.mp4, seg-N.m4s or part-N.P.m4s, as the playlist names them",
     request: {
       params: idParams.extend({
         file: z.string().openapi({ param: { name: "file", in: "path" } }),
@@ -133,7 +158,11 @@ async function serveFile(ctx: StreamContext, c: Context, streamId: string, plan:
   const m = FILE.exec(c.req.param("file") ?? "");
   if (m === null) throw new ApiError("not_found", "no such file");
   const key =
-    m[1] === undefined ? segmentKey(streamId, Number(m[2])) : initKey(streamId, Number(m[1]));
+    m[1] !== undefined
+      ? initKey(streamId, Number(m[1]))
+      : m[2] !== undefined
+        ? segmentKey(streamId, Number(m[2]))
+        : partialKey(streamId, Number(m[3]), Number(m[4]));
   const stat = await ctx.store.stat(key);
   if (stat === null) throw new ApiError("not_found", "no such file");
   const opened = await ctx.store.open(key);
@@ -141,6 +170,56 @@ async function serveFile(ctx: StreamContext, c: Context, streamId: string, plan:
     "content-type": plan.hasVideo ? "video/mp4" : "audio/mp4",
     "content-length": String(stat.size),
     "cache-control": IMMUTABLE,
+  });
+}
+
+/**
+ * A held low-latency request (`_HLS_msn`, `_HLS_part`): answered once the part or piece it asks
+ * for is stored, or with the playlist as it stands after `PART_HOLD_BACK` (inside hls.js's own
+ * cut-off for one). One more than two parts past the newest is refused, as HLS says.
+ */
+async function holdFor(
+  ctx: StreamContext,
+  c: Context,
+  streamId: string,
+  asked: { msn: number; part: number | null },
+): Promise<void> {
+  const newest = await ctx.db
+    .selectFrom("stream_partials")
+    .select(sql<number | null>`max(n)`.as("n"))
+    .where("stream_id", "=", streamId)
+    .executeTakeFirstOrThrow();
+  const finished = await ctx.db
+    .selectFrom("stream_segments")
+    .select(sql<number | null>`max(n)`.as("n"))
+    .where("stream_id", "=", streamId)
+    .executeTakeFirstOrThrow();
+  if (asked.msn > Math.max(newest.n ?? -1, finished.n ?? -1) + 2) {
+    throw new ApiError("bad_request", "that part is too far ahead");
+  }
+  await waitForStored({
+    db: ctx.db,
+    bus: ctx.bus,
+    streamId,
+    msn: asked.msn,
+    part: asked.part,
+    timeoutMs: ctx.holdMs ?? PART_HOLD_BACK * 1000,
+    signal: c.req.raw.signal,
+  });
+}
+
+/** The live playlist, at low latency with its pieces. */
+async function liveBody(
+  ctx: StreamContext,
+  streamId: string,
+  parts: PlaylistParts,
+  options: Parameters<typeof livePlaylist>[0],
+  low: boolean,
+): Promise<string> {
+  if (!low) return livePlaylist(options);
+  return livePlaylist(options, {
+    pieces: await playlistPieces(ctx.db, streamId, parts),
+    pieceUrl: (n, p) => `part-${String(n)}.${String(p)}.m4s`,
   });
 }
 
@@ -212,7 +291,7 @@ export function registerStreamRoutes(app: OpenAPIHono, context: StreamContext | 
           plan.width === null || plan.height === null
             ? null
             : { width: plan.width, height: plan.height },
-        media: "index.m3u8",
+        media: c.req.valid("query").latency === "low" ? "index.m3u8?latency=low" : "index.m3u8",
       }),
     );
   });
@@ -220,6 +299,11 @@ export function registerStreamRoutes(app: OpenAPIHono, context: StreamContext | 
   app.openapi(routes.media, async (c) => {
     const ctx = need(context);
     const { row, streamId, mode } = await watching(ctx, c);
+    const query = c.req.valid("query");
+    const low = mode === "live" && query.latency === "low";
+    if (low && query._HLS_msn !== undefined) {
+      await holdFor(ctx, c, streamId, { msn: query._HLS_msn, part: query._HLS_part ?? null });
+    }
     const parts = await playlistParts(ctx.db, streamId, mode);
     if (parts === null) throw new ApiError("conflict", "the stream has no part yet");
     const { target_seconds } = await ctx.db
@@ -236,7 +320,9 @@ export function registerStreamRoutes(app: OpenAPIHono, context: StreamContext | 
     };
     return playlistBody(
       c,
-      mode === "live" ? livePlaylist(options) : eventPlaylist(options, parts.startS),
+      mode === "live"
+        ? await liveBody(ctx, streamId, parts, options, low)
+        : eventPlaylist(options, parts.startS),
     );
   });
 

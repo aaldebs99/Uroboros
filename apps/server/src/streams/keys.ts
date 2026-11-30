@@ -18,3 +18,6 @@ export const initKey = (streamId: string, period: number): string =>
   `${streamPrefix(streamId)}init-${String(period)}.mp4`;
 export const segmentKey = (streamId: string, n: number): string =>
   `${streamPrefix(streamId)}seg-${String(n)}.m4s`;
+/** A live part's piece: its low-latency partial segment `p` (docs/streams.md "Low latency"). */
+export const partialKey = (streamId: string, n: number, p: number): string =>
+  `${streamPrefix(streamId)}part-${String(n)}.${String(p)}.m4s`;

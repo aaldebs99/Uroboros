@@ -24,6 +24,23 @@ export interface GrowingSegment {
   bytes: Buffer;
 }
 
+/**
+ * A fragment kept in the part in progress: a live stream's low-latency partial segment, listed as
+ * it comes (EXT-X-PART), before its part finishes.
+ */
+export interface Piece {
+  /** Which part of this segmenter's it is in, counted from 0. */
+  segment: number;
+  /** Its place in that part, counted from 0. */
+  part: number;
+  start: number;
+  /** Its own duration, held to a couple of targets as a last fragment's is. */
+  duration: number;
+  /** Whether it starts on a keyframe, where a player can start decoding. */
+  independent: boolean;
+  bytes: Buffer;
+}
+
 export interface GrowingSegmenterOptions {
   /** The track whose fragments start on keyframes: the video, or the audio of an audio stream. */
   trackId: number;
@@ -53,6 +70,13 @@ export class GrowingSegmenter {
   #lastT = 0;
   #end = 0;
   #parts: Buffer[] = [];
+  /** Parts begun, and pieces kept in the one in progress. */
+  #segments = 0;
+  #pieces = 0;
+  /** Another track's fragments since the last piece, which go out with the next. */
+  #between: Buffer[] = [];
+  /** The fragment the last `push` kept, as a piece; null when it kept none. */
+  lastPiece: Piece | null = null;
 
   constructor(options: GrowingSegmenterOptions) {
     this.#o = options;
@@ -60,10 +84,14 @@ export class GrowingSegmenter {
   }
 
   push(f: Fragment): GrowingSegment[] {
+    this.lastPiece = null;
     const t = presentationTime(f, this.#o.trackId);
     if (t === null) {
       // Another track's samples (audio between video keyframes) go with the part they come in.
-      if (this.#start !== null) this.#parts.push(f.bytes);
+      if (this.#start !== null) {
+        this.#parts.push(f.bytes);
+        this.#between.push(f.bytes);
+      }
       return [];
     }
     const keyframe = isKeyframe(f, this.#o.trackId);
@@ -73,6 +101,8 @@ export class GrowingSegmenter {
       // A part starts on a keyframe: what comes before one has nothing to decode from.
       if (!keyframe && cut?.full !== true) return finished === null ? [] : [finished];
       this.#start = t;
+      this.#segments++;
+      this.#pieces = 0;
     }
     this.#parts.push(f.bytes);
     this.#lastT = t;
@@ -80,6 +110,15 @@ export class GrowingSegmenter {
     // couple of targets.
     const duration = Math.min(fragmentDuration(f, this.#o.trackId) ?? 0, 2 * this.#o.target);
     this.#end = t + duration;
+    this.lastPiece = {
+      segment: this.#segments - 1,
+      part: this.#pieces++,
+      start: micro(t),
+      duration: micro(duration),
+      independent: keyframe,
+      bytes: this.#between.length === 0 ? f.bytes : Buffer.concat([...this.#between, f.bytes]),
+    };
+    this.#between = [];
     return finished === null ? [] : [finished];
   }
 
@@ -114,6 +153,7 @@ export class GrowingSegmenter {
     };
     this.#start = null;
     this.#parts = [];
+    this.#between = [];
     this.#partTarget = Math.min(this.#partTarget * 2, this.#o.target);
     return segment;
   }

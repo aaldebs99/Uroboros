@@ -35,6 +35,7 @@ import { registerClipRoutes } from "../clips/routes.ts";
 import { registerExportRoutes, type ExportContext } from "../exports/routes.ts";
 import { registerStreamChannelRoutes } from "../streamChannels/routes.ts";
 import { registerStreamCheckRoutes } from "../streams/checkRoutes.ts";
+import type { StreamBus } from "../streams/bus.ts";
 import { registerStreamRoutes, type StreamContext } from "../streams/routes.ts";
 import { registerNoticeRoutes } from "../notices/routes.ts";
 import { registerMcpRoute } from "../mcp/route.ts";
@@ -89,6 +90,10 @@ export interface Deps {
   playbackBus?: PlaybackBus;
   /** How long a segment request waits for its runner (tests shorten it). */
   playbackWaitMs?: number;
+  /** Live streams' stored parts and pieces, heard for held low-latency playlist requests. */
+  streamBus?: StreamBus;
+  /** How long a held low-latency playlist request waits, in ms (tests shorten it). */
+  streamHoldMs?: number;
   /** `UROBOROS_SECRETS_KEY`, for saved site logins; without it none can be saved. */
   secretsKey?: Buffer | null;
   /** The store's settings (upload keys follow its layout); without them uploads answer 503. */
@@ -190,7 +195,12 @@ function exportContext(deps: Deps): ExportContext | undefined {
 /** What streams need; without downloads or a store they answer 503. */
 function streamContext(deps: Deps): StreamContext | undefined {
   if (deps.downloads === undefined || deps.store === undefined) return undefined;
-  return { ...deps.downloads, store: deps.store };
+  return {
+    ...deps.downloads,
+    store: deps.store,
+    ...(deps.streamBus === undefined ? {} : { bus: deps.streamBus }),
+    ...(deps.streamHoldMs === undefined ? {} : { holdMs: deps.streamHoldMs }),
+  };
 }
 
 /** The tallest encode (`UROBOROS_TRANSCODE_MAX_HEIGHT`): what every item's qualities stop at. */

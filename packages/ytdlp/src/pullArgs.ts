@@ -112,6 +112,19 @@ export function pullYtdlpArgs(p: PullPlan): string[] {
 }
 
 /**
+ * How long a fragment may run between keyframes, in microseconds. Each also ends at a keyframe
+ * (`+frag_keyframe`, video), so a part's end shows as soon as its keyframe does, not one keyframe
+ * later: ffmpeg writes a fragment out only once the next one starts. A live stream's are its
+ * low-latency partial segments (EXT-X-PART), listed as they come: under 0.9 s each stays inside
+ * the playlist's 1 s part target whatever the frame rate (ffmpeg ends one before the packet that
+ * would reach it). A video on demand's come every second, audio alone's every 2 s.
+ */
+function fragmentMicros(p: PullPlan): string {
+  if (p.live) return "900000";
+  return p.quality === "audio" ? "2000000" : "1000000";
+}
+
+/**
  * The init waits for the first packets (`delay_moov`): copied AAC's AudioSpecificConfig comes from
  * `aac_adtstoasc` reading the first ADTS packet, and an init written before it has none, which
  * browsers refuse (Chrome's MSE: "stream parsing failed").
@@ -151,10 +164,8 @@ export function pullFfmpegArgs(p: PullPlan): string[] {
     "mp4",
     "-movflags",
     video ? `+frag_keyframe${PULL_FRAGMENTS}` : PULL_FRAGMENTS,
-    // A video on demand also cuts a fragment every second between keyframes, so a part's end
-    // shows as soon as its keyframe does, not one keyframe later; a live stream's stay at
-    // keyframes, as its timeline mends whole fragments (src/streams/liveTimeline.ts).
-    ...(video ? (p.live ? [] : ["-frag_duration", "1000000"]) : ["-frag_duration", "2000000"]),
+    "-frag_duration",
+    fragmentMicros(p),
     "-use_editlist",
     "0",
     "-fflags",
