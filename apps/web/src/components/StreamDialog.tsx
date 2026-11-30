@@ -15,18 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, SelectField } from "@/components/ui/field";
-
-/**
- * The qualities a stream offers, best first: video is never encoded, so the tallest H.264 there is,
- * or up to each height.
- */
-const QUALITIES: { value: StreamQuality; label: string }[] = [
-  { value: "best", label: "Best available" },
-  { value: "1080", label: "Best up to 1080p" },
-  { value: "720", label: "720p" },
-  { value: "480", label: "480p" },
-  { value: "audio", label: "Audio only" },
-];
+import { STREAM_QUALITIES, STREAM_QUALITY_LABELS } from "@/stream/qualities";
 
 /**
  * "Stream a link", opened from the Add menu's Stream: a link and a quality, then the stream's page
@@ -104,9 +93,9 @@ function StreamForm({ onDone }: { onDone: () => void }) {
           setQuality(event.target.value as StreamQuality);
         }}
       >
-        {QUALITIES.map((q) => (
-          <option key={q.value} value={q.value}>
-            {q.label}
+        {STREAM_QUALITIES.map((q) => (
+          <option key={q} value={q}>
+            {STREAM_QUALITY_LABELS[q]}
           </option>
         ))}
       </SelectField>

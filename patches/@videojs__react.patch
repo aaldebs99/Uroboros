@@ -1,12 +1,14 @@
 diff --git a/dist/default/internal/skins/neutral-live-video/layout/controls.js b/dist/default/internal/skins/neutral-live-video/layout/controls.js
-index e4e1eaa7cfa0c453da386d216dfa05973a6dd973..eefc69f4a57cd6d444ac62c86b25bba05cb5a748 100644
+index e4e1eaa7cfa0c453da386d216dfa05973a6dd973..4d1b55cac5f6331917a3e5e2ffbd74b468c9c8e2 100644
 --- a/dist/default/internal/skins/neutral-live-video/layout/controls.js
 +++ b/dist/default/internal/skins/neutral-live-video/layout/controls.js
-@@ -13,8 +13,14 @@ import { PiPButton } from "../components/buttons/pip-button.js";
+@@ -13,8 +13,22 @@ import { PiPButton } from "../components/buttons/pip-button.js";
  import { PlayButton } from "../components/buttons/play-button.js";
  import { CaptionsMenu } from "../components/menus/captions-menu.js";
  import { VolumePopover } from "../components/menus/volume-popover.js";
 +import { LiveTimelineSlot } from "../../../../presets/live-video/timeline-slot.js";
++import { LiveSettingsSlot } from "../../../../presets/live-video/settings-slot.js";
++import { SettingsMenu } from "../../neutral-video/components/menus/settings-menu.js";
  import { c } from "react-compiler-runtime";
 +import { useContext } from "react";
  import { jsx, jsxs } from "react/jsx-runtime";
@@ -14,10 +16,16 @@ index e4e1eaa7cfa0c453da386d216dfa05973a6dd973..eefc69f4a57cd6d444ac62c86b25bba0
 +function TimelineSlot() {
 +	return useContext(LiveTimelineSlot);
 +}
++/** The settings slot's menu (uroboros): the video skin's settings button and menu, holding what
++ * the slot gives, at the start of the end buttons; no button unless given. */
++function SettingsSlot() {
++	const items = useContext(LiveSettingsSlot);
++	return items === null ? null : /* @__PURE__ */ jsx(SettingsMenu, { children: items });
++}
  import { cn } from "@videojs/utils/style";
  //#region src/internal/skins/neutral-live-video/layout/controls.tsx
  /** @jsxImportSource react */
-@@ -110,6 +116,7 @@ function NeutralLiveVideoControls() {
+@@ -110,12 +124,14 @@ function NeutralLiveVideoControls() {
  			/* @__PURE__ */ jsx(ControlsContent, {
  				className: t2,
  				children: /* @__PURE__ */ jsxs(TooltipProvider, { children: [
@@ -25,6 +33,13 @@ index e4e1eaa7cfa0c453da386d216dfa05973a6dd973..eefc69f4a57cd6d444ac62c86b25bba0
  					t3,
  					t4,
  					/* @__PURE__ */ jsxs(ControlsGroup, {
+ 						className: "video-controls-end",
+ 						children: [
+ 							t5,
++							/* @__PURE__ */ jsx(SettingsSlot, {}),
+ 							t6,
+ 							t7,
+ 							t8,
 diff --git a/dist/default/internal/skins/neutral-video/components/menus/volume-popover.js b/dist/default/internal/skins/neutral-video/components/menus/volume-popover.js
 index 02dfa37fc053a390bc94cc35d8d5e9bafd8cdcbf..27f1c8cc719a795f9d0fa6e98a509a0b1c665cc5 100644
 --- a/dist/default/internal/skins/neutral-video/components/menus/volume-popover.js
@@ -187,6 +202,25 @@ index b07ba1786560ba13e2dafa973c1f0acd93fddb26..4e7ffa523f2408fde7020bb567c91b48
  		t3 = /* @__PURE__ */ jsx(AudioTrackMenu, {});
  		t4 = /* @__PURE__ */ jsx(PlaybackRateSubmenu, {});
  		t5 = /* @__PURE__ */ jsx(CaptionsSubmenu, {});
+diff --git a/dist/default/internal/skins/shared/skins/shared/live-video/behaviors/gestures.js b/dist/default/internal/skins/shared/skins/shared/live-video/behaviors/gestures.js
+index e27190e2c3ef4b72458a4c552bb6a2d7a6aea014..949c82b56142abdd22c27a2e7cbb3d57dbc57f39 100644
+--- a/dist/default/internal/skins/shared/skins/shared/live-video/behaviors/gestures.js
++++ b/dist/default/internal/skins/shared/skins/shared/live-video/behaviors/gestures.js
+@@ -16,13 +16,7 @@ function LiveVideoGestures(t0) {
+ 	let t3;
+ 	if ($[2] !== disabled) {
+ 		t3 = /* @__PURE__ */ jsxs(Fragment, { children: [
+-			/* @__PURE__ */ jsx(Gesture, {
+-				disabled,
+-				type: "tap",
+-				action: "togglePaused",
+-				pointer: "mouse",
+-				region: "center"
+-			}),
++			/* uroboros: no click to pause a live stream; its play button and keys (Space, k) do. */
+ 			/* @__PURE__ */ jsx(Gesture, {
+ 				disabled,
+ 				type: "tap",
 diff --git a/dist/default/internal/skins/shared/skins/shared/video/behaviors/gestures.js b/dist/default/internal/skins/shared/skins/shared/video/behaviors/gestures.js
 index 171d55b0f784a91f19e7e4ffe2816642da6dd71a..430859c9e8bbd6d21242a5e8f1d9d97998bbe163 100644
 --- a/dist/default/internal/skins/shared/skins/shared/video/behaviors/gestures.js
@@ -207,6 +241,21 @@ index 171d55b0f784a91f19e7e4ffe2816642da6dd71a..430859c9e8bbd6d21242a5e8f1d9d979
  				region: "right"
  			})
  		] });
+diff --git a/dist/default/presets/live-video/settings-slot.js b/dist/default/presets/live-video/settings-slot.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..1d02b041c3dd3154a9915a5bf615df5936cc3174
+--- /dev/null
++++ b/dist/default/presets/live-video/settings-slot.js
+@@ -0,0 +1,9 @@
++import { createContext } from "react";
++//#region uroboros: patches/@videojs__react.patch
++/**
++* What the live video skin's settings menu holds (Uroboros' Stats row, library/PlayerSettings.tsx):
++* given, the skin shows the video skin's settings button among its end buttons. Null shows none.
++*/
++const LiveSettingsSlot = createContext(null);
++//#endregion
++export { LiveSettingsSlot };
 diff --git a/dist/default/presets/live-video/timeline-slot.js b/dist/default/presets/live-video/timeline-slot.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..be5927c122754a5212c6931c670bbb121793ff89
@@ -282,14 +331,16 @@ index 0000000000000000000000000000000000000000..766e0019351e370537054d699494fb81
 +//#endregion
 +export { VideoTimelineSlot };
 diff --git a/dist/dev/internal/skins/neutral-live-video/layout/controls.js b/dist/dev/internal/skins/neutral-live-video/layout/controls.js
-index eb92fd08389a5ba179073b182b8d3b258ada22e8..acf56d2190e084b69faee26646b0cdeddced182c 100644
+index eb92fd08389a5ba179073b182b8d3b258ada22e8..a55343c5c6d1d59b5dd2bf75d44c736422902ff6 100644
 --- a/dist/dev/internal/skins/neutral-live-video/layout/controls.js
 +++ b/dist/dev/internal/skins/neutral-live-video/layout/controls.js
-@@ -13,8 +13,14 @@ import { PiPButton } from "../components/buttons/pip-button.js";
+@@ -13,8 +13,22 @@ import { PiPButton } from "../components/buttons/pip-button.js";
  import { PlayButton } from "../components/buttons/play-button.js";
  import { CaptionsMenu } from "../components/menus/captions-menu.js";
  import { VolumePopover } from "../components/menus/volume-popover.js";
 +import { LiveTimelineSlot } from "../../../../presets/live-video/timeline-slot.js";
++import { LiveSettingsSlot } from "../../../../presets/live-video/settings-slot.js";
++import { SettingsMenu } from "../../neutral-video/components/menus/settings-menu.js";
  import { c } from "react-compiler-runtime";
 +import { useContext } from "react";
  import { jsx, jsxs } from "react/jsx-runtime";
@@ -297,10 +348,16 @@ index eb92fd08389a5ba179073b182b8d3b258ada22e8..acf56d2190e084b69faee26646b0cded
 +function TimelineSlot() {
 +	return useContext(LiveTimelineSlot);
 +}
++/** The settings slot's menu (uroboros): the video skin's settings button and menu, holding what
++ * the slot gives, at the start of the end buttons; no button unless given. */
++function SettingsSlot() {
++	const items = useContext(LiveSettingsSlot);
++	return items === null ? null : /* @__PURE__ */ jsx(SettingsMenu, { children: items });
++}
  import { cn } from "@videojs/utils/style";
  //#region src/internal/skins/neutral-live-video/layout/controls.tsx
  /** @jsxImportSource react */
-@@ -110,6 +116,7 @@ function NeutralLiveVideoControls() {
+@@ -110,12 +124,14 @@ function NeutralLiveVideoControls() {
  			/* @__PURE__ */ jsx(ControlsContent, {
  				className: t2,
  				children: /* @__PURE__ */ jsxs(TooltipProvider, { children: [
@@ -308,6 +365,13 @@ index eb92fd08389a5ba179073b182b8d3b258ada22e8..acf56d2190e084b69faee26646b0cded
  					t3,
  					t4,
  					/* @__PURE__ */ jsxs(ControlsGroup, {
+ 						className: "video-controls-end",
+ 						children: [
+ 							t5,
++							/* @__PURE__ */ jsx(SettingsSlot, {}),
+ 							t6,
+ 							t7,
+ 							t8,
 diff --git a/dist/dev/internal/skins/neutral-video/components/menus/volume-popover.js b/dist/dev/internal/skins/neutral-video/components/menus/volume-popover.js
 index cf103ec4b511eaaf5bf99386a48c3c5f4db60981..89b99266d6a0a14daeb654028ed90f047967aee8 100644
 --- a/dist/dev/internal/skins/neutral-video/components/menus/volume-popover.js
@@ -470,6 +534,25 @@ index f7af89b6d7e9125f524bf3714bbf20097d71ea2d..8c88cd408dc375d89d5fd54c4f7325e2
  		t3 = /* @__PURE__ */ jsx(AudioTrackMenu, {});
  		t4 = /* @__PURE__ */ jsx(PlaybackRateSubmenu, {});
  		t5 = /* @__PURE__ */ jsx(CaptionsSubmenu, {});
+diff --git a/dist/dev/internal/skins/shared/skins/shared/live-video/behaviors/gestures.js b/dist/dev/internal/skins/shared/skins/shared/live-video/behaviors/gestures.js
+index 870d87c9d4a6431d6d5800cb107c6e79274d00b1..378bba37858f32a3254407e09f8c513e9b13e8bb 100644
+--- a/dist/dev/internal/skins/shared/skins/shared/live-video/behaviors/gestures.js
++++ b/dist/dev/internal/skins/shared/skins/shared/live-video/behaviors/gestures.js
+@@ -16,13 +16,7 @@ function LiveVideoGestures(t0) {
+ 	let t3;
+ 	if ($[2] !== disabled) {
+ 		t3 = /* @__PURE__ */ jsxs(Fragment, { children: [
+-			/* @__PURE__ */ jsx(Gesture, {
+-				disabled,
+-				type: "tap",
+-				action: "togglePaused",
+-				pointer: "mouse",
+-				region: "center"
+-			}),
++			/* uroboros: no click to pause a live stream; its play button and keys (Space, k) do. */
+ 			/* @__PURE__ */ jsx(Gesture, {
+ 				disabled,
+ 				type: "tap",
 diff --git a/dist/dev/internal/skins/shared/skins/shared/video/behaviors/gestures.js b/dist/dev/internal/skins/shared/skins/shared/video/behaviors/gestures.js
 index cbb482da7db1f59a70f7f5cb7ccc6f81cfa91220..3f2b3491975c7c323069cf84a911a4f8bbdd8f56 100644
 --- a/dist/dev/internal/skins/shared/skins/shared/video/behaviors/gestures.js
@@ -490,6 +573,33 @@ index cbb482da7db1f59a70f7f5cb7ccc6f81cfa91220..3f2b3491975c7c323069cf84a911a4f8
  				region: "right"
  			})
  		] });
+diff --git a/dist/dev/presets/live-video/settings-slot.d.ts b/dist/dev/presets/live-video/settings-slot.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d46244fdbdd3754509d70db4ec955f841dee2305
+--- /dev/null
++++ b/dist/dev/presets/live-video/settings-slot.d.ts
+@@ -0,0 +1,6 @@
++import type { Context, ReactNode } from "react";
++/**
++ * What the live video skin's settings menu holds (uroboros: patches/@videojs__react.patch): given,
++ * the skin shows a settings button among its end buttons. Null shows none.
++ */
++export declare const LiveSettingsSlot: Context<ReactNode>;
+diff --git a/dist/dev/presets/live-video/settings-slot.js b/dist/dev/presets/live-video/settings-slot.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..1d02b041c3dd3154a9915a5bf615df5936cc3174
+--- /dev/null
++++ b/dist/dev/presets/live-video/settings-slot.js
+@@ -0,0 +1,9 @@
++import { createContext } from "react";
++//#region uroboros: patches/@videojs__react.patch
++/**
++* What the live video skin's settings menu holds (Uroboros' Stats row, library/PlayerSettings.tsx):
++* given, the skin shows the video skin's settings button among its end buttons. Null shows none.
++*/
++const LiveSettingsSlot = createContext(null);
++//#endregion
++export { LiveSettingsSlot };
 diff --git a/dist/dev/presets/live-video/timeline-slot.d.ts b/dist/dev/presets/live-video/timeline-slot.d.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..2f2cdaa46eabde76cdebf7f89dc3177067b5c9b4

@@ -174,7 +174,8 @@ custom properties (accent, radius, font) and, for the timeline only, `library/pl
 - Pointer gestures: on a phone, a tap shows or hides the controls and a double tap at either side
   seeks 10 s (the centre's is fullscreen); with a mouse, a click plays and pauses and a double-click
   anywhere is fullscreen, never a seek (the skin's side double taps are made touch-only by
-  `patches/@videojs__react.patch`).
+  `patches/@videojs__react.patch`). A live stream's click only shows the controls (the patch takes
+  the live skin's click to pause out); its play button and Space or `k` pause it.
 - The volume and mute are remembered in this browser; opening a video plays it.
 
 ## List row

@@ -14,11 +14,21 @@ import { streamView } from "../test/streams";
 /** A stream's page (docs/streams.md): its state, its player, and leaving it. */
 
 vi.mock("./LivePlayer", () => ({
-  LivePlayer: (p: { src: string }) => <div data-testid="live-player" data-src={p.src} />,
+  LivePlayer: (p: { view: StreamView }) => (
+    <div data-testid="live-player" data-src={p.view.masterUrl} />
+  ),
 }));
 vi.mock("./OnDemandPlayer", () => ({
-  OnDemandPlayer: (p: { view: StreamView; onJump: (at: number) => void }) => (
-    <div data-testid="on-demand-player" data-period={String(p.view.period?.n)}>
+  OnDemandPlayer: (p: {
+    view: StreamView;
+    onJump: (at: number) => void;
+    stats: { on: boolean; set: (on: boolean) => void };
+  }) => (
+    <div
+      data-testid="on-demand-player"
+      data-period={String(p.view.period?.n)}
+      data-stats={p.stats.on ? "on" : "off"}
+    >
       <button
         type="button"
         onClick={() => {
@@ -27,6 +37,14 @@ vi.mock("./OnDemandPlayer", () => ({
       >
         Jump to 30:00
       </button>
+      <button
+        type="button"
+        onClick={() => {
+          p.stats.set(!p.stats.on);
+        }}
+      >
+        Stats
+      </button>
     </div>
   ),
 }));
@@ -34,7 +52,8 @@ vi.mock("./OnDemandPlayer", () => ({
 const ID = "0190a3f2-7c1e-7000-8000-0000000000d1";
 const NEXT = "0190a3f2-7c1e-7000-8000-0000000000d2";
 
-function setup(view: StreamView | null, routes: Record<string, Handler> = {}) {
+/** The stream's page, opened from `from` when given (so its back link leads there). */
+function setup(view: StreamView | null, routes: Record<string, Handler> = {}, from?: string) {
   const calls = fakeApi({
     "GET /api/info": () =>
       Response.json({ name: "uroboros", version: "0.0.0", publicBaseUrl: null }),
@@ -56,7 +75,9 @@ function setup(view: StreamView | null, routes: Record<string, Handler> = {}) {
     [`DELETE /api/streams/${ID}`]: () => new Response(null, { status: 204 }),
     ...routes,
   });
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [`/stream/${ID}`] }));
+  const history = createMemoryHistory({ initialEntries: [from ?? `/stream/${ID}`] });
+  const router = createAppRouter(history);
+  if (from !== undefined) history.push(`/stream/${ID}`);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -120,13 +141,13 @@ describe("StreamPage", () => {
     expect(heading.closest(".mx-auto")).toBeNull();
   });
 
-  it("lays out like a watch page: the player in 65% of it, the library's videos beside", async () => {
+  it("lays out like a watch page, its player smaller: 60% of it, the library's videos beside", async () => {
     setup(streamView(), {
       "GET /api/library": () => Response.json({ entries: [itemFixture], nextCursor: null }),
     });
     const player = await screen.findByTestId("live-player");
     expect(player.closest("article")?.parentElement).toHaveClass(
-      "@6xl:grid-cols-[minmax(0,13fr)_minmax(18rem,7fr)]",
+      "@6xl:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)]",
     );
     const aside = screen.getByRole("complementary", { name: "Suggestions" });
     expect(
@@ -224,9 +245,43 @@ describe("StreamPage", () => {
     expect(screen.getByRole("button", { name: "Start it again" })).toBeInTheDocument();
   });
 
-  it("says a stream is gone", async () => {
+  it("says a stream is gone, under a back link to the Library", async () => {
     setup(null);
     expect(await screen.findByText("This stream is gone")).toBeInTheDocument();
+    const page = within(screen.getByRole("main"));
+    expect(page.getByRole("link", { name: "Library" })).toHaveAttribute("href", "/");
+  });
+
+  it("goes back to the page it was opened from", async () => {
+    const { router } = setup(streamView(), {}, "/downloads");
+    await screen.findByTestId("live-player");
+    const back = within(screen.getByRole("main")).getByRole("link", { name: "Downloads" });
+    expect(back).toHaveAttribute("href", "/downloads");
+    await userEvent.click(back);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/downloads");
+    });
+  });
+
+  it("keeps the Stats panel open while a jump loads the player again", async () => {
+    let jumped = false;
+    setup(null, {
+      [`GET /api/streams/${ID}`]: () => Response.json(jumped ? onDemand(1, 1798) : onDemand(0, 0)),
+      [`POST /api/streams/${ID}/jump`]: () => {
+        jumped = true;
+        return Response.json(onDemand(0, 0));
+      },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Stats" }));
+    expect(screen.getByTestId("on-demand-player")).toHaveAttribute("data-stats", "on");
+    await userEvent.click(screen.getByRole("button", { name: "Jump to 30:00" }));
+    await waitFor(
+      () => {
+        expect(screen.getByTestId("on-demand-player")).toHaveAttribute("data-period", "1");
+      },
+      { timeout: 3000 },
+    );
+    expect(screen.getByTestId("on-demand-player")).toHaveAttribute("data-stats", "on");
   });
 
   it("leaves the stream as the page goes, so its pull can stop", async () => {

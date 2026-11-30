@@ -2,7 +2,7 @@ import type { StreamView } from "@uroboros/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { CircleAlert, CircleStop, Clock, LoaderCircle } from "lucide-react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 
 import { ApiError, errorText } from "@/api/client";
 import {
@@ -20,6 +20,9 @@ import { notify } from "@/components/ui/sonner";
 import { formatDuration } from "@/downloads/format";
 import { hasNativeHls } from "@/library/playable";
 import { Suggestions } from "@/library/Suggestions";
+import { WatchBack } from "@/library/WatchBack";
+
+import type { StatsToggle } from "./StreamStats";
 
 // The players come with hls.js, half a megabyte only streams use: loaded when a stream first plays.
 const LivePlayer = lazy(() => import("./LivePlayer").then((m) => ({ default: m.LivePlayer })));
@@ -124,12 +127,21 @@ interface JumpProps {
 
 function Playing({ view, jumping, onJump }: { view: StreamView } & JumpProps) {
   const native = hasNativeHls();
+  // Here rather than in the player, which a video on demand's jump loads again.
+  const [statsOn, setStats] = useState(false);
+  const stats: StatsToggle = { on: statsOn, set: setStats };
   if (view.mode === "live") {
-    return <LivePlayer src={view.masterUrl ?? ""} title={view.title ?? view.url} native={native} />;
+    return <LivePlayer view={view} native={native} stats={stats} />;
   }
   return (
     <div className="grid gap-2">
-      <OnDemandPlayer key={view.period?.n ?? 0} view={view} native={native} onJump={onJump} />
+      <OnDemandPlayer
+        key={view.period?.n ?? 0}
+        view={view}
+        native={native}
+        onJump={onJump}
+        stats={stats}
+      />
       {jumping === null ? null : (
         <p className="text-sm text-muted-foreground">Jumping to {formatDuration(jumping.at)}…</p>
       )}
@@ -190,12 +202,23 @@ function Body({ view, ...jump }: { view: StreamView } & JumpProps) {
   }
 }
 
+/** Every state of a stream's page, its back link above, as a watch page has (`WatchBack`). */
+function Frame({ children }: { children: ReactNode }) {
+  return (
+    <div className="@container grid w-full content-start gap-6">
+      <WatchBack />
+      {children}
+    </div>
+  );
+}
+
 /**
  * A stream's page (docs/streams.md): its state while the link is probed, a scheduled stream's start,
  * a live stream's player (with its replay) or a video on demand's (with its whole timeline), or why
- * it failed. Laid out like the watch page: the player in 65% of the page, the library's videos in a
- * column beside it (under it on a narrow page). Asking about it keeps it watched; leaving the page
- * leaves it.
+ * it failed, under the back link to the page it was opened from. Laid out like the watch page, its
+ * player a little smaller (60% of the page rather than 65%), the library's videos in a column
+ * beside it (under it on a narrow page). Asking about it keeps it watched; leaving the page leaves
+ * it.
  */
 export function StreamPage({ viewId }: { viewId: string }) {
   const { jumping, jump, settle } = useJump(viewId);
@@ -203,22 +226,30 @@ export function StreamPage({ viewId }: { viewId: string }) {
   useLeave(viewId);
   const period = stream.data?.period?.n ?? 0;
   settle(period);
-  if (stream.isPending) return <Waiting text="Checking the link…" />;
+  if (stream.isPending) {
+    return (
+      <Frame>
+        <Waiting text="Checking the link…" />
+      </Frame>
+    );
+  }
   if (stream.isError) {
     const gone = stream.error instanceof ApiError && stream.error.status === 404;
     return (
-      <EmptyState
-        icon={CircleStop}
-        title={gone ? "This stream is gone" : "Couldn't load the stream"}
-      >
-        {gone ? "It may have stopped long ago." : errorText(stream.error)}
-      </EmptyState>
+      <Frame>
+        <EmptyState
+          icon={CircleStop}
+          title={gone ? "This stream is gone" : "Couldn't load the stream"}
+        >
+          {gone ? "It may have stopped long ago." : errorText(stream.error)}
+        </EmptyState>
+      </Frame>
     );
   }
   const view = stream.data;
   return (
-    <div className="@container w-full">
-      <div className="grid gap-6 @6xl:grid-cols-[minmax(0,13fr)_minmax(18rem,7fr)]">
+    <Frame>
+      <div className="grid gap-6 @6xl:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)]">
         <article className="grid min-w-0 content-start gap-4">
           <Body
             view={view}
@@ -241,6 +272,6 @@ export function StreamPage({ viewId }: { viewId: string }) {
           <Suggestions />
         </aside>
       </div>
-    </div>
+    </Frame>
   );
 }

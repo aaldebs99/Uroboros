@@ -28,7 +28,13 @@ vi.mock("@/library/Player", () => ({
   },
 }));
 
-function renderPeriod(period: NonNullable<StreamView["period"]>, pulledTo = period.fromS + 30) {
+const OFF = { on: false, set: () => undefined };
+
+function renderPeriod(
+  period: NonNullable<StreamView["period"]>,
+  pulledTo = period.fromS + 30,
+  stats = OFF,
+) {
   seen.mounts = 0;
   const view = streamView({
     mode: "on_demand",
@@ -36,7 +42,7 @@ function renderPeriod(period: NonNullable<StreamView["period"]>, pulledTo = peri
     period,
     pulled: { startS: period.fromS, endS: pulledTo },
   });
-  render(<OnDemandPlayer view={view} native={false} onJump={() => undefined} />);
+  render(<OnDemandPlayer view={view} native={false} onJump={() => undefined} stats={stats} />);
   return screen.getByTestId("player");
 }
 
@@ -89,5 +95,22 @@ describe("OnDemandPlayer", () => {
     expect(Number(screen.getByTestId("player").dataset.start)).toBeCloseTo(302.27, 6);
     // Not the seek before it, which a new player would make again.
     expect(seen.props?.seek).toBeNull();
+  });
+
+  it("has a Stats row in its settings menu, and the panel over the picture while it is on", () => {
+    const set = vi.fn();
+    renderPeriod({ n: 0, startS: 0, fromS: 0 }, 30, { on: false, set });
+    const row = seen.props?.settings as ReactElement<{ stats: boolean; onStats: () => void }>;
+    expect(row.props.stats).toBe(false);
+    row.props.onStats();
+    expect(set).toHaveBeenCalledWith(true);
+    expect(seen.props?.overlay).toBeNull();
+  });
+
+  it("shows how the stream plays and its parts' downloads in the Stats panel", () => {
+    renderPeriod({ n: 0, startS: 0, fromS: 0 }, 30, { on: true, set: () => undefined });
+    const panel = seen.props?.overlay as ReactElement<{ playback: string; segments: string }>;
+    expect(panel.props.playback).toBe("Video on demand · Best up to 1080p");
+    expect(panel.props.segments).toBe("/api/streams/0190a3f2-7c1e-7000-8000-0000000000d1");
   });
 });

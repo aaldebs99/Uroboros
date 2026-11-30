@@ -15,6 +15,19 @@ A stream is one of two things, and yt-dlp's probe tells which before anything pl
 - **On demand** (anything else: `not_live`, `was_live`, `post_live`): watched start to finish, one
   pull per person, jumping anywhere in it.
 
+The page (`stream/StreamPage.tsx`) is laid out like a video's watch page:
+
+- **The back link** above the player goes to the page the stream was opened from (`WatchBack`).
+- **The player** takes 60% of the page's width (a watch page's takes 65%), the library's videos
+  beside it.
+- **The settings menu** has a Stats row. Its panel says how the stream plays (live or on demand, at
+  the quality picked) and, read off the player, its size on screen, the frames dropped, the buffer
+  ahead and the newest part's download (`StreamStats`), as a library video's does.
+
+A click on a live stream's picture only shows the controls; its play button and the keys (Space,
+`k`) pause it. The Video.js patch takes the click to pause out of the live skin and gives it a
+settings slot, since the live skin has no settings menu of its own.
+
 ## Starting
 
 `POST /api/streams {url, quality}` makes a person's **view** of the link and queues its probe, a

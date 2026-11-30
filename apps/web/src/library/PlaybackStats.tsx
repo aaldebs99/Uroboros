@@ -85,15 +85,45 @@ export function PlaybackStats({
   session: PlaybackSession | null;
   onClose: () => void;
 }) {
+  return (
+    <StatsPanel
+      playback={statusText(session, item.videoCodec)}
+      source={sourceLine(item)}
+      output={outputLine(session)}
+      // Only a session's segments are counted: direct play reads one file by ranges.
+      segments={session?.url ?? null}
+      onClose={onClose}
+    />
+  );
+}
+
+/**
+ * The Stats panel itself, for any player (a library video's, a stream's): the lines the page knows
+ * (how it plays, its source, what is sent; a null one is left out), then what it reads off the
+ * player every second. `segments` is the address the player's `seg-N.m4s` files are under, whose
+ * newest download the Network line reports; null leaves that line out.
+ */
+export function StatsPanel({
+  playback,
+  source,
+  output,
+  segments,
+  onClose,
+}: {
+  playback: string;
+  source: string | null;
+  output: string | null;
+  segments: string | null;
+  onClose: () => void;
+}) {
   const root = useRef<HTMLElement>(null);
   const segment = useRef<Segment>(null);
   const [now, setNow] = useState<Sample | null>(null);
-  // Before the first read, so segments already fetched count; only this session's.
-  const sessionUrl = session?.url ?? null;
+  // Before the first read, so segments already fetched count; only this player's.
   useEffect(() => {
     segment.current = null;
-    return sessionUrl === null ? undefined : watchSegments(segment, sessionUrl);
-  }, [sessionUrl]);
+    return segments === null ? undefined : watchSegments(segment, segments);
+  }, [segments]);
   useEffect(() => {
     const read = () => {
       setNow(sample(root.current?.closest<HTMLElement>(".uro-player") ?? null, segment.current));
@@ -105,14 +135,13 @@ export function PlaybackStats({
     };
   }, []);
   const rows: [string, string | null][] = [
-    ["Playback", statusText(session, item.videoCodec)],
-    ["Source", sourceLine(item)],
-    ["Output", outputLine(session)],
+    ["Playback", playback],
+    ["Source", source],
+    ["Output", output],
     ["Viewport", now?.viewport ?? null],
     ["Frames", now?.frames ?? null],
     ["Buffer", now?.buffer ?? null],
-    // Only a session's segments are counted: direct play reads one file by ranges.
-    ["Network", session === null ? null : (now?.network ?? null)],
+    ["Network", segments === null ? null : (now?.network ?? null)],
   ];
   return (
     <section
