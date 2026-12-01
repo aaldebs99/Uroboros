@@ -183,7 +183,7 @@ describe("creating a playback session", () => {
 });
 
 /** Its page last asked `secs` ago (the alive window counts from then), and it is that old. */
-async function quiet(sid: string, secs = 60) {
+async function quiet(sid: string, secs = 100) {
   await t.db
     .updateTable("playback_live")
     .set({ alive_until: sql<Date>`now() + make_interval(secs => ${ALIVE_MS / 1000 - secs})` })
@@ -218,7 +218,7 @@ describe("a person's sessions whose page went away", () => {
     return stops;
   }
 
-  it("stops one nobody asked for in 25 s while the same person's new session waits", async () => {
+  it("stops one nobody asked for in 75 s while the same person's new session waits", async () => {
     const gone = await session();
     const waiting = await session();
     await quiet(gone.id);
@@ -228,31 +228,35 @@ describe("a person's sessions whose page went away", () => {
     expect(await stateOf(waiting.id)).toBe("queued");
   });
 
-  it("leaves one asked for within 25 s playing, however old", async () => {
+  it("leaves a background tab's playing: its ping comes once a minute, however old it is", async () => {
     const open = await session();
     await aged(open.id, 600);
-    await quiet(open.id, 15);
+    await quiet(open.id, 60);
     const waiting = await session();
     await as(alice).request(waiting.url);
     expect(await stateOf(open.id)).toBe("queued");
   });
 
-  it("stops quiet ones when the new session is created, too", async () => {
+  it("stops nothing when the new session is created: only one waiting for a transcoder does", async () => {
     const gone = await session();
     await quiet(gone.id);
-    const stops = await stopsDuring(() => session());
+    const waiting = await session();
+    expect(await stateOf(gone.id)).toBe("queued");
+    await as(alice).request(waiting.url);
     expect(await stateOf(gone.id)).toBe("stopped");
-    expect(stops).toContain(gone.id);
   });
 
-  it("leaves a session younger than 25 s alone, even before it was first asked for", async () => {
+  it("leaves a session younger than 75 s alone, even before it was first asked for", async () => {
     const young = await session();
     await t.db.deleteFrom("playback_live").where("session_id", "=", young.id).execute();
     const waiting = await session();
     await as(alice).request(waiting.url);
     expect(await stateOf(young.id)).toBe("queued");
-    // Once old enough, a session nobody ever asked for is as quiet as any.
     await aged(young.id, 60);
+    await as(alice).request(waiting.url);
+    expect(await stateOf(young.id)).toBe("queued");
+    // Once old enough, a session nobody ever asked for is as quiet as any.
+    await aged(young.id, 100);
     await as(alice).request(waiting.url);
     expect(await stateOf(young.id)).toBe("stopped");
   });

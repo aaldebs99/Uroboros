@@ -153,8 +153,12 @@ export async function stopSession(db: Kysely<Database>, sid: string): Promise<bo
   return r.numUpdatedRows > 0n;
 }
 
-/** A session nobody has asked for this long (a 20 s ping missed, and some) has a page that went away. */
-export const QUIET_MS = 25_000;
+/**
+ * A session nobody has asked for this long has a page that went away. A background tab's timers may
+ * be slowed to one a minute (bus.ts's ALIVE_MS), so its 20 s ping comes about every 60 s: this is one
+ * such minute missed, and some, so an open tab, hidden or not, keeps its session.
+ */
+export const QUIET_MS = 75_000;
 
 /**
  * Stops the person's other live sessions whose page went away without saying so (nobody asked for

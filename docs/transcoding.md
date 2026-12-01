@@ -84,10 +84,12 @@ the stored rendition (`src/transcode/sessionPlan.ts`):
 
 Each session is one viewer's (`playback_sessions`): a signed-in person, or a public link's code. A
 person's sessions on other tabs or devices play on; the page stops its own when it switches
-quality or leaves. One nobody has asked for in 25 s (its page went without saying so: an iPhone
-reloading the home-screen app, a tab the browser froze) gives way to the person's new session,
-stopped when that one is created and while it waits for a transcoder, so it doesn't wait out the
-2 minutes below; a public link's sessions never do, since its viewers are many people. A link plays on at most 3 screens at once (429 beyond), since nobody is signed
+quality or leaves. One nobody has asked for in 75 s (its page went without saying so: an iPhone
+reloading the home-screen app, a tab the browser froze) gives way to the person's new session
+while that one waits for a transcoder, so it doesn't wait out the 2 minutes below. 75 s is a
+background tab's slowed ping (about once a minute) missed, and some, so an open tab, hidden or
+not, keeps its session; a public link's sessions never give way, since its viewers are many
+people. A link plays on at most 3 screens at once (429 beyond), since nobody is signed
 in to tell its viewers apart. Every request checks that
 the viewer may still see the entry (`visibleEntry`), so a share or link that ends ends its sessions
 at once; turning a link off also deletes them.
@@ -155,7 +157,7 @@ The runner (`src/worker/session.ts`, `sessionLoop.ts`):
    reads on once the player is within 10.
 5. **Skips work already done.** A run that reaches 5 segments already stored in a row jumps past
    them. Once the end is made, the runner idles until a segment no run made is asked for.
-6. **Ends** when the viewer goes (no request or ping for 2 minutes, or 25 s once the same person's
+6. **Ends** when the viewer goes (no request or ping for 2 minutes, or 75 s once the same person's
    new session waits on it), when the session is stopped, or when it fails. On the way out it records how it ended, tells waiting requests, and deletes the
    session's folder and keys. A replica shutting down puts the session back in the queue without
    spending an attempt.

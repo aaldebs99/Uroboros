@@ -158,8 +158,9 @@ async function liveSession(ctx: SessionContext, scope: PlaybackScope, c: Context
 }
 
 /**
- * A signed-in viewer's sessions whose page went away give way to `sid`, which may be waiting for a
- * transcoder; their runners hear the stop at once. A public link's viewers are many people.
+ * A signed-in viewer's sessions whose page went away give way to `sid`, which waits for a
+ * transcoder; their runners hear the stop at once. Only a waiting session asks: with a transcoder
+ * free, nothing needs one. A public link's viewers are many people.
  */
 async function reclaimFor(ctx: SessionContext, viewer: Viewer, sid: string): Promise<void> {
   if (!("userId" in viewer)) return;
@@ -216,7 +217,7 @@ export function registerSessionScope(
     );
     // A viewer's other sessions (another tab or device) play on: the page stops its own when it
     // switches or leaves, an abandoned one stops once nobody asks for it, and one nobody asked for
-    // in 25 s gives way to the viewer's new one (`reclaimFor`).
+    // in 75 s gives way to the viewer's new one while that waits for a transcoder (`reclaimFor`).
     await checkLinkLimit(ctx.db, viewer);
     const row = await insertSession(ctx.db, {
       renditionId: seen.rendition_id,
@@ -227,7 +228,6 @@ export function registerSessionScope(
     });
     await touchAlive(ctx, row.id);
     await addPlaybackJob(ctx.queues.playback, row.id);
-    await reclaimFor(ctx, viewer, row.id);
     return c.json(toSession(row, base), 201);
   });
 
