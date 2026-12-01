@@ -10,9 +10,11 @@ import { createSubscription, subscriptionKeys } from "@/api/subscriptions";
 import { BackLink } from "@/components/ui/back-link";
 import { PageHeader } from "@/components/ui/page-header";
 import { notify } from "@/components/ui/sonner";
+import { settingsColumn } from "@/components/ui/settings-column";
 import { DOWNLOAD_ERROR_TEXT } from "@/downloads/errorText";
 import { LoginHint } from "@/downloads/LoginHint";
 import { YtDlpDetails } from "@/downloads/YtDlpDetails";
+import { cn } from "@/lib/utils";
 
 import { fromRequest, toCreateBody } from "./formValues";
 import { SubscriptionForm } from "./SubscriptionForm";
@@ -31,10 +33,10 @@ function NotSubscribable({ request }: { request: DownloadRequest }) {
   );
 }
 
-/** The page's frame in every state: the way back to Subscriptions above it. */
+/** The page's frame in every state: the way back to Subscriptions above it, in the settings column. */
 export function NewSubscriptionFrame({ children }: { children: ReactNode }) {
   return (
-    <section className="grid w-full gap-6">
+    <section className={cn(settingsColumn, "gap-6")}>
       <BackLink to="/subscriptions">Subscriptions</BackLink>
       {children}
     </section>

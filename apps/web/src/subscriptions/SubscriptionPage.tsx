@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { notify } from "@/components/ui/sonner";
+import { settingsColumn } from "@/components/ui/settings-column";
+import { cn } from "@/lib/utils";
 
 import { ActivityList } from "./ActivityList";
 import { scheduleLabel, sourceLabel } from "./format";
@@ -106,13 +108,13 @@ function Settings({ sub }: { sub: Subscription }) {
   );
 }
 
-/** One subscription: its state, settings and what its checks found. */
+/** One subscription: its state, settings and what its checks found, in the settings column. */
 export function SubscriptionPage({ subscriptionId }: { subscriptionId: string }) {
   const query = useSubscription(subscriptionId);
   const sub = query.data;
   if (query.isError) {
     return (
-      <section className="grid w-full gap-6">
+      <section className={cn(settingsColumn, "gap-6")}>
         <BackLink to="/subscriptions">Subscriptions</BackLink>
         <p className="text-destructive">{errorText(query.error)}</p>
       </section>
@@ -120,7 +122,7 @@ export function SubscriptionPage({ subscriptionId }: { subscriptionId: string })
   }
   if (sub === undefined) return null;
   return (
-    <section className="grid w-full gap-6">
+    <section className={cn(settingsColumn, "gap-6")}>
       <BackLink to="/subscriptions">Subscriptions</BackLink>
       <Header sub={sub} />
       {sub.error === null ? null : (
