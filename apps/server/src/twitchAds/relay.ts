@@ -88,8 +88,11 @@ export class TwitchRelay {
     const found = await TwitchRelay.search(o);
     const first = found.clean ?? found.last;
     if (first === null) throw new Error(`no Twitch session: ${found.attempts.join("; ")}`);
-    if (found.clean === null)
+    if (found.clean === null) {
       o.log.warn({ attempts: found.attempts }, "no clean Twitch session; the ad plays");
+    } else {
+      o.log.info({ attempts: found.attempts }, "a clean Twitch session");
+    }
     return new TwitchRelay(o, first, found.clean === null);
   }
 

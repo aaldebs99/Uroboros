@@ -122,6 +122,10 @@ describe("the Twitch relay", () => {
     const twitch = new FakeTwitch([null]);
     const relay = await relayOn(twitch);
     expect(relay.answer()).toEqual({ session: 0, via: "a.example:1" });
+    expect(log.info).toHaveBeenCalledWith(
+      expect.objectContaining({ attempts: ["a.example:1: clean"] }),
+      "a clean Twitch session",
+    );
     await past(relay, 30);
     const segs = listed(relay);
     expect(segs.every((s) => s.session === 0 && !s.ad)).toBe(true);
