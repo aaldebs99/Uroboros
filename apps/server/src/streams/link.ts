@@ -4,6 +4,7 @@ import { sql, type Kysely, type Transaction } from "kysely";
 import type { Database } from "../db/schema.ts";
 import type { StreamMode } from "../db/streamsSchema.ts";
 import { liveStreamKey, onDemandStreamKey } from "./keys.ts";
+import { broadcastTitle } from "./liveTitle.ts";
 import { type Offers, offersOf, resolvedQuality } from "./offers.ts";
 import type { StreamPlan } from "./plan.ts";
 
@@ -57,7 +58,7 @@ export function pendingStream(
     url: info.url ?? url,
     extractor: info.extractor ?? "generic",
     videoId: info.id,
-    title: info.title,
+    title: broadcastTitle(info),
     channel: info.channel ?? info.uploader,
     thumbnailUrl: info.thumbnail,
     duration: mode === "on_demand" ? info.duration : null,

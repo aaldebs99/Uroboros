@@ -13,6 +13,7 @@ import {
 } from "../downloads/rateLimits.ts";
 import { RequeueError } from "../jobs/errors.ts";
 import { type NoticeDeps, sendNotice } from "../notices/send.ts";
+import { broadcastTitle } from "../streams/liveTitle.ts";
 import { isOffline } from "../streams/offline.ts";
 import type { WorkerDeps } from "../worker/deps.ts";
 import { askStream } from "../worker/streamAsk.ts";
@@ -42,7 +43,7 @@ export type Seen =
 /** yt-dlp's answer: live, scheduled, or not live (a past broadcast, a video, a list). */
 export function seenOf(info: ProbeResult): Seen {
   if (info.kind !== "video") return { state: "offline" };
-  const facts = { title: info.title, thumbnailUrl: info.thumbnail };
+  const facts = { title: broadcastTitle(info), thumbnailUrl: info.thumbnail };
   if (info.liveStatus === "is_live") return { state: "live", videoId: info.id, ...facts };
   if (info.liveStatus === "is_upcoming") {
     const releaseAt = info.timestamp === null ? null : new Date(info.timestamp * 1000);

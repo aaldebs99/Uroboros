@@ -452,6 +452,11 @@ at the best H.264 (it only needs to know whether the channel is live), its answe
 | anything else, or that it isn't live | offline                                                                             |
 | a failure of another kind            | keeps what it last saw; the failure is counted, the third in a row told once        |
 
+A broadcast's title is the one its site shows (`src/streams/liveTitle.ts`, for a stream's page and
+a check's too): yt-dlp ends a live one with the time it was asked (" 2026-12-01 02:21"), which goes,
+and Twitch's names the channel ("LofiGirl (live)"), so the stream's own title comes from its
+description.
+
 A site's rate limit is logged as a live check's (Admin › Health) and waited out without counting a
 failure ([downloads.md](downloads.md#rate-limits)), and a site cooling down isn't asked. YouTube's
 cooldown covers the whole site, downloads included: one reason the default is 5 minutes.

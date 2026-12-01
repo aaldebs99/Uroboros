@@ -3,6 +3,7 @@ import { toDownloadError } from "../downloads/errors.ts";
 import type { StreamCheckJob } from "../downloads/queues.ts";
 import { type CheckFound, recordCheck } from "../streams/checks.ts";
 import { pendingStream } from "../streams/link.ts";
+import { broadcastTitle } from "../streams/liveTitle.ts";
 import { isOffline } from "../streams/offline.ts";
 import { allowedCodecs } from "../streams/plan.ts";
 import {
@@ -47,7 +48,7 @@ function failed(err: unknown, url: string): CheckFound {
  */
 function found(asked: Asked, check: CheckToRun, target: string): CheckFound {
   const { info, replay, outcome } = asked;
-  const facts = { title: info.title, thumbnailUrl: info.thumbnail };
+  const facts = { title: broadcastTitle(info), thumbnailUrl: info.thumbnail };
   if (info.kind !== "video" || outcome.kind === "not_a_stream") {
     return { outcome: "not_a_stream", ...facts, channel: fromLink(check.url) };
   }
