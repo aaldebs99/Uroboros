@@ -110,7 +110,9 @@ hour after it came out. The check lists in full with yt-dlp instead:
 - while a video it holds back is due (a wait over, an upcoming or live one, one to check again),
   since only a listing reconsiders those;
 - when the feed fails. The request goes to `www.youtube.com` over https only, follows no
-  redirect, gives up after 10 s and reads at most 1 MiB; a missing feed (404: no Shorts) is empty.
+  redirect, gives up after 10 s and reads at most 1 MiB; a missing feed (404: no Shorts) is empty, and any other answer that isn't an Atom
+  feed (a 403, a consent or bot-challenge page, a body over 1 MiB) counts as failing, so a check
+  never goes quiet on an answer it can't read.
 
 **Push.** One hub subscription per channel serves every subscription checking it by push
 (`websub_topics`, `src/websub/`). The hub must reach the public URL from the internet (https

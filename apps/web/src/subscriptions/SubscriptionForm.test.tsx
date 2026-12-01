@@ -267,8 +267,21 @@ describe("SubscriptionForm", () => {
     expect(screen.getByText(/looks at YouTube's public feed/)).toBeVisible();
   });
 
-  it("offers no push for a playlist, nor without a public URL, and checks every 6 hours", async () => {
+  it("offers no push for a playlist, and checks it every 6 hours", async () => {
     const calls = newApi("playlist", { websub: true });
+    await renderInRouter(<NewSubscriptionPage requestId={REQ} />);
+    expect(await screen.findByRole("radio", { name: "Every" })).toBeChecked();
+    expect(screen.queryByRole("radio", { name: "Push from YouTube" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Subscribe" }));
+    await waitFor(() => {
+      expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+        schedule: { kind: "interval", minutes: 360 },
+      });
+    });
+  });
+
+  it("offers a YouTube channel no push where the server has no public URL", async () => {
+    const calls = newApi("channel", { websub: false });
     await renderInRouter(<NewSubscriptionPage requestId={REQ} />);
     expect(await screen.findByRole("radio", { name: "Every" })).toBeChecked();
     expect(screen.queryByRole("radio", { name: "Push from YouTube" })).not.toBeInTheDocument();

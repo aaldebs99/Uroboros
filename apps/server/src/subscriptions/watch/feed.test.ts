@@ -71,17 +71,24 @@ describe("fetchFeed", () => {
     expect(f.asked).toEqual([]);
   });
 
-  it("reads a feed that doesn't exist as empty, and a 429 or server error as unavailable", async () => {
+  it("reads a feed that doesn't exist as empty, and any other failure as unavailable", async () => {
     const missing = answering(() => new Response("", { status: 404 }));
     expect(await fetchFeed(URL_, missing.fetchImpl)).toEqual([]);
-    const limited = answering(() => new Response("", { status: 429 }));
-    await expect(fetchFeed(URL_, limited.fetchImpl)).rejects.toBeInstanceOf(FeedUnavailable);
-    const broken = answering(() => new Response("", { status: 503 }));
-    await expect(fetchFeed(URL_, broken.fetchImpl)).rejects.toMatchObject({ status: 503 });
+    for (const status of [429, 403, 410, 503]) {
+      const failing = answering(() => new Response("", { status }));
+      await expect(fetchFeed(URL_, failing.fetchImpl)).rejects.toMatchObject({ status });
+    }
+    const empty = answering(() => new Response(null, { status: 200 }));
+    await expect(fetchFeed(URL_, empty.fetchImpl)).rejects.toBeInstanceOf(FeedUnavailable);
   });
 
-  it("reads nothing from a body over 1 MiB", async () => {
+  it("reads an answer that isn't an Atom feed, or one over 1 MiB, as unavailable", async () => {
+    // A consent or bot-challenge page can't vouch for "nothing new": the check lists in full.
+    const page = answering(() => new Response("<html>a challenge</html>"));
+    await expect(fetchFeed(URL_, page.fetchImpl)).rejects.toBeInstanceOf(FeedUnavailable);
     const huge = answering(() => new Response(Buffer.alloc(1024 * 1024 + 1, 0x20)));
-    expect(await fetchFeed(URL_, huge.fetchImpl)).toEqual([]);
+    await expect(fetchFeed(URL_, huge.fetchImpl)).rejects.toBeInstanceOf(FeedUnavailable);
+    const none = answering(() => new Response(atom()));
+    expect(await fetchFeed(URL_, none.fetchImpl)).toEqual([]);
   });
 });

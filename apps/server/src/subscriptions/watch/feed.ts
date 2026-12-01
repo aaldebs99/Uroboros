@@ -59,11 +59,15 @@ export function feedUrlOf(sub: Watchable, feed: FeedJson): string | null {
 /** `fetch`, or a stand-in for it in tests. */
 export type FetchFeed = (url: string, init: RequestInit) => Promise<Response>;
 
-/** The feed answered with a status that says to come back later (429, or a server error). */
+/**
+ * The feed gave no answer that can vouch for "nothing new": any status but 200 or 404 (a 429, a
+ * 403, a server error), or a body that isn't an Atom feed (a consent or bot-challenge page, one over
+ * 1 MiB). A check then lists in full rather than go quiet.
+ */
 export class FeedUnavailable extends Error {
   readonly status: number;
-  constructor(status: number) {
-    super(`YouTube's feed answered ${String(status)}`);
+  constructor(status: number, why = `answered ${String(status)}`) {
+    super(`YouTube's feed ${why}`);
     this.status = status;
   }
 }
@@ -71,8 +75,8 @@ export class FeedUnavailable extends Error {
 /**
  * The videos in the feed at `url`, which must be YouTube's over https; none for a feed that doesn't
  * exist (404: a channel without Shorts has no Shorts playlist). It follows no redirect, gives up
- * after 10 s and reads at most 1 MiB. Throws `FeedUnavailable` for a 429 or 5xx, and as the fetch
- * does (the network).
+ * after 10 s and reads at most 1 MiB. Throws `FeedUnavailable` for any other answer that isn't an
+ * Atom feed, and as the fetch does (the network).
  */
 export async function fetchFeed(url: string, fetchImpl: FetchFeed = fetch): Promise<AtomEntry[]> {
   const parsed = new URL(url);
@@ -80,11 +84,17 @@ export async function fetchFeed(url: string, fetchImpl: FetchFeed = fetch): Prom
     throw new Error(`not YouTube's feed: ${url}`);
   }
   const res = await fetchImpl(url, { redirect: "error", signal: AbortSignal.timeout(FETCH_MS) });
-  if (res.status !== 200 || res.body === null) {
+  if (res.status === 404) {
     await res.body?.cancel();
-    if (res.status === 429 || res.status >= 500) throw new FeedUnavailable(res.status);
     return [];
   }
+  if (res.status !== 200 || res.body === null) {
+    await res.body?.cancel();
+    throw new FeedUnavailable(res.status);
+  }
   const bytes = await readCapped(res.body, MAX_BYTES);
-  return bytes === null ? [] : parseAtom(bytes.toString("utf8")).entries;
+  if (bytes === null) throw new FeedUnavailable(res.status, "answered over 1 MiB");
+  const text = bytes.toString("utf8");
+  if (!/<feed\b/.test(text)) throw new FeedUnavailable(res.status, "answered something not Atom");
+  return parseAtom(text).entries;
 }
