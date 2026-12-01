@@ -108,7 +108,13 @@ video stream, `src/transcode/facts.ts`). That is the same line `hasVideo` and th
 settings draw. Each view asks `GET /api/library` with its `kind`, and its watched, tag and sort
 filters stay on that view, but a search (`q`) shows both kinds on either view, so the top bar's
 "See all" finds everything. Channel and playlist pages, Up next and the search palette show both
-kinds, and `kind` is the API's own filter, honoured with `q` too.
+kinds, and `kind` is the API's own filter, honored with `q` too.
+
+Library › Videos starts with the person's saved stream channels that are live now, before the
+videos, unless a channel's Edit turned "Show in Library while it's live" off
+([streams.md](streams.md#channels)). They show only while nothing narrows the view (no search, no
+tag, the All chip; a sort keeps them), never on Audio, and come from `GET /api/stream-channels`,
+not the library's pages.
 
 ## Channels and playlists
 

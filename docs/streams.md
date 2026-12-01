@@ -428,6 +428,13 @@ thumbnail is the broadcast's image (below) or else the channel's initial, with w
 saw in the corner; its thumbnail and its name watch it, and its menu has Watch, Check now, Edit and
 Remove.
 
+**In the Library.** A channel live now also comes first on Library › Videos
+([library.md](library.md#videos-and-audio)), as a video tile: the broadcast's image (or the initial)
+with LIVE in the corner, the broadcast's title, the channel, and "Twitch · started 1 hour ago"; it
+watches the stream, and its menu has Watch and Hide from Library. A channel's Edit has "Show in
+Library while it's live" (`show_in_library`, on unless turned off), which Hide from Library turns
+off.
+
 **Checking.** Each channel is checked every `check_minutes` (1 to 1440; the app offers a minute to
 an hour, 5 unless said), or never (null: only Check now asks). The leader's live checks duty
 (`src/streamChannels/due.ts`) looks every 5 s, claims each due channel of an active person with a

@@ -27,9 +27,12 @@ export function liveBadge(live: StreamChannel["live"]): { tone: BadgeTone; label
   }
 }
 
+/** The site's name ("Twitch"), or its host for another site. */
+const siteName = (site: string) => SITE_NAMES[site] ?? site;
+
 /** The site, then how often it is checked and when it last was ("Twitch · every 5 minutes · checked 2 minutes ago"). */
 export function checksLine(ch: StreamChannel, now = Date.now()): string {
-  const site = SITE_NAMES[ch.site] ?? ch.site;
+  const site = siteName(ch.site);
   const rate =
     ch.checkMinutes === null ? "never checked by itself" : rateLabel(ch.checkMinutes).toLowerCase();
   const checked =
@@ -40,3 +43,11 @@ export function checksLine(ch: StreamChannel, now = Date.now()): string {
 }
 
 const SITE_NAMES: Record<string, string> = { twitch: "Twitch", youtube: "YouTube", kick: "Kick" };
+
+/** A live channel's line in the Library: the site, then since when ("Twitch · started 1 hour ago"). */
+export function liveLine(ch: StreamChannel, now = Date.now()): string {
+  const site = siteName(ch.site);
+  return ch.live.since === null
+    ? `${site} · live`
+    : `${site} · started ${relativeTime(ch.live.since, now)}`;
+}

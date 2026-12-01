@@ -129,7 +129,7 @@ describe("StreamChannelsPage", () => {
     });
   });
 
-  it("changes one's name and rate in Edit, and has no quality to pick", async () => {
+  it("changes one's name, rate and place in the Library in Edit, and has no quality to pick", async () => {
     const calls = fakeApi({
       "GET /api/stream-channels": () => Response.json([streamChannel()]),
       [`PATCH /api/stream-channels/${ID}`]: () => Response.json(streamChannel({ name: "Renamed" })),
@@ -145,12 +145,18 @@ describe("StreamChannelsPage", () => {
       within(dialog).getByRole("combobox", { name: "Check if it's live" }),
       "Every hour",
     );
+    const inLibrary = within(dialog).getByRole("checkbox", {
+      name: "Show in Library while it's live",
+    });
+    expect(inLibrary).toBeChecked();
+    await userEvent.click(inLibrary);
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({
         name: "Renamed",
         checkMinutes: 60,
         notify: true,
+        showInLibrary: false,
       });
     });
     expect(screen.queryByRole("dialog", { name: "Edit Somebody" })).not.toBeInTheDocument();

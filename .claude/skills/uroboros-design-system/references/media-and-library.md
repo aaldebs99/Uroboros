@@ -206,6 +206,19 @@ A video tile that looks like a stack, with a count on the thumbnail:
 - A count badge at the bottom right (`bg-overlay`, a `ListVideo` icon and "14 videos").
 - Below: the title, "Channel · Playlist" muted, and a "View full playlist" link.
 
+## Live tile
+
+Library › Videos (`streamChannels/LiveTile.tsx`): a saved stream channel live now, before the
+videos, as a video tile that opens its stream.
+
+- The thumbnail is the broadcast's image (else the channel's initial in a `size-24` circle on
+  `bg-raised`), with an outlined `LIVE` badge where the duration goes (on `bg-overlay` over an
+  image).
+- Below: the avatar, the broadcast's title (else the channel's name), the channel's name muted, then
+  "Twitch · started 1 hour ago" muted.
+- ⋮ holds Watch and Hide from Library. Streams (`/streams`) uses the same thumbnail on its own
+  tiles.
+
 ## Clip tile
 
 Library › Clips (`library/ClipsPage.tsx`): a saved clip as a video tile, playing the clip on its

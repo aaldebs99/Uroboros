@@ -52,11 +52,15 @@ export const saveChannel = (
   body: Partial<NewStreamChannel> & Pick<NewStreamChannel, "checkId" | "name">,
 ) => postJson("/api/stream-channels", StreamChannel, body);
 
-/** The caller's saved channels, those live first; refreshed as their checks change what they say. */
-export function useStreamChannels() {
+/**
+ * The caller's saved channels, those live first; refreshed as their checks change what they say.
+ * Until `enabled`, it asks for nothing.
+ */
+export function useStreamChannels(enabled = true) {
   return useQuery({
     queryKey: streamChannelsKey,
     queryFn: ({ signal }) => getJson("/api/stream-channels", z.array(StreamChannel), { signal }),
+    enabled,
   });
 }
 

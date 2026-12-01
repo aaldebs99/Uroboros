@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { streamChannel } from "../test/streams";
-import { checksLine, liveBadge } from "./format";
+import { checksLine, liveBadge, liveLine } from "./format";
 
 /** A saved stream channel's row (docs/streams.md#channels). */
 
@@ -34,5 +34,14 @@ describe("checksLine", () => {
       live: { ...streamChannel().live, checkedAt: null },
     });
     expect(checksLine(never, NOW)).toBe("example.com · never checked by itself · not checked yet");
+  });
+});
+
+describe("liveLine", () => {
+  it("says the site and since when it has been live, as far as the checks saw", () => {
+    const live = { ...streamChannel().live, state: "live" as const };
+    const since = streamChannel({ live: { ...live, since: "2026-11-30T17:02:00.000Z" } });
+    expect(liveLine(since, NOW)).toBe("Twitch · started 1 hour ago");
+    expect(liveLine(streamChannel({ site: "kick", live }), NOW)).toBe("Kick · live");
   });
 });

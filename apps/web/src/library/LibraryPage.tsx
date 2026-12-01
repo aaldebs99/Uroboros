@@ -4,10 +4,12 @@ import { Download, Eye, EyeOff, Library, Music, SearchX } from "lucide-react";
 
 import { useChannels, type LibraryFilters } from "@/api/library";
 import { usePlaylists } from "@/api/playlists";
+import { useStreamChannels } from "@/api/streamChannels";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
+import { LiveTile } from "@/streamChannels/LiveTile";
 
 import { Chip, ChipRow, FilterChip } from "./Chips";
 import { LibraryGrid } from "./LibraryGrid";
@@ -54,6 +56,23 @@ function useSomeHidden(): boolean {
   const playlists = usePlaylists().data?.some((p) => p.hideFromLibrary) ?? false;
   const channels = useChannels().data?.some((c) => c.hideFromLibrary) ?? false;
   return playlists || channels;
+}
+
+/**
+ * The saved channels live now that show in the Library, as its first tiles (docs/streams.md#channels):
+ * on Videos alone, and only while nothing narrows it (a search, a tag, Watched or Unwatched).
+ */
+function useLiveTiles(kind: LibraryKind, filters: LibraryViewFilters) {
+  const shown =
+    kind === "video" &&
+    filters.q === undefined &&
+    filters.tag === undefined &&
+    filters.watched === undefined;
+  const channels = useStreamChannels(shown).data ?? [];
+  if (!shown) return [];
+  return channels
+    .filter((ch) => ch.live.state === "live" && ch.showInLibrary)
+    .map((ch) => <LiveTile key={ch.id} channel={ch} />);
 }
 
 /**
@@ -133,6 +152,7 @@ export function LibraryPage({
   onFilters?: (f: LibraryViewFilters) => void;
 }) {
   const someHidden = useSomeHidden();
+  const live = useLiveTiles(kind, filters);
   const showHidden = filters.showHidden === true;
   const toggleHidden = () => {
     onFilters(showHidden ? without(filters, "showHidden") : { ...filters, showHidden: true });
@@ -219,6 +239,7 @@ export function LibraryPage({
       ) : (
         <LibraryGrid
           filters={gridFilters(filters, kind)}
+          lead={live}
           empty={
             <EmptyLibrary
               kind={kind}

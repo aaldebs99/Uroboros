@@ -32,16 +32,19 @@ function useLoadMore(onVisible: () => void, enabled: boolean) {
 
 /**
  * The library's tiles for `filters`, paged; `empty` shows when nothing matches. Until `enabled`,
- * it asks for nothing and shows its placeholders.
+ * it asks for nothing and shows its placeholders. `lead` (tiles: saved channels live now) comes
+ * first in the grid, and stays above `empty` when nothing matches.
  */
 export function LibraryGrid({
   filters,
   empty,
   enabled = true,
+  lead = [],
 }: {
   filters: LibraryFilters;
   empty: ReactNode;
   enabled?: boolean;
+  lead?: readonly ReactNode[];
 }) {
   const pages = useLibraryPages(filters, enabled);
   const client = useQueryClient();
@@ -81,10 +84,18 @@ export function LibraryGrid({
     );
   }
   const entries = pages.data.pages.flatMap((p) => p.entries);
-  if (entries.length === 0) return <>{empty}</>;
+  if (entries.length === 0) {
+    return (
+      <>
+        {lead.length === 0 ? null : <ul className={tileGrid}>{lead}</ul>}
+        {empty}
+      </>
+    );
+  }
   return (
     <>
       <ul className={tileGrid}>
+        {lead}
         {entries.map((e) => (
           <EntryTile
             key={e.id}

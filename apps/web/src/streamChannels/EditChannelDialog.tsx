@@ -13,13 +13,15 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { notify } from "@/components/ui/sonner";
 
 import { type ChannelChoices, SaveFields } from "./SaveFields";
 
 /**
- * A saved stream channel's Edit: its name, how often it is checked, and notifications. Its stream
- * starts at the best available, switched in the player.
+ * A saved stream channel's Edit: its name, how often it is checked, notifications, and whether it
+ * shows at the top of the Library while it is live. Its stream starts at the best available,
+ * switched in the player.
  */
 export function EditChannelDialog({
   channel,
@@ -34,8 +36,10 @@ export function EditChannelDialog({
     checkMinutes: channel.checkMinutes,
     notify: channel.notify,
   });
+  const [showInLibrary, setShowInLibrary] = useState(channel.showInLibrary);
   const save = useMutation({
-    mutationFn: () => editChannel(channel.id, { ...choices, name: choices.name.trim() }),
+    mutationFn: () =>
+      editChannel(channel.id, { ...choices, name: choices.name.trim(), showInLibrary }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: streamChannelsKey });
       notify.success("Saved", { detail: choices.name.trim() });
@@ -52,7 +56,7 @@ export function EditChannelDialog({
       <DialogContent>
         <DialogTitle>Edit {channel.name}</DialogTitle>
         <DialogDescription className="sr-only">
-          Its name, how often it is checked, and notifications.
+          Its name, how often it is checked, notifications, and its place in the Library.
         </DialogDescription>
         <form onSubmit={onSubmit} className="grid gap-3.5" noValidate>
           <SaveFields
@@ -60,6 +64,15 @@ export function EditChannelDialog({
             onChange={setChoices}
             nameError={blank ? "Give it a name." : undefined}
           />
+          <label className="flex min-h-11 items-center gap-3 text-sm">
+            <Checkbox
+              checked={showInLibrary}
+              onChange={(e) => {
+                setShowInLibrary(e.target.checked);
+              }}
+            />
+            Show in Library while it's live
+          </label>
           {save.error === null ? null : (
             <p className="text-sm text-destructive">{errorText(save.error)}</p>
           )}
