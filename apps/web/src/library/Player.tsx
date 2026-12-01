@@ -196,7 +196,9 @@ export function Player(p: PlayerProps) {
     return v === null ? undefined : centerCaptions(v);
   }, [p.subtitles]);
   // Start once per video: resume at the saved position, then play. At once if the metadata is
-  // already in (it can load before React's listeners attach), otherwise when it arrives.
+  // already in (the first source's can load before React's listeners attach), otherwise when it
+  // arrives. A later source on the same element (a video on demand's reload) waits for its own:
+  // what is in until it loads is the old one's.
   useEffect(() => {
     const v = video.current;
     if (v === null || startedFor.current === p.src) return;
@@ -205,7 +207,7 @@ export function Player(p: PlayerProps) {
       if (p.start > 0) v.currentTime = p.start;
       if (p.autoPlay) tryPlay(v);
     };
-    if (v.readyState >= HTMLMediaElement.HAVE_METADATA) {
+    if (startedFor.current === null && v.readyState >= HTMLMediaElement.HAVE_METADATA) {
       begin();
       return;
     }

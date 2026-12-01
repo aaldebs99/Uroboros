@@ -147,7 +147,7 @@ interface ChangeProps {
  */
 function Playing({ view, change, onJump, onSwitch }: { view: StreamView } & ChangeProps) {
   const native = hasNativeHls();
-  // Here rather than in the player, which a video on demand's jump loads again.
+  // Here, for whichever player plays.
   const [statsOn, setStats] = useState(false);
   const stats: StatsToggle = { on: statsOn, set: setStats };
   const options = useQualityOptions(view.offers);
@@ -159,7 +159,6 @@ function Playing({ view, change, onJump, onSwitch }: { view: StreamView } & Chan
         <LivePlayer view={view} native={native} stats={stats} quality={quality} />
       ) : (
         <OnDemandPlayer
-          key={view.period?.n ?? 0}
           view={view}
           native={native}
           onJump={onJump}

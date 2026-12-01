@@ -1,4 +1,4 @@
-import { render, waitFor } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { Player, type PlayerProps } from "./Player";
@@ -48,6 +48,31 @@ describe("Player seek", () => {
       expect(play).toHaveBeenCalled();
     });
     expect(pause).not.toHaveBeenCalled();
+  });
+
+  it("starts a new source where asked once its own metadata is in, not on the old one's", () => {
+    // A video on demand's reload at a spot past its playlist: the same element, a new source.
+    vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(4);
+    const props: PlayerProps = {
+      src: "/a",
+      title: "t",
+      start: 0,
+      autoPlay: false,
+      seek: null,
+      chapters: [],
+      subtitles: [],
+      onTime: noop,
+      onPause: noop,
+      onEnded: noop,
+    };
+    const { container, rerender } = render(<Player {...props} />);
+    const video = container.querySelector("video") as HTMLVideoElement;
+    video.currentTime = 50;
+    rerender(<Player {...props} src="/b" start={120} />);
+    expect(container.querySelector("video")).toBe(video);
+    expect(video.currentTime).toBe(50);
+    fireEvent(video, new Event("loadedmetadata"));
+    expect(video.currentTime).toBe(120);
   });
 
   it("stops where a seek that asks to pause goes", async () => {

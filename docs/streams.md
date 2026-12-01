@@ -322,7 +322,10 @@ on until the new one's first part is stored, and only then are its parts dropped
 four times a second until the new period plays, then reloads its player on the new playlist,
 mapping the player's time onto the video's through the period's start. hls.js reads a playlist with
 no end only once a part, so a seek to a spot pulled since the player last read it reloads the
-player there rather than seeking (the browser would hold it at the playlist's end). A jump the
+player there rather than seeking (the browser would hold it at the playlist's end). Either reload
+is a new source (`?p=<period>&r=<reload>`, which the server ignores) in the same player and video
+element, so fullscreen, the player's own, stays; the player starts a later source once that
+source's metadata is in, not the old one's. A jump the
 server refuses says why in a toast. A jump on a pull that had ended starts it again. Each period
 records the start it answers (`wanted_s`), so a jump asked for while no pull ran, or whose first
 run broke before a part, is still made when the pull goes on.

@@ -294,7 +294,7 @@ describe("StreamPage", () => {
     });
   });
 
-  it("keeps the Stats panel open while a jump loads the player again", async () => {
+  it("keeps its player, the Stats panel open, while a jump loads the next period", async () => {
     let jumped = false;
     setup(null, {
       [`GET /api/streams/${ID}`]: () => Response.json(jumped ? onDemand(1, 1798) : onDemand(0, 0)),
@@ -305,6 +305,7 @@ describe("StreamPage", () => {
     });
     await userEvent.click(await screen.findByRole("button", { name: "Stats" }));
     expect(screen.getByTestId("on-demand-player")).toHaveAttribute("data-stats", "on");
+    const player = screen.getByTestId("on-demand-player");
     await userEvent.click(screen.getByRole("button", { name: "Jump to 30:00" }));
     await waitFor(
       () => {
@@ -313,6 +314,8 @@ describe("StreamPage", () => {
       { timeout: 3000 },
     );
     expect(screen.getByTestId("on-demand-player")).toHaveAttribute("data-stats", "on");
+    // The same player (a new one would leave fullscreen).
+    expect(screen.getByTestId("on-demand-player")).toBe(player);
   });
 
   it("leaves the stream as the page goes, so its pull can stop", async () => {

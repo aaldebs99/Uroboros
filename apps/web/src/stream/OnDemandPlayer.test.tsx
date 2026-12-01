@@ -99,10 +99,40 @@ describe("OnDemandPlayer", () => {
     playerReaches(30);
     seekTo(1810);
     seekTo(2100);
-    expect(seen.mounts).toBe(2);
+    // A new source in the same player (a new one would leave fullscreen).
+    expect(seen.mounts).toBe(1);
+    expect(seen.props?.src).toBe(
+      "/api/streams/0190a3f2-7c1e-7000-8000-0000000000d1/master.m3u8?p=1&r=1",
+    );
     expect(Number(screen.getByTestId("player").dataset.start)).toBeCloseTo(302.27, 6);
-    // Not the seek before it, which a new player would make again.
+    // Not the seek before it, which the new source would make again.
     expect(seen.props?.seek).toBeNull();
+  });
+
+  it("goes on to a jump's period in the same player, where its playlist starts it", () => {
+    seen.mounts = 0;
+    const view = (period: NonNullable<StreamView["period"]>) =>
+      streamView({
+        mode: "on_demand",
+        duration: 3600,
+        period,
+        pulled: { startS: period.fromS, endS: 2400 },
+      });
+    const props = { native: false, onJump: () => undefined, stats: OFF, quality: null };
+    const { rerender } = render(
+      <OnDemandPlayer view={view({ n: 1, startS: 1797.73, fromS: 1800 })} {...props} />,
+    );
+    playerReaches(30);
+    seekTo(2100);
+    rerender(<OnDemandPlayer view={view({ n: 2, startS: 597.5, fromS: 600 })} {...props} />);
+    expect(seen.mounts).toBe(1);
+    expect(seen.props?.src).toBe(
+      "/api/streams/0190a3f2-7c1e-7000-8000-0000000000d1/master.m3u8?p=2",
+    );
+    // The reload before it was the last period's: the new one starts where its playlist says.
+    expect(screen.getByTestId("player").dataset.start).toBe("0");
+    expect(seen.props?.seek).toBeNull();
+    expect(screen.getByTestId("player")).toHaveTextContent("10:00");
   });
 
   it("has the source's qualities in its settings menu, a switch going on from where it plays", () => {
