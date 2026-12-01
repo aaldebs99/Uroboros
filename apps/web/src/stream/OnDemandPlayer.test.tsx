@@ -63,10 +63,13 @@ function seekTo(at: number) {
 }
 
 /** The player's video, its playlist reaching `end` seconds past its first part. */
-function playerReaches(end: number) {
+function playerReaches(end: number, o: { paused?: boolean } = {}) {
   const ranges = { length: 1, start: () => 0, end: () => end };
   act(() => {
-    seen.props?.onVideo?.({ seekable: ranges } as unknown as HTMLVideoElement);
+    seen.props?.onVideo?.({
+      seekable: ranges,
+      paused: o.paused ?? false,
+    } as unknown as HTMLVideoElement);
   });
 }
 
@@ -92,6 +95,15 @@ describe("OnDemandPlayer's keys", () => {
     playerReaches(30);
     keySeek(1810);
     expect(seen.props?.seek?.time).toBeCloseTo(12.27, 6);
+    expect(seen.props?.seek?.pause).toBe(false);
+  });
+
+  it("keep a paused video paused, as a video's keys do: a frame step stays on its frame", () => {
+    renderPeriod({ n: 1, startS: 1797.73, fromS: 1800 }, 2400);
+    playerReaches(30, { paused: true });
+    keySeek(1810);
+    expect(seen.props?.seek?.time).toBeCloseTo(12.27, 6);
+    expect(seen.props?.seek?.pause).toBe(true);
   });
 
   it("reach past the player's copy, and jump past what is pulled", () => {

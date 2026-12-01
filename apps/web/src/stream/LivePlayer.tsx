@@ -11,8 +11,12 @@ import { type StatsToggle, streamStats } from "./StreamStats";
 
 const NONE: [] = [];
 const nothing = () => undefined;
-/** A player error reloads after this, once at a time, so a stream gone for good doesn't spin. */
+/**
+ * A player error reloads after this, once at a time, doubling with each failure in a row up to
+ * ERROR_RELOAD_MAX_MS and from 2 s again once it plays, so a stream gone for good doesn't spin.
+ */
 const ERROR_RELOAD_MS = 2000;
+const ERROR_RELOAD_MAX_MS = 30_000;
 
 /**
  * What a live stream's player loads (docs/streams.md "Low latency"): its low-latency playlist
@@ -38,7 +42,8 @@ export function liveSource(masterUrl: string, o: { native: boolean; low: boolean
  * shows over the picture (`streamStats`), and a Low latency row (on unless turned off, remembered
  * on this browser), which loads the other playlist at that delay; at low latency a stream that runs
  * dry waits for a few seconds to be buffered, and one making no progress is reloaded
- * (`LiveRefill`), as is one whose player failed. Its Quality submenu, where the source offers more
+ * (`LiveRefill`), as is one whose player failed (after 2 s, doubling up to 30 s while it keeps
+ * failing). Its Quality submenu, where the source offers more
  * than one, moves the view to the pull at another height: the player loads again on that pull
  * (`streamId`) once it has a part, at its live edge. Either reload swaps the video element alone
  * (`mediaKey`), inside the same player and container, so fullscreen (which is the container's), an
@@ -68,12 +73,26 @@ export function LivePlayer(p: {
     },
     [],
   );
+  /** Failures in a row, since it last played. */
+  const failures = useRef(0);
+  useEffect(() => {
+    if (video === null) return;
+    const played = () => {
+      failures.current = 0;
+    };
+    video.addEventListener("playing", played);
+    return () => {
+      video.removeEventListener("playing", played);
+    };
+  }, [video]);
   const onError = useCallback(() => {
     if (pending.current !== null) return;
+    const wait = Math.min(ERROR_RELOAD_MS * 2 ** failures.current, ERROR_RELOAD_MAX_MS);
+    failures.current += 1;
     pending.current = setTimeout(() => {
       pending.current = null;
       reload();
-    }, ERROR_RELOAD_MS);
+    }, wait);
   }, [reload]);
   const lowLatency = p.native
     ? null

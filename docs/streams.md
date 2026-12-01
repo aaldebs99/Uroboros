@@ -43,8 +43,10 @@ gestures, title, volume memory and error handling. What differs is only what a s
   play button and the keys (Space, `k`) pausing it (`patches/@videojs__react.patch`,
   `VideoLiveMode`). Speed above 1× catches up through the replay and goes back to 1× at the live
   edge (`LiveSpeed`). A reload, after it stalls, fails or moves to another pull, swaps the video
-  element alone (`mediaKey`), so fullscreen stays.
-- **A video on demand**: its own timeline and time, the whole video's (below).
+  element alone (`mediaKey`), so fullscreen stays; a player that keeps failing is reloaded after
+  2 s, doubling up to 30 s, and from 2 s again once it plays.
+- **A video on demand**: its own timeline and time, the whole video's (below). A seek, a key's or
+  the timeline's, leaves a paused video paused, as a video's does.
 - **The keys that seek** (the arrows 5 s, `j`/`l` 10 s, `0`-`9`, Home/End, the frame steps) go
   through each one's seek policy (`library/PlayerHotkeys.tsx`): a video's own length; a live
   stream's replay window, a seek landing within a second of where live plays, or past it, going

@@ -61,10 +61,13 @@ export function OnDemandPlayer(p: {
       ? offset() + video.seekable.end(video.seekable.length - 1)
       : Number.NEGATIVE_INFINITY;
   const duration = p.view.duration ?? Math.max(position, p.view.pulled?.endS ?? 0);
-  /** A pulled spot: a seek where the player's playlist reaches, else that reload. */
+  /**
+   * A pulled spot: a seek where the player's playlist reaches, else that reload. A paused video
+   * stays paused, as a video's keys and timeline leave it (a frame step stays on its frame).
+   */
   const onSeek = (at: number) => {
     if (at <= reach()) {
-      setSeek({ time: at - offset() });
+      setSeek({ time: at - offset(), pause: video?.paused === true });
       return;
     }
     setSeek(null);
