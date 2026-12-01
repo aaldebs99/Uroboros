@@ -396,7 +396,11 @@ starts a relay first (`src/twitchAds/`):
   unguessable path, never the API's address), the broadcast's segments under its own media
   sequence, the newest 20. yt-dlp loads an answer whose one format is that playlist
   (`--load-info-json`), so ffmpeg reads the relay and fetches every segment from Twitch itself.
-  The proxies carry a few playlist requests, never video, which they refuse anyway.
+  The proxies carry a few playlist requests, never video, which they refuse anyway. A channel
+  Twitch sends as fMP4 rather than MPEG-TS (ohnePixel's was, in December 2026) names its init
+  segment (`#EXT-X-MAP`), without which ffmpeg can read none of its segments: the relay names it
+  at the top of its playlist (version 6), wherever it changes, and after each discontinuity, so a
+  session swapped in brings its own.
 - **A swap** when a new segment is an ad (a streamer's break): the relay lists nothing more, finds
   a fresh clean session the same way and carries on from its segment after the last broadcast one
   (by `PROGRAM-DATE-TIME`), an `#EXT-X-DISCONTINUITY` between; `liveTimeline.ts` absorbs any jump
