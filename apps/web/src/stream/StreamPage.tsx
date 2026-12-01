@@ -1,7 +1,7 @@
 import type { StreamVideoCodec, StreamView } from "@uroboros/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { CircleAlert, CircleStop, Clock, LoaderCircle } from "lucide-react";
+import { CircleAlert, CircleStop, Clock } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 
 import { ApiError, errorText } from "@/api/client";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
 import { hasNativeHls } from "@/library/playable";
+import { PLAYER_BLEED, PlayerPlaceholder } from "@/library/playerFrame";
 import { Suggestions } from "@/library/Suggestions";
 import { WatchBack } from "@/library/WatchBack";
 
@@ -46,13 +47,9 @@ function useLeave(id: string): void {
   }, [id]);
 }
 
+/** Where the player will be, saying what it waits on: the watch page's placeholder. */
 function Waiting({ text }: { text: string }) {
-  return (
-    <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-[0.75rem] bg-raised text-muted-foreground">
-      <LoaderCircle className="size-6 animate-spin" aria-hidden />
-      <p>{text}</p>
-    </div>
-  );
+  return <PlayerPlaceholder text={text} />;
 }
 
 /** Starts the same link again as a new stream (at the best available), and opens it. */
@@ -155,17 +152,20 @@ function Playing({ view, change, onJump, onSwitch }: { view: StreamView } & Chan
     options.length < 2 ? null : { value: currentQuality(view), options, onSwitch };
   return (
     <div className="grid gap-2">
-      {view.mode === "live" ? (
-        <LivePlayer view={view} native={native} stats={stats} quality={quality} />
-      ) : (
-        <OnDemandPlayer
-          view={view}
-          native={native}
-          onJump={onJump}
-          stats={stats}
-          quality={quality}
-        />
-      )}
+      {/* Edge to edge on phones, as a video's player (library/playerFrame.tsx). */}
+      <div className={PLAYER_BLEED}>
+        {view.mode === "live" ? (
+          <LivePlayer view={view} native={native} stats={stats} quality={quality} />
+        ) : (
+          <OnDemandPlayer
+            view={view}
+            native={native}
+            onJump={onJump}
+            stats={stats}
+            quality={quality}
+          />
+        )}
+      </div>
       {change === null ? null : <p className="text-sm text-muted-foreground">{change.text}</p>}
     </div>
   );
@@ -247,9 +247,9 @@ function Frame({ children }: { children: ReactNode }) {
 /**
  * A stream's page (docs/streams.md): its state while the link is probed, a scheduled stream's start,
  * a live stream's player (with its replay) or a video on demand's (with its whole timeline), or why
- * it failed, under the back link to the page it was opened from. Laid out like the watch page, its
- * player a little smaller (60% of the page rather than 65%), the library's videos in a column
- * beside it (under it on a narrow page). Asking about it keeps it watched; leaving the page leaves
+ * it failed, under the back link to the page it was opened from. Laid out like the watch page: its
+ * player 65% of the page and edge to edge on phones, the library's videos in a column beside it
+ * (under it on a narrow page). Asking about it keeps it watched; leaving the page leaves
  * it.
  */
 export function StreamPage({ viewId }: { viewId: string }) {
@@ -283,7 +283,7 @@ export function StreamPage({ viewId }: { viewId: string }) {
   }
   return (
     <Frame>
-      <div className="grid gap-6 @6xl:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)]">
+      <div className="grid gap-6 @6xl:grid-cols-[minmax(0,13fr)_minmax(18rem,7fr)]">
         <article className="grid min-w-0 content-start gap-4">
           <Body
             view={view}

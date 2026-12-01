@@ -2,6 +2,7 @@ import type { LibraryItem, PlaybackSession, Quality } from "@uroboros/contract";
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
 
 import { PlaybackStats } from "./PlaybackStats";
+import { PLAYER_BLEED as bleed, PlayerPlaceholder } from "./playerFrame";
 import { canPlayOriginal, capabilities, hasNativeHls } from "./playable";
 import type { PlayerProps } from "./Player";
 import { PlayerSettings } from "./PlayerSettings";
@@ -10,19 +11,7 @@ import { SessionPlayer } from "./SessionPlayer";
 
 const Player = lazy(() => import("./Player").then((m) => ({ default: m.Player })));
 
-/**
- * On phones the player runs edge to edge, as the library's thumbnails do: across the page's 1rem
- * gutter (both pages that play it have one), its corners only from md up (`Player`,
- * `SessionPlayer`). No full width, which would keep the page's width and only shift it left.
- */
-const bleed = "max-md:-mx-4";
-
-/** Where the player will be, while what it plays loads. */
-export function PlayerPlaceholder() {
-  return (
-    <div aria-busy="true" className={`${bleed} aspect-video bg-raised md:rounded-[0.75rem]`} />
-  );
-}
+export { PlayerPlaceholder };
 
 type Shared = Omit<
   PlayerProps,
