@@ -271,3 +271,57 @@ export async function chooseDefault(
     .onConflict((oc) => oc.column("user_id").doUpdateSet({ profile_id: profileId }))
     .execute();
 }
+
+/** The longest name a profile may have (the schema's CHECK, in characters). */
+const NAME_MAX = 64;
+
+/**
+ * A name for one of the person's own profiles apart from the built-in it shares a name with:
+ * `<name> (yours)`, or `(yours 2)` and on while `taken` has it, cut to fit 64 characters.
+ */
+export function nameApart(name: string, taken: ReadonlySet<string>): string {
+  // Code points, as Postgres's char_length counts them.
+  const chars = Array.from(name);
+  for (let i = 1; ; i++) {
+    const suffix = i === 1 ? " (yours)" : ` (yours ${String(i)})`;
+    const cut = chars
+      .slice(0, NAME_MAX - suffix.length)
+      .join("")
+      .trimEnd();
+    const candidate = `${cut}${suffix}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
+/**
+ * Settings › Profiles' Reset to defaults: brings back every built-in the person deleted or edited
+ * (`hidden_profiles`) and the built-in default (`user_default_profiles`). Their own profiles stay,
+ * and their subscriptions with them; one that shares a built-in's name (an edited copy that kept
+ * it) is renamed apart (`nameApart`), so every profile they see keeps a name of its own.
+ */
+export async function restoreBuiltIns(db: Kysely<Database>, userId: string): Promise<void> {
+  await db
+    .transaction()
+    .execute(async (tx) => {
+      const rows = await tx
+        .selectFrom("format_profiles")
+        .select(["id", "name", "user_id"])
+        .where((eb) => eb.or([eb("user_id", "is", null), eb("user_id", "=", userId)]))
+        .execute();
+      const builtIns = new Set(rows.filter((r) => r.user_id === null).map((r) => r.name));
+      const taken = new Set(rows.map((r) => r.name));
+      for (const r of rows) {
+        if (r.user_id === null || !builtIns.has(r.name)) continue;
+        const name = nameApart(r.name, taken);
+        taken.add(name);
+        await tx
+          .updateTable("format_profiles")
+          .set({ name, updated_at: new Date() })
+          .where("id", "=", r.id)
+          .execute();
+      }
+      await tx.deleteFrom("hidden_profiles").where("user_id", "=", userId).execute();
+      await tx.deleteFrom("user_default_profiles").where("user_id", "=", userId).execute();
+    })
+    .catch(nameTaken);
+}

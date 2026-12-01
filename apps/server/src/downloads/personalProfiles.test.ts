@@ -7,6 +7,7 @@ import { downloadHarness, post } from "../../test/downloads.ts";
 import { insertSubscription } from "../../test/listings.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { markOrphans, sweepRenditions } from "../storage/reaper.ts";
+import { nameApart } from "./profileEdits.ts";
 
 let testDb: TestDb;
 let h: Awaited<ReturnType<typeof downloadHarness>>;
@@ -180,6 +181,83 @@ describe("personal format profiles", () => {
     // One left: it stays, and it is what they download with.
     expect(await remove(last)).toBe(409);
     expect((await list(gus)).map((p) => [p.id, p.isDefault])).toEqual([[last?.id, true]]);
+  });
+
+  it("resets: brings back the built-ins a person deleted or edited and the built-in default, keeping their own", async () => {
+    const hal = await signedIn(testDb.db, { username: "pphal" });
+    const builtIn = async (name: string) => (await list(hal)).find((p) => p.name === name);
+    const audio = await builtIn("Audio only (Opus)");
+    expect((await send(hal, "DELETE", `/api/format-profiles/${audio?.id ?? ""}`)).status).toBe(204);
+    const small = await builtIn("Up to 720p (MP4)");
+    const edited = await send(hal, "PATCH", `/api/format-profiles/${small?.id ?? ""}`, {
+      format: "b[height<=480]",
+    });
+    const copy = FormatProfile.parse(await edited.json());
+    const sub = await insertSubscription(testDb.db, {
+      userId: hal.userId,
+      profileId: copy.id,
+      feeds: [{ name: "Videos", url: "https://www.youtube.com/@h/videos" }],
+      sourceId: `UC-${randomUUID()}`,
+    });
+    const mine = await own(hal, "Hal's");
+    await send(hal, "PUT", "/api/format-profiles/default", { profileId: mine.id });
+    // Bob hid one too, and chose his own default: the reset is Hal's alone.
+    const music = (await list(bob)).find((p) => p.name === "Music (MP3)");
+    await send(bob, "DELETE", `/api/format-profiles/${music?.id ?? ""}`);
+    const bobs = await own(bob);
+    await send(bob, "PUT", "/api/format-profiles/default", { profileId: bobs.id });
+
+    const res = await send(hal, "POST", "/api/format-profiles/reset");
+    expect(res.status).toBe(200);
+    const answered = z.array(FormatProfile).parse(await res.json());
+    expect(answered).toEqual(await list(hal));
+    const shown = answered.map((p) => [p.name, p.builtIn]);
+    expect(shown).toContainEqual(["Audio only (Opus)", true]);
+    expect(shown).toContainEqual(["Up to 720p (MP4)", true]);
+    // The copy stays, named apart from the built-in it was, and its subscription with it.
+    expect(answered.find((p) => p.id === copy.id)).toMatchObject({
+      name: "Up to 720p (MP4) (yours)",
+      builtIn: false,
+      format: "b[height<=480]",
+    });
+    expect(shown).toContainEqual(["Hal's", false]);
+    expect(answered.filter((p) => p.isDefault).map((p) => p.name)).toEqual(["Best available"]);
+    const row = await testDb.db
+      .selectFrom("subscriptions")
+      .select("profile_id")
+      .where("id", "=", sub)
+      .executeTakeFirstOrThrow();
+    expect(row.profile_id).toBe(copy.id);
+    // Every profile Hal sees keeps a name of its own, so each can still be edited.
+    expect(
+      (await send(hal, "PATCH", `/api/format-profiles/${copy.id}`, { format: "b" })).status,
+    ).toBe(200);
+    expect((await list(bob)).map((p) => p.name)).not.toContain("Music (MP3)");
+    expect(await defaultOf(bob)).toBe(bobs.name);
+  });
+
+  it("resets a second copy of one name apart from the first", async () => {
+    const ivy = await signedIn(testDb.db, { username: "ppivy" });
+    await own(ivy, "Best available (yours)");
+    const best = (await list(ivy)).find((p) => p.name === "Best available");
+    await send(ivy, "PATCH", `/api/format-profiles/${best?.id ?? ""}`, { format: "b" });
+    expect((await send(ivy, "POST", "/api/format-profiles/reset")).status).toBe(200);
+    const names = (await list(ivy)).map((p) => p.name);
+    expect(names.filter((n) => n.startsWith("Best available")).sort()).toEqual([
+      "Best available",
+      "Best available (yours 2)",
+      "Best available (yours)",
+    ]);
+  });
+
+  it("names a profile apart within 64 characters", () => {
+    expect(nameApart("Best", new Set())).toBe("Best (yours)");
+    expect(nameApart("Best", new Set(["Best (yours)", "Best (yours 2)"]))).toBe("Best (yours 3)");
+    const long = "x".repeat(64);
+    expect(nameApart(long, new Set())).toBe(`${"x".repeat(56)} (yours)`);
+    expect(nameApart(long, new Set([`${"x".repeat(56)} (yours)`]))).toBe(
+      `${"x".repeat(54)} (yours 2)`,
+    );
   });
 
   it("refuses someone else's profile as a default (404)", async () => {

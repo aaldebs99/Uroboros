@@ -7396,6 +7396,29 @@
         ]
       }
     },
+    "/api/format-profiles/reset": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FormatProfile"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Their profiles now"
+          }
+        },
+        "summary": "Bring back the built-ins the caller deleted or edited, and the built-in default. Their own profiles stay; one sharing a built-in's name is renamed apart",
+        "tags": [
+          "downloads"
+        ]
+      }
+    },
     "/api/format-profiles/{id}": {
       "delete": {
         "parameters": [
