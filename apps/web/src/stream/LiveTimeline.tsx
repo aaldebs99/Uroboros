@@ -1,4 +1,6 @@
 import { usePlayer } from "@videojs/react/live-video";
+import { usePlayer as useVideoPlayer } from "@videojs/react/video";
+import { useEffect } from "react";
 
 import { formatDuration } from "@/downloads/format";
 import type { SeekPolicy, SeekState } from "@/library/PlayerHotkeys";
@@ -88,6 +90,27 @@ export const liveSeeks: SeekPolicy = {
     if (w !== null) void store.seek(liveTarget(at, w, store.state.liveEdgeStart ?? Number.NaN));
   },
 };
+
+/**
+ * Speed on a live stream (the video skin's Speed submenu): faster than 1× catches up through the
+ * replay, but at the live edge there is nothing ahead to play faster, so a faster speed goes back
+ * to 1× once playback reaches where live plays (within a second of it, as a seek goes live).
+ * Renders nothing; it sits inside the player (LivePlayer's overlay).
+ */
+export function LiveSpeed() {
+  const store = useVideoPlayer();
+  const rate = useVideoPlayer((s) => s.playbackRate);
+  const currentTime = useVideoPlayer((s) => s.currentTime);
+  const seekable = useVideoPlayer((s) => s.seekable);
+  const liveEdgeStart = usePlayer((s) => s.liveEdgeStart);
+  useEffect(() => {
+    const w = windowOf({ currentTime, duration: 0, seekable });
+    if (rate <= 1 || w === null) return;
+    const live = Number.isFinite(liveEdgeStart) ? liveEdgeStart : w.edge;
+    if (currentTime >= live - LIVE_SNAP) store.setPlaybackRate(1);
+  }, [rate, currentTime, seekable, liveEdgeStart, store]);
+  return null;
+}
 
 /**
  * How far behind live playback is, in the video skin's time slot where a video's time sits (its

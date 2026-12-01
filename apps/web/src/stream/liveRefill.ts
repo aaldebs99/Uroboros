@@ -3,7 +3,7 @@
  * come whole (Twitch's every 2 s), so the player plays about one of them behind the newest piece,
  * and a late one runs it dry. Going on the moment the next arrives would leave it as dry before the
  * one after, stalling again every burst: instead it holds (at rate 0, so the controls still say it
- * plays) until a few seconds are buffered. A player making no progress at all for a while (one
+ * plays) until a few seconds are buffered, then goes on at the viewer's own speed. A player making no progress at all for a while (one
  * whose engine gave up when the server went away a moment) is reloaded, and so is one that loaded
  * nothing (a reload while the server was still away): paused only because its autoplay waits on
  * data, it would otherwise stay dark.
@@ -42,6 +42,8 @@ export class LiveRefill {
   readonly #onStuck: () => void;
   readonly #now: () => number;
   #holding = false;
+  /** The speed to go on at once refilled: the viewer's, as it was when the stream ran dry. */
+  #resume = 1;
   #lastTime = Number.NaN;
   #lastProgress = 0;
 
@@ -56,6 +58,7 @@ export class LiveRefill {
     this.#lastProgress = this.#now();
     const onWaiting = () => {
       if (bufferedAhead(this.#m) >= DRY_S) return;
+      if (!this.#holding && this.#m.playbackRate > 0) this.#resume = this.#m.playbackRate;
       this.#holding = true;
       this.#rate(0);
     };
@@ -90,7 +93,7 @@ export class LiveRefill {
   #release(): void {
     if (!this.#holding) return;
     this.#holding = false;
-    this.#rate(1);
+    this.#rate(this.#resume);
   }
 
   #rate(rate: number): void {

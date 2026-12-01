@@ -5,7 +5,7 @@ import { readLowLatency, storeLowLatency } from "@/lib/playerPrefs";
 import { Player } from "@/library/Player";
 
 import { LiveRefill } from "./liveRefill";
-import { LiveTime, LiveTimeline, liveSeeks } from "./LiveTimeline";
+import { LiveSpeed, LiveTime, LiveTimeline, liveSeeks } from "./LiveTimeline";
 import { type QualityMenu, qualityRows } from "./streamQualities";
 import { type StatsToggle, streamStats } from "./StreamStats";
 
@@ -28,7 +28,8 @@ export function liveSource(masterUrl: string, o: { native: boolean; low: boolean
 
 /**
  * A live stream (docs/streams.md), in the same player as a video (library/Player.tsx, `live`): the
- * video skin's controls, Speed and the keys included, with the Live button just before the settings
+ * video skin's controls, Speed and the keys included (a faster speed back to 1× at the live edge,
+ * `LiveSpeed`), with the Live button just before the settings
  * button, which goes back to the edge, the replay bar in place of the time slider (`LiveTimeline`)
  * and how far behind live in place of the time (`LiveTime`). Its HLS plays natively on Safari and
  * iOS, through hls.js elsewhere, and starts at the live edge. A click on the picture doesn't pause
@@ -100,7 +101,12 @@ export function LivePlayer(p: {
       onPause={nothing}
       onEnded={nothing}
       settings={settings}
-      overlay={overlay}
+      overlay={
+        <>
+          {overlay}
+          <LiveSpeed />
+        </>
+      }
       timeline={TIMELINE}
       seekPolicy={liveSeeks}
       onVideo={setVideo}

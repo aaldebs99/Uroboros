@@ -46,6 +46,17 @@ describe("LiveRefill", () => {
     stop();
   });
 
+  it("goes on at the viewer's own speed, not at 1×", () => {
+    const m = Object.assign(media(10, 10.2), { playbackRate: 1.5 });
+    const stop = new LiveRefill(m, vi.fn()).start();
+    waiting(m);
+    expect(m.playbackRate).toBe(0);
+    m.to = 13.5;
+    vi.advanceTimersByTime(500);
+    expect(m.playbackRate).toBe(1.5);
+    stop();
+  });
+
   it("leaves a wait with seconds buffered alone", () => {
     const m = media(10, 14);
     const stop = new LiveRefill(m, vi.fn()).start();
