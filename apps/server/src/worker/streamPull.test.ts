@@ -265,6 +265,13 @@ describe("a stream's pull", () => {
 
   it("lets yt-dlp start, however slowly, before the fake ffmpeg ends and so stops it", async () => {
     const { streamId } = await watched("on_demand");
+    // Where a jump leaves its stream (jumpTo): a run that stalls on a loaded replica and goes on
+    // starts there again, not at 0.
+    await p.db
+      .updateTable("streams")
+      .set({ wanted_from: 250 })
+      .where("id", "=", streamId)
+      .execute();
     const d = await deps({ steps: [] }, { steps: [fragments(6)] });
     // A loaded replica (a busy CI run): yt-dlp takes 250 ms to start, under the 400 ms watchdog.
     const slow = join(await mkdtemp(join(tmpdir(), "uroboros-slow-start-")), "slow.cjs");
