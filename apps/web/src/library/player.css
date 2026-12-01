@@ -466,7 +466,7 @@
   flex-shrink: 0;
   width: calc(var(--media-spacing) * 2);
   height: calc(var(--media-spacing) * 2);
-  border-radius: 9999px;
+  border-radius: 50%;
   background-color: color-mix(in oklab, currentcolor 40%, transparent);
   transition: background-color var(--media-duration, 0.15s) cubic-bezier(0, 0, 0.2, 1);
 }

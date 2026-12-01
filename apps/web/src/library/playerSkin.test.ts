@@ -89,7 +89,7 @@ describe("player.css against the Neutral video skin", () => {
       /\.uro-player \.media-live-button \{[^}]*width: auto;[^}]*display: inline-flex;/,
     );
     expect(ourCss).toMatch(
-      /\.uro-player \.media-live-button::before \{[^}]*border-radius: 9999px;/,
+      /\.uro-player \.media-live-button::before \{[^}]*border-radius: 50%;/,
     );
     expect(ourCss).toMatch(
       /\.uro-player \.media-live-button\[data-live-edge\]::before \{[^}]*background-color: var\(--media-live-color\);/,
