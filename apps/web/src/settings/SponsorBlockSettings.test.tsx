@@ -5,8 +5,10 @@ import {
   DEFAULT_SPONSORBLOCK_COLORS,
   DEFAULT_TWITCH_ADS,
 } from "@uroboros/contract";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { Toaster } from "@/components/ui/sonner";
 import { fakeApi } from "@/test/fakeApi";
 import { renderWithQuery } from "@/test/render";
 
@@ -14,6 +16,7 @@ import { SponsorBlockSettings } from "./SponsorBlockSettings";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  toast.dismiss();
 });
 
 const D = ["interaction", "selfpromo", "sponsor"];
@@ -75,6 +78,48 @@ describe("Settings › SponsorBlock", () => {
       });
     });
     expect(screen.getByRole("switch", { name: "Videos: skip Sponsor" })).not.toBeChecked();
+  });
+
+  it("resets every choice and the colors after asking, in one patch", async () => {
+    const changed = {
+      ...prefs,
+      sponsorBlock: { ...DEFAULT_SPONSORBLOCK, video: { show: D, skip: [] } },
+      sponsorBlockColors: { ...DEFAULT_SPONSORBLOCK_COLORS, sponsor: "#123456" },
+    };
+    const calls = fakeApi({
+      "GET /api/me/preferences": () => Response.json(changed),
+      "PATCH /api/me/preferences": () => Response.json(prefs),
+    });
+    renderWithQuery(
+      <>
+        <SponsorBlockSettings />
+        <Toaster />
+      </>,
+    );
+    const reset = await screen.findByRole("button", { name: "Reset to defaults" });
+    await waitFor(() => {
+      expect(reset).toBeEnabled();
+    });
+    await userEvent.click(reset);
+    const ask = screen.getByRole("alertdialog", { name: "Reset SponsorBlock?" });
+    await userEvent.click(within(ask).getByRole("button", { name: "Reset" }));
+    expect(await screen.findByText("Reset SponsorBlock.")).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([
+      { sponsorBlock: DEFAULT_SPONSORBLOCK, sponsorBlockColors: DEFAULT_SPONSORBLOCK_COLORS },
+    ]);
+    expect(screen.getByRole("switch", { name: "Videos: skip Sponsor" })).toBeChecked();
+    expect(screen.getByLabelText("Sponsor color")).toHaveValue(DEFAULT_SPONSORBLOCK_COLORS.sponsor);
+    // Nothing left to reset.
+    expect(screen.getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
+  });
+
+  it("has nothing to reset at the defaults", async () => {
+    fakeApi({ "GET /api/me/preferences": () => Response.json(prefs) });
+    renderWithQuery(<SponsorBlockSettings />);
+    await waitFor(() => {
+      expect(screen.getByRole("switch", { name: "Videos: skip Sponsor" })).toBeChecked();
+    });
+    expect(screen.getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
   });
 
   it("puts a switch back when the save fails", async () => {

@@ -1,5 +1,9 @@
 import {
+  DEFAULT_SPONSORBLOCK,
+  DEFAULT_SPONSORBLOCK_COLORS,
   SPONSORBLOCK_CATEGORIES,
+  SPONSORBLOCK_COLOR_KEYS,
+  type Preferences,
   type SponsorBlockCategory,
   type SponsorBlockChoice,
   type SponsorBlockSettings as Settings,
@@ -12,6 +16,7 @@ import { SettingsRow } from "@/components/ui/settings-row";
 import { notify } from "@/components/ui/sonner";
 import { Switch } from "@/components/ui/switch";
 
+import { ResetDefaults } from "./ResetDefaults";
 import { SegmentColors } from "./SegmentColors";
 import { SPONSORBLOCK_LABELS } from "./sponsorBlockLabels";
 
@@ -43,6 +48,22 @@ function toggled(
 ): SponsorBlockChoice {
   const rest = choice[field].filter((c) => c !== category);
   return { ...choice, [field]: (on ? [...rest, category] : rest).sort() };
+}
+
+const sameSet = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((x) => b.includes(x));
+
+/** Whether every choice and every color on the page is already SponsorBlock's default. */
+function atDefaults(p: Preferences): boolean {
+  const kinds = (["video", "audio"] as const).every((k) =>
+    (["show", "skip"] as const).every((f) =>
+      sameSet(p.sponsorBlock[k][f], DEFAULT_SPONSORBLOCK[k][f]),
+    ),
+  );
+  return (
+    kinds &&
+    SPONSORBLOCK_COLOR_KEYS.every((k) => p.sponsorBlockColors[k] === DEFAULT_SPONSORBLOCK_COLORS[k])
+  );
 }
 
 /** One labelled switch: "Show" or "Skip" beside it, the full name for screen readers. */
@@ -80,7 +101,7 @@ function ChoiceSwitch({
  * Settings › SponsorBlock (docs/automation.md#sponsorblock): for videos and for audio files apart,
  * which categories' segments the player shows on the timeline (Show) and which it jumps over
  * (Skip), either without the other, then the colors they and the highlight are drawn in
- * (SegmentColors). Each switch saves at once.
+ * (SegmentColors). Each switch saves at once; Reset to defaults puts all of it back.
  */
 export function SponsorBlockSettings() {
   const prefs = usePreferences();
@@ -128,6 +149,24 @@ export function SponsorBlockSettings() {
         </section>
       ))}
       <SegmentColors current={prefs.data?.sponsorBlockColors} />
+      <ResetDefaults
+        title="Reset SponsorBlock?"
+        description="What shows and what skips, for videos and audio, and the colors go back to how they started."
+        disabled={prefs.data === undefined || atDefaults(prefs.data)}
+        onReset={() => {
+          save.mutate(
+            { sponsorBlock: DEFAULT_SPONSORBLOCK, sponsorBlockColors: DEFAULT_SPONSORBLOCK_COLORS },
+            {
+              onSuccess: () => {
+                notify.success("Reset SponsorBlock.");
+              },
+              onError: (error) => {
+                notify.error(`Could not reset: ${errorText(error)}`);
+              },
+            },
+          );
+        }}
+      />
     </div>
   );
 }

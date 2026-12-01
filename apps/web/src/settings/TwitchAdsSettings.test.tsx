@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   DEFAULT_SPONSORBLOCK,
@@ -52,7 +52,8 @@ describe("Settings › Twitch ads", () => {
       expect(skip).toBeChecked();
     });
     expect(screen.getByLabelText("Proxy servers")).toHaveValue(DEFAULTS.join("\n"));
-    expect(screen.queryByRole("button", { name: "Restore defaults" })).toBeNull();
+    // Nothing to reset.
+    expect(screen.getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
   });
 
   it("turns skipping off at once, keeping the proxies", async () => {
@@ -103,7 +104,7 @@ describe("Settings › Twitch ads", () => {
       ]);
     });
     expect(await screen.findByText("Saved your proxy servers.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Restore defaults" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset to defaults" })).toBeEnabled();
   });
 
   it("says which line isn't a proxy server, saving nothing", async () => {
@@ -138,15 +139,29 @@ describe("Settings › Twitch ads", () => {
     expect(patches(calls)).toEqual([]);
   });
 
-  it("restores TTV LOL PRO's proxies", async () => {
-    const calls = server({ skip: true, proxies: ["mine.example:8080"] });
-    renderWithQuery(<TwitchAdsSettings />);
-    await userEvent.click(await screen.findByRole("button", { name: "Restore defaults" }));
+  it("resets skipping and the proxies after asking, dropping a list being typed", async () => {
+    const calls = server({ skip: false, proxies: ["mine.example:8080"] });
+    renderWithQuery(
+      <>
+        <TwitchAdsSettings />
+        <Toaster />
+      </>,
+    );
+    const list = await screen.findByLabelText("Proxy servers");
     await waitFor(() => {
-      expect(patches(calls)).toEqual([{ twitchAds: { skip: true, proxies: DEFAULTS } }]);
+      expect(list).toHaveValue("mine.example:8080");
     });
+    await userEvent.type(list, "{Enter}half.typed");
+    await userEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+    const ask = screen.getByRole("alertdialog", { name: "Reset Twitch ads?" });
+    expect(within(ask).getByText(/TTV LOL PRO's two/)).toBeInTheDocument();
+    await userEvent.click(within(ask).getByRole("button", { name: "Reset" }));
+    expect(await screen.findByText("Reset Twitch ads.")).toBeInTheDocument();
+    expect(patches(calls)).toEqual([{ twitchAds: { skip: true, proxies: DEFAULTS } }]);
     await waitFor(() => {
-      expect(screen.getByLabelText("Proxy servers")).toHaveValue(DEFAULTS.join("\n"));
+      expect(list).toHaveValue(DEFAULTS.join("\n"));
     });
+    expect(screen.getByRole("switch", { name: "Skip Twitch ads" })).toBeChecked();
+    expect(screen.queryByRole("button", { name: "Restore defaults" })).toBeNull();
   });
 });

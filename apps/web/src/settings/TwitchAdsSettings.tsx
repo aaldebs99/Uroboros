@@ -13,6 +13,8 @@ import { SettingsRow } from "@/components/ui/settings-row";
 import { notify } from "@/components/ui/sonner";
 import { Switch } from "@/components/ui/switch";
 
+import { ResetDefaults } from "./ResetDefaults";
+
 const sameList = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -34,7 +36,8 @@ function problemWith(skip: boolean, lines: readonly string[]): string | null {
 /**
  * Settings › Twitch ads (docs/streams.md "Twitch ads"): whether the person's Twitch live streams skip
  * Twitch's ads, which saves at once, and the proxy servers their playlists go through, saved with
- * Save (TTV LOL PRO's two until changed). Applies to streams they start or join afterwards.
+ * Save (TTV LOL PRO's two until changed); Reset to defaults puts both back. Applies to streams they
+ * start or join afterwards.
  */
 export function TwitchAdsSettings() {
   const prefs = usePreferences();
@@ -66,13 +69,18 @@ export function TwitchAdsSettings() {
       notify.success("Saved your proxy servers.");
     });
   };
-  const restore = () => {
-    if (current === undefined) return;
+  const reset = () => {
+    setDraft(null);
     setProblem(null);
-    send({ skip: current.skip, proxies: [...DEFAULT_TWITCH_ADS.proxies] }, () => {
-      setDraft(null);
+    send({ skip: DEFAULT_TWITCH_ADS.skip, proxies: [...DEFAULT_TWITCH_ADS.proxies] }, () => {
+      notify.success("Reset Twitch ads.");
     });
   };
+  const atDefaults =
+    current !== undefined &&
+    current.skip === DEFAULT_TWITCH_ADS.skip &&
+    sameList(current.proxies, DEFAULT_TWITCH_ADS.proxies) &&
+    draft === null;
   return (
     <div className="grid gap-2">
       <SettingsRow
@@ -113,25 +121,25 @@ export function TwitchAdsSettings() {
             setProblem(null);
           }}
         />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            disabled={current === undefined || save.isPending}
-            onClick={saveList}
-          >
-            Save
-          </Button>
-          {current === undefined || sameList(current.proxies, DEFAULT_TWITCH_ADS.proxies) ? null : (
-            <Button type="button" variant="quiet" disabled={save.isPending} onClick={restore}>
-              Restore defaults
-            </Button>
-          )}
-        </div>
+        <Button
+          type="button"
+          className="w-fit"
+          disabled={current === undefined || save.isPending}
+          onClick={saveList}
+        >
+          Save
+        </Button>
       </SettingsRow>
       <p className="text-xs text-muted-foreground">
         A change applies to the streams you start or join after it. A stream someone else started
         without ads plays through their proxy servers. An ad can still get through now and then.
       </p>
+      <ResetDefaults
+        title="Reset Twitch ads?"
+        description="Skipping turns on, and the proxy servers go back to TTV LOL PRO's two."
+        disabled={current === undefined || atDefaults}
+        onReset={reset}
+      />
     </div>
   );
 }

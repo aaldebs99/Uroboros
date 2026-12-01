@@ -185,6 +185,15 @@ export const useSetDefaultProfile = () =>
     putNoContent("/api/format-profiles/default", { profileId }),
   );
 
+/**
+ * Brings back the built-ins the caller deleted or edited, and the built-in default; their own
+ * profiles stay (one sharing a built-in's name renamed apart).
+ */
+export const useResetProfiles = () =>
+  useProfileMutation<undefined, FormatProfile[]>(() =>
+    postJson("/api/format-profiles/reset", z.array(FormatProfile)),
+  );
+
 export const itemKey = (id: string) => ["api", "library", "item", id] as const;
 /** One entry with its chapters, subtitles and stream URL. */
 export function useItem(id: string) {

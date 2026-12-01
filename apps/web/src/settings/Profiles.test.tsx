@@ -1,8 +1,10 @@
 import type { FormatProfile } from "@uroboros/contract";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { Toaster } from "@/components/ui/sonner";
 import { fakeApi } from "@/test/fakeApi";
 import { renderWithQuery } from "@/test/render";
 
@@ -39,6 +41,7 @@ const MINE = profile(3, "Mine 720p", { builtIn: false, format: "b[height<=720]" 
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  toast.dismiss();
 });
 
 const names = (list: HTMLElement) =>
@@ -137,6 +140,47 @@ describe("FormatProfiles", () => {
     await userEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
     await waitFor(() => {
       expect(calls.some((c) => c.method === "DELETE")).toBe(true);
+    });
+  });
+
+  it("resets after asking: the built-ins come back and the person's own stay", async () => {
+    let reset = false;
+    const after = [BEST, AUDIO, MINE];
+    const calls = fakeApi({
+      "GET /api/format-profiles": () =>
+        Response.json(reset ? after : [{ ...MINE, isDefault: true }]),
+      "POST /api/format-profiles/reset": () => {
+        reset = true;
+        return Response.json(after);
+      },
+    });
+    renderWithQuery(
+      <>
+        <FormatProfiles />
+        <Toaster />
+      </>,
+    );
+    const list = await screen.findByRole("list", { name: "Your profiles" });
+    await userEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+    const ask = screen.getByRole("alertdialog", { name: "Reset your profiles?" });
+    expect(within(ask).getByText(/Profiles you added or edited stay/)).toBeInTheDocument();
+    await userEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+
+    await userEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+    await userEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Reset" }),
+    );
+    expect(await screen.findByText("Reset your profiles.")).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual([
+      "/api/format-profiles/reset",
+    ]);
+    await waitFor(() => {
+      expect(names(list)).toEqual([
+        "Best availableDefaultBuilt-in",
+        "Audio only (Opus)Built-in",
+        "Mine 720p",
+      ]);
     });
   });
 });
