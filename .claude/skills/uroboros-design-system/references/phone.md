@@ -29,7 +29,8 @@ A slim top bar with a menu button, and bottom tabs.
 - **Bottom tab bar:**
   - 58px plus `env(safe-area-inset-bottom)`, `bg-background` with a hairline `border-t`, fixed to
     the bottom.
-  - Five slots: **Library**, **Downloads**, a centred **"+"**, **Subscriptions** and **You**.
+  - Five slots: **Library**, **Downloads**, a centred **"+"**, **Streams** and **You**. Subscriptions
+    is in the drawer the top bar's menu button opens.
   - The "+" is a 40px circle with a 1.5px `border-foreground` and a 22px `Plus`.
   - Each tab is a 22px icon over a 10px label, with targets at least 44px wide.
   - The current tab is `text-foreground` with `aria-current="page"`; the others are muted.

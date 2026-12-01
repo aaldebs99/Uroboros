@@ -263,7 +263,7 @@ describe("app shell", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
-  it("puts the bottom tabs on phones: Library, Downloads, Add, Subscriptions, You", async () => {
+  it("puts the bottom tabs on phones: Library, Downloads, Add, Streams, You", async () => {
     await renderAt("/");
 
     const tabs = screen.getByRole("navigation", { name: "Tabs" });
@@ -271,7 +271,7 @@ describe("app shell", () => {
       within(tabs)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Library", "Downloads", "Subscriptions", "You"]);
+    ).toEqual(["Library", "Downloads", "Streams", "You"]);
     expect(within(tabs).getByRole("button", { name: "Add" })).toBeInTheDocument();
   });
 
