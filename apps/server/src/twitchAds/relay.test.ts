@@ -20,6 +20,8 @@ class FakeTwitch {
   now = 10;
   ended = false;
   failing = false;
+  /** Sessions whose playlist stopped answering (404), as an expired weaver URL does. */
+  readonly dead = new Set<number>();
   readonly sessions: { ad: [number, number] | null }[] = [];
   /** The ad each next session gets: an array of `[from, to)` or null (clean), in order; then clean. */
   constructor(private readonly plans: ([number, number] | null)[] = []) {}
@@ -62,6 +64,7 @@ class FakeTwitch {
   private fetch(url: string, poll: boolean): Fetched {
     const n = Number(/session-(\d+)/.exec(url)?.[1]);
     if (poll && !this.ended) this.now += 2;
+    if (this.dead.has(n)) return { status: 404, body: "" };
     return { status: 200, body: this.playlist(n) };
   }
 }
@@ -169,6 +172,23 @@ describe("the Twitch relay", () => {
     const segs = listed(relay);
     expect(continuous(segs)).toBe(true);
     expect(segs.filter((s) => s.ad).map((s) => s.t)).toEqual([20, 22, 24, 26, 28]);
+    expect(log.warn).toHaveBeenCalledWith(expect.anything(), expect.stringContaining("no clean"));
+  });
+
+  it("takes a session with the ad when its own stops answering and none is clean", async () => {
+    // Session 0 dies after 18 s; every session after it has an ad: the ad plays, not nothing.
+    const twitch = new FakeTwitch([
+      null,
+      ...Array.from({ length: 1000 }, (): [number, number] => [0, 10_000]),
+    ]);
+    const relay = await relayOn(twitch);
+    await past(relay, 18);
+    twitch.dead.add(0);
+    await past(relay, 40);
+    const segs = listed(relay);
+    const first = segs.findIndex((s) => s.session !== 0);
+    expect(segs[first]).toMatchObject({ ad: true, mark: true });
+    expect(segs.slice(first).every((s) => s.session === segs[first]?.session)).toBe(true);
     expect(log.warn).toHaveBeenCalledWith(expect.anything(), expect.stringContaining("no clean"));
   });
 

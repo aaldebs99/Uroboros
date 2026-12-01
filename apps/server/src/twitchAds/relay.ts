@@ -181,17 +181,17 @@ export class TwitchRelay {
     if (this.signal.aborted) return true;
     if (++this.failures < FAILURES_BEFORE_SWAP) return false;
     this.failures = 0;
-    if (await this.swap()) return false;
+    if (await this.swap(true)) return false;
     this.window.end();
     return true;
   }
 
   /**
    * A fresh clean session in place of the current one, carrying on after the last segment listed;
-   * none clean: the current one's ad is listed and searching starts again later. False when no
-   * session could be had at all.
+   * none clean: the ad is listed, the current session's or, when it stopped answering (`dead`), the
+   * last one found's, and searching starts again later. False when no session could be had at all.
    */
-  private async swap(): Promise<boolean> {
+  private async swap(dead = false): Promise<boolean> {
     const started = Date.now();
     let found: Found;
     try {
@@ -204,14 +204,20 @@ export class TwitchRelay {
       this.showingAds = true;
       this.nextSearch = Date.now() + this.retryMs();
       this.o.log.warn({ secs, attempts: found.attempts }, "no clean Twitch session; the ad plays");
+      if (dead && found.last !== null) this.adopt(found.last, found.last.playlist.segments);
       return found.last !== null;
     }
-    this.current = found.clean;
     this.showingAds = false;
-    this.marked = true;
-    this.lastMsn = -1;
-    this.list(beforeAd(found.clean.playlist.segments));
+    this.adopt(found.clean, beforeAd(found.clean.playlist.segments));
     this.o.log.info({ secs, attempts: found.attempts }, "swapped Twitch sessions past an ad");
     return true;
+  }
+
+  /** `session` in place of the current one, its `segments` listed after a discontinuity. */
+  private adopt(session: Session, segments: readonly Segment[]): void {
+    this.current = session;
+    this.marked = true;
+    this.lastMsn = -1;
+    this.list(segments);
   }
 }
