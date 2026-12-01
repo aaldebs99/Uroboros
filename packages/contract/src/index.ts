@@ -119,9 +119,13 @@ export {
   SubscriptionItem,
   SubscriptionItemOutcome,
   SubscriptionItemsPage,
+  SubscriptionBulkEditBody,
+  SubscriptionIdsBody,
   SubscriptionPatch,
   SubscriptionPush,
+  type SubscriptionEdit,
 } from "./subscriptions.ts";
+export { BULK_MAX } from "./bulk.ts";
 export {
   NewPlaylistBody,
   PLAYLIST_MAX_ITEMS,

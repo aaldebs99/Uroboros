@@ -4,13 +4,14 @@ import type {
   SubscriptionFilters,
   SubscriptionPatch,
 } from "@uroboros/contract";
-import type { Updateable } from "kysely";
-import type { FeedJson, SubscriptionsTable } from "../db/schema.ts";
+import type { Kysely, Updateable } from "kysely";
+import type { Database, FeedJson, SubscriptionsTable } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
 import type { DownloadContext } from "../downloads/dispatch.ts";
-import { publishDownloadEvent } from "../downloads/events.ts";
+import { publishDownloadEvents } from "../downloads/events.ts";
 import { visibleProfile } from "../downloads/profiles.ts";
 import { toRequest } from "../downloads/requests.ts";
+import { onceEach } from "../shared/bulk.ts";
 import { checkPattern, normalizePattern } from "./patterns.ts";
 import { checkSchedule, firstCheckAt, scheduleColumns } from "./schedule.ts";
 import { checkNow } from "./queue.ts";
@@ -56,11 +57,16 @@ async function checkProfile(ctx: DownloadContext, userId: string, id: string): P
   }
 }
 
+/** Runs a check once per request, however many subscriptions it is asked for (`onceEach`). */
+type Once = ReturnType<typeof onceEach>;
+
 /** The filter columns, with patterns normalized and checked by Postgres. */
-async function filterColumns(ctx: DownloadContext, f: SubscriptionFilters) {
+async function filterColumns(ctx: DownloadContext, f: SubscriptionFilters, once = onceEach()) {
   const include = f.titleInclude === null ? null : normalizePattern(f.titleInclude);
   const exclude = f.titleExclude === null ? null : normalizePattern(f.titleExclude);
-  for (const p of [include, exclude]) if (p !== null) await checkPattern(ctx.db, p);
+  for (const p of [include, exclude]) {
+    if (p !== null) await once(`r:${p}`, () => checkPattern(ctx.db, p));
+  }
   return {
     title_include: include,
     title_exclude: exclude,
@@ -172,16 +178,26 @@ function nextCheckChange(
   return { next_check_at: firstCheckAt(schedule, current.last_checked_at, new Date()) };
 }
 
-async function changes(
+/**
+ * What `patch` sets on `current`'s row, every part checked first (the schedule, the profile, the
+ * patterns), each distinct one once per request (`once`), so a bulk edit checks before it writes.
+ */
+export async function changes(
   ctx: DownloadContext,
   current: ListedRow,
   patch: SubscriptionPatch,
+  once: Once = onceEach(),
 ): Promise<Updateable<SubscriptionsTable>> {
-  if (patch.schedule !== undefined) {
-    checkSchedule(patch.schedule, ctx.limits.minCheckIntervalMinutes);
+  const { schedule, profileId } = patch;
+  if (schedule !== undefined) {
+    await once(`s:${JSON.stringify(schedule)}`, () => {
+      checkSchedule(schedule, ctx.limits.minCheckIntervalMinutes);
+    });
   }
-  if (patch.profileId !== undefined) await checkProfile(ctx, current.user_id, patch.profileId);
-  checkPush(patch.schedule, current, ctx.publicBaseUrl);
+  if (profileId !== undefined) {
+    await once(`p:${profileId}`, () => checkProfile(ctx, current.user_id, profileId));
+  }
+  checkPush(schedule, current, ctx.publicBaseUrl);
   return {
     ...(patch.feeds === undefined
       ? {}
@@ -190,7 +206,7 @@ async function changes(
     ...(patch.schedule === undefined ? {} : scheduleColumns(patch.schedule)),
     ...(patch.filters === undefined
       ? {}
-      : { ...(await filterColumns(ctx, patch.filters)), filters_changed_at: new Date() }),
+      : { ...(await filterColumns(ctx, patch.filters, once)), filters_changed_at: new Date() }),
     ...(patch.delayHours === undefined ? {} : { delay_hours: patch.delayHours }),
     ...(patch.retention === undefined
       ? {}
@@ -219,18 +235,34 @@ export async function updateSubscription(
 ): Promise<Subscription> {
   const current = await ownSubscription(ctx.db, userId, id);
   const set = await changes(ctx, current, patch);
-  await ctx.db.transaction().execute(async (tx) => {
-    if (patch.filters !== undefined) {
-      await tx
-        .updateTable("subscription_items")
-        .set({ outcome: "waiting", reason: "filters changed", due_at: null, backfill: true })
-        .where("subscription_id", "=", id)
-        .where("outcome", "=", "filtered")
-        .execute();
-    }
-    await tx.updateTable("subscriptions").set(set).where("id", "=", id).execute();
-  });
+  await ctx.db.transaction().execute((tx) => applyEdit(tx, userId, { id, patch, set }));
   return present(await ownSubscription(ctx.db, userId, id));
+}
+
+/**
+ * Writes one checked edit (`set`, from `changes`) inside the caller's transaction: new filters send
+ * what the old held back to `waiting` first. Gone meanwhile, it is not found, which rolls back.
+ */
+export async function applyEdit(
+  tx: Kysely<Database>,
+  userId: string,
+  edit: { id: string; patch: SubscriptionPatch; set: Updateable<SubscriptionsTable> },
+): Promise<void> {
+  if (edit.patch.filters !== undefined) {
+    await tx
+      .updateTable("subscription_items")
+      .set({ outcome: "waiting", reason: "filters changed", due_at: null, backfill: true })
+      .where("subscription_id", "=", edit.id)
+      .where("outcome", "=", "filtered")
+      .execute();
+  }
+  const res = await tx
+    .updateTable("subscriptions")
+    .set(edit.set)
+    .where("id", "=", edit.id)
+    .where("user_id", "=", userId)
+    .executeTakeFirst();
+  if (res.numUpdatedRows === 0n) throw new ApiError("not_found", "no such subscription");
 }
 
 /**
@@ -243,23 +275,51 @@ export async function deleteSubscription(
   id: string,
 ): Promise<void> {
   await ownSubscription(ctx.db, userId, id);
-  const cancelled = await ctx.db.transaction().execute(async (tx) => {
-    const rows = await tx
-      .updateTable("downloads")
-      .set({ state: "cancelled", finished_at: new Date() })
-      .where("subscription_id", "=", id)
-      .where("state", "=", "queued")
-      .where("dispatched_at", "is", null)
-      .returning(["id", "user_id"])
-      .execute();
-    await tx.deleteFrom("subscriptions").where("id", "=", id).execute();
-    return rows;
-  });
-  for (const d of cancelled) {
-    await publishDownloadEvent(ctx.db, {
-      kind: "state",
-      downloadId: d.id,
-      userId: d.user_id,
-    });
-  }
+  const cancelled = await ctx.db.transaction().execute((tx) => removeSubscription(tx, userId, id));
+  await publishCancelled(ctx.db, cancelled);
+}
+
+/** A download an unsubscribe cancelled, for its owner's live events. */
+export interface Cancelled {
+  id: string;
+  user_id: string;
+}
+
+/**
+ * Unsubscribes inside the caller's transaction: its downloads that have not started are cancelled
+ * first (the delete clears their `subscription_id`), then the row goes. Gone meanwhile, it is not
+ * found, which rolls back. Publish what it returns once committed (`publishCancelled`).
+ */
+export async function removeSubscription(
+  tx: Kysely<Database>,
+  userId: string,
+  id: string,
+): Promise<Cancelled[]> {
+  const rows = await tx
+    .updateTable("downloads")
+    .set({ state: "cancelled", finished_at: new Date() })
+    .where("subscription_id", "=", id)
+    .where("state", "=", "queued")
+    .where("dispatched_at", "is", null)
+    .returning(["id", "user_id"])
+    .execute();
+  const res = await tx
+    .deleteFrom("subscriptions")
+    .where("id", "=", id)
+    .where("user_id", "=", userId)
+    .executeTakeFirst();
+  if (res.numDeletedRows === 0n) throw new ApiError("not_found", "no such subscription");
+  return rows;
+}
+
+/** Tells each cancelled download's owner, once the unsubscribe committed. */
+export async function publishCancelled(
+  db: Kysely<Database>,
+  cancelled: readonly Cancelled[],
+): Promise<void> {
+  if (cancelled.length === 0) return;
+  await publishDownloadEvents(
+    db,
+    cancelled.map((d) => ({ kind: "state" as const, downloadId: d.id, userId: d.user_id })),
+  );
 }

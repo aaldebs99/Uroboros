@@ -13,6 +13,7 @@ import { ApiError } from "../api/errors.ts";
 import { currentPrincipal } from "../api/principal.ts";
 import type { DownloadContext } from "../downloads/dispatch.ts";
 import { need } from "../downloads/routes.ts";
+import { registerBulkSubscriptionRoutes } from "./bulkRoutes.ts";
 import { downloadItem } from "./itemDownload.ts";
 import { listItems } from "./items.ts";
 import { queueLatest } from "./queue.ts";
@@ -154,6 +155,7 @@ export function registerSubscriptionRoutes(
   app: OpenAPIHono,
   ctx: DownloadContext | undefined,
 ): void {
+  registerBulkSubscriptionRoutes(app, ctx);
   app.openapi(listRoute, async (c) => {
     return c.json(await listSubscriptions(need(ctx).db, currentPrincipal(c).userId), 200);
   });
