@@ -46,8 +46,46 @@ export function useSession(url: string | null, onGone?: (why: "ended" | "failed"
 
 /**
  * Stops a session; `keepalive` lets it out as the page goes away (a beacon can't carry the CSRF
- * header). Failures don't matter: an abandoned session stops itself within a minute.
+ * header). Failures don't matter: an abandoned session stops itself two minutes after its last
+ * ping, or once its viewer's next session waits on it (docs/transcoding.md).
  */
 export function stopSession(url: string): void {
   void deleteJson(url, { keepalive: true }).catch(() => undefined);
+}
+
+/** Where a tab keeps the URL of its watch page's live session (sessionStorage, the tab's own). */
+export const TAB_SESSION_KEY = "uroboros.playbackSession";
+
+/** The tab's watch page has this session live. */
+export function rememberSession(url: string): void {
+  try {
+    sessionStorage.setItem(TAB_SESSION_KEY, url);
+  } catch {
+    // Storage off (a private window): a session left behind waits out its alive window instead.
+  }
+}
+
+/** The page stopped `url` itself: nothing left behind (unless it already started another). */
+export function forgetSession(url: string): void {
+  try {
+    if (sessionStorage.getItem(TAB_SESSION_KEY) === url) sessionStorage.removeItem(TAB_SESSION_KEY);
+  } catch {
+    // As above.
+  }
+}
+
+/**
+ * Stops the session an earlier page of this tab left running: one still remembered when a watch
+ * page starts its own belongs to a page that went without stopping it (a reload, or iOS bringing
+ * the home-screen app back, where the keepalive DELETE is lost), and would hold a transcoder.
+ */
+export function stopOrphan(): void {
+  let url: string | null;
+  try {
+    url = sessionStorage.getItem(TAB_SESSION_KEY);
+    sessionStorage.removeItem(TAB_SESSION_KEY);
+  } catch {
+    return;
+  }
+  if (url !== null) stopSession(url);
 }

@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { TAB_SESSION_KEY } from "@/api/playback";
 import { fakeApi } from "@/test/fakeApi";
 import { renderWithQuery } from "@/test/render";
 
@@ -73,6 +74,7 @@ const props = {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  sessionStorage.clear();
 });
 
 // The player is a lazy chunk: loaded here, a test's wait covers rendering it, not loading it.
@@ -241,5 +243,46 @@ describe("SessionPlayer", () => {
       expect(calls.filter((c) => c.method === "POST")).toHaveLength(3);
     });
     expect(await screen.findByTestId("player")).toBeInTheDocument();
+  });
+});
+
+describe("SessionPlayer in a tab that reloads", () => {
+  const OLD = `${base}/sessions/0190a3f2-7c1e-7000-8000-0000000000aa`;
+  const routes = () => ({
+    [`POST ${base}`]: () => Response.json(session(), { status: 201 }),
+    [`GET ${url}`]: () => Response.json(session()),
+    [`DELETE ${url}`]: () => new Response(null, { status: 204 }),
+    [`DELETE ${OLD}`]: () => new Response(null, { status: 204 }),
+  });
+
+  it("stops the session its tab's last page left running, before starting its own", async () => {
+    // The page before (a reload, or iOS bringing the app back) went without stopping it.
+    sessionStorage.setItem(TAB_SESSION_KEY, OLD);
+    const calls = fakeApi(routes());
+    renderWithQuery(<SessionPlayer {...props} />);
+    await screen.findByTestId("player");
+    const stop = calls.findIndex((c) => c.method === "DELETE" && c.path === OLD);
+    expect(stop).toBeGreaterThanOrEqual(0);
+    expect(stop).toBeLessThan(calls.findIndex((c) => c.method === "POST"));
+    expect(sessionStorage.getItem(TAB_SESSION_KEY)).toBe(url);
+  });
+
+  it("leaves nothing behind once it stops its own session, so the next page stops nothing", async () => {
+    const calls = fakeApi(routes());
+    const first = renderWithQuery(<SessionPlayer {...props} />);
+    await screen.findByTestId("player");
+    expect(sessionStorage.getItem(TAB_SESSION_KEY)).toBe(url);
+    first.unmount();
+    expect(sessionStorage.getItem(TAB_SESSION_KEY)).toBeNull();
+    renderWithQuery(<SessionPlayer {...props} />);
+    await screen.findByTestId("player");
+    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
+  });
+
+  it("stops nothing when its tab left nothing running", async () => {
+    const calls = fakeApi(routes());
+    renderWithQuery(<SessionPlayer {...props} />);
+    await screen.findByTestId("player");
+    expect(calls.filter((c) => c.method === "DELETE")).toEqual([]);
   });
 });

@@ -4,6 +4,7 @@ import { ApiError } from "../api/errors.ts";
 import type { PlaybackSessionsTable } from "../db/playbackSchema.ts";
 import type { Database } from "../db/schema.ts";
 import type { Viewer } from "../sharing/access.ts";
+import { ALIVE_MS } from "./bus.ts";
 import { type SessionPlan, planSession, type RenditionFacts } from "./sessionPlan.ts";
 import { keyframeBoundaries, uniformBoundaries } from "./timeline.ts";
 
@@ -150,6 +151,48 @@ export async function stopSession(db: Kysely<Database>, sid: string): Promise<bo
     .where("state", "in", LIVE)
     .executeTakeFirst();
   return r.numUpdatedRows > 0n;
+}
+
+/**
+ * A session nobody has asked for this long has a page that went away. A background tab's timers may
+ * be slowed to one a minute (bus.ts's ALIVE_MS), so its 20 s ping comes about every 60 s: this is one
+ * such minute missed, and some, so an open tab, hidden or not, keeps its session.
+ */
+export const QUIET_MS = 75_000;
+
+/**
+ * Stops the person's other live sessions whose page went away without saying so (nobody asked for
+ * them in QUIET_MS: an iPhone reloading the app, a tab the browser froze), so that `except`, which
+ * waits for a transcoder, doesn't wait out their alive window. One younger than that is left alone,
+ * even before its first ask. Returns the ids stopped.
+ */
+export async function stopQuietSessions(
+  db: Kysely<Database>,
+  userId: string,
+  except: string,
+): Promise<string[]> {
+  const askedSince = sql<Date>`now() + make_interval(secs => ${(ALIVE_MS - QUIET_MS) / 1000})`;
+  const rows = await db
+    .updateTable("playback_sessions")
+    .set({ state: "stopped", stopped_at: new Date() })
+    .where("user_id", "=", userId)
+    .where("id", "<>", except)
+    .where("state", "in", LIVE)
+    .where("created_at", "<", sql<Date>`now() - make_interval(secs => ${QUIET_MS / 1000})`)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom("playback_live as l")
+            .select("l.session_id")
+            .whereRef("l.session_id", "=", "playback_sessions.id")
+            .where("l.alive_until", ">", askedSince),
+        ),
+      ),
+    )
+    .returning("id")
+    .execute();
+  return rows.map((r) => r.id);
 }
 
 export const planOf = (row: SessionRow) => row.plan as StoredPlan;

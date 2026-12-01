@@ -84,7 +84,12 @@ the stored rendition (`src/transcode/sessionPlan.ts`):
 
 Each session is one viewer's (`playback_sessions`): a signed-in person, or a public link's code. A
 person's sessions on other tabs or devices play on; the page stops its own when it switches
-quality or leaves. A link plays on at most 3 screens at once (429 beyond), since nobody is signed
+quality or leaves. One nobody has asked for in 75 s (its page went without saying so: an iPhone
+reloading the home-screen app, a tab the browser froze) gives way to the person's new session
+while that one waits for a transcoder, so it doesn't wait out the 2 minutes below. 75 s is a
+background tab's slowed ping (about once a minute) missed, and some, so an open tab, hidden or
+not, keeps its session; a public link's sessions never give way, since its viewers are many
+people. A link plays on at most 3 screens at once (429 beyond), since nobody is signed
 in to tell its viewers apart. Every request checks that
 the viewer may still see the entry (`visibleEntry`), so a share or link that ends ends its sessions
 at once; turning a link off also deletes them.
@@ -112,7 +117,9 @@ The page keeps a session alive by pinging it every 20 s, in a background tab too
 was stopped, lost or failed, or a player that fails, starts a new session at the current position
 by itself (at most once every 30 s; the page asks after that). A session handed to another replica
 keeps the player playing while it moves. Leaving the page stops its session (a `keepalive` fetch
-on `pagehide`, best effort: a session nobody asks for stops by itself).
+on `pagehide`, best effort: a session nobody asks for stops by itself). The tab remembers its live
+session in `sessionStorage`, so when a page went without stopping it (a reload whose DELETE was
+lost), the next page of that tab stops it before starting its own.
 
 ## How a segment gets made
 
@@ -150,8 +157,8 @@ The runner (`src/worker/session.ts`, `sessionLoop.ts`):
    reads on once the player is within 10.
 5. **Skips work already done.** A run that reaches 5 segments already stored in a row jumps past
    them. Once the end is made, the runner idles until a segment no run made is asked for.
-6. **Ends** when the viewer goes (no request or ping for 2 minutes), when the session is stopped, or
-   when it fails. On the way out it records how it ended, tells waiting requests, and deletes the
+6. **Ends** when the viewer goes (no request or ping for 2 minutes, or 75 s once the same person's
+   new session waits on it), when the session is stopped, or when it fails. On the way out it records how it ended, tells waiting requests, and deletes the
    session's folder and keys. A replica shutting down puts the session back in the queue without
    spending an attempt.
 
