@@ -1,0 +1,90 @@
+import type { ReactNode } from "react";
+
+import type { BulkMarks } from "@/lib/bulkForm";
+
+import { Button } from "./button";
+
+/**
+ * A setting's state in a bulk edit (docs/automation.md#editing-several-at-once; the design system's
+ * "Mixed and Will change"): "Mixed" while the picked items differ on it and it is untouched, then
+ * "Will change" with Reset once changed. Nothing in a one-item form (`marks` undefined).
+ */
+export function BulkMark<U extends string>({
+  marks,
+  unit,
+  label,
+}: {
+  marks: BulkMarks<U> | undefined;
+  unit: U;
+  /** The setting's name, for Reset's screen-reader name. */
+  label: string;
+}) {
+  if (marks === undefined) return null;
+  if (marks.dirty(unit)) {
+    return (
+      <span className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="rounded-full border border-primary/45 px-2 py-0.5 font-medium text-primary">
+          Will change
+        </span>
+        <Button
+          type="button"
+          variant="quiet"
+          size="compact"
+          className="h-7 px-2 max-md:h-11"
+          onClick={() => {
+            marks.reset(unit);
+          }}
+        >
+          Reset<span className="sr-only"> {label}</span>
+        </Button>
+      </span>
+    );
+  }
+  if (marks.mixed(unit)) {
+    return (
+      <span className="text-xs text-muted-foreground">
+        Mixed<span className="sr-only">: {label} differs between them</span>
+      </span>
+    );
+  }
+  return null;
+}
+
+/** A control with its bulk mark under it; the control alone in a one-item form. */
+export function BulkSetting<U extends string>({
+  marks,
+  unit,
+  label,
+  children,
+}: {
+  marks: BulkMarks<U> | undefined;
+  unit: U;
+  label: string;
+  children: ReactNode;
+}) {
+  if (marks === undefined) return <>{children}</>;
+  return (
+    <div className="grid gap-1">
+      {children}
+      <BulkMark marks={marks} unit={unit} label={label} />
+    </div>
+  );
+}
+
+/** A select's "Mixed" choice, shown while the picked items differ on it. */
+export function MixedOption({ show }: { show: boolean }) {
+  return show ? (
+    <option value="" disabled>
+      Mixed
+    </option>
+  ) : null;
+}
+
+/** A text field's value: empty with "Mixed" in it while the picked items differ on it. */
+export function mixedText<U extends string>(
+  marks: BulkMarks<U> | undefined,
+  unit: U,
+  value: string,
+): { value: string; placeholder?: string } {
+  return marks?.mixed(unit) === true ? { value: "", placeholder: "Mixed" } : { value };
+}
