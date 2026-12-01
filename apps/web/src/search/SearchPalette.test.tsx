@@ -1,9 +1,4 @@
-import type {
-  DownloadRequest,
-  LibraryEntry,
-  LibraryPageEntry,
-  PreviewEntry,
-} from "@uroboros/contract";
+import type { DownloadRequest, LibraryPageEntry, PreviewEntry } from "@uroboros/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -18,7 +13,8 @@ const REQUEST = "0190a3f2-7c1e-7000-8000-0000000000b1";
 const VIEW = "0190a3f2-7c1e-7000-8000-0000000000d1";
 const BUNNY = "https://youtu.be/aqz-KE-bpKQ";
 
-const entry = (n: number, title: string): LibraryEntry => ({
+/** A library page's entry. */
+const entry = (n: number, title: string): LibraryPageEntry => ({
   id: `0190a3f2-7c1e-7000-8000-${String(n).padStart(12, "0")}`,
   mediaId: `0190a3f2-7c1e-7000-9000-${String(n).padStart(12, "0")}`,
   title,
@@ -38,6 +34,8 @@ const entry = (n: number, title: string): LibraryEntry => ({
   kept: false,
   subscription: null,
   channelKey: null,
+  webpageUrl: null,
+  sponsorSegmentsRefetchable: false,
 });
 
 const result = (id: string, title: string): PreviewEntry => ({
@@ -73,7 +71,7 @@ const page = (entries: LibraryPageEntry[]) => Response.json({ entries, nextCurso
 
 /** The library answers words with `byWords` and links with `byLink`; the page's own list is empty. */
 function setup(
-  library: { byWords?: LibraryPageEntry[]; byLink?: LibraryEntry[] } = {},
+  library: { byWords?: LibraryPageEntry[]; byLink?: LibraryPageEntry[] } = {},
   routes: Record<string, Handler> = {},
 ) {
   const calls = fakeApi({

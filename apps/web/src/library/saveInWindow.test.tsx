@@ -252,7 +252,7 @@ describe("Save in the installed iPhone app", () => {
           entry={itemFixture}
           onRemove={nothing}
           onSaveToPlaylist={nothing}
-          onToggleWatched={nothing}
+          onEdit={nothing}
         />
       </ul>,
     );

@@ -7,10 +7,10 @@ import {
 } from "@uroboros/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
-import { type SyntheticEvent, useState } from "react";
+import { type SyntheticEvent, useEffect, useState } from "react";
 
 import { errorText } from "@/api/client";
-import { editDetails, itemKey, replaceThumbnail } from "@/api/library";
+import { editDetails, itemKey, replaceThumbnail, useItem } from "@/api/library";
 import { ThumbnailPicker } from "@/components/ThumbnailPicker";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,17 +27,39 @@ import { notify } from "@/components/ui/sonner";
 import { OwnDetailsForm } from "./OwnDetailsForm";
 
 /**
+ * "Edit details" from a library tile's ⋮ (docs/library.md): the dialog opens at once and fills in
+ * once the entry's item (its description, and the site's details under the person's own) is
+ * loaded; a failed load says why and closes.
+ */
+export function EditEntryDetails({
+  entryId,
+  onOpenChange,
+}: {
+  entryId: string;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const item = useItem(entryId);
+  const failed = item.isError ? item.error : null;
+  useEffect(() => {
+    if (failed === null) return;
+    notify.error(errorText(failed));
+    onOpenChange(false);
+  }, [failed, onOpenChange]);
+  return <EditDetailsDialog item={item.data} open={failed === null} onOpenChange={onOpenChange} />;
+}
+
+/**
  * "Edit details" on a video's page: on an upload, its uploader changes the title, description,
  * creator and thumbnail for everyone who holds it (docs/uploads.md); on any other video of theirs,
  * a person gives it a title, description and channel of their own (`OwnDetailsForm`,
- * docs/library.md#your-own-details).
+ * docs/library.md#your-own-details). Until `item` is there, a spinner stands in for the form.
  */
 export function EditDetailsDialog({
   item,
   open,
   onOpenChange,
 }: {
-  item: LibraryItem;
+  item: LibraryItem | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -49,7 +71,18 @@ export function EditDetailsDialog({
       {/* A phone's screen is shorter than the form: the dialog scrolls inside it. */}
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogTitle>Edit details</DialogTitle>
-        {item.editable ? (
+        {item === undefined ? (
+          <>
+            <DialogDescription className="sr-only">
+              Loading this video&apos;s details.
+            </DialogDescription>
+            <LoaderCircle
+              role="status"
+              aria-label="Loading"
+              className="mx-auto my-6 size-6 animate-spin text-muted-foreground"
+            />
+          </>
+        ) : item.editable ? (
           <>
             <DialogDescription className="sr-only">
               Change this video&apos;s title, description, creator and thumbnail.

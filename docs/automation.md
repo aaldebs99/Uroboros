@@ -308,8 +308,8 @@ brought, in that person's library:
 - **Remove watched after D days**, counted from `watch_progress.watched_at`, the moment the video
   first counted as watched (unwatching clears it).
 
-An entry marked **Keep** (`PUT /api/library/{id}/kept`; in the item page's ⋮ menu on an entry from
-a subscription that has retention) neither counts toward N nor goes, and neither does one in one of its owner's
+An entry marked **Keep** (`PUT /api/library/{id}/kept`; in the ⋮ menu of the item page and of its
+library tile, on an entry from a subscription that has retention) neither counts toward N nor goes, and neither does one in one of its owner's
 playlists or shared on its own ([sharing.md](sharing.md)); one reached only through a shared
 YouTube playlist still counts. Removing means deleting the library entry (its
 tags go with it); the video stays in the seen set, so it is not downloaded again, and its file is
