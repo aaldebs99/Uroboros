@@ -141,6 +141,11 @@ export function LiveOutcome({ check, onBack, onDone }: OutcomeProps) {
               type="button"
               disabled={blankName || save.isPending || watch.isPending}
               onClick={() => {
+                // Saved already, its watch refused (at the limit, say): watch alone this time.
+                if (save.isSuccess) {
+                  watch.mutate();
+                  return;
+                }
                 save.mutate(
                   { choices, quiet: true },
                   {

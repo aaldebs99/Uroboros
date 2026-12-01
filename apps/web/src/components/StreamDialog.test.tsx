@@ -217,6 +217,36 @@ describe("StreamDialog", () => {
     });
   });
 
+  it("watches without saving again when Save and watch is tried again after a failed watch", async () => {
+    let watches = 0;
+    const { calls, router } = setup(
+      { outcome: "live", channel: CHANNEL },
+      {
+        [`POST /api/stream-checks/${CHECK_ID}/watch`]: () =>
+          ++watches === 1
+            ? Response.json(
+                { code: "too_many_requests", message: "you can watch 3 streams at once" },
+                { status: 429 },
+              )
+            : Response.json(streamView({ id: VIEW }), { status: 201 }),
+      },
+    );
+    const dialog = await paste();
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Save and watch" }));
+    expect(
+      await within(dialog).findByText(
+        "You're already watching 3 streams: close one to start another.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save and watch" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/stream/${VIEW}`);
+    });
+    const posted = (path: string) => calls.filter((c) => c.method === "POST" && c.path === path);
+    expect(posted("/api/stream-channels")).toHaveLength(1);
+    expect(posted(`/api/stream-checks/${CHECK_ID}/watch`)).toHaveLength(2);
+  });
+
   it("says so at the limit of streams at once", async () => {
     setup(
       { outcome: "live", channel: CHANNEL },
