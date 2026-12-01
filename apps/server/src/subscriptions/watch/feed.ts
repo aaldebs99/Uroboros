@@ -1,0 +1,90 @@
+import type { FeedJson } from "../../db/schema.ts";
+import { readCapped } from "../../shared/readCapped.ts";
+import { type AtomEntry, parseAtom } from "./atom.ts";
+
+/**
+ * YouTube's public feed of a subscription's videos (docs/automation.md#watching-for-new-videos): a
+ * plain request, with no key or login, answering the 15 newest. Google caches it for 15 minutes,
+ * so a look more often would see the same.
+ */
+
+const FEED = "https://www.youtube.com/feeds/videos.xml";
+const FEED_HOST = "www.youtube.com";
+const MAX_BYTES = 1024 * 1024;
+const FETCH_MS = 10_000;
+
+const CHANNEL_ID = /^UC[\w-]{22}$/;
+const PLAYLIST_ID = /^(PL|UU|OL|FL)[\w-]{10,}$/;
+
+/**
+ * The uploads playlist YouTube keeps for each channel tab: the channel's id after `UC`, behind
+ * `UULF` (videos without Shorts), `UUSH` (Shorts) or `UULV` (live streams).
+ */
+const TAB_PLAYLISTS: Record<string, string> = { videos: "UULF", shorts: "UUSH", streams: "UULV" };
+
+/** What `feedUrls` needs of a subscription. */
+export interface Watchable {
+  kind: "channel" | "playlist";
+  source_id: string;
+  feeds: FeedJson[];
+}
+
+/** The tab a channel feed lists, from its URL's last path segment. */
+function tabOf(url: string): string | null {
+  try {
+    return new URL(url).pathname.split("/").filter(Boolean).at(-1)?.toLowerCase() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The feeds to look at for a YouTube subscription: a playlist's own, or each followed channel tab's
+ * uploads playlist. A tab with no such playlist (Podcasts, Releases) has none: its schedule covers
+ * it.
+ */
+export function feedUrls(sub: Watchable): string[] {
+  if (sub.kind === "playlist") {
+    return PLAYLIST_ID.test(sub.source_id) ? [`${FEED}?playlist_id=${sub.source_id}`] : [];
+  }
+  if (!CHANNEL_ID.test(sub.source_id)) return [];
+  const urls: string[] = [];
+  for (const feed of sub.feeds) {
+    const prefix = TAB_PLAYLISTS[tabOf(feed.url) ?? ""];
+    if (prefix !== undefined) urls.push(`${FEED}?playlist_id=${prefix}${sub.source_id.slice(2)}`);
+  }
+  return urls;
+}
+
+/** `fetch`, or a stand-in for it in tests. */
+export type FetchFeed = (url: string, init: RequestInit) => Promise<Response>;
+
+/** The feed answered with a status that says to come back later (429, or a server error). */
+export class FeedUnavailable extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`YouTube's feed answered ${String(status)}`);
+    this.status = status;
+  }
+}
+
+/**
+ * The videos in the feed at `url`, which must be YouTube's over https; none for a feed that doesn't
+ * exist (404: a channel without Shorts has no Shorts playlist). It follows no redirect, gives up
+ * after 10 s and reads at most 1 MiB. Throws `FeedUnavailable` for a 429 or 5xx, and as the fetch
+ * does (the network).
+ */
+export async function fetchFeed(url: string, fetchImpl: FetchFeed = fetch): Promise<AtomEntry[]> {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" || parsed.hostname !== FEED_HOST) {
+    throw new Error(`not YouTube's feed: ${url}`);
+  }
+  const res = await fetchImpl(url, { redirect: "error", signal: AbortSignal.timeout(FETCH_MS) });
+  if (res.status !== 200 || res.body === null) {
+    await res.body?.cancel();
+    if (res.status === 429 || res.status >= 500) throw new FeedUnavailable(res.status);
+    return [];
+  }
+  const bytes = await readCapped(res.body, MAX_BYTES);
+  return bytes === null ? [] : parseAtom(bytes.toString("utf8")).entries;
+}

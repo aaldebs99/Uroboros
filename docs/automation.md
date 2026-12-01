@@ -82,6 +82,29 @@ start per two seconds. A check (`src/subscriptions/check.ts`):
    `primedAt` in SQL on the row's own feeds, so a tab added or removed while the check ran stays as
    edited. A check cut by shutdown records nothing and frees its lease; the schedule runs it again.
 
+### Watching for new videos
+
+Between its scheduled checks, a subscription to a YouTube channel or playlist watches for new
+videos, so one turns up within minutes rather than at the next check
+(`src/subscriptions/watch/`). Watching only ever queues an ordinary check (`check|<id>`, folded
+into one already waiting or running), and only for a video worth one: published since the
+subscription's last check and not in what it has seen. A video its listing never shows (members
+only, say) stops counting once a check has run after it came out. The schedule keeps running full
+checks, which catch whatever watching misses, so it can be relaxed (every day, say). Watching skips a
+subscription that is paused, on a Manual schedule (nothing runs on its own), not checked yet (its
+first check is queued already), held by a running check, or whose owner is disabled.
+
+**The feed.** YouTube publishes a public Atom feed of each channel's and playlist's 15 newest
+videos: a plain request, with no key or login. Every minute the leader claims up to 30 watched
+subscriptions whose feed it last looked at over 15 minutes ago (Google caches the feed as long),
+moving their `feed_looked_at` on first, and looks at each one's feeds, three at a time. A playlist
+has its own feed (`feeds/videos.xml?playlist_id=<id>`); a channel tab has the uploads playlist
+YouTube keeps for it, the channel id after its `UC` behind `UULF` (Videos, without Shorts), `UUSH`
+(Shorts) or `UULV` (Live). A tab with none (Podcasts, Releases) is left to the schedule. The request
+goes to `www.youtube.com` over https only, follows no redirect, gives up after 10 s and reads at
+most 1 MiB; a feed that doesn't exist (404: no Shorts) is empty. A 429 stops feed looks for 30
+minutes; any other failure is logged and that subscription waits its 15 minutes like the rest.
+
 ### Filters, in order
 
 - A private entry is filtered as unavailable; an upcoming or live-now one waits ("upcoming", "live
