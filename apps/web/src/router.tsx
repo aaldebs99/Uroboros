@@ -16,6 +16,7 @@ import {
   SettingsPage,
   SettingsProfilesPage,
   SettingsSponsorBlockPage,
+  SettingsTwitchAdsPage,
   SettingsTokensPage,
 } from "./routes";
 import {
@@ -133,6 +134,11 @@ const routeTree = rootRoute.addChildren([
     getParentRoute: () => rootRoute,
     path: "/settings/sponsorblock",
     component: SettingsSponsorBlockPage,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/settings/twitch-ads",
+    component: SettingsTwitchAdsPage,
   }),
   createRoute({
     getParentRoute: () => rootRoute,

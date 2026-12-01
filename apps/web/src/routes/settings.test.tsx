@@ -68,6 +68,15 @@ describe("Settings", () => {
     expect(router.state.location.pathname).toBe("/settings/sponsorblock");
   });
 
+  it("has a Twitch ads view at its own address", async () => {
+    const router = renderAt("/settings");
+    const tabs = await screen.findByRole("navigation", { name: "Settings views" });
+    await userEvent.click(within(tabs).getByRole("link", { name: "Twitch ads" }));
+    expect(await screen.findByRole("heading", { name: "Twitch ads" })).toBeInTheDocument();
+    expect(await screen.findByRole("switch", { name: "Skip Twitch ads" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/settings/twitch-ads");
+  });
+
   it("opens on Notifications, and the Logins tab has its own address", async () => {
     const router = renderAt("/settings");
     const tabs = await screen.findByRole("navigation", { name: "Settings views" });
@@ -93,7 +102,15 @@ describe("Settings", () => {
       within(tabs)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Notifications", "Logins", "Profiles", "SponsorBlock", "Groups", "Tokens"]);
+    ).toEqual([
+      "Notifications",
+      "Logins",
+      "Profiles",
+      "SponsorBlock",
+      "Twitch ads",
+      "Groups",
+      "Tokens",
+    ]);
     await userEvent.click(within(tabs).getByRole("link", { name: "Tokens" }));
     expect(await screen.findByRole("heading", { name: "API tokens" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/settings/tokens");

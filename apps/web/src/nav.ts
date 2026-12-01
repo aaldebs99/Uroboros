@@ -84,6 +84,7 @@ export const SETTINGS_VIEWS = [
   { to: "/settings/logins", label: "Logins" },
   { to: "/settings/profiles", label: "Profiles" },
   { to: "/settings/sponsorblock", label: "SponsorBlock" },
+  { to: "/settings/twitch-ads", label: "Twitch ads" },
   { to: "/settings/groups", label: "Groups" },
   { to: "/settings/tokens", label: "Tokens" },
 ] as const;

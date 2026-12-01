@@ -92,6 +92,7 @@ describe("app shell", () => {
       "Logins",
       "Profiles",
       "SponsorBlock",
+      "Twitch ads",
       "Groups",
       "Tokens",
     ]);
