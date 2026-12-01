@@ -25,9 +25,10 @@ export function SelectableRow({
   className?: string;
   children: ReactNode;
 }) {
-  if (select === undefined) return <li className={className}>{children}</li>;
+  // `min-w-0`: in a grid list, a row's truncated text mustn't set the list's width.
+  if (select === undefined) return <li className={cn("min-w-0", className)}>{children}</li>;
   return (
-    <li>
+    <li className="min-w-0">
       <label
         className={cn(className, "cursor-pointer", select.checked && "bg-accent hover:bg-accent")}
       >

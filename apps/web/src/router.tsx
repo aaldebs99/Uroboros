@@ -34,7 +34,7 @@ import { StreamRoute } from "./routes/stream";
 import { WatchChannelRoute } from "./routes/streams";
 import { StreamChannelsPage } from "./streamChannels/StreamChannelsPage";
 import { RootLayout } from "./routes/root";
-import { NewSubscriptionRoute, SubscriptionRoute } from "./routes/subscriptions";
+import { BulkEditRoute, NewSubscriptionRoute, SubscriptionRoute } from "./routes/subscriptions";
 import { SubscriptionsPage } from "./subscriptions/SubscriptionsPage";
 import { PublicRoute } from "./routes/public";
 import { SharedClipRoute, SharedPlaylistRoute } from "./routes/shared";
@@ -85,6 +85,11 @@ const routeTree = rootRoute.addChildren([
     getParentRoute: () => rootRoute,
     path: "/subscriptions/new",
     component: NewSubscriptionRoute,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/subscriptions/edit",
+    component: BulkEditRoute,
   }),
   createRoute({
     getParentRoute: () => rootRoute,

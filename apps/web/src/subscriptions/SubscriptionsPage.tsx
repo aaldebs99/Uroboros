@@ -15,10 +15,13 @@ import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { SelectionBar } from "@/components/ui/selection-bar";
 import { notify } from "@/components/ui/sonner";
+import { useSelection } from "@/lib/useSelection";
 
 import { AddSubscriptionDialog } from "./AddSubscriptionDialog";
 import { SubscriptionRow, type RowActions } from "./SubscriptionRow";
+import { useBulkActions } from "./useBulkActions";
 
 /** After Check now, when to look for the check having started. */
 const RECHECK_AFTER_MS = 2500;
@@ -65,12 +68,18 @@ export function useSubscriptionActions(): RowActions & { dialog: ReactNode } {
   };
 }
 
-/** Subscriptions: the channels and playlists the person follows, and how each is doing. */
+/**
+ * Subscriptions: the channels and playlists the person follows, and how each is doing. With two or
+ * more, Select picks some to edit, check, pause, resume or unsubscribe from at once
+ * (docs/automation.md#editing-several-at-once).
+ */
 export function SubscriptionsPage() {
   const subs = useSubscriptions();
   const actions = useSubscriptionActions();
   const [adding, setAdding] = useState(false);
   const list = subs.data ?? [];
+  const selection = useSelection(list.map((s) => s.id));
+  const bulk = useBulkActions(selection, list);
   const add = (
     <Button
       onClick={() => {
@@ -93,13 +102,37 @@ export function SubscriptionsPage() {
           Follow a channel or playlist and its new videos download by themselves.
         </EmptyState>
       ) : (
-        <ul className="grid gap-1" aria-label="Subscriptions">
-          {list.map((sub) => (
-            <SubscriptionRow key={sub.id} sub={sub} actions={actions} />
-          ))}
-        </ul>
+        <div className="grid min-w-0 gap-2">
+          {list.length > 1 ? (
+            <SelectionBar
+              selection={selection}
+              noun={["subscription", "subscriptions"]}
+              actions={bulk.actions}
+            />
+          ) : null}
+          <ul className="grid min-w-0 gap-1" aria-label="Subscriptions">
+            {list.map((sub) => (
+              <SubscriptionRow
+                key={sub.id}
+                sub={sub}
+                actions={actions}
+                select={
+                  selection.active
+                    ? {
+                        checked: selection.has(sub.id),
+                        onChange: (on) => {
+                          selection.toggle(sub.id, on);
+                        },
+                      }
+                    : undefined
+                }
+              />
+            ))}
+          </ul>
+        </div>
       )}
       {actions.dialog}
+      {bulk.dialog}
       <AddSubscriptionDialog open={adding} onOpenChange={setAdding} />
     </section>
   );

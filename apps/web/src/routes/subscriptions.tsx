@@ -1,5 +1,6 @@
 import { getRouteApi, useRouterState } from "@tanstack/react-router";
 
+import { BulkEditPage } from "@/subscriptions/BulkEditPage";
 import { NewSubscriptionFrame, NewSubscriptionPage } from "@/subscriptions/NewSubscriptionPage";
 import { SubscriptionPage } from "@/subscriptions/SubscriptionPage";
 
@@ -28,4 +29,11 @@ export function NewSubscriptionRoute() {
   ) : (
     <NewSubscriptionPage requestId={requestId} />
   );
+}
+
+/** `/subscriptions/edit?ids=<id>,<id>`: the subscriptions picked in the list, edited together. */
+export function BulkEditRoute() {
+  const searchStr = useRouterState({ select: (s) => s.location.searchStr });
+  const ids = (new URLSearchParams(searchStr).get("ids") ?? "").split(",").filter(Boolean);
+  return <BulkEditPage ids={ids} />;
 }

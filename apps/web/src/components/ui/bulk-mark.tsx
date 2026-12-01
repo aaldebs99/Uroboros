@@ -13,11 +13,14 @@ export function BulkMark<U extends string>({
   marks,
   unit,
   label,
+  showsMixed = false,
 }: {
   marks: BulkMarks<U> | undefined;
   unit: U;
   /** The setting's name, for Reset's screen-reader name. */
   label: string;
+  /** The control says "Mixed" itself (a placeholder, a select's choice): the note is spoken only. */
+  showsMixed?: boolean;
 }) {
   if (marks === undefined) return null;
   if (marks.dirty(unit)) {
@@ -35,14 +38,14 @@ export function BulkMark<U extends string>({
             marks.reset(unit);
           }}
         >
-          Reset<span className="sr-only"> {label}</span>
+          Reset <span className="sr-only">{label}</span>
         </Button>
       </span>
     );
   }
   if (marks.mixed(unit)) {
     return (
-      <span className="text-xs text-muted-foreground">
+      <span className={showsMixed ? "sr-only" : "text-xs text-muted-foreground"}>
         Mixed<span className="sr-only">: {label} differs between them</span>
       </span>
     );
@@ -55,18 +58,22 @@ export function BulkSetting<U extends string>({
   marks,
   unit,
   label,
+  showsMixed = false,
   children,
 }: {
   marks: BulkMarks<U> | undefined;
   unit: U;
   label: string;
+  /** The control says "Mixed" itself (`BulkMark`). */
+  showsMixed?: boolean;
   children: ReactNode;
 }) {
   if (marks === undefined) return <>{children}</>;
+  // Top-aligned, so a mark under one field of a row doesn't push its neighbour's help down.
   return (
-    <div className="grid gap-1">
+    <div className="grid content-start gap-1">
       {children}
-      <BulkMark marks={marks} unit={unit} label={label} />
+      <BulkMark marks={marks} unit={unit} label={label} showsMixed={showsMixed} />
     </div>
   );
 }

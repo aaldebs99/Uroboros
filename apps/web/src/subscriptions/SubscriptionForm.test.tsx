@@ -328,4 +328,13 @@ describe("SubscriptionForm", () => {
       await screen.findByText(/push off \(no public URL\), backup every day/),
     ).toBeInTheDocument();
   });
+
+  it("edits one subscription with no Mixed or Will change, the bulk edit's alone", async () => {
+    newApi("channel");
+    await renderInRouter(<SubscriptionPage subscriptionId={SUB_ID} />);
+    await userEvent.type(await screen.findByLabelText("Title must match"), "dragon");
+    expect(screen.queryByText("Mixed")).not.toBeInTheDocument();
+    expect(screen.queryByText("Will change")).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Tabs" })).toBeInTheDocument();
+  });
 });

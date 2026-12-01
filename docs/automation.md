@@ -26,7 +26,8 @@ URL and through `/videos` is the same source.
 `POST /api/subscriptions` takes the request id, the tabs to follow, a format profile, a check
 schedule, filters, a wait, what to do with the videos already there, retention, whether to notify
 and whether to download what it finds by itself. Each person follows a source once (a second is 409). `PATCH` edits everything but the
-backfill choice; `DELETE` unsubscribes (below); `POST /{id}/check` checks now; `GET /{id}/items`
+backfill choice; `DELETE` unsubscribes (below); `POST /{id}/check` checks now; several are edited,
+checked or unsubscribed from at once through `/bulk/…` ([below](#editing-several-at-once)); `GET /{id}/items`
 pages through what the subscription saw, newest first. Everything is the caller's own: another
 person's subscription is 404, admins included.
 
@@ -327,6 +328,32 @@ a cost in quality, and the file then keeps no segments (above). `--remove-chapte
 
 Deleting a subscription removes its schedule and its seen set, cancels its downloads that have not
 been dispatched yet, and leaves its library entries in the library as ordinary entries.
+
+## Editing several at once
+
+Subscriptions' **Select** (with two or more) picks some for one action on them all: Edit, Check
+now, Pause, Resume or Unsubscribe. Each goes through a bulk route that is all or nothing: every
+subscription is checked first (its schedule, profile and patterns, each distinct one once), then
+all are written in one transaction, so one refused item refuses the request and nothing changes.
+At most 100 go in one request (`BULK_MAX`); an id that is no subscription of the caller's is 404.
+
+- `POST /api/subscriptions/bulk/edit` takes each subscription's own patch (`{ items: [{ id, patch
+  }] }`, the `PATCH` body). A refusal names the subscription it is about ("Blender: not a valid
+  pattern: …"). Pause and Resume send `{ enabled }` to those it would change.
+- `POST /api/subscriptions/bulk/delete` (`{ ids }`) unsubscribes from each, as `DELETE` does.
+- `POST /api/subscriptions/bulk/check` (`{ ids }`) asks each for a full check now, as Check now
+  does; a paused one refuses the request (409), so the web sends only the running ones.
+
+Edit opens `/subscriptions/edit?ids=…`, the settings form over them all as they were when it
+opened: a setting they share shows its value, one they differ on says **Mixed**, and changing one
+marks it **Will change** with Reset. Saving sends each subscription its own patch built the way
+its own form would, from its own values with only the changed settings laid over
+(`src/subscriptions/bulkSettings.ts`), so changing "Exclude live streams" keeps each one's title
+patterns, and a setting already as asked sends nothing. The schedule is one setting; Exclude
+Shorts is a playlist's alone; the tabs followed stay each subscription's own. A shortest length
+above a subscription's own longest is refused before saving, naming it. The pieces are generic
+(`lib/useSelection.ts`, `lib/bulkForm.ts`, `components/ui/selection-bar.tsx`, `bulk-mark.tsx`,
+the server's `src/shared/bulk.ts` and the contract's `bulk.ts`), for other lists to use.
 
 ## Notifications
 
