@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -97,6 +97,23 @@ describe("StreamChannelsPage", () => {
     const thumbnail = tile.querySelector('a[aria-hidden="true"]');
     expect(thumbnail).toHaveAttribute("href", `/streams/${live.id}/watch`);
     expect(thumbnail).toHaveAttribute("tabindex", "-1");
+    expect(thumbnail).toHaveTextContent(/^OLIVE$/);
+  });
+
+  it("shows a live channel's image as its thumbnail, and its initial if the image won't load", async () => {
+    const image = `/api/stream-channels/${live.id}/thumbnail?v=1`;
+    fakeApi({
+      "GET /api/stream-channels": () =>
+        Response.json([{ ...live, live: { ...live.live, thumbnailUrl: image } }]),
+    });
+    await renderInRouter(<StreamChannelsPage />);
+    const tile = (await screen.findByText("On air")).closest("li") as HTMLElement;
+    const thumbnail = tile.querySelector('a[aria-hidden="true"]') as HTMLElement;
+    const img = thumbnail.querySelector("img") as HTMLImageElement;
+    expect(img).toHaveAttribute("src", image);
+    expect(thumbnail).toHaveTextContent(/^LIVE$/);
+    fireEvent.error(img);
+    expect(thumbnail.querySelector("img")).toBeNull();
     expect(thumbnail).toHaveTextContent(/^OLIVE$/);
   });
 

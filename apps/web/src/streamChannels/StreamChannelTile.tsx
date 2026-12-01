@@ -1,6 +1,7 @@
 import type { StreamChannel } from "@uroboros/contract";
 import { Link } from "@tanstack/react-router";
 import { EllipsisVertical, Pencil, Play, RefreshCw, Trash2 } from "lucide-react";
+import { useState } from "react";
 
 import { Avatar } from "@/components/Avatar";
 import { Badge } from "@/components/ui/badge";
@@ -59,18 +60,55 @@ function menuFor(ch: StreamChannel, actions: ChannelActions): MenuAction[] {
 }
 
 /**
- * A channel's 16:9 thumbnail: its initial in a circle, and in the corner, where a video shows its
- * duration, whether it is live and whether its checks keep failing.
+ * A channel's 16:9 thumbnail: the image its site shows of what it is live with (docs/streams.md
+ * "Thumbnails"), or else its initial in a circle (an image that won't load falls back to it); and
+ * in the corner, where a video shows its duration, whether it is live and whether its checks keep
+ * failing, on the overlay color over an image.
  */
-function ChannelThumbnail({ channel: ch }: { channel: StreamChannel }) {
+export function ChannelThumbnail({
+  channel: ch,
+  className,
+}: {
+  channel: StreamChannel;
+  className?: string;
+}) {
   const badge = liveBadge(ch.live);
+  const [broken, setBroken] = useState<string | null>(null);
+  const image =
+    ch.live.thumbnailUrl !== null && ch.live.thumbnailUrl !== broken ? ch.live.thumbnailUrl : null;
+  const onImage = image === null ? undefined : "bg-overlay";
   return (
-    <div className="relative grid aspect-video place-items-center overflow-hidden bg-raised md:rounded-[0.75rem]">
-      <Avatar name={ch.name} className="size-24 bg-background text-4xl" />
+    <div
+      className={cn(
+        "relative grid aspect-video place-items-center overflow-hidden bg-raised",
+        className,
+      )}
+    >
+      {image === null ? (
+        <Avatar name={ch.name} className="size-24 bg-background text-4xl" />
+      ) : (
+        <img
+          src={image}
+          alt=""
+          loading="lazy"
+          className="absolute inset-0 size-full object-cover"
+          onError={() => {
+            setBroken(image);
+          }}
+        />
+      )}
       {badge === null && ch.failures === 0 ? null : (
         <span className="absolute right-1.5 bottom-1.5 flex flex-wrap justify-end gap-1.5">
-          {ch.failures > 0 ? <Badge tone="destructive">Checks failing</Badge> : null}
-          {badge === null ? null : <Badge tone={badge.tone}>{badge.label}</Badge>}
+          {ch.failures > 0 ? (
+            <Badge tone="destructive" className={onImage}>
+              Checks failing
+            </Badge>
+          ) : null}
+          {badge === null ? null : (
+            <Badge tone={badge.tone} className={onImage}>
+              {badge.label}
+            </Badge>
+          )}
         </span>
       )}
     </div>
@@ -95,7 +133,7 @@ export function StreamChannelTile({
       {/* The thumbnail watches it too. The name is the link keyboards and screen readers use, so
           this one stays out of the tab order and the accessibility tree. */}
       <Link {...watchLink(ch)} tabIndex={-1} aria-hidden className="block max-md:-mx-4">
-        <ChannelThumbnail channel={ch} />
+        <ChannelThumbnail channel={ch} className="md:rounded-[0.75rem]" />
       </Link>
       <div className="flex gap-3">
         <div className="min-w-0 flex-1">
