@@ -23,8 +23,14 @@ class FakeTwitch {
   /** Sessions whose playlist stopped answering (404), as an expired weaver URL does. */
   readonly dead = new Set<number>();
   readonly sessions: { ad: [number, number] | null }[] = [];
-  /** The ad each next session gets: an array of `[from, to)` or null (clean), in order; then clean. */
-  constructor(private readonly plans: ([number, number] | null)[] = []) {}
+  /**
+   * The ad each next session gets: an array of `[from, to)` or null (clean), in order; then clean.
+   * `fmp4`: the broadcast comes as fMP4, each session naming its own init segment at the top.
+   */
+  constructor(
+    private readonly plans: ([number, number] | null)[] = [],
+    private readonly fmp4 = false,
+  ) {}
 
   playlist(session: number): string {
     const ad = this.sessions[session]?.ad ?? null;
@@ -32,15 +38,17 @@ class FakeTwitch {
       "#EXTM3U",
       "#EXT-X-TARGETDURATION:2",
       `#EXT-X-MEDIA-SEQUENCE:${String((this.now - 8) / 2)}`,
+      ...(this.fmp4 ? [`#EXT-X-MAP:URI="https://edge.example/s${String(session)}/init.mp4"`] : []),
     ];
+    const ext = this.fmp4 ? "mp4" : "ts";
     for (let t = this.now - 8; t <= this.now; t += 2) {
       const isAd = ad !== null && t >= ad[0] && t < ad[1];
       lines.push(
         `#EXT-X-PROGRAM-DATE-TIME:${new Date(T0 + t * 1000).toISOString()}`,
         `#EXTINF:2.000,${isAd ? "DCM|1" : "live"}`,
         isAd
-          ? `https://ads.example/s${String(session)}/t${String(t)}.ts`
-          : `https://edge.example/s${String(session)}/t${String(t)}.ts`,
+          ? `https://ads.example/s${String(session)}/t${String(t)}.${ext}`
+          : `https://edge.example/s${String(session)}/t${String(t)}.${ext}`,
       );
     }
     if (this.ended) lines.push("#EXT-X-ENDLIST");
@@ -133,6 +141,21 @@ describe("the Twitch relay", () => {
     const segs = listed(relay);
     expect(segs.every((s) => s.session === 0 && !s.ad)).toBe(true);
     expect(continuous(segs)).toBe(true);
+  });
+
+  it("relays an fMP4 broadcast with its init segment, a swapped-in session's after the mark", async () => {
+    const twitch = new FakeTwitch([[20, 40], null], true);
+    const relay = await relayOn(twitch);
+    await past(relay, 40);
+    const text = relay.render();
+    expect(text).toContain("#EXT-X-VERSION:6");
+    expect(text.indexOf("#EXT-X-MAP")).toBeLessThan(text.indexOf("#EXTINF"));
+    const p = parseMediaPlaylist(text, "http://127.0.0.1/");
+    for (const s of p.segments) {
+      const session = /s(\d+)\/t/.exec(s.uri)?.[1] ?? "";
+      expect(s.map).toBe(`#EXT-X-MAP:URI="https://edge.example/s${session}/init.mp4"`);
+    }
+    expect(new Set(listed(relay).map((s) => s.session))).toEqual(new Set([0, 1]));
   });
 
   it("swaps to a clean session when an ad starts, carrying on right after the broadcast it had", async () => {

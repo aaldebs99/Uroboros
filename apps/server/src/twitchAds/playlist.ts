@@ -12,6 +12,11 @@ export interface Segment {
   msn: number;
   /** An ad Twitch stitched in: titled other than `live`, or inside a `twitch-stitched-ad` range. */
   ad: boolean;
+  /**
+   * The `#EXT-X-MAP` line naming its init segment, its address made absolute: the moov box that a
+   * broadcast Twitch sends as fMP4 needs ahead of its fragments; null for MPEG-TS.
+   */
+  map: string | null;
 }
 
 export interface MediaPlaylist {
@@ -33,6 +38,10 @@ function adRange(line: string): [number, number] | null {
 
 const value = (line: string) => line.slice(line.indexOf(":") + 1);
 
+/** An `#EXT-X-MAP` line with its `URI` resolved against `base`, whatever else it says kept. */
+const absoluteMap = (line: string, base: string) =>
+  line.replace(/URI="([^"]*)"/, (_, uri: string) => `URI="${new URL(uri, base).toString()}"`);
+
 /** Reads a media playlist, its segments' addresses resolved against `base` (the playlist's own). */
 export function parseMediaPlaylist(body: string, base: string): MediaPlaylist {
   const ranges: [number, number][] = [];
@@ -42,11 +51,14 @@ export function parseMediaPlaylist(body: string, base: string): MediaPlaylist {
   let msn = 0;
   let ended = false;
   let at: number | null = null;
+  // As HLS reads it: a map holds for every segment after it, until the next.
+  let map: string | null = null;
   let inf: { duration: number; title: string } | null = null;
   for (const line of body.split(/\r?\n/)) {
     if (line.startsWith("#EXT-X-TARGETDURATION:")) targetDuration = Number(value(line));
     else if (line.startsWith("#EXT-X-MEDIA-SEQUENCE:")) msn = Number(value(line));
     else if (line.startsWith("#EXT-X-ENDLIST")) ended = true;
+    else if (line.startsWith("#EXT-X-MAP:")) map = absoluteMap(line, base);
     else if (line.startsWith("#EXT-X-DATERANGE:")) {
       const r = adRange(line);
       if (r !== null) ranges.push(r);
@@ -57,7 +69,7 @@ export function parseMediaPlaylist(body: string, base: string): MediaPlaylist {
       const [duration = "0", ...title] = value(line).split(",");
       inf = { duration: Number(duration), title: title.join(",").trim() };
     } else if (line !== "" && !line.startsWith("#") && inf !== null) {
-      raw.push({ uri: new URL(line, base).toString(), duration: inf.duration, at, msn });
+      raw.push({ uri: new URL(line, base).toString(), duration: inf.duration, at, msn, map });
       titles.push(inf.title);
       msn++;
       at = null;
@@ -85,7 +97,9 @@ interface Relayed {
 /**
  * The relay's playlist: the broadcast's segments, from whichever session they came, under one media
  * sequence of its own, a sliding window of the newest `max`, `#EXT-X-DISCONTINUITY` where a session
- * takes over (counted once it slides out, as HLS asks).
+ * takes over (counted once it slides out, as HLS asks). An fMP4 broadcast's init segment
+ * (`#EXT-X-MAP`, version 6) is named ahead of the first segment and wherever it changes, and again
+ * after each discontinuity, so a session swapped in brings its own.
  */
 export class RelayWindow {
   private readonly segments: Relayed[] = [];
@@ -121,15 +135,22 @@ export class RelayWindow {
 
   render(): string {
     const longest = Math.max(1, ...this.segments.map((r) => r.segment.duration));
+    const fmp4 = this.segments.some((r) => r.segment.map !== null);
     const lines = [
       "#EXTM3U",
-      "#EXT-X-VERSION:3",
+      `#EXT-X-VERSION:${fmp4 ? "6" : "3"}`,
       `#EXT-X-TARGETDURATION:${String(Math.ceil(longest))}`,
       `#EXT-X-MEDIA-SEQUENCE:${String(this.segments[0]?.seq ?? this.nextSeq)}`,
       `#EXT-X-DISCONTINUITY-SEQUENCE:${String(this.discontinuitySeq)}`,
     ];
+    let map: string | null = null;
     for (const { segment, discontinuity } of this.segments) {
-      if (discontinuity) lines.push("#EXT-X-DISCONTINUITY");
+      if (discontinuity) {
+        lines.push("#EXT-X-DISCONTINUITY");
+        map = null;
+      }
+      if (segment.map !== null && segment.map !== map) lines.push(segment.map);
+      map = segment.map;
       if (segment.at !== null) {
         lines.push(`#EXT-X-PROGRAM-DATE-TIME:${new Date(segment.at).toISOString()}`);
       }
