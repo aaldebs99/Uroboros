@@ -27,6 +27,7 @@ import type { RateLimitEventsTable, SiteCooldownsTable } from "./rateLimitsSchem
 import type { MediaEditsTable } from "./editsSchema.ts";
 import type { SaveLinksTable } from "./saveLinksSchema.ts";
 import type { SavedClipsTable } from "./savedClipsSchema.ts";
+import type { WebsubTopicsTable } from "./websubSchema.ts";
 import type { GroupMembersTable, GroupsTable } from "./groupsSchema.ts";
 import type {
   ClipSharesTable,
@@ -427,6 +428,7 @@ export interface Database extends StreamsTables {
   media_edits: MediaEditsTable;
   subscriptions: SubscriptionsTable;
   subscription_items: SubscriptionItemsTable;
+  websub_topics: WebsubTopicsTable;
   storage_trash: StorageTrashTable;
   rendition_keyframes: RenditionKeyframesTable;
   playback_sessions: PlaybackSessionsTable;

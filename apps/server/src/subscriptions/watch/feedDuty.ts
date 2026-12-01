@@ -34,7 +34,8 @@ interface Claimed {
 
 /**
  * Claims the subscriptions due a look: a YouTube source's, enabled, on a schedule (a Manual one
- * runs nothing on its own), checked once already, no check holding it, its owner active.
+ * runs nothing on its own), checked once already, no check holding it, not watched by a push the
+ * hub has confirmed, its owner active.
  */
 async function claimLooks(ctx: DownloadContext): Promise<Claimed[]> {
   const claimed = await sql<Claimed>`
@@ -46,6 +47,9 @@ async function claimLooks(ctx: DownloadContext): Promise<Claimed[]> {
         AND (s.lease_until IS NULL OR s.lease_until < now())
         AND (s.feed_looked_at IS NULL
           OR s.feed_looked_at <= now() - make_interval(secs => ${LOOK_EVERY_S}))
+        AND NOT (s.watch = 'push' AND s.kind = 'channel' AND EXISTS (
+          SELECT 1 FROM websub_topics w WHERE w.channel_id = s.source_id
+            AND w.wanted = 'subscribe' AND w.lease_until > now()))
         AND u.disabled_at IS NULL AND u.revoked_at IS NULL
       ORDER BY s.feed_looked_at NULLS FIRST LIMIT ${BATCH}
       FOR UPDATE OF s SKIP LOCKED)

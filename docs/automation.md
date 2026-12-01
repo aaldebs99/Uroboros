@@ -105,6 +105,31 @@ goes to `www.youtube.com` over https only, follows no redirect, gives up after 1
 most 1 MiB; a feed that doesn't exist (404: no Shorts) is empty. A 429 stops feed looks for 30
 minutes; any other failure is logged and that subscription waits its 15 minutes like the rest.
 
+**Push.** With `UROBOROS_PUBLIC_BASE_URL` set, a subscription to a YouTube channel can watch by
+WebSub instead: YouTube publishes each channel's feed to Google's hub
+(`pubsubhubbub.appspot.com`), which POSTs a channel's new video to a callback on Uroboros within
+seconds of its upload. The hub must reach that URL from the internet (https recommended), so an
+install reachable only on its own network watches the feed; one behind a tunnel or a forwarded port
+can push. Nothing needs a key or a login. One hub subscription per channel serves everyone watching
+it by push (`websub_topics`, `src/websub/`). Every minute the leader makes them match: it
+subscribes a channel newly wanted, with a random callback token
+(`/api/public/websub/<token>`, outside sign-in, kept out of the logs) and a random secret;
+renews a lease ending within a day (it asks for 10 days) or one the hub hasn't confirmed an hour
+after asking; subscribes again when the public URL changed; and unsubscribes a channel no longer
+wanted (forgotten once the hub confirms, or a day on). Without a public URL the rows go. The hub
+verifies each subscription with a GET echoing its challenge, answered only for the topic and mode
+asked; a notification is taken only when its `X-Hub-Signature` is the body's HMAC under the
+channel's secret (others are answered 204 and ignored, as WebSub asks), and queues a check for each
+subscription watching that channel by push the video is new to: an edited title of an old video
+queues nothing. A subscription asking for push watches the feed until the hub has confirmed
+(`watching: "confirming"` in the API), and whenever its channel's hub subscription has lapsed.
+
+**The choice.** `watch` is `push` or `feed` (`POST`/`PATCH /api/subscriptions`); a new channel's
+defaults to push when the server has a public URL, anything else's to the feed. Push is refused
+(400) for a playlist, another site, or without a public URL. `watching` says what is in effect:
+`push`, `confirming`, `feed`, or `none` (another site, Manual, or paused). `GET /api/info` says
+whether push is on (`websub`).
+
 ### Filters, in order
 
 - A private entry is filtered as unavailable; an upcoming or live-now one waits ("upcoming", "live

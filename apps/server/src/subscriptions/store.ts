@@ -4,6 +4,7 @@ import type { Database, FeedJson, SubscriptionsTable } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
 import { channelKey } from "../library/channelKey.ts";
 import { scheduleOf } from "./schedule.ts";
+import { watchingOf } from "./watch/choice.ts";
 
 export type SubscriptionRow = Selectable<SubscriptionsTable>;
 
@@ -14,10 +15,16 @@ export type ListedRow = SubscriptionRow & {
   new: string;
   filtered: string;
   waiting: string;
+  push_state: "push" | "confirming" | null;
 };
 
 const count = (outcome: string) =>
   sql<string>`(SELECT count(*) FROM subscription_items i WHERE i.subscription_id = s.id AND i.outcome = ${outcome})`;
+
+/** Its channel's WebSub subscription: standing (`push`), not verified yet (`confirming`), or none. */
+const pushState = sql<"push" | "confirming" | null>`(SELECT CASE WHEN w.lease_until > now()
+  THEN 'push' ELSE 'confirming' END FROM websub_topics w
+  WHERE w.channel_id = s.source_id AND w.wanted = 'subscribe')`;
 
 /** The caller's subscriptions with their profile name and counts. */
 export function listedQuery(db: Kysely<Database>, userId: string) {
@@ -31,6 +38,7 @@ export function listedQuery(db: Kysely<Database>, userId: string) {
       count("new").as("new"),
       count("filtered").as("filtered"),
       count("waiting").as("waiting"),
+      pushState.as("push_state"),
     ])
     .where("s.user_id", "=", userId);
 }
@@ -99,6 +107,8 @@ export function toSubscription(row: ListedRow): Subscription {
     error: errorOf(row),
     failures: row.failures,
     warning: row.warning,
+    watch: row.watch,
+    watching: watchingOf(row),
     counts: {
       queued: Number(row.queued),
       new: Number(row.new),

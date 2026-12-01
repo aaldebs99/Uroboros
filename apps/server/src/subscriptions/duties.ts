@@ -13,11 +13,13 @@ import { checkDueChannels, LIVE_DUE_EVERY_MS } from "../streamChannels/due.ts";
 import { checkDueSubscriptions, DUE_EVERY_MS } from "./due.ts";
 import { applyRetention, RETENTION_EVERY_MS } from "./retention.ts";
 import { FEED_EVERY_MS, feedWatcher } from "./watch/feedDuty.ts";
+import { WEBSUB_EVERY_MS, websubReconciler } from "../websub/duty.ts";
 
 /**
  * The leader's automation duties: queue due checks (subscriptions' and saved stream channels' live
  * checks) every few seconds, look at watched subscriptions' YouTube feeds every minute (each every
- * 15 minutes), apply retention hourly, run the reaper
+ * 15 minutes) and keep Google's WebSub hub subscribed to the channels watched by push, apply
+ * retention hourly, run the reaper
  * every 15 minutes, measure stored files without a size every minute (docs/library.md "Stats"),
  * and look after playback sessions (lost runs, abandoned and ended sessions), streams (lost pulls
  * and probes, unwatched and ended streams),
@@ -36,6 +38,7 @@ export function automationDuties(
     ctx.logger,
   );
   const feeds = periodicDuty("feed looks", FEED_EVERY_MS, feedWatcher(ctx), ctx.logger);
+  const websub = periodicDuty("websub", WEBSUB_EVERY_MS, websubReconciler(ctx), ctx.logger);
   const live = periodicDuty(
     "live checks",
     LIVE_DUE_EVERY_MS,
@@ -111,6 +114,7 @@ export function automationDuties(
     await Promise.all([
       due(signal),
       feeds(signal),
+      websub(signal),
       live(signal),
       retention(signal),
       reaper(signal),

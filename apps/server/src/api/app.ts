@@ -42,6 +42,7 @@ import { registerMcpRoute } from "../mcp/route.ts";
 import { registerPreviewRoutes } from "../previews/routes.ts";
 import type { UploadContext } from "../uploads/store.ts";
 import { registerSubscriptionRoutes } from "../subscriptions/routes.ts";
+import { registerWebsubRoutes } from "../websub/routes.ts";
 import { registerSiteLoginRoutes } from "../siteLogins/routes.ts";
 import type { PlaybackBus } from "../transcode/bus.ts";
 import {
@@ -260,6 +261,19 @@ function registerAuthRoutes(
   });
 }
 
+/** What `GET /api/info` says, fixed at start. */
+function appInfo(version: string, opts: AppOptions) {
+  const publicBaseUrl = opts.publicBaseUrl ?? null;
+  return {
+    name: "uroboros" as const,
+    version,
+    publicBaseUrl,
+    clips: clipsOn(opts),
+    // Google's WebSub hub needs somewhere to call back (docs/automation.md#watching-for-new-videos).
+    websub: publicBaseUrl !== null,
+  };
+}
+
 export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   const logger = deps.logger ?? pino({ name: "uroboros" });
   const app = new OpenAPIHono({
@@ -319,12 +333,7 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
     if (!attached()) return c.json({ status: "starting" as const, failing: [] }, 503);
     return c.json(await checkHealth(deps.db), 200);
   });
-  const info = {
-    name: "uroboros" as const,
-    version: deps.version,
-    publicBaseUrl: opts.publicBaseUrl ?? null,
-    clips: clipsOn(opts),
-  };
+  const info = appInfo(deps.version, opts);
   app.openapi(infoRoute, (c) => c.json(info, 200));
   registerAuthRoutes(app, deps, logger, opts.mcpEnabled);
   registerProfileRoutes(app, deps.db);
@@ -352,6 +361,7 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   registerPreviewRoutes(app, deps.db, deps.generatePreviews);
   registerSiteLoginRoutes(app, deps.db, deps.secretsKey ?? null);
   registerSubscriptionRoutes(app, deps.downloads);
+  registerWebsubRoutes(app, deps.downloads);
   registerUploadRoutes(app, uploadContext(deps));
   registerExportRoutes(app, exportContext(deps), clipsOn(opts));
   registerSaveLinkRoutes(app, deps.db, deps.store);

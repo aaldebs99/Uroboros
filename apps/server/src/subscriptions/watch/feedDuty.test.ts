@@ -137,6 +137,33 @@ describe("feed looks", () => {
     expect(yt.asked).toEqual([]);
   });
 
+  it("leave a channel to push once the hub confirmed it, and look at one it hasn't", async () => {
+    await subscription({ watch: "push" });
+    const values = {
+      channel_id: CHANNEL,
+      token: "t".repeat(64),
+      secret: "s",
+      callback: "https://uro.example.com/x",
+    };
+    await t.db.insertInto("websub_topics").values(values).execute();
+    const unconfirmed = youtube();
+    await feedWatcher(h.ctx, unconfirmed.fetchImpl)();
+    expect(unconfirmed.asked).toEqual([UULF]);
+    await t.db
+      .updateTable("subscriptions")
+      .set({ feed_looked_at: null })
+      .where("source_id", "=", CHANNEL)
+      .execute();
+    await t.db
+      .updateTable("websub_topics")
+      .set({ lease_until: new Date(Date.now() + 86_400_000) })
+      .execute();
+    const confirmed = youtube();
+    await feedWatcher(h.ctx, confirmed.fetchImpl)();
+    expect(confirmed.asked).toEqual([]);
+    await t.db.deleteFrom("websub_topics").execute();
+  });
+
   it("go on past a feed that fails, which waits its 15 minutes like the rest", async () => {
     const broken = await subscription({ source_id: "UCaaaaaaaaaaaaaaaaaaaaaa" });
     const working = await subscription();

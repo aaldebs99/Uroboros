@@ -87,6 +87,25 @@ export type CheckSchedule = z.infer<typeof CheckSchedule>;
 const Delay = z.number().int().min(0).max(168);
 const FeedNames = z.array(z.string().min(1).max(64)).min(1).max(10);
 
+/**
+ * How a YouTube subscription watches for new videos between its checks
+ * (docs/automation.md#watching-for-new-videos): `push` (a channel's, with `UROBOROS_PUBLIC_BASE_URL`
+ * set), Google's WebSub hub telling Uroboros of each new video; `feed`, YouTube's public feed looked
+ * at every 15 minutes. Other sites' subscriptions only check on their schedule.
+ */
+export const SubscriptionWatch = z.enum(["push", "feed"]).openapi("SubscriptionWatch");
+export type SubscriptionWatch = z.infer<typeof SubscriptionWatch>;
+
+/**
+ * How a subscription watches now: `push` (the hub confirmed it), `confirming` (push asked for, not
+ * confirmed yet: the feed watches meanwhile), `feed`, or `none` (not YouTube, a Manual schedule, or
+ * paused).
+ */
+export const SubscriptionWatching = z
+  .enum(["push", "confirming", "feed", "none"])
+  .openapi("SubscriptionWatching");
+export type SubscriptionWatching = z.infer<typeof SubscriptionWatching>;
+
 export const NewSubscriptionBody = z
   .object({
     /** A `choosing` channel or playlist request of the caller's (the preview). */
@@ -111,6 +130,8 @@ export const NewSubscriptionBody = z
     notify: z.boolean().default(true),
     /** Download what passes the filters; false leaves it `new` in the activity, to pick. */
     autoDownload: z.boolean().default(true),
+    /** By default `push` for a YouTube channel when push is on, else `feed`. */
+    watch: SubscriptionWatch.optional(),
   })
   .openapi("NewSubscriptionBody");
 export type NewSubscriptionBody = z.infer<typeof NewSubscriptionBody>;
@@ -136,6 +157,7 @@ export const SubscriptionPatch = z
     enabled: z.boolean().optional(),
     notify: z.boolean().optional(),
     autoDownload: z.boolean().optional(),
+    watch: SubscriptionWatch.optional(),
   })
   .refine((p) => Object.values(p).some((v) => v !== undefined), {
     message: "nothing to change",
@@ -177,6 +199,8 @@ export const Subscription = z
     failures: z.number().int(),
     /** Why the last check was incomplete (a playlist past the entry cap). */
     warning: z.string().nullable(),
+    watch: SubscriptionWatch,
+    watching: SubscriptionWatching,
     counts: z.object({
       queued: z.number().int(),
       /** Videos a check left for the person to pick (auto-download off). */

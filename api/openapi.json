@@ -1608,6 +1608,10 @@
           },
           "version": {
             "type": "string"
+          },
+          "websub": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
@@ -2485,6 +2489,9 @@
           },
           "schedule": {
             "$ref": "#/components/schemas/CheckSchedule"
+          },
+          "watch": {
+            "$ref": "#/components/schemas/SubscriptionWatch"
           }
         },
         "required": [
@@ -5226,6 +5233,12 @@
           "warning": {
             "nullable": true,
             "type": "string"
+          },
+          "watch": {
+            "$ref": "#/components/schemas/SubscriptionWatch"
+          },
+          "watching": {
+            "$ref": "#/components/schemas/SubscriptionWatching"
           }
         },
         "required": [
@@ -5254,6 +5267,8 @@
           "error",
           "failures",
           "warning",
+          "watch",
+          "watching",
           "counts",
           "createdAt"
         ],
@@ -5440,9 +5455,28 @@
           },
           "schedule": {
             "$ref": "#/components/schemas/CheckSchedule"
+          },
+          "watch": {
+            "$ref": "#/components/schemas/SubscriptionWatch"
           }
         },
         "type": "object"
+      },
+      "SubscriptionWatch": {
+        "enum": [
+          "push",
+          "feed"
+        ],
+        "type": "string"
+      },
+      "SubscriptionWatching": {
+        "enum": [
+          "push",
+          "confirming",
+          "feed",
+          "none"
+        ],
+        "type": "string"
       },
       "SubtitleTrack": {
         "properties": {

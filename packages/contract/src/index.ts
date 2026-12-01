@@ -120,6 +120,8 @@ export {
   SubscriptionItemOutcome,
   SubscriptionItemsPage,
   SubscriptionPatch,
+  SubscriptionWatch,
+  SubscriptionWatching,
 } from "./subscriptions.ts";
 export {
   NewPlaylistBody,

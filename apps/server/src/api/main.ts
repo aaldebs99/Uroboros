@@ -139,6 +139,7 @@ export async function startApi(
     queues,
     limits: config.downloads,
     logger,
+    publicBaseUrl: config.push.publicBaseUrl,
   };
   let attached = false;
   // Who this replica is, as it checks in for Admin › Health (docs/health.md).
