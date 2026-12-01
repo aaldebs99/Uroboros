@@ -369,7 +369,14 @@ echo "ok: ${count} shipped packages, every licence on the allowlist"
 [tasks.lint]
 description = "ESLint (strictTypeChecked, repo-wide), zero warnings (CI gate)"
 depends = ["install"]
-run = "pnpm exec eslint . --max-warnings 0 --report-unused-disable-directives"
+# Each app in a run of its own, then the rest: the type-aware rules hold every TypeScript program a
+# run touches, and the whole repo in one process outgrew the 2 GB heap node gets in CI's containers
+# (2026-12-01). The three runs lint exactly the files `eslint .` does, each once.
+run = [
+  "pnpm exec eslint apps/server --max-warnings 0 --report-unused-disable-directives",
+  "pnpm exec eslint apps/web --max-warnings 0 --report-unused-disable-directives",
+  "pnpm exec eslint . --ignore-pattern 'apps/server/**' --ignore-pattern 'apps/web/**' --max-warnings 0 --report-unused-disable-directives",
+]
 
 [tasks."check:types"]
 description = "tsc over every workspace package (CI gate)"
