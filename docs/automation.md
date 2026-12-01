@@ -168,7 +168,9 @@ keeps only the ones changed). Until they choose they are the SponsorBlock extens
 (`DEFAULT_SPONSORBLOCK_COLORS` in the contract): sponsor `#00d400`, intro `#00ffff`, outro
 `#0202ed`, self-promotion `#ffff00`, preview `#008fd6`, hook `#395699`, filler `#7300ff`,
 interaction `#cc00ff`, non-music `#ff9900` and the highlight `#ff1684`. A public link's viewer gets
-those. Format profiles carry no categories, and no file is marked or cut for anyone:
+those. The same preferences hold whether a person's Twitch live streams skip Twitch's ads (Settings ›
+Twitch ads, [streams](streams.md#twitch-ads)). Format profiles carry no categories, and no file is
+marked or cut for anyone:
 
 - **Every YouTube file keeps every category's segments, and its highlight.** After a download the
   fetch asks SponsorBlock's API itself (`src/sponsorblock/client.ts`, `src/worker/fetchSegments.ts`)

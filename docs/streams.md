@@ -365,6 +365,54 @@ watches it. A new pull that fails gives the switch up, its error on the view (`s
 a toast), and the old one plays on. Switching back to what plays drops a switch that waits;
 a broadcast that ended can't switch (409).
 
+## Twitch ads
+
+Twitch stitches its ads into a live stream's media playlist, so a plain pull carries them to
+everyone watching it. Settings › Twitch ads (`twitchAds` in `GET`/`PATCH /api/me/preferences`;
+`user_preferences.twitch_ads_skip` and `twitch_ads_proxies`, null meaning the default) has each
+person choose whether their Twitch live streams skip them and through which proxy servers
+(`host:port`, at most ten, tried in order). Until they choose, they skip them through TTV LOL PRO's
+`chromium.api.cdn-perfprod.com:2023` and `firefox.api.cdn-perfprod.com:2023`. A Twitch live
+stream (`twitch:stream`) whose person skips the ads links to an ad-free pull of its own (its key
+ends in `|noads`), made with the proxies of whoever started it (`streams.ad_relay_proxies`), which
+everyone joining it uses and a live quality switch keeps; someone who doesn't skip them shares the
+plain pull. Other sites and videos on demand ignore the setting, and a change applies to the
+streams a person starts or joins after it.
+
+Twitch decides on ads by where a session's playlists are asked from, so an ad-free pull's every run
+starts a relay first (`src/twitchAds/`):
+
+- **A clean session** (`session.ts`): yt-dlp asks for one through a proxy (`--proxy`), as Twitch's
+  web player (`--extractor-args twitch:client_id=…` and a fresh `X-Device-Id`; yt-dlp's own client
+  id got an ad every time, even through a proxy), and the session's first playlist fetch goes
+  through the same proxy too, over an HTTP CONNECT tunnel (`proxyFetch.ts`; the proxy sees only
+  the host). An ad there (a `#EXT-X-DATERANGE` of `CLASS="twitch-stitched-ad"`, or a segment titled
+  other than `live`) means another try through the next proxy, three in all, then one direct (the
+  web player's request sometimes has no ad without a proxy). With none clean it takes the last
+  session it got, ad and all.
+- **The relay** (`relay.ts`): the server polls the session's playlist directly every second and
+  serves ffmpeg a playlist of its own (`relayServer.ts`: on 127.0.0.1 at a random port and an
+  unguessable path, never the API's address), the broadcast's segments under its own media
+  sequence, the newest 20. yt-dlp loads an answer whose one format is that playlist
+  (`--load-info-json`), so ffmpeg reads the relay and fetches every segment from Twitch itself.
+  The proxies carry a few playlist requests, never video, which they refuse anyway.
+- **A swap** when a new segment is an ad (a streamer's break): the relay lists nothing more, finds
+  a fresh clean session the same way and carries on from its segment after the last broadcast one
+  (by `PROGRAM-DATE-TIME`), an `#EXT-X-DISCONTINUITY` between; `liveTimeline.ts` absorbs any jump
+  in the timestamps. With none clean it lists the ad as Twitch sends it and searches again ten
+  seconds on. An ended broadcast (`#EXT-X-ENDLIST`) ends the relayed playlist, and a run's end
+  stops its relay: the next run finds a session again.
+
+Measured on 2026-11-30 from a US connection: through the proxies with the web player's request, 9
+of 10 first fetches were clean. In an hour on seven channels, 15 breaks reached a clean session; a
+fresh one was found for each in 3.4 to 6.1 s (14 on the first try), clean through the whole break
+13 times (twice the ad reached it a few seconds later, which a second swap handles), each still
+holding the broadcast from where the break began. On the dev stack a run through the relay took 5.5
+to 10 s to its first part rather than about 3, for the proxy's hops and the check, and a break's swap
+took 6.5 s, playback going on. It rests on the proxies (TTV LOL
+PRO's are run by a volunteer, keep IP addresses for up to 24 hours, and failed about one try in 16) and on Twitch not changing how it serves ads: when it fails the ads come back, and the stream
+plays on. Proxy servers that need a login aren't supported yet.
+
 ## Watching and stopping
 
 A view is watched while its page asks about it: `GET /api/streams/{id}` (polled four times a second
