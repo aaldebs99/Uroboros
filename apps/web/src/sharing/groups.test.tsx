@@ -250,7 +250,7 @@ describe("a group's page", () => {
     await showGroup("member");
     expect(screen.getByRole("heading", { name: "Family" }).closest("section")).toHaveClass(
       "mx-auto",
-      "max-w-[55rem]",
+      "max-w-[66rem]",
     );
   });
 
