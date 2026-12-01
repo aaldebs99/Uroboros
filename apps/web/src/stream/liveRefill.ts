@@ -4,7 +4,9 @@
  * and a late one runs it dry. Going on the moment the next arrives would leave it as dry before the
  * one after, stalling again every burst: instead it holds (at rate 0, so the controls still say it
  * plays) until a few seconds are buffered. A player making no progress at all for a while (one
- * whose engine gave up when the server went away a moment) is reloaded.
+ * whose engine gave up when the server went away a moment) is reloaded, and so is one that loaded
+ * nothing (a reload while the server was still away): paused only because its autoplay waits on
+ * data, it would otherwise stay dark.
  */
 
 /** What this needs of the stream's video: where it plays, what is buffered, its rate. */
@@ -13,6 +15,7 @@ export interface LiveMedia extends EventTarget {
   paused: boolean;
   playbackRate: number;
   readonly buffered: TimeRanges;
+  readonly readyState: number;
 }
 
 /** Buffered ahead, in seconds, before a stream that ran dry goes on: more than one burst. */
@@ -22,6 +25,8 @@ const DRY_S = 0.5;
 /** How long playback may make no progress before the player is reloaded. */
 const STUCK_MS = 8000;
 const TICK_MS = 250;
+/** `HTMLMediaElement.HAVE_NOTHING`: no data at all yet. */
+const HAVE_NOTHING = 0;
 
 /** Seconds buffered ahead of where `m` plays. */
 function bufferedAhead(m: LiveMedia): number {
@@ -68,7 +73,9 @@ export class LiveRefill {
   #tick(): void {
     if (this.#holding && bufferedAhead(this.#m) >= REFILL_S) this.#release();
     const now = this.#now();
-    if (this.#m.paused || this.#m.currentTime !== this.#lastTime) {
+    // Paused by the viewer: a player that loaded nothing is paused as well, and counts as stuck.
+    const paused = this.#m.paused && this.#m.readyState !== HAVE_NOTHING;
+    if (paused || this.#m.currentTime !== this.#lastTime) {
       this.#lastTime = this.#m.currentTime;
       this.#lastProgress = now;
       return;

@@ -275,7 +275,12 @@ would leave it as dry before the one after, stalling every burst: the page holds
 0, so the controls still say it plays) until 3 s are buffered (`LiveRefill`,
 `stream/liveRefill.ts`), a wait of a burst or two, after which it plays that much further behind. A
 player making no progress at all for 8 s is reloaded: hls.js gives up on loading pieces when the
-server goes away a moment (a replica restarted), though its playlist goes on. Measured over two
+server goes away a moment (a replica restarted), though its playlist goes on. So is one that loaded
+nothing at all (a reload while the server was still away, whose playlist hls.js gave up on), paused
+only because its autoplay waits on data; a pause with data loaded is the viewer's, or the
+browser's blocking autoplay, and left be. A reload, like a Quality switch's, swaps the video element
+alone inside the same player, so fullscreen (the player's container), an open menu and the Stats
+panel stay. Measured over two
 minutes on Twitch: a stall or two a minute, most a burst's wait (about 2 s), the refill's longer.
 
 **Going back to live** lands on the player's target behind the newest piece, not the newest second

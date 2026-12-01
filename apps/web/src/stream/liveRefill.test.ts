@@ -13,6 +13,7 @@ function media(at: number, bufferedTo: number) {
     currentTime: at,
     paused: false,
     playbackRate: 1,
+    readyState: 4,
     to: bufferedTo,
     get buffered() {
       return { length: 1, start: () => 0, end: () => m.to } as unknown as TimeRanges;
@@ -62,6 +63,20 @@ describe("LiveRefill", () => {
     vi.advanceTimersByTime(1500);
     expect(stuck).toHaveBeenCalledTimes(1);
     m.paused = true;
+    vi.advanceTimersByTime(20_000);
+    expect(stuck).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("reloads a player that loaded nothing, paused as its autoplay waits on data", () => {
+    // A reload while the server was still away: its engine gave up on the playlist.
+    const m = Object.assign(media(0, 0), { paused: true, readyState: 0 });
+    const stuck = vi.fn();
+    const stop = new LiveRefill(m, stuck, () => Date.now()).start();
+    vi.advanceTimersByTime(8500);
+    expect(stuck).toHaveBeenCalledTimes(1);
+    // Once it has data, a pause is the viewer's (or the browser's, blocking autoplay): left alone.
+    m.readyState = 2;
     vi.advanceTimersByTime(20_000);
     expect(stuck).toHaveBeenCalledTimes(1);
     stop();

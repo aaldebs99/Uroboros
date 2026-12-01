@@ -53,7 +53,9 @@ export function liveSource(masterUrl: string, o: { native: boolean; low: boolean
  * playlist at that delay; at low latency a stream that runs dry waits for a few seconds to be
  * buffered, and one making no progress is reloaded (`LiveRefill`). Its Quality submenu, where the
  * source offers more than one, moves the view to the pull at another height: the player loads
- * again on that pull (`streamId`) once it has a part, at its live edge.
+ * again on that pull (`streamId`) once it has a part, at its live edge. Either reload swaps the
+ * video element alone (its key), inside the same player and container, so fullscreen (which is the
+ * container's), an open menu and the Stats panel all stay as they were.
  */
 export function LivePlayer(p: {
   view: StreamView;
@@ -87,7 +89,7 @@ export function LivePlayer(p: {
       };
   const { settings, overlay } = streamStats(p.view, p.stats, lowLatency, qualityRows(p.quality));
   return (
-    <LiveVideoPlayer key={`${pull}:${String(reloads)}`}>
+    <LiveVideoPlayer>
       <LiveTimelineSlot.Provider value={<LiveTimeline />}>
         <LiveSettingsSlot.Provider value={settings}>
           <NeutralLiveVideoSkin
@@ -98,6 +100,7 @@ export function LivePlayer(p: {
             {overlay}
             <LiveHotkeys />
             <HlsJsVideo
+              key={`${pull}:${String(reloads)}`}
               ref={video}
               source={liveSource(p.view.masterUrl ?? "", { native: p.native, low })}
               aria-label={p.view.title ?? p.view.url}
