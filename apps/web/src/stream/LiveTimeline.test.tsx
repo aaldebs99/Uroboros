@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { LiveTimeline, liveSpan, liveTarget } from "./LiveTimeline";
+import { LiveTime, LiveTimeline, liveSpan, liveTarget } from "./LiveTimeline";
 
 /**
  * A live stream's replay bar, in the player's controls (docs/streams.md): the whole bar is the
@@ -80,11 +80,21 @@ describe("LiveTimeline", () => {
     expect(screen.queryByText(/^−/)).not.toBeInTheDocument();
   });
 
-  it("draws where playback is behind live, and says how far", () => {
+  it("draws where playback is behind live, and the time says how far", () => {
     state = { ...state, currentTime: 50 };
-    render(<LiveTimeline />);
+    render(
+      <>
+        <LiveTimeline />
+        <LiveTime />
+      </>,
+    );
     expect(screen.getByRole("slider", { name: "Replay" })).toHaveAttribute("aria-valuenow", "50");
-    expect(screen.getByText("−1:40")).toBeInTheDocument();
+    expect(screen.getByText("−1:40").closest(".video-controls-time")).not.toBeNull();
+  });
+
+  it("says nothing of the time at live, where the Live button says so", () => {
+    const { container } = render(<LiveTime />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("seeks back within the window where it is let go", () => {

@@ -70,6 +70,55 @@ function playerReaches(end: number) {
   });
 }
 
+/** A key's seek to `at` on the whole video, through the player's seek policy (PlayerHotkeys). */
+function keySeek(at: number) {
+  const policy = seen.props?.seekPolicy;
+  if (policy === undefined) throw new Error("no seek policy");
+  const store = { state: { currentTime: 0, duration: 0, seekable: [] }, seek: () => undefined };
+  act(() => {
+    policy.seek(at, store);
+  });
+}
+
+describe("OnDemandPlayer's keys", () => {
+  it("move within the whole video, from where it plays on it", () => {
+    renderPeriod({ n: 1, startS: 1797.73, fromS: 1800 }, 2400);
+    const store = { state: { currentTime: 0, duration: 0, seekable: [] }, seek: () => undefined };
+    expect(seen.props?.seekPolicy?.span(store)).toEqual({ min: 0, max: 3600, at: 1800 });
+  });
+
+  it("seek inside what is pulled, as the timeline does", () => {
+    renderPeriod({ n: 1, startS: 1797.73, fromS: 1800 }, 2400);
+    playerReaches(30);
+    keySeek(1810);
+    expect(seen.props?.seek?.time).toBeCloseTo(12.27, 6);
+  });
+
+  it("reach past the player's copy, and jump past what is pulled", () => {
+    const jumps: number[] = [];
+    seen.mounts = 0;
+    render(
+      <OnDemandPlayer
+        view={streamView({
+          mode: "on_demand",
+          duration: 3600,
+          period: { n: 1, startS: 1797.73, fromS: 1800 },
+          pulled: { startS: 1800, endS: 2400 },
+        })}
+        native={false}
+        onJump={(at) => jumps.push(at)}
+        stats={OFF}
+        quality={null}
+      />,
+    );
+    playerReaches(30);
+    keySeek(2100);
+    expect(seen.props?.src).toContain("&r=1");
+    keySeek(3000);
+    expect(jumps).toEqual([3000]);
+  });
+});
+
 describe("OnDemandPlayer", () => {
   it("shows a jump's period from the spot asked for, where its playlist starts it", () => {
     // Its first part starts at the keyframe before, seconds of video with no audio.

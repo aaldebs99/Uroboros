@@ -15,6 +15,7 @@ import { HlsJsVideo } from "@videojs/react/media/hlsjs-video";
 import { NativeHlsVideo } from "@videojs/react/media/native-hls-video";
 import { NeutralVideoSkin, Video, VideoPlayer } from "@videojs/react/video";
 import { useExtensionRegistrar } from "@videojs/react/video/extensions";
+import { VideoLiveMode } from "@videojs/react/video/live-mode";
 import { SettingsMenuSlot } from "@videojs/react/video/settings-slot";
 import { VideoTimelineSlot } from "@videojs/react/video/timeline-slot";
 import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
@@ -27,7 +28,8 @@ import { ClipWindowExtension, windowChapters } from "./clipWindow";
 import { type ClipControl, ClipOverlay, ClipSlots } from "./ClipControls";
 import { HighlightJump } from "./HighlightJump";
 import { PlayerErrorWatch } from "./PlayerErrorWatch";
-import { PlayerHotkeys } from "./PlayerHotkeys";
+import { PlayerHotkeys, type SeekPolicy } from "./PlayerHotkeys";
+import { LiveCapablePlayer } from "./playerStore";
 import { applyRememberedVolume, PLAYER_BRAND } from "./playerStyle";
 import { SponsorSkip } from "./SponsorSkip";
 import { useSubtitlePref } from "./subtitlePref";
@@ -76,6 +78,22 @@ export interface PlayerProps {
   audio?: { thumbnailUrl: string | null };
   /** Hears the video element, for a page that reads it (a stream's timeline); null as it goes. */
   onVideo?: (video: HTMLVideoElement | null) => void;
+  /**
+   * A live stream (stream/LivePlayer.tsx): the player knows where live begins, its control bar has
+   * the Live button just before the settings button, and a mouse click on the picture doesn't pause
+   * it (its play button and keys do).
+   */
+  live?: boolean;
+  /**
+   * Swaps the media element alone when it changes (a live stream reloaded, or moved to another
+   * pull), inside the same player and container, so fullscreen, an open menu and the overlay stay.
+   */
+  mediaKey?: string;
+  /**
+   * How the keys seek (PlayerHotkeys): a video's own length by default; a stream's through its own
+   * timeline (the live replay window, a video on demand's whole video).
+   */
+  seekPolicy?: SeekPolicy;
   /**
    * Shown in the control bar in place of the skin's time slider and time: a video on demand's own,
    * since its playlist is only a stretch of the video (stream/StreamTimeline.tsx).
@@ -172,24 +190,26 @@ export function Player(p: PlayerProps) {
   const startedFor = useRef<string | null>(null);
   /** The source whose failure was reported: the element and the player's state both see one. */
   const failedFor = useRef<string | null>(null);
-  const { onError, src } = p;
+  const { onError, src, mediaKey } = p;
+  /** One media element playing one source: what starts once and fails once. */
+  const playing = `${mediaKey ?? ""} ${src}`;
   const { picked, pickedTrack } = useSubtitlePref(video, p.subtitles);
   const report = useCallback(() => {
-    if (failedFor.current === src) return;
-    failedFor.current = src;
+    if (failedFor.current === playing) return;
+    failedFor.current = playing;
     onError?.();
-  }, [onError, src]);
-  // The remembered volume, before anything plays.
+  }, [onError, playing]);
+  // The remembered volume, before anything plays, on each media element.
   useEffect(() => {
     applyRememberedVolume(video.current);
-  }, []);
+  }, [mediaKey]);
   const { onVideo } = p;
   useEffect(() => {
     onVideo?.(video.current);
     return () => {
       onVideo?.(null);
     };
-  }, [onVideo]);
+  }, [onVideo, mediaKey]);
   // Captions across the middle, whatever side the file pins them to.
   useEffect(() => {
     const v = video.current;
@@ -201,9 +221,9 @@ export function Player(p: PlayerProps) {
   // what is in until it loads is the old one's.
   useEffect(() => {
     const v = video.current;
-    if (v === null || startedFor.current === p.src) return;
+    if (v === null || startedFor.current === playing) return;
     const begin = () => {
-      startedFor.current = p.src;
+      startedFor.current = playing;
       if (p.start > 0) v.currentTime = p.start;
       if (p.autoPlay) tryPlay(v);
     };
@@ -215,7 +235,7 @@ export function Player(p: PlayerProps) {
     return () => {
       v.removeEventListener("loadedmetadata", begin);
     };
-  }, [p.src, p.start, p.autoPlay]);
+  }, [playing, p.start, p.autoPlay]);
   useEffect(() => {
     const v = video.current;
     if (p.seek === null || v === null) return;
@@ -240,69 +260,74 @@ export function Player(p: PlayerProps) {
   );
   // The same element and props either way: a file, or an HLS copy.
   const Media = p.hls === undefined ? Video : p.hls.native ? NativeHlsVideo : HlsJsVideo;
+  // A live stream's store also knows where live begins (playerStore.ts).
+  const Store = p.live === true ? LiveCapablePlayer : VideoPlayer;
   return (
     // The skin's own title line over the picture's top left (player.css), from this config: no
     // `title` attribute anywhere, so no tooltip.
-    <VideoPlayer title={p.title}>
-      <SettingsMenuSlot.Provider value={p.settings ?? null}>
-        <VideoTimelineSlot.Provider value={p.timeline ?? null}>
-          <ClipSlots clip={clip} range={range}>
-            {windowed === null ? null : <ClipWindow range={windowed} />}
-            {chapters.length > 0 ? <ChapterTrack chapters={chapters} /> : null}
-            {/* data-own-swipe: a sideways drag over the player is the player's, never the phone's
+    <Store title={p.title}>
+      <VideoLiveMode.Provider value={p.live === true}>
+        <SettingsMenuSlot.Provider value={p.settings ?? null}>
+          <VideoTimelineSlot.Provider value={p.timeline ?? null}>
+            <ClipSlots clip={clip} range={range}>
+              {windowed === null ? null : <ClipWindow range={windowed} />}
+              {chapters.length > 0 ? <ChapterTrack chapters={chapters} /> : null}
+              {/* data-own-swipe: a sideways drag over the player is the player's, never the phone's
           navigation drawer (components/useDrawerDrag.ts). */}
-            <NeutralVideoSkin
-              style={style}
-              className="uro-player overflow-hidden bg-black md:rounded-[0.75rem]"
-              data-own-swipe=""
-            >
-              {p.audio === undefined ? null : <AudioArtwork src={p.audio.thumbnailUrl} />}
-              {p.overlay}
-              <Media
-                ref={video}
-                src={p.src}
-                // Named for screen readers; a `title` would hang a tooltip over the picture.
-                aria-label={p.title}
-                playsInline
-                preload="metadata"
-                onTimeUpdate={(e) => {
-                  p.onTime(...at(e.currentTarget));
-                }}
-                onPause={(e) => {
-                  p.onPause(...at(e.currentTarget));
-                }}
-                onEnded={(e) => {
-                  p.onEnded(...at(e.currentTarget));
-                }}
-                onError={report}
-                onVolumeChange={(e) => {
-                  storeVolume({ volume: e.currentTarget.volume, muted: e.currentTarget.muted });
-                }}
+              <NeutralVideoSkin
+                style={style}
+                className="uro-player overflow-hidden bg-black md:rounded-[0.75rem]"
+                data-own-swipe=""
               >
-                {p.subtitles.map((s, i) => (
-                  <track
-                    key={s.id}
-                    src={s.url}
-                    kind="subtitles"
-                    srcLang={s.lang}
-                    label={s.name ?? `${s.lang}${s.automatic ? " (auto)" : ""}`}
-                    ref={i === picked ? pickedTrack : undefined}
-                  />
-                ))}
-              </Media>
-              <PlayerHotkeys video={video} />
-              {segments.length === 0 && highlight === null ? null : (
-                <SponsorSkip video={video} segments={segments} highlight={highlight} />
-              )}
-              {highlight === null ? null : (
-                <HighlightJump video={video} at={highlight} onJump={jump} />
-              )}
-              <PlayerErrorWatch onError={report} />
-              <ClipOverlay video={video} clip={clip} range={range} />
-            </NeutralVideoSkin>
-          </ClipSlots>
-        </VideoTimelineSlot.Provider>
-      </SettingsMenuSlot.Provider>
-    </VideoPlayer>
+                {p.audio === undefined ? null : <AudioArtwork src={p.audio.thumbnailUrl} />}
+                {p.overlay}
+                <Media
+                  key={mediaKey}
+                  ref={video}
+                  src={p.src}
+                  // Named for screen readers; a `title` would hang a tooltip over the picture.
+                  aria-label={p.title}
+                  playsInline
+                  preload="metadata"
+                  onTimeUpdate={(e) => {
+                    p.onTime(...at(e.currentTarget));
+                  }}
+                  onPause={(e) => {
+                    p.onPause(...at(e.currentTarget));
+                  }}
+                  onEnded={(e) => {
+                    p.onEnded(...at(e.currentTarget));
+                  }}
+                  onError={report}
+                  onVolumeChange={(e) => {
+                    storeVolume({ volume: e.currentTarget.volume, muted: e.currentTarget.muted });
+                  }}
+                >
+                  {p.subtitles.map((s, i) => (
+                    <track
+                      key={s.id}
+                      src={s.url}
+                      kind="subtitles"
+                      srcLang={s.lang}
+                      label={s.name ?? `${s.lang}${s.automatic ? " (auto)" : ""}`}
+                      ref={i === picked ? pickedTrack : undefined}
+                    />
+                  ))}
+                </Media>
+                <PlayerHotkeys video={video} seekPolicy={p.seekPolicy} />
+                {segments.length === 0 && highlight === null ? null : (
+                  <SponsorSkip video={video} segments={segments} highlight={highlight} />
+                )}
+                {highlight === null ? null : (
+                  <HighlightJump video={video} at={highlight} onJump={jump} />
+                )}
+                <PlayerErrorWatch onError={report} />
+                <ClipOverlay video={video} clip={clip} range={range} />
+              </NeutralVideoSkin>
+            </ClipSlots>
+          </VideoTimelineSlot.Provider>
+        </SettingsMenuSlot.Provider>
+      </VideoLiveMode.Provider>
+    </Store>
   );
 }

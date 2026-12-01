@@ -70,7 +70,6 @@ describe("player.css against the Neutral video skin", () => {
     );
     const atLive = /\.uro-player \.media-live-button\[data-live-edge\] \{([^}]*)\}/.exec(ourCss);
     expect(atLive?.[1]).not.toMatch(/background|box-shadow/);
-    expect(ourCss).not.toMatch(/\.media-live-button\[data-live-edge\]::?before/);
     // At live it has nothing to do, so it is aria-disabled, which the skin shows at half opacity.
     expect(liveSkinCss).toMatch(/\.media-button\[aria-disabled="true"\] \{[^}]*opacity: \.5;/);
     expect(ourCss).toMatch(
@@ -81,25 +80,21 @@ describe("player.css against the Neutral video skin", () => {
     );
   });
 
-  // Both skins' sheets size every button 2.25rem square with no padding, and the live skin widens
-  // its Live button at the same weight, so whichever sheet comes later wins. The live player loads
-  // the video skin's too (for its menu rows): first, or the Live button is squashed into a square
-  // with LIVE spilling over its neighbors.
-  it("loads the video skin's sheet before the live skin's in the live player", () => {
-    const square =
-      /:where\(\.media-skin\[data-theme="neutral"\]\) \.media-button \{\s*width: var\(--media-control-size\);/;
-    expect(skinCss).toMatch(square);
-    expect(liveSkinCss).toMatch(square);
-    expect(liveSkinCss).toMatch(
-      /:where\(\.media-skin\[data-theme="neutral"\]\) \.media-live-button \{[^}]*width: auto;/,
+  // The live player is the video skin's, whose sheet has no Live button of its own (the live
+  // skin's has): player.css gives it the live skin's look, a wide pill with a dot, and the live
+  // player loads no live skin sheet.
+  it("styles the Live button itself, the video skin's sheet having no rules for it", () => {
+    expect(skinCss).not.toMatch(/\.media-live-button \{/);
+    expect(ourCss).toMatch(
+      /\.uro-player \.media-live-button \{[^}]*width: auto;[^}]*display: inline-flex;/,
     );
-    const imports = [...livePlayer.matchAll(/^import "(@videojs\/react\/[^"]+\.css)";$/gm)].map(
-      (m) => m[1],
+    expect(ourCss).toMatch(
+      /\.uro-player \.media-live-button::before \{[^}]*border-radius: 9999px;/,
     );
-    expect(imports).toEqual([
-      "@videojs/react/video/neutral-skin.css",
-      "@videojs/react/live-video/neutral-skin.css",
-    ]);
+    expect(ourCss).toMatch(
+      /\.uro-player \.media-live-button\[data-live-edge\]::before \{[^}]*background-color: var\(--media-live-color\);/,
+    );
+    expect(livePlayer).not.toMatch(/^import ".*\.css";$/m);
   });
 
   // Captions are turned on and off from the settings menu's Captions submenu alone, so the control
@@ -202,32 +197,42 @@ describe("patches/@videojs__react.patch", () => {
   );
 
   it.each(["dev", "default"] as const)(
-    "shows what the timeline slot holds above the live skin's buttons (%s build)",
+    "shows the Live button just before the settings button while the video skin plays live (%s build)",
     (build) => {
-      expect(liveFile(build, "presets/live-video/timeline-slot.js")).toMatch(
-        /const LiveTimelineSlot = createContext\(null\);[\s\S]*export \{ LiveTimelineSlot \}/,
+      expect(presetFile(build, "live-mode.js")).toMatch(
+        /const VideoLiveMode = createContext\(false\);[\s\S]*export \{ VideoLiveMode \}/,
       );
-      const controls = liveFile(build, "internal/skins/neutral-live-video/layout/controls.js");
+      const controls = skinFile(build, "neutral-video/layout/controls.js");
       expect(controls).toContain(
-        'import { LiveTimelineSlot } from "../../../../presets/live-video/timeline-slot.js";',
+        'import { VideoLiveMode } from "../../../../presets/video/live-mode.js";',
       );
       expect(controls).toMatch(
-        /function TimelineSlot\(\) \{\s*return useContext\(LiveTimelineSlot\);/,
+        /function LiveSlot\(\) \{\s*return useContext\(VideoLiveMode\) \? \/\* @__PURE__ \*\/ jsx\(LiveButton, \{\}\) : null;/,
       );
-      expect(controls).toMatch(
-        /children: \[\s*\/\* @__PURE__ \*\/ jsx\(TimelineSlot, \{\}\),\s*t3,/,
+      expect(controls).toMatch(/t10,\s*\/\* @__PURE__ \*\/ jsx\(LiveSlot, \{\}\),\s*t11,/);
+    },
+  );
+
+  it.each(["dev", "default"] as const)(
+    "takes no mouse click to pause while the video skin plays live (%s build)",
+    (build) => {
+      const g = gestures(build);
+      expect(g).toContain("const live = useContext(VideoLiveMode);");
+      expect(g).toMatch(
+        /live \? null : \/\* @__PURE__ \*\/ jsx\(Gesture, \{\s*disabled,\s*type: "tap",\s*action: "togglePaused",\s*pointer: "mouse",/,
       );
     },
   );
 
   it.each(["dev", "default"] as const)(
-    "puts the live skin's Live button among its end buttons, just before the settings button (%s build)",
+    "leaves the live skin, which nothing plays in any more, as shipped (%s build)",
     (build) => {
-      const controls = liveFile(build, "internal/skins/neutral-live-video/layout/controls.js");
-      expect(controls.match(/jsx\(LiveButton, \{\}\)/g)).toHaveLength(1);
-      expect(controls).toMatch(
-        /t5,\s*\/\* @__PURE__ \*\/ jsx\(LiveButton, \{\}\),\s*\/\* @__PURE__ \*\/ jsx\(SettingsSlot, \{\}\),/,
-      );
+      for (const path of [
+        "internal/skins/neutral-live-video/layout/controls.js",
+        "internal/skins/shared/skins/shared/live-video/behaviors/gestures.js",
+      ]) {
+        expect(liveFile(build, path)).not.toContain("uroboros");
+      }
     },
   );
 

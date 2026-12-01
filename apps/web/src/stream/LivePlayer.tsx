@@ -1,26 +1,18 @@
-// The video skin's menu rows (the settings menu's trigger and its Stats row), which the live
-// skin's sheet lacks: its layout rules are the video preset's alone, so they leave this one be.
-// It comes first: both sheets size every button square, and the live skin widens its Live button
-// at the same weight, so the later sheet wins and the live skin's must be the later one.
-import "@videojs/react/video/neutral-skin.css";
-import "@videojs/react/live-video/neutral-skin.css";
-import "@/library/player.css";
-
 import type { StreamView } from "@uroboros/contract";
-import { LiveVideoPlayer, NeutralLiveVideoSkin } from "@videojs/react/live-video";
-import { LiveSettingsSlot } from "@videojs/react/live-video/settings-slot";
-import { LiveTimelineSlot } from "@videojs/react/live-video/timeline-slot";
-import { HlsJsVideo } from "@videojs/react/media/hlsjs-video";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { readLowLatency, storeLowLatency, storeVolume } from "@/lib/playerPrefs";
-import { applyRememberedVolume, PLAYER_BRAND } from "@/library/playerStyle";
+import { readLowLatency, storeLowLatency } from "@/lib/playerPrefs";
+import { Player } from "@/library/Player";
 
-import { LiveHotkeys } from "./LiveHotkeys";
 import { LiveRefill } from "./liveRefill";
-import { LiveTimeline } from "./LiveTimeline";
+import { LiveTime, LiveTimeline, liveSeeks } from "./LiveTimeline";
 import { type QualityMenu, qualityRows } from "./streamQualities";
 import { type StatsToggle, streamStats } from "./StreamStats";
+
+const NONE: [] = [];
+const nothing = () => undefined;
+/** A player error reloads after this, once at a time, so a stream gone for good doesn't spin. */
+const ERROR_RELOAD_MS = 2000;
 
 /**
  * What a live stream's player loads (docs/streams.md "Low latency"): its low-latency playlist
@@ -30,32 +22,26 @@ import { type StatsToggle, streamStats } from "./StreamStats";
  * (its default): it takes a playlist's age for the edge moving on, though a source's segments
  * come whole, so it would speed up just before the next arrives, when the least is buffered.
  */
-export function liveSource(masterUrl: string, o: { native: boolean; low: boolean }) {
-  const low = o.low && !o.native;
-  return {
-    src: low ? `${masterUrl}?latency=low` : masterUrl,
-    preferPlayback: o.native ? ("native" as const) : ("mse" as const),
-  };
+export function liveSource(masterUrl: string, o: { native: boolean; low: boolean }): string {
+  return o.low && !o.native ? `${masterUrl}?latency=low` : masterUrl;
 }
 
 /**
- * A live stream (docs/streams.md): Video.js's live player (the Neutral live skin, whose Live button
- * goes back to the edge), with the replay bar in its controls above the buttons (`LiveTimeline`,
- * through the skin's timeline slot), its HLS played natively on Safari and iOS or through hls.js
- * elsewhere. Starts at the live edge. hls.js rather than Video.js's own engine, which gives up on
- * its one origin for minutes after a single failed request and waits at the smallest hole in what
- * it buffered. A click on the picture doesn't pause it (the patch takes that gesture out of the
- * live skin): the play button and the keys (Space, `k`) do. `j`/`l` and the arrows seek within the
- * replay window, a seek within a second of live going live, and every key works page-wide
- * (`LiveHotkeys`). Its settings menu, which the patch
- * adds to the live skin, has a Stats row, whose panel shows over the picture (`streamStats`), and
- * a Low latency row (on unless turned off, remembered on this browser), which loads the other
- * playlist at that delay; at low latency a stream that runs dry waits for a few seconds to be
- * buffered, and one making no progress is reloaded (`LiveRefill`). Its Quality submenu, where the
- * source offers more than one, moves the view to the pull at another height: the player loads
- * again on that pull (`streamId`) once it has a part, at its live edge. Either reload swaps the
- * video element alone (its key), inside the same player and container, so fullscreen (which is the
- * container's), an open menu and the Stats panel all stay as they were.
+ * A live stream (docs/streams.md), in the same player as a video (library/Player.tsx, `live`): the
+ * video skin's controls, Speed and the keys included, with the Live button just before the settings
+ * button, which goes back to the edge, the replay bar in place of the time slider (`LiveTimeline`)
+ * and how far behind live in place of the time (`LiveTime`). Its HLS plays natively on Safari and
+ * iOS, through hls.js elsewhere, and starts at the live edge. A click on the picture doesn't pause
+ * it: the play button and the keys (Space, `k`) do. The keys seek within the replay window, a seek
+ * within a second of live going live (`liveSeeks`). Its settings menu has a Stats row, whose panel
+ * shows over the picture (`streamStats`), and a Low latency row (on unless turned off, remembered
+ * on this browser), which loads the other playlist at that delay; at low latency a stream that runs
+ * dry waits for a few seconds to be buffered, and one making no progress is reloaded
+ * (`LiveRefill`), as is one whose player failed. Its Quality submenu, where the source offers more
+ * than one, moves the view to the pull at another height: the player loads again on that pull
+ * (`streamId`) once it has a part, at its live edge. Either reload swaps the video element alone
+ * (`mediaKey`), inside the same player and container, so fullscreen (which is the container's), an
+ * open menu and the Stats panel all stay as they were.
  */
 export function LivePlayer(p: {
   view: StreamView;
@@ -63,21 +49,31 @@ export function LivePlayer(p: {
   stats: StatsToggle;
   quality: QualityMenu | null;
 }) {
-  const video = useRef<HTMLVideoElement>(null);
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const [low, setLow] = useState(readLowLatency);
-  // Bumped to reload the player when a low-latency stream makes no progress at all.
+  // Bumped to reload the player: no progress at all, or a failure.
   const [reloads, setReloads] = useState(0);
-  const pull = p.view.streamId ?? "";
+  const reload = useCallback(() => {
+    setReloads((n) => n + 1);
+  }, []);
   useEffect(() => {
-    applyRememberedVolume(video.current);
-  }, [reloads, pull]);
-  useEffect(() => {
-    const media = video.current;
-    if (media === null || !low || p.native) return;
-    return new LiveRefill(media, () => {
-      setReloads((n) => n + 1);
-    }).start();
-  }, [low, p.native, reloads, pull]);
+    if (video === null || !low || p.native) return;
+    return new LiveRefill(video, reload).start();
+  }, [video, low, p.native, reload]);
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (pending.current !== null) clearTimeout(pending.current);
+    },
+    [],
+  );
+  const onError = useCallback(() => {
+    if (pending.current !== null) return;
+    pending.current = setTimeout(() => {
+      pending.current = null;
+      reload();
+    }, ERROR_RELOAD_MS);
+  }, [reload]);
   const lowLatency = p.native
     ? null
     : {
@@ -89,30 +85,29 @@ export function LivePlayer(p: {
       };
   const { settings, overlay } = streamStats(p.view, p.stats, lowLatency, qualityRows(p.quality));
   return (
-    <LiveVideoPlayer>
-      <LiveTimelineSlot.Provider value={<LiveTimeline />}>
-        <LiveSettingsSlot.Provider value={settings}>
-          <NeutralLiveVideoSkin
-            style={PLAYER_BRAND}
-            className="uro-player overflow-hidden rounded-[0.75rem] bg-black"
-            data-own-swipe=""
-          >
-            {overlay}
-            <LiveHotkeys />
-            <HlsJsVideo
-              key={`${pull}:${String(reloads)}`}
-              ref={video}
-              source={liveSource(p.view.masterUrl ?? "", { native: p.native, low })}
-              aria-label={p.view.title ?? p.view.url}
-              playsInline
-              autoPlay
-              onVolumeChange={(e) => {
-                storeVolume({ volume: e.currentTarget.volume, muted: e.currentTarget.muted });
-              }}
-            />
-          </NeutralLiveVideoSkin>
-        </LiveSettingsSlot.Provider>
-      </LiveTimelineSlot.Provider>
-    </LiveVideoPlayer>
+    <Player
+      live
+      src={liveSource(p.view.masterUrl ?? "", { native: p.native, low })}
+      hls={{ native: p.native }}
+      mediaKey={`${p.view.streamId ?? ""}:${String(reloads)}`}
+      title={p.view.title ?? p.view.url}
+      start={0}
+      autoPlay
+      seek={null}
+      chapters={NONE}
+      subtitles={NONE}
+      onTime={nothing}
+      onPause={nothing}
+      onEnded={nothing}
+      settings={settings}
+      overlay={overlay}
+      timeline={TIMELINE}
+      seekPolicy={liveSeeks}
+      onVideo={setVideo}
+      onError={onError}
+    />
   );
 }
+
+/** Stable: the replay bar and the time read the player themselves. */
+const TIMELINE = { slider: <LiveTimeline />, time: <LiveTime /> };
