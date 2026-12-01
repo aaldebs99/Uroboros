@@ -2,7 +2,14 @@ import type { PlaybackRequest, PlaybackSession } from "@uroboros/contract";
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 
 import { errorText } from "@/api/client";
-import { startSession, stopSession, useSession } from "@/api/playback";
+import {
+  forgetSession,
+  rememberSession,
+  startSession,
+  stopOrphan,
+  stopSession,
+  useSession,
+} from "@/api/playback";
 import { Button } from "@/components/ui/button";
 
 import type { PlayerProps } from "./Player";
@@ -55,7 +62,8 @@ export interface SessionPlayerProps extends Omit<PlayerProps, "src" | "hls" | "s
  * Plays an item through a playback session (docs/transcoding.md): starts one at the viewer's
  * position, says so while it waits or starts, then plays its playlist. A session that is gone (it
  * stopped while the tab slept) or a player that fails starts a new one at the current position,
- * once; leaving stops it.
+ * once; leaving stops it. The tab remembers its live session, so a page that went without stopping
+ * it (a reload) has it stopped by the next before that one starts its own (`stopOrphan`).
  */
 export function SessionPlayer({
   playbackUrl,
@@ -76,18 +84,25 @@ export function SessionPlayer({
   useEffect(() => {
     let live = true;
     let url: string | null = null;
+    // The tab's last page may have left its session holding a transcoder: it goes first.
+    stopOrphan();
     startSession(playbackUrl, ask)
       .then((s) => {
         url = s.url;
-        if (live) setCreated(s);
-        else stopSession(s.url);
+        if (live) {
+          rememberSession(s.url);
+          setCreated(s);
+        } else stopSession(s.url);
       })
       .catch((err: unknown) => {
         if (live) setProblem(errorText(err));
       });
     return () => {
       live = false;
-      if (url !== null) stopSession(url);
+      if (url !== null) {
+        stopSession(url);
+        forgetSession(url);
+      }
     };
   }, [playbackUrl, ask, attempt]);
   useEffect(() => {

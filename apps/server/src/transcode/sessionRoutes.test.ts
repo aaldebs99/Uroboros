@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import { PlaybackSession } from "@uroboros/contract";
+import { sql } from "kysely";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
@@ -16,6 +17,7 @@ import { createApp } from "../api/app.ts";
 import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 import {
+  ALIVE_MS,
   type BusMessage,
   createPlaybackBus,
   isAlive,
@@ -157,7 +159,7 @@ describe("creating a playback session", () => {
     await session(alice, { quality: "480" });
     await new Promise((r) => setTimeout(r, 100));
     off();
-    expect(stops).toEqual([]);
+    expect(stops.filter((m) => m.sid === first.id)).toEqual([]);
     const again = PlaybackSession.parse(await (await as(alice).request(first.url)).json());
     expect(again.state).toBe("queued");
   });
@@ -177,6 +179,92 @@ describe("creating a playback session", () => {
       .where("id", "=", other.mediaId)
       .execute();
     expect((await create(alice, {}, other.entryId)).status).toBe(409);
+  });
+});
+
+/** Its page last asked `secs` ago (the alive window counts from then), and it is that old. */
+async function quiet(sid: string, secs = 60) {
+  await t.db
+    .updateTable("playback_live")
+    .set({ alive_until: sql<Date>`now() + make_interval(secs => ${ALIVE_MS / 1000 - secs})` })
+    .where("session_id", "=", sid)
+    .execute();
+  await aged(sid, secs + 60);
+}
+async function aged(sid: string, secs: number) {
+  // created_at isn't writable through the table's type: only a test backdates it.
+  await sql`UPDATE playback_sessions SET created_at = now() - make_interval(secs => ${secs})
+    WHERE id = ${sid}`.execute(t.db);
+}
+/** Its state as stored: asking the route would keep it alive. */
+const stateOf = async (sid: string) =>
+  (
+    await t.db
+      .selectFrom("playback_sessions")
+      .select("state")
+      .where("id", "=", sid)
+      .executeTakeFirstOrThrow()
+  ).state;
+describe("a person's sessions whose page went away", () => {
+  /** The stops published while `fn` runs. */
+  async function stopsDuring(fn: () => unknown) {
+    const stops: string[] = [];
+    const off = bus.on((m) => {
+      if (m.t === "stop") stops.push(m.sid);
+    });
+    await fn();
+    await new Promise((r) => setTimeout(r, 100));
+    off();
+    return stops;
+  }
+
+  it("stops one nobody asked for in 25 s while the same person's new session waits", async () => {
+    const gone = await session();
+    const waiting = await session();
+    await quiet(gone.id);
+    const stops = await stopsDuring(() => as(alice).request(waiting.url));
+    expect(await stateOf(gone.id)).toBe("stopped");
+    expect(stops).toContain(gone.id);
+    expect(await stateOf(waiting.id)).toBe("queued");
+  });
+
+  it("leaves one asked for within 25 s playing, however old", async () => {
+    const open = await session();
+    await aged(open.id, 600);
+    await quiet(open.id, 15);
+    const waiting = await session();
+    await as(alice).request(waiting.url);
+    expect(await stateOf(open.id)).toBe("queued");
+  });
+
+  it("stops quiet ones when the new session is created, too", async () => {
+    const gone = await session();
+    await quiet(gone.id);
+    const stops = await stopsDuring(() => session());
+    expect(await stateOf(gone.id)).toBe("stopped");
+    expect(stops).toContain(gone.id);
+  });
+
+  it("leaves a session younger than 25 s alone, even before it was first asked for", async () => {
+    const young = await session();
+    await t.db.deleteFrom("playback_live").where("session_id", "=", young.id).execute();
+    const waiting = await session();
+    await as(alice).request(waiting.url);
+    expect(await stateOf(young.id)).toBe("queued");
+    // Once old enough, a session nobody ever asked for is as quiet as any.
+    await aged(young.id, 60);
+    await as(alice).request(waiting.url);
+    expect(await stateOf(young.id)).toBe("stopped");
+  });
+
+  it("never stops someone else's", async () => {
+    const theirs = await seedEntry(t.db, bob.userId);
+    const res = await create(bob, {}, theirs.entryId);
+    const bobs = PlaybackSession.parse(await res.json());
+    await quiet(bobs.id);
+    const waiting = await session();
+    await as(alice).request(waiting.url);
+    expect(await stateOf(bobs.id)).toBe("queued");
   });
 });
 
@@ -321,6 +409,15 @@ describe("a public link's sessions", () => {
     expect((await app().request(s.url, { method: "DELETE" })).status).toBe(204);
     expect((await app().request(`${s.url}/seg-0.m4s`)).status).toBe(404);
     expect((await app().request(s.masterUrl)).status).toBe(404);
+  });
+
+  it("stops nobody's quiet sessions while one waits: a link's viewers are many people", async () => {
+    const mine = PlaybackSession.parse(await (await create(alice)).json());
+    await quiet(mine.id);
+    const path = await link("pubcode00000000000000d");
+    const s = PlaybackSession.parse(await (await open(path)).json());
+    expect((await app().request(s.url)).status).toBe(200);
+    expect(await stateOf(mine.id)).toBe("queued");
   });
 
   it("stops working when the link is turned off", async () => {

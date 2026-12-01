@@ -18,6 +18,7 @@ import {
   planOf,
   segmentKey,
   type SessionRow,
+  stopQuietSessions,
   stopSession,
   toSession,
   viewerSession,
@@ -156,6 +157,17 @@ async function liveSession(ctx: SessionContext, scope: PlaybackScope, c: Context
   return { row, base };
 }
 
+/**
+ * A signed-in viewer's sessions whose page went away give way to `sid`, which may be waiting for a
+ * transcoder; their runners hear the stop at once. A public link's viewers are many people.
+ */
+async function reclaimFor(ctx: SessionContext, viewer: Viewer, sid: string): Promise<void> {
+  if (!("userId" in viewer)) return;
+  for (const id of await stopQuietSessions(ctx.db, viewer.userId, sid)) {
+    await ctx.bus.publish({ t: "stop", sid: id });
+  }
+}
+
 /** Segment `n` (-1: the init), waited for when it isn't stored yet. */
 async function serveFile(ctx: SessionContext, c: Context, row: SessionRow, n: number) {
   const segments = row.boundaries === null ? null : row.boundaries.length - 1;
@@ -203,7 +215,8 @@ export function registerSessionScope(
       ctx.maxShort,
     );
     // A viewer's other sessions (another tab or device) play on: the page stops its own when it
-    // switches or leaves, and an abandoned one stops once nobody asks for it.
+    // switches or leaves, an abandoned one stops once nobody asks for it, and one nobody asked for
+    // in 25 s gives way to the viewer's new one (`reclaimFor`).
     await checkLinkLimit(ctx.db, viewer);
     const row = await insertSession(ctx.db, {
       renditionId: seen.rendition_id,
@@ -214,6 +227,7 @@ export function registerSessionScope(
     });
     await touchAlive(ctx, row.id);
     await addPlaybackJob(ctx.queues.playback, row.id);
+    await reclaimFor(ctx, viewer, row.id);
     return c.json(toSession(row, base), 201);
   });
 
@@ -223,6 +237,8 @@ export function registerSessionScope(
     await visibleEntry(ctx.db, viewer, entryId);
     const row = await viewerSession(ctx.db, viewer, entryId, c.req.param("sid") ?? "");
     if (isLive(row)) await touchAlive(ctx, row.id);
+    // While it waits for a transcoder, a page of the viewer's that went away gives its slot up.
+    if (row.state === "queued") await reclaimFor(ctx, viewer, row.id);
     return c.json(toSession(row, base), 200);
   });
 
