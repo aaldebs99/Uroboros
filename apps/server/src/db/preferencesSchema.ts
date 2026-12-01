@@ -12,6 +12,10 @@ export interface UserPreferencesTable {
   sponsorblock_audio_skip: Generated<string[]>;
   /** JSONB: the SponsorBlock colors changed from the extension's (key → `#rrggbb`). */
   sponsorblock_colors: ColumnType<unknown, string | undefined, string>;
+  /** Settings › Twitch ads: whether Twitch live streams skip ads; null is the default (they do). */
+  twitch_ads_skip: ColumnType<boolean | null, boolean | null | undefined, boolean | null>;
+  /** The proxy servers (host:port) a person's Twitch playlists go through; null is the default. */
+  twitch_ads_proxies: ColumnType<string[] | null, string[] | null | undefined, string[] | null>;
 }
 
 /**

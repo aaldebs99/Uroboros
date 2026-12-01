@@ -1,0 +1,172 @@
+import { sql, type Kysely } from "kysely";
+import type { Database } from "../db/schema.ts";
+import type { StreamMode } from "../db/streamsSchema.ts";
+import { PIECE_PARTS } from "./evict.ts";
+import { holdBackFor, type ListedPiece, type ListedSegment } from "./playlist.ts";
+
+/**
+ * A stream's stored parts (docs/streams.md), read back for its playlists and its page: a live
+ * stream's replay window (every part not dropped), or a video on demand's current period.
+ */
+
+/** Seconds to the microsecond: sums of floats come out without their noise. */
+const micro = (s: number): number => Math.round(s * 1e6) / 1e6;
+
+/**
+ * The period of the newest part kept: what plays now. A jump's period takes over with its first
+ * part, so until that is stored the period it left goes on playing.
+ */
+async function playingPeriod(db: Kysely<Database>, streamId: string) {
+  return db
+    .selectFrom("stream_segments as g")
+    .innerJoin("stream_periods as p", (j) =>
+      j.onRef("p.stream_id", "=", "g.stream_id").onRef("p.period", "=", "g.period"),
+    )
+    .select(["p.period", "p.start_s", "p.init_period", "p.wanted_s"])
+    .where("g.stream_id", "=", streamId)
+    .where("g.evicted_at", "is", null)
+    .orderBy("g.n", "desc")
+    .limit(1)
+    .executeTakeFirst();
+}
+
+/**
+ * Where a period plays from on the video's timeline: a jump's spot, whose audio starts there while
+ * its video starts at the keyframe before (its `start_s`), else its first part's start.
+ */
+const playsFrom = (p: { start_s: number; wanted_s: number | null }) =>
+  Math.max(p.start_s, p.wanted_s ?? p.start_s);
+
+export interface PlaylistParts {
+  /** The period whose init every listed part uses. */
+  initPeriod: number;
+  /** Where its playback starts, in seconds past its first part (a video on demand's period). */
+  startS: number;
+  segments: ListedSegment[];
+}
+
+/**
+ * What a stream's playlist lists, or null before its first part. Video.js's HLS engine takes one
+ * init per playlist, so a live window that spans an init change lists from the newest one on.
+ */
+export async function playlistParts(
+  db: Kysely<Database>,
+  streamId: string,
+  mode: StreamMode,
+): Promise<PlaylistParts | null> {
+  const newest = await playingPeriod(db, streamId);
+  if (newest === undefined) return null;
+  const rows = await db
+    .selectFrom("stream_segments as g")
+    .innerJoin("stream_periods as p", (j) =>
+      j.onRef("p.stream_id", "=", "g.stream_id").onRef("p.period", "=", "g.period"),
+    )
+    .select(["g.n", "g.duration_s"])
+    .where("g.stream_id", "=", streamId)
+    .where("g.evicted_at", "is", null)
+    .$if(mode === "on_demand", (q) => q.where("g.period", "=", newest.period))
+    .$if(mode === "live", (q) => q.where("p.init_period", "=", newest.init_period))
+    .orderBy("g.n")
+    .execute();
+  return {
+    initPeriod: newest.init_period,
+    startS: micro(playsFrom(newest) - newest.start_s),
+    segments: rows.map((r) => ({ n: r.n, duration: r.duration_s })),
+  };
+}
+
+/** How many of a stream's newest pieces say how far behind them it is played (`holdBackFor`). */
+const HOLD_BACK_PIECES = 30;
+
+/**
+ * The pieces a live stream's low-latency playlist lists: those of its last `PIECE_PARTS` parts and
+ * of the part being filled after them, unless that part opened a period under another init (a
+ * restart whose bytes changed), which this playlist can't name; and how far behind them it is
+ * played, from when its newest pieces were stored.
+ */
+export async function playlistPieces(
+  db: Kysely<Database>,
+  streamId: string,
+  parts: PlaylistParts,
+): Promise<{ pieces: ListedPiece[]; holdBack: number }> {
+  const newest = await db
+    .selectFrom("stream_partials")
+    .select("stored_at")
+    .where("stream_id", "=", streamId)
+    .orderBy("n", "desc")
+    .orderBy("p", "desc")
+    .limit(HOLD_BACK_PIECES)
+    .execute();
+  return {
+    pieces: await listedPieces(db, streamId, parts),
+    holdBack: holdBackFor(newest.map((r) => r.stored_at)),
+  };
+}
+
+async function listedPieces(
+  db: Kysely<Database>,
+  streamId: string,
+  parts: PlaylistParts,
+): Promise<ListedPiece[]> {
+  const last = parts.segments.at(-1);
+  if (last === undefined) return [];
+  const from = parts.segments[Math.max(0, parts.segments.length - PIECE_PARTS)]?.n ?? last.n;
+  const latest = await db
+    .selectFrom("stream_periods")
+    .select(["first_n", "init_period"])
+    .where("stream_id", "=", streamId)
+    .orderBy("period", "desc")
+    .limit(1)
+    .executeTakeFirst();
+  const otherInit =
+    latest !== undefined && latest.first_n > last.n && latest.init_period !== parts.initPeriod;
+  const rows = await db
+    .selectFrom("stream_partials")
+    .select(["n", "p", "duration_s", "independent"])
+    .where("stream_id", "=", streamId)
+    .where("n", ">=", from)
+    .where("n", "<=", otherInit ? last.n : last.n + 1)
+    .orderBy("n")
+    .orderBy("p")
+    .execute();
+  return rows.map((r) => ({ n: r.n, p: r.p, duration: r.duration_s, independent: r.independent }));
+}
+
+/**
+ * Where a view's stream has got to: its current period and what is pulled and kept. A jump's
+ * period plays from the spot asked for: its video starts at the keyframe before it, its audio
+ * there, so what comes before has no sound and counts as not pulled.
+ */
+export async function streamProgress(db: Kysely<Database>, streamId: string, mode: StreamMode) {
+  const latest = mode === "on_demand" ? await playingPeriod(db, streamId) : undefined;
+  const span = await db
+    .selectFrom("stream_segments")
+    .select([
+      sql<number | null>`min(start_s)`.as("start"),
+      sql<number | null>`max(start_s + duration_s)`.as("end"),
+    ])
+    .where("stream_id", "=", streamId)
+    .where("evicted_at", "is", null)
+    .$if(latest !== undefined, (q) => q.where("period", "=", latest?.period ?? -1))
+    .executeTakeFirstOrThrow();
+  const wanted = latest?.wanted_s ?? null;
+  return {
+    period:
+      latest === undefined
+        ? null
+        : {
+            n: latest.period,
+            startS: latest.start_s,
+            fromS: playsFrom(latest),
+          },
+    pulled:
+      span.start === null || span.end === null
+        ? null
+        : {
+            startS: micro(
+              wanted === null ? span.start : Math.min(Math.max(span.start, wanted), span.end),
+            ),
+            endS: micro(span.end),
+          },
+  };
+}

@@ -60,6 +60,59 @@ describe("probe", () => {
     expect(argv.slice(-3)).toEqual(["--playlist-items=1:3", "--", URL]);
   });
 
+  it("probes a stream's link: one video, the quality's formats in the codecs a browser decodes", async () => {
+    const run = await fake({ steps: [{ stdout: await fixture("probe-video.json") }] });
+    await probe(URL, { ...run.options, stream: { quality: "720", videoCodecs: ["h264", "av1"] } });
+    const video = "bv*[vcodec~=?'^(avc1|h264|av01)'][dynamic_range=SDR]";
+    expect((await run.argv()).slice(-7)).toEqual([
+      "--no-playlist",
+      "--ignore-no-formats-error",
+      "--format",
+      `${video}+ba[audio_channels<=2]/${video}+ba/b`,
+      "--format-sort=res:720,fps,vcodec,acodec:aac",
+      "--",
+      URL,
+    ]);
+    expect(await run.argv()).toContain("--dump-single-json");
+  });
+
+  it("asks through a proxy, with headers and extractor arguments, when told to (a Twitch session)", async () => {
+    const run = await fake({ steps: [{ stdout: await fixture("probe-video.json") }] });
+    await probe(URL, {
+      ...run.options,
+      via: {
+        proxy: "http://proxy.example:2023",
+        headers: { "X-Device-Id": "0123abcd" },
+        extractorArgs: ["twitch:client_id=web"],
+      },
+    });
+    const argv = await run.argv();
+    expect(argv.slice(-8)).toEqual([
+      "--proxy",
+      "http://proxy.example:2023",
+      "--add-headers",
+      "X-Device-Id:0123abcd",
+      "--extractor-args",
+      "twitch:client_id=web",
+      "--",
+      URL,
+    ]);
+  });
+
+  it("hands yt-dlp's answer as it came to whoever keeps it, a stream's pull for one", async () => {
+    const json = await fixture("probe-video.json");
+    const run = await fake({ steps: [{ stdout: json }] });
+    let answer: unknown = null;
+    await probe(URL, {
+      ...run.options,
+      stream: { quality: "720", videoCodecs: ["h264"] },
+      onAnswer: (raw) => {
+        answer = raw;
+      },
+    });
+    expect(answer).toEqual(JSON.parse(json));
+  });
+
   it("classifies a recorded unavailable video and keeps its stderr", async () => {
     const recorded = JSON.parse(await fixture("probe-unavailable.json")) as {
       stderr: string;

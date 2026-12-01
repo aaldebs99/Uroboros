@@ -80,7 +80,8 @@ The bell in the top bar lists what the server told a person, whether it was push
 be off, muted, or the device asleep), so it is also how someone without push hears of a finished
 download.
 
-- **The table.** `notices` holds the kind (`downloads`, `shares`, `subscriptions` or `groups`), the
+- **The table.** `notices` holds the kind (`downloads`, `shares`, `subscriptions`, `groups` or
+  `streams`, a saved stream channel gone live: [streams.md](streams.md#channels)), the
   push's title, body and path, its tag, when, and when it was read. A newer notice with the same
   tag replaces the older one, comes to the top and is unread again (a request's "Ready" replacing
   its progress, the latest "N new videos"); an untagged one never replaces anything. A notice

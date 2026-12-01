@@ -174,7 +174,8 @@ custom properties (accent, radius, font) and, for the timeline only, `library/pl
 - Pointer gestures: on a phone, a tap shows or hides the controls and a double tap at either side
   seeks 10 s (the centre's is fullscreen); with a mouse, a click plays and pauses and a double-click
   anywhere is fullscreen, never a seek (the skin's side double taps are made touch-only by
-  `patches/@videojs__react.patch`).
+  `patches/@videojs__react.patch`). A live stream's click only shows the controls (the patch takes
+  the live skin's click to pause out); its play button and Space or `k` pause it.
 - The volume and mute are remembered in this browser; opening a video plays it.
 
 ## List row
@@ -204,6 +205,19 @@ A video tile that looks like a stack, with a count on the thumbnail:
 - Two layers peek above the thumbnail: 12px and 6px tall, inset, `bg-raised` at 60% and 85%.
 - A count badge at the bottom right (`bg-overlay`, a `ListVideo` icon and "14 videos").
 - Below: the title, "Channel · Playlist" muted, and a "View full playlist" link.
+
+## Live tile
+
+Library › Videos (`streamChannels/LiveTile.tsx`): a saved stream channel live now, before the
+videos, as a video tile that opens its stream.
+
+- The thumbnail is the broadcast's image (else the channel's initial in a `size-24` circle on
+  `bg-raised`), with an outlined `LIVE` badge where the duration goes (on `bg-overlay` over an
+  image).
+- Below: the avatar, the broadcast's title (else the channel's name), the channel's name muted, then
+  "Twitch · started 1 hour ago" muted.
+- ⋮ holds Watch and Hide from Library. Streams (`/streams`) uses the same thumbnail on its own
+  tiles.
 
 ## Clip tile
 

@@ -9,7 +9,13 @@ import {
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { currentPrincipal } from "../api/principal.ts";
-import { chooseDefault, createProfile, editProfile, removeProfile } from "./profileEdits.ts";
+import {
+  chooseDefault,
+  createProfile,
+  editProfile,
+  removeProfile,
+  restoreBuiltIns,
+} from "./profileEdits.ts";
 import { defaultProfileFor, profilesFor, toProfile, type ProfileRow } from "./profiles.ts";
 
 const json = <S extends z.ZodType>(schema: S, description: string) => ({
@@ -85,6 +91,24 @@ const defaultRoute = createRoute({
   },
 });
 
+const resetRoute = createRoute({
+  method: "post",
+  path: "/api/format-profiles/reset",
+  tags: ["downloads"],
+  summary:
+    "Bring back the built-ins the caller deleted or edited, and the built-in default. Their own profiles stay; one sharing a built-in's name is renamed apart",
+  responses: { 200: json(z.array(FormatProfile), "Their profiles now") },
+});
+
+/** Every profile the caller sees, their default marked. */
+async function listed(db: Kysely<Database>, userId: string) {
+  const [rows, fallback] = await Promise.all([
+    profilesFor(db, userId),
+    defaultProfileFor(db, userId),
+  ]);
+  return rows.map((row) => toProfile(row, fallback?.id ?? null));
+}
+
 /** The profile as the caller sees it, marked if it is their default. */
 async function shown(db: Kysely<Database>, userId: string, row: ProfileRow) {
   return toProfile(row, (await defaultProfileFor(db, userId))?.id ?? null);
@@ -92,15 +116,7 @@ async function shown(db: Kysely<Database>, userId: string, row: ProfileRow) {
 
 export function registerProfileRoutes(app: OpenAPIHono, db: Kysely<Database>): void {
   app.openapi(listRoute, async (c) => {
-    const { userId } = currentPrincipal(c);
-    const [rows, fallback] = await Promise.all([
-      profilesFor(db, userId),
-      defaultProfileFor(db, userId),
-    ]);
-    return c.json(
-      rows.map((row) => toProfile(row, fallback?.id ?? null)),
-      200,
-    );
+    return c.json(await listed(db, currentPrincipal(c).userId), 200);
   });
 
   app.openapi(createProfileRoute, async (c) => {
@@ -118,6 +134,12 @@ export function registerProfileRoutes(app: OpenAPIHono, db: Kysely<Database>): v
   app.openapi(deleteRoute, async (c) => {
     await removeProfile(db, currentPrincipal(c).userId, c.req.valid("param").id);
     return c.body(null, 204);
+  });
+
+  app.openapi(resetRoute, async (c) => {
+    const { userId } = currentPrincipal(c);
+    await restoreBuiltIns(db, userId);
+    return c.json(await listed(db, userId), 200);
   });
 
   app.openapi(defaultRoute, async (c) => {

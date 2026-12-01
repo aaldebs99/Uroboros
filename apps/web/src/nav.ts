@@ -3,6 +3,7 @@ import {
   ChartColumn,
   Download,
   Library,
+  Radio,
   Rss,
   Settings,
   Share2,
@@ -16,6 +17,7 @@ export type NavItem = {
     | "/"
     | "/downloads"
     | "/subscriptions"
+    | "/streams"
     | "/shared"
     | "/settings"
     | "/admin/users"
@@ -40,6 +42,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Subscriptions",
     icon: Rss,
     blurb: "Channels and playlists, kept up to date.",
+  },
+  {
+    to: "/streams",
+    label: "Streams",
+    icon: Radio,
+    blurb: "Live channels you follow, and who's live now.",
   },
   {
     to: "/shared",
@@ -76,6 +84,7 @@ export const SETTINGS_VIEWS = [
   { to: "/settings/logins", label: "Logins" },
   { to: "/settings/profiles", label: "Profiles" },
   { to: "/settings/sponsorblock", label: "SponsorBlock" },
+  { to: "/settings/twitch-ads", label: "Twitch ads" },
   { to: "/settings/groups", label: "Groups" },
   { to: "/settings/tokens", label: "Tokens" },
 ] as const;
@@ -101,6 +110,8 @@ export function inLibrary(pathname: string): boolean {
  */
 export function isWatchPage(pathname: string): boolean {
   const parts = pathname.split("/").filter(Boolean);
+  // A stream's page plays like an item's (docs/streams.md).
+  if (parts.length === 2 && parts[0] === "stream") return true;
   return (
     parts.length === 2 &&
     parts[0] === "library" &&

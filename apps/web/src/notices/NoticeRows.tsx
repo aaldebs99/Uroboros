@@ -1,5 +1,5 @@
 import type { Notice, NoticeKind } from "@uroboros/contract";
-import { Download, type LucideIcon, Rss, Share2, Users } from "lucide-react";
+import { Download, type LucideIcon, Radio, Rss, Share2, Users } from "lucide-react";
 
 import { relativeTime } from "@/subscriptions/format";
 
@@ -11,6 +11,7 @@ const ICON = {
   shares: Share2,
   subscriptions: Rss,
   groups: Users,
+  streams: Radio,
 } as const satisfies Record<NoticeKind, LucideIcon>;
 
 /** The notifications, newest first; those unread when the panel opened carry a dot. */

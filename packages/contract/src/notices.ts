@@ -5,9 +5,12 @@ import { z } from "@hono/zod-openapi";
  * pushed to their devices or not, for the bell in the top bar.
  */
 
-/** What a notice is about; the download, share and group kinds are the ones a person can mute. */
+/**
+ * What a notice is about; the download, share and group kinds are the ones a person can mute.
+ * `streams`: a saved stream channel went live (docs/streams.md#channels).
+ */
 export const NoticeKind = z
-  .enum(["downloads", "shares", "subscriptions", "groups"])
+  .enum(["downloads", "shares", "subscriptions", "groups", "streams"])
   .openapi("NoticeKind");
 export type NoticeKind = z.infer<typeof NoticeKind>;
 

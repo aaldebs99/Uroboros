@@ -4,7 +4,7 @@ import type { ColumnType, Generated } from "kysely";
 
 type Timestamp = ColumnType<Date, Date | string | undefined, Date | string>;
 
-export type NoticeKindValue = "downloads" | "shares" | "subscriptions" | "groups";
+export type NoticeKindValue = "downloads" | "shares" | "subscriptions" | "groups" | "streams";
 
 /** `notices`: one thing the server told a person, pushed or not; a newer one with its tag replaces it. */
 export interface NoticesTable {

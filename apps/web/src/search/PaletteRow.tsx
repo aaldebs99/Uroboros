@@ -6,6 +6,7 @@ import {
   Film,
   Globe,
   LoaderCircle,
+  Radio,
   Search,
   SlidersHorizontal,
 } from "lucide-react";
@@ -112,7 +113,7 @@ export function PaletteRow({
   option: PaletteOption;
   /** A YouTube result's state, once chosen. */
   state?: ResultState | undefined;
-  /** "Download this link" is under way. */
+  /** Its action ("Download this link", "Stream this link") is under way. */
   pending?: boolean;
 }) {
   switch (option.kind) {
@@ -184,6 +185,21 @@ export function PaletteRow({
             <SlidersHorizontal className="size-4.5" aria-hidden />
           </span>
           <span className="line-clamp-2 min-w-0 flex-1">Choose a format…</span>
+        </>
+      );
+    case "stream":
+      return (
+        <>
+          <span className={iconBox}>
+            {pending === true ? (
+              <LoaderCircle className="size-4.5 animate-spin" aria-hidden />
+            ) : (
+              <Radio className="size-4.5" aria-hidden />
+            )}
+          </span>
+          <span className="line-clamp-2 min-w-0 flex-1">
+            {pending === true ? "Starting the stream…" : "Stream this link"}
+          </span>
         </>
       );
   }

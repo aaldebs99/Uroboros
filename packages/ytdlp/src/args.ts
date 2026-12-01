@@ -132,6 +132,18 @@ export function baseArgs(files: RunFiles): string[] {
   return args;
 }
 
+/**
+ * Assembles a full command line that loads an answer yt-dlp gave before (`--load-info-json`) in
+ * place of a URL to extract.
+ */
+export function loadedCommandLine(
+  files: RunFiles,
+  own: readonly string[],
+  infoFile: string,
+): string[] {
+  return [...baseArgs(files), ...own, "--load-info-json", infoFile];
+}
+
 /** Assembles a full command line, the URL last and behind `--` so it is never an option. */
 export function commandLine(
   files: RunFiles,

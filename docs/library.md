@@ -100,8 +100,9 @@ The web's **search palette** (Ctrl+K or ⌘K anywhere, or the phone's search but
 `apps/web/src/search/`) asks this route as the field is typed in: words with `q` and `limit=8`
 (once typing rests for 200 ms, and from 3 characters), a pasted link with `url` and `limit=5`. Words also offer "Search
 YouTube for …" ([downloads.md](downloads.md#flow)), whose results download from the palette one by
-one; a link the library doesn't have offers "Download this link" (the default profile) or "Choose
-a format…" (the Download a link dialog, with the link filled in).
+one; a link the library doesn't have offers "Download this link" (the default profile), "Choose
+a format…" (the Download a link dialog, with the link filled in), or "Stream this link" (watched
+without saving it, at the best quality available, [streams.md](streams.md)).
 
 ## Videos and audio
 
@@ -112,7 +113,13 @@ video stream, `src/transcode/facts.ts`). That is the same line `hasVideo` and th
 settings draw. Each view asks `GET /api/library` with its `kind`, and its watched, tag and sort
 filters stay on that view, but a search (`q`) shows both kinds on either view, so the top bar's
 "See all" finds everything. Channel and playlist pages, Up next and the search palette show both
-kinds, and `kind` is the API's own filter, honoured with `q` too.
+kinds, and `kind` is the API's own filter, honored with `q` too.
+
+Library › Videos starts with the person's saved stream channels that are live now, before the
+videos, unless a channel's Edit turned "Show in Library while it's live" off
+([streams.md](streams.md#channels)). They show only while nothing narrows the view (no search, no
+tag, the All chip; a sort keeps them), never on Audio, and come from `GET /api/stream-channels`,
+not the library's pages.
 
 ## Channels and playlists
 

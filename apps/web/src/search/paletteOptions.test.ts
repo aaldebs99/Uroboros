@@ -44,6 +44,6 @@ describe("paletteSections", () => {
 
   it("waits for the library before offering anything for a link", () => {
     expect(kinds("https://youtu.be/x", { found: undefined })).toEqual([]);
-    expect(kinds("https://youtu.be/x")).toEqual([[null, ["download", "format"]]]);
+    expect(kinds("https://youtu.be/x")).toEqual([[null, ["download", "format", "stream"]]]);
   });
 });

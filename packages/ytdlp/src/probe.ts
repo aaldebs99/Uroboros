@@ -2,6 +2,7 @@ import { checkUrl, commandLine, DEFAULT_BINARY, runtimeArgs, type YtDlpOptions }
 import { YtDlpError } from "./errors.ts";
 import { normalizeExtraArgs } from "./flags.ts";
 import { parseInfo, type ProbeResult } from "./info.ts";
+import { streamFormatArgs, type StreamQuality, type StreamVideoCodec } from "./pullArgs.ts";
 import {
   checkRun,
   DEFAULT_KILL_GRACE_MS,
@@ -17,6 +18,28 @@ export interface ProbeOptions extends YtDlpOptions {
    * page fetch instead of one per entry, at the cost of stub entries.
    */
   flat?: boolean;
+  /**
+   * Probe a stream's link (docs/streams.md): the one video, the formats a stream at this quality
+   * takes of these video codecs, and a scheduled stream's JSON though it has no formats yet.
+   */
+  stream?: { quality: StreamQuality; videoCodecs: readonly StreamVideoCodec[] };
+  /** Hears yt-dlp's answer as it came, before it is checked (a stream keeps it for its pull). */
+  onAnswer?: (raw: unknown) => void;
+  /**
+   * How the server itself has yt-dlp ask (a Twitch session skipping ads, docs/streams.md "Twitch
+   * ads"): through a proxy, with headers and extractor arguments. Never a person's: a profile's
+   * arguments go through `extraArgs`, which the allowlist checks.
+   */
+  via?: { proxy?: string; headers?: Record<string, string>; extractorArgs?: readonly string[] };
+}
+
+/** `via` as yt-dlp's arguments. */
+function viaArgs(via: NonNullable<ProbeOptions["via"]>): string[] {
+  return [
+    ...(via.proxy === undefined ? [] : ["--proxy", via.proxy]),
+    ...Object.entries(via.headers ?? {}).flatMap(([k, v]) => ["--add-headers", `${k}:${v}`]),
+    ...(via.extractorArgs ?? []).flatMap((a) => ["--extractor-args", a]),
+  ];
 }
 
 function parseJson(text: string, result: RunResult): unknown {
@@ -45,6 +68,15 @@ export async function probe(url: string, options: ProbeOptions = {}): Promise<Pr
     ...runtimeArgs(options.jsRuntime),
   ];
   if (options.flat === true) own.push("--flat-playlist");
+  if (options.stream !== undefined) {
+    const { quality, videoCodecs } = options.stream;
+    own.push(
+      "--no-playlist",
+      "--ignore-no-formats-error",
+      ...streamFormatArgs(quality, videoCodecs),
+    );
+  }
+  if (options.via !== undefined) own.push(...viaArgs(options.via));
   return withRunFiles(options, async (files) => {
     const result = await runProcess({
       binary: options.binary ?? DEFAULT_BINARY,
@@ -57,6 +89,7 @@ export async function probe(url: string, options: ProbeOptions = {}): Promise<Pr
       stderrTailLines: options.stderrTailLines ?? DEFAULT_STDERR_TAIL_LINES,
     });
     const json = parseJson(checkRun(result), result);
+    options.onAnswer?.(json);
     try {
       return parseInfo(json);
     } catch (cause) {

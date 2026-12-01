@@ -2,12 +2,15 @@ import { createRoute, type OpenAPIHono } from "@hono/zod-openapi";
 import {
   DEFAULT_SPONSORBLOCK,
   DEFAULT_SPONSORBLOCK_COLORS,
+  DEFAULT_TWITCH_ADS,
   Preferences,
   PreferencesPatch,
+  ProxyServer,
   SPONSORBLOCK_COLOR_KEYS,
   SponsorBlockCategory,
   SponsorBlockColors,
   type SponsorBlockSettings,
+  type TwitchAdsSettings,
 } from "@uroboros/contract";
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
@@ -58,17 +61,65 @@ function changedColors(colors: SponsorBlockColors): Partial<SponsorBlockColors> 
   );
 }
 
+type TwitchAdsRow = { twitch_ads_skip: boolean | null; twitch_ads_proxies: string[] | null };
+
+/**
+ * A person's Twitch ads choice from its columns: null (or no row) is the default, and a stored
+ * proxy that no longer reads as one is gone.
+ */
+function twitchAdsFrom(row: TwitchAdsRow | undefined): TwitchAdsSettings {
+  const proxies =
+    row?.twitch_ads_proxies?.flatMap((p) => {
+      const one = ProxyServer.safeParse(p);
+      return one.success ? [one.data] : [];
+    }) ?? DEFAULT_TWITCH_ADS.proxies;
+  return { skip: row?.twitch_ads_skip ?? DEFAULT_TWITCH_ADS.skip, proxies: [...proxies] };
+}
+
+const sameList = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** A Twitch ads choice as stored: each part that is the default stays null, so a later default reaches it. */
+function twitchAdsColumns(t: TwitchAdsSettings): TwitchAdsRow {
+  return {
+    twitch_ads_skip: t.skip === DEFAULT_TWITCH_ADS.skip ? null : t.skip,
+    twitch_ads_proxies: sameList(t.proxies, DEFAULT_TWITCH_ADS.proxies) ? null : t.proxies,
+  };
+}
+
 /** A person's preferences (docs/automation.md#sponsorblock); no row means the defaults. */
 export async function getPreferences(db: Kysely<Database>, userId: string): Promise<Preferences> {
   const row = await db
     .selectFrom("user_preferences")
-    .select(["sponsorblock_colors", ...SPONSORBLOCK_COLUMNS])
+    .select([
+      "sponsorblock_colors",
+      "twitch_ads_skip",
+      "twitch_ads_proxies",
+      ...SPONSORBLOCK_COLUMNS,
+    ])
     .where("user_id", "=", userId)
     .executeTakeFirst();
   return {
     sponsorBlock: sponsorBlockFrom(row),
     sponsorBlockColors: colorsFrom(row?.sponsorblock_colors),
+    twitchAds: twitchAdsFrom(row),
   };
+}
+
+/**
+ * Whether a person's Twitch live streams skip ads, and through which proxy servers (docs/streams.md
+ * "Twitch ads"), for the streams they start or join; no row means the defaults.
+ */
+export async function twitchAdsOf(
+  db: Kysely<Database>,
+  userId: string,
+): Promise<TwitchAdsSettings> {
+  const row = await db
+    .selectFrom("user_preferences")
+    .select(["twitch_ads_skip", "twitch_ads_proxies"])
+    .where("user_id", "=", userId)
+    .executeTakeFirst();
+  return twitchAdsFrom(row);
 }
 
 /**
@@ -105,6 +156,7 @@ export async function updatePreferences(
           sponsorblock_audio_skip: sb.audio.skip,
         }),
     ...(colors === undefined ? {} : { sponsorblock_colors: JSON.stringify(changedColors(colors)) }),
+    ...(patch.twitchAds === undefined ? {} : twitchAdsColumns(patch.twitchAds)),
   };
   if (Object.keys(columns).length > 0) {
     await db

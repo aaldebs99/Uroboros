@@ -33,6 +33,10 @@ import type { MediaStore } from "../storage/index.ts";
 import { registerUploadRoutes } from "../uploads/routes.ts";
 import { registerClipRoutes } from "../clips/routes.ts";
 import { registerExportRoutes, type ExportContext } from "../exports/routes.ts";
+import { registerStreamChannelRoutes } from "../streamChannels/routes.ts";
+import { registerStreamCheckRoutes } from "../streams/checkRoutes.ts";
+import type { StreamBus } from "../streams/bus.ts";
+import { registerStreamRoutes, type StreamContext } from "../streams/routes.ts";
 import { registerNoticeRoutes } from "../notices/routes.ts";
 import { registerMcpRoute } from "../mcp/route.ts";
 import { registerPreviewRoutes } from "../previews/routes.ts";
@@ -86,6 +90,10 @@ export interface Deps {
   playbackBus?: PlaybackBus;
   /** How long a segment request waits for its runner (tests shorten it). */
   playbackWaitMs?: number;
+  /** Live streams' stored parts and pieces, heard for held low-latency playlist requests. */
+  streamBus?: StreamBus;
+  /** How long a held low-latency playlist request waits, in ms (tests shorten it). */
+  streamHoldMs?: number;
   /** `UROBOROS_SECRETS_KEY`, for saved site logins; without it none can be saved. */
   secretsKey?: Buffer | null;
   /** The store's settings (upload keys follow its layout); without them uploads answer 503. */
@@ -182,6 +190,17 @@ function uploadContext(deps: Deps): UploadContext | undefined {
 function exportContext(deps: Deps): ExportContext | undefined {
   if (deps.downloads === undefined || deps.store === undefined) return undefined;
   return { ...deps.downloads, store: deps.store };
+}
+
+/** What streams need; without downloads or a store they answer 503. */
+function streamContext(deps: Deps): StreamContext | undefined {
+  if (deps.downloads === undefined || deps.store === undefined) return undefined;
+  return {
+    ...deps.downloads,
+    store: deps.store,
+    ...(deps.streamBus === undefined ? {} : { bus: deps.streamBus }),
+    ...(deps.streamHoldMs === undefined ? {} : { holdMs: deps.streamHoldMs }),
+  };
 }
 
 /** The tallest encode (`UROBOROS_TRANSCODE_MAX_HEIGHT`): what every item's qualities stop at. */
@@ -337,6 +356,9 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   registerExportRoutes(app, exportContext(deps), clipsOn(opts));
   registerSaveLinkRoutes(app, deps.db, deps.store);
   registerClipRoutes(app, deps.db, deps.store, clipsOn(opts));
+  registerStreamRoutes(app, streamContext(deps));
+  registerStreamCheckRoutes(app, streamContext(deps));
+  registerStreamChannelRoutes(app, streamContext(deps));
   const playback = playbackContext(deps);
   registerPlaybackSessionRoutes(app, playback);
   registerPublicRoutes(app, deps.db, deps.store, playback, maxShortOf(deps), clipsOn(opts));

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Brand } from "@/components/Brand";
 import { AddMenu } from "@/components/AddMenu";
 import { DownloadDialog } from "@/components/DownloadDialog";
+import { StreamDialog } from "@/components/StreamDialog";
 import { NavDrawer } from "@/components/NavDrawer";
 import { SearchBar } from "@/components/SearchBar";
 import { SearchPalette } from "@/search/SearchPalette";
@@ -70,6 +71,7 @@ function ShellFrame({ me }: { me: Me }) {
   const [mini, setMini] = useState(readMini);
   const [downloading, setDownloading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [streaming, setStreaming] = useState(false);
   /** The link the Download a link dialog starts with: the palette's, or none from Add. */
   const [downloadUrl, setDownloadUrl] = useState("");
   const [searching, setSearching] = useState(false);
@@ -86,6 +88,9 @@ function ShellFrame({ me }: { me: Me }) {
   };
   const openUpload = () => {
     setUploading(true);
+  };
+  const openStream = () => {
+    setStreaming(true);
   };
   return (
     <div
@@ -141,6 +146,7 @@ function ShellFrame({ me }: { me: Me }) {
           {desktop ? (
             <AddMenu
               onDownload={openDownload}
+              onStream={openStream}
               onUpload={openUpload}
               trigger={
                 <Button variant="icon" aria-label="Add" className="h-9 rounded-full pr-4 pl-3">
@@ -176,8 +182,10 @@ function ShellFrame({ me }: { me: Me }) {
         {watching || pathname === "/settings" ? null : <PushNudge />}
         <Outlet />
       </main>
-      <TabBar onDownload={openDownload} onUpload={openUpload} />
+      <TabBar onDownload={openDownload} onStream={openStream} onUpload={openUpload} />
       <DownloadDialog open={downloading} onOpenChange={setDownloading} initialUrl={downloadUrl} />
+      {/* Mounted only while open, so each opening starts a fresh form. */}
+      {streaming ? <StreamDialog open onOpenChange={setStreaming} /> : null}
       {/* Mounted only while open, so each opening starts a fresh form. */}
       {uploading ? (
         <UploadDialog open onOpenChange={setUploading} creator={me.displayName} />

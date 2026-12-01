@@ -1,8 +1,11 @@
+import type { StreamVideoCodec } from "@uroboros/contract";
+import type { StreamReplay } from "@uroboros/ytdlp";
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { JobQueue } from "../jobs/queues.ts";
 import type { Message } from "../push/pusher.ts";
 import type { Urgency } from "../push/sender.ts";
+import type { LiveCheckJob } from "../streamChannels/due.ts";
 import type { CheckJob } from "../subscriptions/queue.ts";
 import type { PlaybackJob } from "../transcode/sessionQueue.ts";
 import type { ProfileArgs } from "./profiles.ts";
@@ -62,6 +65,29 @@ export interface PreviewJob {
   mediaId: string;
 }
 
+/** A pasted link checked before it is watched (docs/streams.md#checking-a-link). */
+export interface StreamCheckJob {
+  checkId: string;
+}
+
+/** Probe one person's stream link (the probe queue's `stream` jobs; docs/streams.md). */
+export interface StreamProbeJob {
+  viewId: string;
+  /** The video codecs the person's browser decodes smoothly (none said: H.264 alone). */
+  videoCodecs?: StreamVideoCodec[];
+}
+
+/**
+ * Pull a stream while anyone watches it (`stream` queue; docs/streams.md); `from`: a video on
+ * demand's jump, queued while no pull ran.
+ */
+export interface StreamPullJob {
+  streamId: string;
+  from?: number;
+  /** The probe's answer, loaded rather than extracting the link again while it lasts. */
+  replay?: StreamReplay;
+}
+
 /** One push to all of a person's devices (`notify` queue; docs/push.md). */
 export interface NotifyJob {
   userId: string;
@@ -71,10 +97,11 @@ export interface NotifyJob {
 
 export interface DownloadQueues {
   /**
-   * Pasted links' probes, (`skips`) SponsorBlock refetches and (`subtitles`) subtitles a rate limit
-   * held back: each one quick yt-dlp run.
+   * Pasted links' probes, (`skips`) SponsorBlock refetches, (`subtitles`) subtitles a rate limit
+   * held back, (`stream`) stream links' probes and (`stream-check`) links checked before they are
+   * watched: each one quick yt-dlp run.
    */
-  probe: JobQueue<ProbeJob | SkipsJob | SubtitlesJob>;
+  probe: JobQueue<ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob | StreamCheckJob>;
   download: JobQueue<FetchJob>;
   /** Subscription checks and "latest" downloads (docs/automation.md). */
   automation: JobQueue<CheckJob>;
@@ -87,12 +114,19 @@ export interface DownloadQueues {
   export: JobQueue<ExportJob>;
   /** Hover preview clips (docs/library.md). */
   preview: JobQueue<PreviewJob>;
+  /** Streams' pulls (docs/streams.md). */
+  stream: JobQueue<StreamPullJob>;
+  /** Saved stream channels' live checks (docs/streams.md#channels). */
+  live: JobQueue<LiveCheckJob>;
 }
 
 /** The producer side of every queue (docs/jobs.md). */
 export function createDownloadQueues(db: Kysely<Database>): DownloadQueues {
   return {
-    probe: new JobQueue<ProbeJob | SkipsJob | SubtitlesJob>(db, "probe"),
+    probe: new JobQueue<ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob | StreamCheckJob>(
+      db,
+      "probe",
+    ),
     download: new JobQueue<FetchJob>(db, "download"),
     automation: new JobQueue<CheckJob>(db, "automation"),
     notify: new JobQueue<NotifyJob>(db, "notify"),
@@ -100,5 +134,7 @@ export function createDownloadQueues(db: Kysely<Database>): DownloadQueues {
     upload: new JobQueue<UploadJob>(db, "upload"),
     export: new JobQueue<ExportJob>(db, "export"),
     preview: new JobQueue<PreviewJob>(db, "preview"),
+    stream: new JobQueue<StreamPullJob>(db, "stream"),
+    live: new JobQueue<LiveCheckJob>(db, "live"),
   };
 }

@@ -4,5 +4,6 @@ export {
   SettingsPage,
   SettingsProfilesPage,
   SettingsSponsorBlockPage,
+  SettingsTwitchAdsPage,
   SettingsTokensPage,
 } from "./settings";

@@ -11,16 +11,18 @@ what each feature does with it.
 Background work runs as jobs in `src/jobs/`. Each job is a row in `jobs`, waiting (`queued`, due at
 `run_at`) or running. A finished job's row is deleted, so every row is live.
 
-| Queue        | Runs                                                       | Lease | Stalls before it is dropped |
-| ------------ | ---------------------------------------------------------- | ----- | --------------------------- |
-| `probe`      | a pasted link's probe, or a SponsorBlock refetch (`skips`) | 30 s  | 1                           |
-| `download`   | a fetch, shared by everyone waiting                        | 60 s  | 2                           |
-| `notify`     | a push notification                                        | 30 s  | 1                           |
-| `playback`   | a playback session's runner                                | 60 s  | 1                           |
-| `automation` | a subscription check, or its "latest"                      | 30 s  | 1                           |
-| `upload`     | filing a finished upload                                   | 60 s  | 2                           |
-| `export`     | a copy without SponsorBlock segments                       | 60 s  | 1                           |
-| `preview`    | a video's hover preview clip                               | 60 s  | 1                           |
+| Queue        | Runs                                                                                                                                                                                | Lease | Stalls before it is dropped |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | --------------------------- |
+| `probe`      | a pasted link's probe, a SponsorBlock refetch (`skips`), subtitles a rate limit held back (`subtitles`), a stream link's probe (`stream`) or check before watching (`stream-check`) | 30 s  | 1                           |
+| `download`   | a fetch, shared by everyone waiting                                                                                                                                                 | 60 s  | 2                           |
+| `notify`     | a push notification                                                                                                                                                                 | 30 s  | 1                           |
+| `playback`   | a playback session's runner                                                                                                                                                         | 60 s  | 1                           |
+| `automation` | a subscription check, or its "latest"                                                                                                                                               | 30 s  | 1                           |
+| `upload`     | filing a finished upload                                                                                                                                                            | 60 s  | 2                           |
+| `export`     | a copy without SponsorBlock segments                                                                                                                                                | 60 s  | 1                           |
+| `preview`    | a video's hover preview clip                                                                                                                                                        | 60 s  | 1                           |
+| `stream`     | a stream's pull ([streams.md](streams.md))                                                                                                                                          | 20 s  | 1                           |
+| `live`       | a saved stream channel's live check ([streams.md](streams.md#channels))                                                                                                             | 30 s  | 1                           |
 
 **Adding.** `JobQueue.add(name, data, {key, delayMs, attempts, backoff}, on?)` inserts the row and
 wakes the workers on `uroboros_jobs`.
@@ -53,12 +55,14 @@ the `job_limits` row its claims update.
 
 **Stalls.** A worker that crashed leaves its jobs running with leases that lapse. Every 15 s the
 leader puts them back, giving each run's attempt back and counting a stall. A job past its queue's
-stalls is dropped, and the leader's reconcilers re-add the downloads and playback sessions that
-still need one.
+stalls is dropped, and the leader's reconcilers re-add the downloads, playback sessions and
+watched streams that still need one. Streams' pulls hold a 20 s lease rather than a minute, so a
+dead replica's pulls are taken on again within about 35 s.
 
-**Shutdown.** A stopping replica stops claiming and lets its running jobs end, cutting fetches and
-playback runs 5 s before its grace so they go back to the queue. Past the grace it puts the jobs
-still running back at once, as stalls.
+**Shutdown.** A stopping replica stops claiming and puts streams' pulls back at once (they have
+nothing to finish). It lets its other running jobs end, cutting fetches and playback runs 5 s before
+its grace so they go back to the queue. Past the grace it puts the jobs still running back at once,
+as stalls.
 
 ## Messages between replicas
 
@@ -79,12 +83,13 @@ still running back at once, as stalls.
   - live download pages end their streams, so the browser refetches;
   - job runners look for work at once.
 
-| Channel              | Carries                                                |
-| -------------------- | ------------------------------------------------------ |
-| `uroboros_jobs`      | a queue's name, when a job became due there            |
-| `uroboros_downloads` | download state and progress events, for the live pages |
-| `uroboros_cancel`    | a fetch key whose download nobody wants any more       |
-| `uroboros_playback`  | the playback bus: segment wants, segments ready, stops |
+| Channel              | Carries                                                 |
+| -------------------- | ------------------------------------------------------- |
+| `uroboros_jobs`      | a queue's name, when a job became due there             |
+| `uroboros_downloads` | download state and progress events, for the live pages  |
+| `uroboros_cancel`    | a fetch key whose download nobody wants any more        |
+| `uroboros_playback`  | the playback bus: segment wants, segments ready, stops  |
+| `uroboros_streams`   | a stream a person jumped, so its running pull looks now |
 
 NOTIFY reaches only the sessions of the same database, so every test database is isolated by
 construction.

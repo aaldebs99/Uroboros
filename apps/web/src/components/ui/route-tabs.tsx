@@ -17,6 +17,7 @@ export interface RouteTab {
     | "/settings/logins"
     | "/settings/profiles"
     | "/settings/sponsorblock"
+    | "/settings/twitch-ads"
     | "/settings/groups"
     | "/settings/tokens";
   label: string;

@@ -31,6 +31,8 @@ export type Step =
    */
   | { copyArgFile: string; name?: string; as: string }
   | { spawnSleeper: string }
+  /** Copies stdin to stdout until stdin ends: ffmpeg remuxing what is piped into it. */
+  | { pipeStdin: true }
   | { hang: true };
 
 export interface Scenario {
@@ -79,6 +81,16 @@ function copyArgFile(step: { copyArgFile: string; name?: string; as: string }): 
   if (existsSync(source)) copyFileSync(source, join(dirname(argvFile), step.as));
 }
 
+async function pipeStdin(): Promise<void> {
+  for await (const chunk of process.stdin) {
+    await new Promise<void>((done) => {
+      process.stdout.write(chunk as Buffer, () => {
+        done();
+      });
+    });
+  }
+}
+
 function writeBytes(base64: string): Promise<void> {
   return new Promise((done) => {
     process.stdout.write(Buffer.from(base64, "base64"), () => {
@@ -104,6 +116,7 @@ async function run(step: Step): Promise<void> {
     copyArgFile(step);
     return;
   }
+  if ("pipeStdin" in step) return pipeStdin();
   if ("spawnSleeper" in step) {
     // Stays in this process's group, as ffmpeg does under yt-dlp.
     const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {

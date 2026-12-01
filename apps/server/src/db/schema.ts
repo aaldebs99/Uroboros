@@ -12,6 +12,7 @@ import type {
   RenditionKeyframesTable,
 } from "./playbackSchema.ts";
 import type { CaptionSegmentsTable, SubtitlesTable } from "./captionsSchema.ts";
+import type { StreamsTables } from "./streamsSchema.ts";
 import type { ExportsTable } from "./exportsSchema.ts";
 import type {
   FormatProfilesTable,
@@ -19,6 +20,7 @@ import type {
   UserDefaultProfilesTable,
 } from "./profilesSchema.ts";
 import type { NoticesTable } from "./noticesSchema.ts";
+import type { PushDevicesTable, PushDeviceTombstonesTable, VapidKeysTable } from "./pushSchema.ts";
 import type { HiddenChannelsTable, UserPreferencesTable } from "./preferencesSchema.ts";
 import type { ReplicasTable } from "./healthSchema.ts";
 import type { RateLimitEventsTable, SiteCooldownsTable } from "./rateLimitsSchema.ts";
@@ -44,27 +46,6 @@ type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 /** A stored file's size, a nullable `BIGINT` (pg reads it as a string); null until measured. */
 export type FileBytes = ColumnType<string | null, number | null | undefined, number | null>;
-
-/** `push_devices`: one browser's Web Push subscription (docs/push.md). */
-export interface PushDevicesTable {
-  id: Generated<string>;
-  user_id: string;
-  endpoint: string;
-  p256dh: string;
-  auth: string;
-  label: string;
-  created_at: ColumnType<Date, Date | string | undefined, never>;
-  last_success_at: Timestamp | null;
-  failed_at: Timestamp | null;
-}
-
-/** `vapid_keys`: the single generated VAPID pair (id is always 1). */
-export interface VapidKeysTable {
-  id: number;
-  public_key: string;
-  private_key: string;
-  created_at: ColumnType<Date, Date | string | undefined, never>;
-}
 
 /** `users`: an account, local (username + password hash) or SSO (OIDC issuer + subject). */
 export interface UsersTable {
@@ -123,13 +104,6 @@ export interface ApiTokensTable {
   read_only: ColumnType<boolean, boolean | undefined, never>;
   created_at: ColumnType<Date, Date | string | undefined, never>;
   last_used_at: Timestamp | null;
-}
-
-/** `push_device_tombstones`: an endpoint turned off from another device. */
-export interface PushDeviceTombstonesTable {
-  endpoint_hash: Buffer;
-  user_id: string;
-  deleted_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
 
 /** Kysely table map: one entry per table the migrations create. */
@@ -421,7 +395,7 @@ export interface SiteLoginsTable {
   updated_at: Defaulted<Date>;
 }
 
-export interface Database {
+export interface Database extends StreamsTables {
   push_devices: PushDevicesTable;
   vapid_keys: VapidKeysTable;
   users: UsersTable;

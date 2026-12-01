@@ -77,7 +77,7 @@ connections (`src/server/main.ts`). A migration error exits 1, never ready. `mis
 fails fast. There is no opt-out, and nothing else may run migrations. One replica leads at a time:
 `leadAndRun` over `PgLeaderLock` (a session-level `pg_try_advisory_lock` on a dedicated
 `<app>:leader` connection, pinged every 10 s). The general leader (`URO_LEAD`) runs the sweeper
-(expired sessions and pending sign-ins), the download reconcile and the subscription schedules (`next_check_at`); put singleton work there. Every
+(expired sessions and pending sign-ins), the download reconcile and the subscription and stream channel schedules (`next_check_at`); put singleton work there. Every
 advisory lock key lives in `src/shared/lockKeys.ts`: a role is 8 ASCII bytes, a per-resource lock
 `lockKey(namespace4, resource)`. Shutdown gives up leadership and stops taking jobs, drains HTTP
 (`UROBOROS_SHUTDOWN_GRACE_MS`, 20 s) alongside the running jobs (25 s; a download still running 5 s
@@ -141,7 +141,10 @@ an entry asks `visibleEntry` (`src/sharing/access.ts`). A browser that can't pla
 viewer who picks a lower quality) gets a playback session, remuxed or transcoded on the fly on the
 CPU or a GPU, seekable anywhere, its segments made on demand by a runner on any replica
 (`docs/transcoding.md`); the fake ffmpeg's `stdoutBase64` step and `test/fmp4.ts` stand in for
-ffmpeg's fragmented MP4 in tests. People also upload their own videos
+ffmpeg's fragmented MP4 in tests. People also stream a link without saving it
+(`docs/streams.md`): yt-dlp piped into ffmpeg on the `stream` queue, cut into HLS parts while
+someone watches, a live stream shared with a replay window of `UROBOROS_STREAM_REPLAY_GB`, a video
+on demand one person's own. People also upload their own videos
 (`docs/uploads.md`): the browser sends 8 MiB parts straight into the `MediaStore` (S3 multipart or
 a filesystem temp file), and the `upload` job files each as a media row of its own (extractor
 `upload`, `uploaded_by`) with a rendition that has no format profile; only the uploader edits its

@@ -1,4 +1,4 @@
-import { Bell, FastForward, KeyRound, KeySquare, SlidersHorizontal, Users } from "lucide-react";
+import { Bell, FastForward, KeyRound, KeySquare, SlidersHorizontal, Tv, Users } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Section } from "@/account/Section";
@@ -13,6 +13,7 @@ import { SettingsTabs } from "@/settings/SettingsTabs";
 import { SiteLogins } from "@/settings/SiteLogins";
 import { SponsorBlockSettings } from "@/settings/SponsorBlockSettings";
 import { Tokens } from "@/settings/Tokens";
+import { TwitchAdsSettings } from "@/settings/TwitchAdsSettings";
 import { Groups } from "@/sharing/GroupsPage";
 
 const settings = NAV_ITEMS.find((item) => item.to === "/settings");
@@ -91,6 +92,24 @@ export function SettingsSponsorBlockPage() {
         description="Which SponsorBlock segments show on the timeline and which playback skips. Videos and audio each have their own choice; a public link you share plays by yours."
       >
         <SponsorBlockSettings />
+      </Section>
+    </SettingsFrame>
+  );
+}
+
+/**
+ * Settings › Twitch ads: whether the person's Twitch live streams skip Twitch's ads, and the proxy
+ * servers their playlists go through (docs/streams.md "Twitch ads").
+ */
+export function SettingsTwitchAdsPage() {
+  return (
+    <SettingsFrame>
+      <Section
+        icon={Tv}
+        title="Twitch ads"
+        description="Skip the ads Twitch stitches into live streams."
+      >
+        <TwitchAdsSettings />
       </Section>
     </SettingsFrame>
   );

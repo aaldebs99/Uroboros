@@ -36,6 +36,7 @@ export function OptionList({
   onChoose,
   states,
   downloading,
+  streaming,
 }: {
   listId: string;
   sections: PaletteSection[];
@@ -46,6 +47,8 @@ export function OptionList({
   states: ReadonlyMap<string, ResultState>;
   /** "Download this link" is under way. */
   downloading: boolean;
+  /** "Stream this link" is under way. */
+  streaming: boolean;
 }) {
   let index = 0;
   const row = (o: PaletteOption) => {
@@ -74,7 +77,7 @@ export function OptionList({
         <PaletteRow
           option={o}
           state={o.kind === "result" ? states.get(o.result.id) : undefined}
-          pending={o.kind === "download" && downloading}
+          pending={(o.kind === "download" && downloading) || (o.kind === "stream" && streaming)}
         />
       </li>
     );

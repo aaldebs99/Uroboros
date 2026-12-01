@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import { alive, FakeRun, readWhenWritten, waitDead } from "./testFake.ts";
 import { meaningfulLine, spawnStream } from "./streamProcess.ts";
@@ -67,6 +68,21 @@ describe("spawnStream", () => {
       controller.abort();
     }, 200);
     expect((await p.exited).stopped).toBe(true);
+  });
+
+  it("feeds its stdin from a stream: one process's output piped into the next", async () => {
+    const run = await fake({ steps: [{ pipeStdin: true }] });
+    const parts = [Buffer.from([0, 255, 1]), Buffer.from("rest of the stream")];
+    const p = spawnStream({ ...run.options, args: [], stdin: Readable.from(parts) });
+    expect((await collect(p.stdout)).equals(Buffer.concat(parts))).toBe(true);
+    expect((await p.exited).code).toBe(0);
+  });
+
+  it("scrubs the secrets it is given from the stderr it keeps", async () => {
+    const run = await fake({ steps: [{ stderr: "login with hunter22 refused\n" }], exitCode: 1 });
+    const p = spawnStream({ ...run.options, args: [], secrets: ["hunter22"] });
+    await collect(p.stdout);
+    expect((await p.exited).stderrTail).toEqual(["login with <redacted> refused"]);
   });
 
   it("rejects when the binary can't start", async () => {

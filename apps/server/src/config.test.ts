@@ -276,6 +276,38 @@ describe("loadConfig job consumers", () => {
   });
 });
 
+describe("loadConfig streams", () => {
+  it("pulls 4 streams at once per replica, keeping 4 GB of each live one's replay", () => {
+    expect(loadConfig(base).worker.streams).toEqual({ concurrency: 4, replayBytes: 4_000_000_000 });
+  });
+
+  it("reads UROBOROS_STREAM_CONCURRENCY (0: none here) and UROBOROS_STREAM_REPLAY_GB", () => {
+    const streams = (env: Record<string, string>) => loadConfig({ ...base, ...env }).worker.streams;
+    expect(streams({ UROBOROS_STREAM_CONCURRENCY: "0", UROBOROS_STREAM_REPLAY_GB: "2.5" })).toEqual(
+      {
+        concurrency: 0,
+        replayBytes: 2_500_000_000,
+      },
+    );
+    expect(streams({ UROBOROS_STREAM_CONCURRENCY: "", UROBOROS_STREAM_REPLAY_GB: "0" })).toEqual({
+      concurrency: 4,
+      replayBytes: 0,
+    });
+  });
+
+  it.each(["-1", "abc", "1.5"])("rejects stream concurrency %j", (bad) => {
+    expect(() => loadConfig({ ...base, UROBOROS_STREAM_CONCURRENCY: bad })).toThrow(
+      /UROBOROS_STREAM_CONCURRENCY must be 0 or a positive integer/,
+    );
+  });
+
+  it.each(["-1", "abc", "1e3", "2,5"])("rejects a replay size of %j", (bad) => {
+    expect(() => loadConfig({ ...base, UROBOROS_STREAM_REPLAY_GB: bad })).toThrow(
+      /UROBOROS_STREAM_REPLAY_GB must be a number of gigabytes, 0 or more/,
+    );
+  });
+});
+
 describe("loadConfig transcoding", () => {
   it("defaults to ten sessions at a time on the CPU", () => {
     expect(loadConfig(base).worker.transcode).toEqual({

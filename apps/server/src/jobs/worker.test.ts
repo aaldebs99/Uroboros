@@ -287,6 +287,22 @@ describe("the job worker", () => {
     expect(h.state.done).toEqual([1]);
   });
 
+  it("holds a stream's pull 20 s at a time, so one whose replica died is taken on again soon", async () => {
+    const h = held();
+    worker([consumer("stream", h.process)]);
+    await new JobQueue(t.db, "stream").add("stream", { n: 1 }, { key: "pull" });
+    await eventually(async () => {
+      expect((await liveJobs(t.db, "stream"))[0]?.state).toBe("running");
+    });
+    const { left } = await sql<{ left: number }>`
+      SELECT extract(epoch FROM locked_until - now())::float8 AS left FROM jobs WHERE queue = 'stream'`
+      .execute(t.db)
+      .then((r) => r.rows[0] ?? { left: -1 });
+    expect(left).toBeGreaterThan(10);
+    expect(left).toBeLessThanOrEqual(20);
+    h.release();
+  });
+
   it("writes no outcome for a run that lost its job to another", async () => {
     const h = held();
     const w = worker([consumer("download", h.process)]);

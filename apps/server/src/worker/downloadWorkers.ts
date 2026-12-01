@@ -12,8 +12,17 @@ import { exportProcessor } from "./exportRun.ts";
 import { previewProcessor } from "./previewRun.ts";
 import { refetchSkipsProcessor } from "./refetchSkips.ts";
 import { SCRATCH_SWEEP_EVERY_MS, sweepScratch } from "./scratch.ts";
+import { streamCheckProcessor } from "./streamCheck.ts";
+import { streamProbeProcessor } from "./streamProbe.ts";
+import { streamPullProcessor } from "./streamPull.ts";
 import { subtitlesProcessor } from "./subtitlesJob.ts";
-import type { ProbeJob, SkipsJob, SubtitlesJob } from "../downloads/queues.ts";
+import type {
+  ProbeJob,
+  SkipsJob,
+  StreamCheckJob,
+  StreamProbeJob,
+  SubtitlesJob,
+} from "../downloads/queues.ts";
 
 /** Pushes sent at once per replica. */
 const NOTIFY_CONCURRENCY = 4;
@@ -29,7 +38,12 @@ export interface DownloadWorkers {
   jobs: JobWorker;
   /** Cuts every running fetch, upload, copy and playback run for shutdown; each goes back to its queue. */
   abortRunning(): void;
-  /** Stops listening for cancels (the job worker is drained by the caller first). */
+  /**
+   * Puts back, as a shutdown starts, the work that has nothing to finish: streams' pulls, which go
+   * back to their queue at once for another replica (or this one restarted) to take on.
+   */
+  handBack(): void;
+  /** Stops listening for cancels and jumps (the job worker is drained by the caller first). */
   close(): Promise<void>;
 }
 
@@ -53,8 +67,9 @@ function sweepScratchEvery(deps: WorkerDeps): () => void {
 }
 
 /**
- * Every consumer of the replica on one job worker (docs/jobs.md), and a listener on the bus's
- * cancel channel that aborts a running fetch when the api asks.
+ * Every consumer of the replica on one job worker (docs/jobs.md), and listeners on the bus: its
+ * cancel channel aborts a running fetch when the api asks, its streams channel has a stream's
+ * running pull look at a jump at once.
  */
 export async function startDownloadWorkers(
   deps: WorkerDeps,
@@ -86,11 +101,29 @@ export async function startDownloadWorkers(
   const probes = probeProcessor(deps);
   const skips = refetchSkipsProcessor(deps);
   const subtitles = subtitlesProcessor(deps);
-  // One queue, three kinds of job: a pasted link's probe, a SponsorBlock refetch (`skips`), or the
-  // subtitles a rate limit held back (`subtitles`).
-  const probeQueue = (job: { name: string; data: ProbeJob | SkipsJob | SubtitlesJob }) => {
+  const streamProbes = streamProbeProcessor(deps);
+  const streamChecks = streamCheckProcessor(deps);
+  const pulls = streamPullProcessor(deps);
+  // A jump the api announced: the stream's running pull, if it runs here, looks at once.
+  const offStreams = opts.bus.on("uroboros_streams", (message) => {
+    try {
+      const { jumped } = JSON.parse(message) as { jumped?: unknown };
+      if (typeof jumped === "string") pulls.wake(jumped);
+    } catch (err) {
+      deps.logger.warn({ err }, "ignoring a malformed stream message");
+    }
+  });
+  // One queue, five kinds of job: a pasted link's probe, a SponsorBlock refetch (`skips`), the
+  // subtitles a rate limit held back (`subtitles`), a stream link's probe (`stream`), or a link
+  // checked before it is watched (`stream-check`).
+  const probeQueue = (job: {
+    name: string;
+    data: ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob | StreamCheckJob;
+  }) => {
     if (job.name === "skips") return skips(job as { data: SkipsJob });
     if (job.name === "subtitles") return subtitles(job as { data: SubtitlesJob });
+    if (job.name === "stream") return streamProbes(job as { data: StreamProbeJob });
+    if (job.name === "stream-check") return streamChecks(job as { data: StreamCheckJob });
     return probes(job as { data: ProbeJob });
   };
   const consumers: Consumer[] = [
@@ -115,6 +148,16 @@ export async function startDownloadWorkers(
       process: uploads.process as Consumer["process"],
     },
     ...automation.consumers,
+    // Streams' pulls: long and network-bound, so on a queue of their own (docs/streams.md).
+    ...(deps.streams.concurrency > 0
+      ? [
+          {
+            queue: "stream" as const,
+            concurrency: deps.streams.concurrency,
+            process: pulls.process as Consumer["process"],
+          },
+        ]
+      : []),
     // Copies and previews are made where playback sessions are: replicas with a transcoder to spare.
     ...(deps.transcodeConcurrency > 0
       ? [
@@ -140,11 +183,16 @@ export async function startDownloadWorkers(
       uploads.abortAll();
       exports.abortAll();
       previews.abortAll();
+      pulls.abortAll();
       automation.abortRunning();
+    },
+    handBack() {
+      pulls.abortAll();
     },
     close() {
       stopSweeping();
       offCancels();
+      offStreams();
       return Promise.resolve();
     },
   };

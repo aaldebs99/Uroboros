@@ -27,9 +27,8 @@ allowBuilds:
 
 # Local patches to dependencies, keyed by name so every version gets them and an upgrade the patch
 # no longer applies to fails the install instead of silently dropping it.
-# - @videojs/react, changes to the Neutral video skin, in both builds (dist/dev and dist/default),
-#   none of which has a prop or CSS setting (apps/web/src/library/playerSkin.test.ts checks each
-#   applied):
+# - @videojs/react, changes to the Neutral skins, in both builds (dist/dev and dist/default), none
+#   of which has a prop or CSS setting (apps/web/src/library/playerSkin.test.ts checks each applied):
 #   - the volume slider opens as soon as the pointer reaches the mute button, not 200 ms later;
 #   - a double tap at the sides seeks 10 s by touch only, so on desktop a double-click anywhere is
 #     fullscreen (the centre's gesture then covers the whole player), as on YouTube;
@@ -37,6 +36,21 @@ allowBuilds:
 #   - slots the app fills: the settings menu's Quality submenu (presets/video/settings-slot.js) and
 #     a layer over the timeline's marks (time-slider-slot.js, a clip's range and its handles);
 #   - the player's extension registrar, exported (presets/video/extensions.js), for the app's own
-#     extension: a saved clip's window over the timeline.
+#     extension: a saved clip's window over the timeline;
+#   - the live skin shows what a slot holds (a stream's replay timeline) above its buttons;
+#   - the live skin's Live button sits among its end buttons, just before the settings button,
+#     rather than between Play and Volume, whose slider opens over it;
+#   - the video skin shows what a slot holds (a video on demand's timeline and time) in place of
+#     its time slider and time.
+# - @videojs/hlsjs-video, its live mixin (dist/*/live.js), in both builds: it seeks a playlist with
+#   no end to hls.js's live sync position on the first play, ignoring EXT-X-START; a playlist that
+#   says where to start (a stream's video on demand's, docs/streams.md) now stays there
+#   (apps/web/src/library/hlsjsLive.test.ts checks both builds).
+# - @videojs/core, the Live button (dist/*/core/ui/live-button/core.js), in both builds: it goes
+#   back to where live plays (the player's target behind the newest part, a low-latency playlist's
+#   PART-HOLD-BACK), not to the newest second, which leaves nothing buffered and stalls at once
+#   (apps/web/src/library/liveButton.test.ts checks both builds).
 patchedDependencies:
+  "@videojs/core": patches/@videojs__core.patch
+  "@videojs/hlsjs-video": patches/@videojs__hlsjs-video.patch
   "@videojs/react": patches/@videojs__react.patch

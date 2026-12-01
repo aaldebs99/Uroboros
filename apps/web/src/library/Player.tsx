@@ -16,9 +16,10 @@ import { NativeHlsVideo } from "@videojs/react/media/native-hls-video";
 import { NeutralVideoSkin, Video, VideoPlayer } from "@videojs/react/video";
 import { useExtensionRegistrar } from "@videojs/react/video/extensions";
 import { SettingsMenuSlot } from "@videojs/react/video/settings-slot";
+import { VideoTimelineSlot } from "@videojs/react/video/timeline-slot";
 import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 
-import { readVolume, storeVolume } from "@/lib/playerPrefs";
+import { storeVolume } from "@/lib/playerPrefs";
 
 import { AudioArtwork } from "./AudioArtwork";
 import { centerCaptions } from "./captions";
@@ -27,6 +28,7 @@ import { type ClipControl, ClipOverlay, ClipSlots } from "./ClipControls";
 import { HighlightJump } from "./HighlightJump";
 import { PlayerErrorWatch } from "./PlayerErrorWatch";
 import { PlayerHotkeys } from "./PlayerHotkeys";
+import { applyRememberedVolume, PLAYER_BRAND } from "./playerStyle";
 import { SponsorSkip } from "./SponsorSkip";
 import { useSubtitlePref } from "./subtitlePref";
 
@@ -72,6 +74,13 @@ export interface PlayerProps {
    * (AudioArtwork). Undefined for a video.
    */
   audio?: { thumbnailUrl: string | null };
+  /** Hears the video element, for a page that reads it (a stream's timeline); null as it goes. */
+  onVideo?: (video: HTMLVideoElement | null) => void;
+  /**
+   * Shown in the control bar in place of the skin's time slider and time: a video on demand's own,
+   * since its playlist is only a stretch of the video (stream/StreamTimeline.tsx).
+   */
+  timeline?: { slider: ReactNode; time: ReactNode };
   /**
    * The page's clip (docs/sharing.md#clips): a picked one is drawn on the timeline with its two
    * handles, which change it.
@@ -86,21 +95,6 @@ export interface PlayerProps {
    */
   clipWindow?: ClipRange | null;
 }
-
-/** The design system's tokens on the skin's styling hooks (docs: "Customize skins"). */
-const brand = {
-  "--media-accent-color": "var(--primary)",
-  "--media-accent-text-color": "var(--primary-foreground)",
-  "--media-border-radius": "0.75rem",
-  // The skin sizes its controls, icons and text from this unit (16 pixels by default); in rem they
-  // follow the UI's scale like everything else.
-  "--media-scale-unit": "1rem",
-  "--media-font-family": "inherit",
-  "--media-object-fit": "contain",
-  "--media-controls-before-start": "visible",
-  aspectRatio: "16 / 9",
-  width: "100%",
-} as CSSProperties;
 
 /** Stable: a new empty list each render would re-add SponsorSkip's track in a loop. */
 const NO_SEGMENTS: readonly SponsorSegment[] = [];
@@ -187,19 +181,24 @@ export function Player(p: PlayerProps) {
   }, [onError, src]);
   // The remembered volume, before anything plays.
   useEffect(() => {
-    const v = video.current;
-    const saved = readVolume();
-    if (v === null || saved === null) return;
-    v.volume = saved.volume;
-    v.muted = saved.muted;
+    applyRememberedVolume(video.current);
   }, []);
+  const { onVideo } = p;
+  useEffect(() => {
+    onVideo?.(video.current);
+    return () => {
+      onVideo?.(null);
+    };
+  }, [onVideo]);
   // Captions across the middle, whatever side the file pins them to.
   useEffect(() => {
     const v = video.current;
     return v === null ? undefined : centerCaptions(v);
   }, [p.subtitles]);
   // Start once per video: resume at the saved position, then play. At once if the metadata is
-  // already in (it can load before React's listeners attach), otherwise when it arrives.
+  // already in (the first source's can load before React's listeners attach), otherwise when it
+  // arrives. A later source on the same element (a video on demand's reload) waits for its own:
+  // what is in until it loads is the old one's.
   useEffect(() => {
     const v = video.current;
     if (v === null || startedFor.current === p.src) return;
@@ -208,7 +207,7 @@ export function Player(p: PlayerProps) {
       if (p.start > 0) v.currentTime = p.start;
       if (p.autoPlay) tryPlay(v);
     };
-    if (v.readyState >= HTMLMediaElement.HAVE_METADATA) {
+    if (startedFor.current === null && v.readyState >= HTMLMediaElement.HAVE_METADATA) {
       begin();
       return;
     }
@@ -233,7 +232,7 @@ export function Player(p: PlayerProps) {
     tryPlay(v);
   }, []);
   const colors = p.sponsorColors ?? DEFAULT_SPONSORBLOCK_COLORS;
-  const style = useMemo(() => ({ ...brand, ...colorVariables(colors) }), [colors]);
+  const style = useMemo(() => ({ ...PLAYER_BRAND, ...colorVariables(colors) }), [colors]);
   const { windowed, segments, highlight, clip, range } = windowParts(p);
   const chapters = useMemo(
     () => (windowed === null ? p.chapters : windowChapters(p.chapters, windowed)),
@@ -246,61 +245,63 @@ export function Player(p: PlayerProps) {
     // `title` attribute anywhere, so no tooltip.
     <VideoPlayer title={p.title}>
       <SettingsMenuSlot.Provider value={p.settings ?? null}>
-        <ClipSlots clip={clip} range={range}>
-          {windowed === null ? null : <ClipWindow range={windowed} />}
-          {chapters.length > 0 ? <ChapterTrack chapters={chapters} /> : null}
-          {/* data-own-swipe: a sideways drag over the player is the player's, never the phone's
+        <VideoTimelineSlot.Provider value={p.timeline ?? null}>
+          <ClipSlots clip={clip} range={range}>
+            {windowed === null ? null : <ClipWindow range={windowed} />}
+            {chapters.length > 0 ? <ChapterTrack chapters={chapters} /> : null}
+            {/* data-own-swipe: a sideways drag over the player is the player's, never the phone's
           navigation drawer (components/useDrawerDrag.ts). */}
-          <NeutralVideoSkin
-            style={style}
-            className="uro-player overflow-hidden bg-black md:rounded-[0.75rem]"
-            data-own-swipe=""
-          >
-            {p.audio === undefined ? null : <AudioArtwork src={p.audio.thumbnailUrl} />}
-            {p.overlay}
-            <Media
-              ref={video}
-              src={p.src}
-              // Named for screen readers; a `title` would hang a tooltip over the picture.
-              aria-label={p.title}
-              playsInline
-              preload="metadata"
-              onTimeUpdate={(e) => {
-                p.onTime(...at(e.currentTarget));
-              }}
-              onPause={(e) => {
-                p.onPause(...at(e.currentTarget));
-              }}
-              onEnded={(e) => {
-                p.onEnded(...at(e.currentTarget));
-              }}
-              onError={report}
-              onVolumeChange={(e) => {
-                storeVolume({ volume: e.currentTarget.volume, muted: e.currentTarget.muted });
-              }}
+            <NeutralVideoSkin
+              style={style}
+              className="uro-player overflow-hidden bg-black md:rounded-[0.75rem]"
+              data-own-swipe=""
             >
-              {p.subtitles.map((s, i) => (
-                <track
-                  key={s.id}
-                  src={s.url}
-                  kind="subtitles"
-                  srcLang={s.lang}
-                  label={s.name ?? `${s.lang}${s.automatic ? " (auto)" : ""}`}
-                  ref={i === picked ? pickedTrack : undefined}
-                />
-              ))}
-            </Media>
-            <PlayerHotkeys video={video} />
-            {segments.length === 0 && highlight === null ? null : (
-              <SponsorSkip video={video} segments={segments} highlight={highlight} />
-            )}
-            {highlight === null ? null : (
-              <HighlightJump video={video} at={highlight} onJump={jump} />
-            )}
-            <PlayerErrorWatch onError={report} />
-            <ClipOverlay video={video} clip={clip} range={range} />
-          </NeutralVideoSkin>
-        </ClipSlots>
+              {p.audio === undefined ? null : <AudioArtwork src={p.audio.thumbnailUrl} />}
+              {p.overlay}
+              <Media
+                ref={video}
+                src={p.src}
+                // Named for screen readers; a `title` would hang a tooltip over the picture.
+                aria-label={p.title}
+                playsInline
+                preload="metadata"
+                onTimeUpdate={(e) => {
+                  p.onTime(...at(e.currentTarget));
+                }}
+                onPause={(e) => {
+                  p.onPause(...at(e.currentTarget));
+                }}
+                onEnded={(e) => {
+                  p.onEnded(...at(e.currentTarget));
+                }}
+                onError={report}
+                onVolumeChange={(e) => {
+                  storeVolume({ volume: e.currentTarget.volume, muted: e.currentTarget.muted });
+                }}
+              >
+                {p.subtitles.map((s, i) => (
+                  <track
+                    key={s.id}
+                    src={s.url}
+                    kind="subtitles"
+                    srcLang={s.lang}
+                    label={s.name ?? `${s.lang}${s.automatic ? " (auto)" : ""}`}
+                    ref={i === picked ? pickedTrack : undefined}
+                  />
+                ))}
+              </Media>
+              <PlayerHotkeys video={video} />
+              {segments.length === 0 && highlight === null ? null : (
+                <SponsorSkip video={video} segments={segments} highlight={highlight} />
+              )}
+              {highlight === null ? null : (
+                <HighlightJump video={video} at={highlight} onJump={jump} />
+              )}
+              <PlayerErrorWatch onError={report} />
+              <ClipOverlay video={video} clip={clip} range={range} />
+            </NeutralVideoSkin>
+          </ClipSlots>
+        </VideoTimelineSlot.Provider>
       </SettingsMenuSlot.Provider>
     </VideoPlayer>
   );

@@ -53,8 +53,8 @@ function abortedFirst(p: Promise<unknown>, signal: AbortSignal): Promise<boolean
 
 export interface RunningWorker {
   /**
-   * Stops taking jobs and waits for the running ones (cutting fetches and playback runs shortly
-   * before the grace ends). Past `shutdownGraceMs` it puts the jobs still running back in their
+   * Stops taking jobs, puts streams' pulls back at once, and waits for the running ones (cutting
+   * fetches and playback runs shortly before the grace ends). Past `shutdownGraceMs` it puts the jobs still running back in their
    * queues, as stalls, and rejects, so the caller can exit non-zero instead of hanging.
    */
   close(): Promise<void>;
@@ -97,8 +97,9 @@ export async function startWorker(opts: StartWorkerOptions): Promise<RunningWork
 
   let closing: Promise<void> | undefined;
   const closeOnce = async () => {
-    // Short jobs finish on their own; a long download or playback run is cut near the deadline
-    // and requeued.
+    // Streams' pulls go back at once; short jobs finish on their own; a long download or playback
+    // run is cut near the deadline and requeued.
+    consumers.handBack();
     const cut = setTimeout(
       () => {
         consumers.abortRunning();

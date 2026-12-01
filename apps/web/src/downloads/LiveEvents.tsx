@@ -8,6 +8,7 @@ import { itemKey, refreshLibraryLists } from "@/api/library";
 import { followLiveEvents } from "@/api/liveEvents";
 import { noticesKey } from "@/api/notices";
 import { previewsKey } from "@/api/previews";
+import { streamChannelsKey } from "@/api/streamChannels";
 import { refreshActivityHolding } from "@/api/subscriptions";
 import { notify } from "@/components/ui/sonner";
 
@@ -39,6 +40,7 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             lists.active,
             noticesKey,
             previewsKey,
+            streamChannelsKey,
             downloadKeys.batches,
           ]) {
             void client.invalidateQueries({ queryKey });
@@ -70,6 +72,9 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             return;
           case "library":
             void refreshLibraryLists(client);
+            return;
+          case "streamChannels":
+            void client.invalidateQueries({ queryKey: streamChannelsKey });
             return;
           case "requests":
             // Only the list: an open preview's own request is the picker's to keep.

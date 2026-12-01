@@ -58,11 +58,12 @@ The settings menu's **Stats** row turns on a panel over the picture, in fullscre
 
 The page plays a session's HLS through hls.js (`@videojs/hlsjs-video`, Video.js's media for it),
 or natively on Safari and iPhones (`hasNativeHls`; Chrome and Android claim HLS too, but go through
-MSE, Chrome's own player falling short). Previews do the same. Not through Video.js's own engine: it
-gives up on its only origin for five minutes after one failed request (a server restarting answers
-502 for a few seconds), and waits at the smallest hole in what it buffered. hls.js retries and jumps
-small holes, and waits for a segment not made yet about 50 s (10 s to its first byte, four times),
-past the 45 s the server holds it, then retries the 503 with backoff.
+MSE, Chrome's own player falling short). Previews and streams ([streams.md](streams.md)) do the same.
+Not through Video.js's own engine: it gives up on its only origin for five minutes after one failed
+request (a server restarting answers 502 for a few seconds), and waits at the smallest hole in what
+it buffered. hls.js retries and jumps small holes, and waits for a segment not made yet about 50 s
+(10 s to its first byte, four times), past the 45 s the server holds it, then retries the 503 with
+backoff.
 
 `POST {playbackUrl}` takes `{quality, start, copyVideo, copyAudio}`. The page sets `copyVideo` and
 `copyAudio` by asking whether this browser decodes the file's codecs from fragmented MP4: MSE's
@@ -321,3 +322,6 @@ Not built yet:
 - adaptive bitrate (one variant per session; the viewer picks the rung);
 - burned-in subtitles;
 - an admin view of running sessions.
+
+Streaming a link without saving it (live, or a video on demand) is in [streams.md](streams.md): it
+copies the source into HLS parts as it is pulled, and is no playback session.

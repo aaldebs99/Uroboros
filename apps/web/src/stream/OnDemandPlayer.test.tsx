@@ -1,0 +1,186 @@
+import type { StreamView } from "@uroboros/contract";
+import { act, render, screen } from "@testing-library/react";
+import { useEffect, type ReactElement } from "react";
+import { describe, expect, it, vi } from "vitest";
+
+import type { PlayerProps } from "@/library/Player";
+
+import { streamView } from "../test/streams";
+import { OnDemandPlayer } from "./OnDemandPlayer";
+
+/**
+ * A video on demand's player (docs/streams.md "On demand: periods and jumps"): the library's player
+ * on its current period's playlist, which starts at the period's first part.
+ */
+
+const seen = vi.hoisted(() => ({ props: null as PlayerProps | null, mounts: 0 }));
+vi.mock("@/library/Player", () => ({
+  Player: (p: PlayerProps) => {
+    seen.props = p;
+    useEffect(() => {
+      seen.mounts++;
+    }, []);
+    return (
+      <div data-testid="player" data-start={String(p.start)}>
+        {p.timeline?.time}
+      </div>
+    );
+  },
+}));
+
+const OFF = { on: false, set: () => undefined };
+
+function renderPeriod(
+  period: NonNullable<StreamView["period"]>,
+  pulledTo = period.fromS + 30,
+  stats = OFF,
+) {
+  seen.mounts = 0;
+  const view = streamView({
+    mode: "on_demand",
+    duration: 3600,
+    period,
+    pulled: { startS: period.fromS, endS: pulledTo },
+  });
+  render(
+    <OnDemandPlayer
+      view={view}
+      native={false}
+      onJump={() => undefined}
+      stats={stats}
+      quality={null}
+    />,
+  );
+  return screen.getByTestId("player");
+}
+
+/** What the timeline seeks to, as the page's own timeline would. */
+function seekTo(at: number) {
+  const slider = seen.props?.timeline?.slider as ReactElement<{ onSeek: (at: number) => void }>;
+  act(() => {
+    slider.props.onSeek(at);
+  });
+}
+
+/** The player's video, its playlist reaching `end` seconds past its first part. */
+function playerReaches(end: number) {
+  const ranges = { length: 1, start: () => 0, end: () => end };
+  act(() => {
+    seen.props?.onVideo?.({ seekable: ranges } as unknown as HTMLVideoElement);
+  });
+}
+
+describe("OnDemandPlayer", () => {
+  it("shows a jump's period from the spot asked for, where its playlist starts it", () => {
+    // Its first part starts at the keyframe before, seconds of video with no audio.
+    const player = renderPeriod({ n: 1, startS: 1797.73, fromS: 1800 });
+    expect(player).toHaveTextContent("30:00");
+    expect(player.dataset.start).toBe("0");
+  });
+
+  it("plays a video's first period from its start", () => {
+    const player = renderPeriod({ n: 0, startS: 0, fromS: 0 });
+    expect(player.dataset.start).toBe("0");
+    expect(player).toHaveTextContent("0:00");
+  });
+
+  it("seeks within what its player's playlist reaches", () => {
+    renderPeriod({ n: 1, startS: 1797.73, fromS: 1800 }, 2400);
+    playerReaches(30);
+    seekTo(1810);
+    expect(seen.props?.seek?.time).toBeCloseTo(12.27, 6);
+    expect(seen.mounts).toBe(1);
+  });
+
+  it("reloads its player at a pulled spot past what the player's playlist reaches", () => {
+    // The pull runs far ahead, and hls.js reads a playlist with no end once a part: a seek past its
+    // copy was held at its end.
+    renderPeriod({ n: 1, startS: 1797.73, fromS: 1800 }, 2400);
+    playerReaches(30);
+    seekTo(1810);
+    seekTo(2100);
+    // A new source in the same player (a new one would leave fullscreen).
+    expect(seen.mounts).toBe(1);
+    expect(seen.props?.src).toBe(
+      "/api/streams/0190a3f2-7c1e-7000-8000-0000000000d1/master.m3u8?p=1&r=1",
+    );
+    expect(Number(screen.getByTestId("player").dataset.start)).toBeCloseTo(302.27, 6);
+    // Not the seek before it, which the new source would make again.
+    expect(seen.props?.seek).toBeNull();
+  });
+
+  it("goes on to a jump's period in the same player, where its playlist starts it", () => {
+    seen.mounts = 0;
+    const view = (period: NonNullable<StreamView["period"]>) =>
+      streamView({
+        mode: "on_demand",
+        duration: 3600,
+        period,
+        pulled: { startS: period.fromS, endS: 2400 },
+      });
+    const props = { native: false, onJump: () => undefined, stats: OFF, quality: null };
+    const { rerender } = render(
+      <OnDemandPlayer view={view({ n: 1, startS: 1797.73, fromS: 1800 })} {...props} />,
+    );
+    playerReaches(30);
+    seekTo(2100);
+    rerender(<OnDemandPlayer view={view({ n: 2, startS: 597.5, fromS: 600 })} {...props} />);
+    expect(seen.mounts).toBe(1);
+    expect(seen.props?.src).toBe(
+      "/api/streams/0190a3f2-7c1e-7000-8000-0000000000d1/master.m3u8?p=2",
+    );
+    // The reload before it was the last period's: the new one starts where its playlist says.
+    expect(screen.getByTestId("player").dataset.start).toBe("0");
+    expect(seen.props?.seek).toBeNull();
+    expect(screen.getByTestId("player")).toHaveTextContent("10:00");
+  });
+
+  it("has the source's qualities in its settings menu, a switch going on from where it plays", () => {
+    const onSwitch = vi.fn();
+    const options = [
+      { value: "1080", label: "1080p60", videoCodecs: [] },
+      { value: "720", label: "720p", videoCodecs: [] },
+    ];
+    const view = streamView({
+      mode: "on_demand",
+      duration: 3600,
+      period: { n: 1, startS: 597.5, fromS: 600 },
+      pulled: { startS: 600, endS: 630 },
+    });
+    render(
+      <OnDemandPlayer
+        view={view}
+        native={false}
+        onJump={() => undefined}
+        stats={OFF}
+        quality={{ value: "1080", options, onSwitch }}
+      />,
+    );
+    const settings = seen.props?.settings as ReactElement<{
+      quality: { value: string; options: unknown[]; onChange: (v: string) => void } | null;
+    }>;
+    expect(settings.props.quality?.value).toBe("1080");
+    expect(settings.props.quality?.options).toEqual(options);
+    act(() => {
+      settings.props.quality?.onChange("720");
+    });
+    expect(onSwitch).toHaveBeenCalledWith(options[1], 600);
+  });
+
+  it("has a Stats row in its settings menu, and the panel over the picture while it is on", () => {
+    const set = vi.fn();
+    renderPeriod({ n: 0, startS: 0, fromS: 0 }, 30, { on: false, set });
+    const row = seen.props?.settings as ReactElement<{ stats: boolean; onStats: () => void }>;
+    expect(row.props.stats).toBe(false);
+    row.props.onStats();
+    expect(set).toHaveBeenCalledWith(true);
+    expect(seen.props?.overlay).toBeNull();
+  });
+
+  it("shows how the stream plays and its parts' downloads in the Stats panel", () => {
+    renderPeriod({ n: 0, startS: 0, fromS: 0 }, 30, { on: true, set: () => undefined });
+    const panel = seen.props?.overlay as ReactElement<{ playback: string; segments: string }>;
+    expect(panel.props.playback).toBe("Video on demand · 1080p");
+    expect(panel.props.segments).toBe("/api/streams/0190a3f2-7c1e-7000-8000-0000000000d1");
+  });
+});

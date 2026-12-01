@@ -128,8 +128,11 @@ export function PlayerHotkeys({ video }: { video: RefObject<HTMLVideoElement | n
   );
 }
 
-/** One of our own shortcuts, bound on `target`: a component, so a list of them can render. */
-function Shortcut({
+/**
+ * One of our own shortcuts, bound on `target`: a component, so a list of them can render. The live
+ * player's seeks (`stream/LiveHotkeys`) bind through it too.
+ */
+export function Shortcut({
   keys,
   action,
   value,

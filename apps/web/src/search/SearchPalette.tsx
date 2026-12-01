@@ -1,9 +1,11 @@
+import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { SEARCH_MIN_CHARS } from "@uroboros/contract";
 import { LoaderCircle, Search } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { useLibraryLookup } from "@/api/library";
+import { startStream, streamErrorText } from "@/api/streams";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useStartDownload } from "@/downloads/useStartDownload";
 import { YtDlpDetails } from "@/downloads/YtDlpDetails";
@@ -62,7 +64,9 @@ function TopNote({
   link: string | null;
   found: readonly unknown[] | undefined;
 }) {
-  if (typed === "") return <Note>Search your library, or paste a link to download it.</Note>;
+  if (typed === "") {
+    return <Note>Search your library, or paste a link to download or stream it.</Note>;
+  }
   if (link === null && tooShort(typed)) {
     return <Note>Type at least {String(SEARCH_MIN_CHARS)} characters to search your library.</Note>;
   }
@@ -96,12 +100,38 @@ function useMatches(typed: string, link: string | null) {
   return linkMatches.isPlaceholderData ? undefined : linkMatches.data;
 }
 
+/**
+ * Starts streaming a link (at the best available, as every stream starts) and opens its page
+ * (docs/streams.md); a refusal (three streams at once) stays with the palette, said.
+ */
+function useStartStream(close: () => void) {
+  const navigate = useNavigate();
+  const begin = useMutation({
+    mutationFn: (url: string) => startStream({ url }),
+    onSuccess: (view) => {
+      close();
+      void navigate({ to: "/stream/$viewId", params: { viewId: view.id } });
+    },
+  });
+  return {
+    start: (url: string) => {
+      begin.mutate(url);
+    },
+    pending: begin.isPending,
+    error: begin.error === null ? null : streamErrorText(begin.error),
+    clear: () => {
+      begin.reset();
+    },
+  };
+}
+
 /** What choosing each kind of option does. */
 function useChoose(
   close: () => void,
   onChooseFormat: (url: string) => void,
   youtube: ReturnType<typeof useYouTubeSearch>,
   download: ReturnType<typeof useStartDownload>,
+  stream: ReturnType<typeof useStartStream>,
 ) {
   const navigate = useNavigate();
   return (o: PaletteOption) => {
@@ -133,6 +163,9 @@ function useChoose(
       case "format":
         onChooseFormat(o.url);
         return;
+      case "stream":
+        if (!stream.pending) stream.start(o.url);
+        return;
     }
   };
 }
@@ -153,7 +186,8 @@ function Palette({
   const found = useMatches(typed, link);
   const youtube = useYouTubeSearch();
   const download = useStartDownload(onClose);
-  const choose = useChoose(onClose, onChooseFormat, youtube, download);
+  const stream = useStartStream(onClose);
+  const choose = useChoose(onClose, onChooseFormat, youtube, download, stream);
   const mine = youtube.query === typed;
   const sections = paletteSections({
     typed,
@@ -198,6 +232,7 @@ function Palette({
             setText(event.target.value);
             setActive(0);
             download.clear();
+            stream.clear();
           }}
           onKeyDown={onKeyDown}
         />
@@ -212,9 +247,11 @@ function Palette({
           onChoose={choose}
           states={youtube.states}
           downloading={download.pending}
+          streaming={stream.pending}
         />
         {mine ? <YouTubeNote youtube={youtube} /> : null}
         <Failure message={download.error} lines={download.ytdlp} />
+        <Failure message={stream.error} lines={[]} />
       </div>
     </>
   );
@@ -224,7 +261,7 @@ function Palette({
  * The Ctrl+K palette (and the phone's search button): one field that searches the library as it
  * is typed in. Words also offer a YouTube search whose results download from the list; a pasted
  * link shows the video if the library has it, and otherwise offers to download it, at once or
- * after choosing a format in the Download a link dialog (`onChooseFormat`).
+ * after choosing a format in the Download a link dialog (`onChooseFormat`), or to stream it.
  */
 export function SearchPalette({
   open,
@@ -240,7 +277,7 @@ export function SearchPalette({
       <DialogContent className="top-4 w-[min(40rem,calc(100vw-2rem))] translate-y-0 gap-0 overflow-hidden p-0 md:top-[12dvh]">
         <DialogTitle className="sr-only">Search or download</DialogTitle>
         <DialogDescription className="sr-only">
-          Type to search your library, or paste a link to download it.
+          Type to search your library, or paste a link to download or stream it.
         </DialogDescription>
         <Palette
           onClose={() => {

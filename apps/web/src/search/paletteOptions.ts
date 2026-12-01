@@ -7,7 +7,8 @@ export type PaletteOption =
   | { kind: "youtube"; key: string; query: string }
   | { kind: "result"; key: string; result: PreviewEntry }
   | { kind: "download"; key: string; url: string }
-  | { kind: "format"; key: string; url: string };
+  | { kind: "format"; key: string; url: string }
+  | { kind: "stream"; key: string; url: string };
 
 /** Options under one heading; a null label is the palette's own actions. */
 export interface PaletteSection {
@@ -62,6 +63,7 @@ function linkSections(
       options: [
         { kind: "download", key: "download", url },
         { kind: "format", key: "format", url },
+        { kind: "stream", key: "stream", url },
       ],
     },
   ];
@@ -87,7 +89,8 @@ function wordSections(s: PaletteState): PaletteSection[] {
 /**
  * The palette's rows for its text. Words: the library's matches, "See all" (when there are any),
  * "Search YouTube for …" (until that search is under way), then YouTube's results. A link: the
- * library's entries of that video, or else "Download this link" and "Choose a format…".
+ * library's entries of that video, or else "Download this link", "Choose a format…" and "Stream
+ * this link".
  */
 export function paletteSections(s: PaletteState): PaletteSection[] {
   if (s.typed === "") return [];

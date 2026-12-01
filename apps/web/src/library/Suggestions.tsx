@@ -15,11 +15,11 @@ const thumb = "w-[40%] min-w-42 max-w-80 shrink-0 rounded-[0.5rem] @6xl:max-w-no
 
 /**
  * What to watch next, beside the player: for now the newest videos in the library, without the
- * one playing. One per row, each one link across the whole column: the thumbnail grows with it
+ * one playing (`currentId`; none beside a stream). One per row, each one link across the whole column: the thumbnail grows with it
  * (`thumb`, capped when stacked under the details), and the title, channel and when it was added
  * fill the rest beside it.
  */
-export function Suggestions({ currentId }: { currentId: string }) {
+export function Suggestions({ currentId }: { currentId?: string }) {
   const library = useLibrary();
   if (library.isPending) {
     return (

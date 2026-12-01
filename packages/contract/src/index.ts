@@ -197,15 +197,44 @@ export { MarkNoticesReadBody, Notice, NoticeKind, NoticeList } from "./notices.t
 export {
   DEFAULT_SPONSORBLOCK,
   DEFAULT_SPONSORBLOCK_COLORS,
+  DEFAULT_TWITCH_ADS,
+  MAX_PROXY_SERVERS,
   Preferences,
   PreferencesPatch,
+  ProxyServer,
   SPONSORBLOCK_COLOR_KEYS,
   SponsorBlockChoice,
   type SponsorBlockColorKey,
   SponsorBlockColors,
   SponsorBlockSettings,
+  TwitchAdsSettings,
 } from "./preferences.ts";
 export { PreviewWork } from "./previews.ts";
+export {
+  ChannelLiveState,
+  DEFAULT_LIVE_CHECK_MINUTES,
+  LIVE_CHECK_CHOICES,
+  LiveCheckMinutes,
+  NewStreamChannel,
+  StreamChannel,
+  StreamChannelEdit,
+  StreamCheck,
+  StreamCheckOutcome,
+  StreamWatch,
+} from "./streamChannels.ts";
+export {
+  STREAM_ERROR_KINDS,
+  StreamErrorKind,
+  StreamJump,
+  StreamMode,
+  StreamOffer,
+  StreamQuality,
+  StreamRequest,
+  StreamState,
+  StreamSwitch,
+  StreamVideoCodec,
+  StreamView,
+} from "./streams.ts";
 export {
   AdminGroup,
   GROUP_NAME_CHARS,

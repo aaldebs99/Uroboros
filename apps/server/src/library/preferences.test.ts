@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
+import { twitchAdsOf } from "./preferences.ts";
 
 const logger = pino({ level: "silent" });
 let t: TestDb;
@@ -47,6 +48,12 @@ const COLORS = {
   poi_highlight: "#ff1684",
 };
 
+/** Skipping Twitch's ads through TTV LOL PRO's two proxies. */
+const TWITCH_DEFAULT = {
+  skip: true,
+  proxies: ["chromium.api.cdn-perfprod.com:2023", "firefox.api.cdn-perfprod.com:2023"],
+};
+
 const patch = (s: SignedIn, body: unknown) =>
   app(s).request("/api/me/preferences", {
     method: "PATCH",
@@ -56,7 +63,11 @@ const patch = (s: SignedIn, body: unknown) =>
 
 describe("a person's preferences", () => {
   it("start at the defaults", async () => {
-    expect(await read(alice)).toEqual({ sponsorBlock: SB_DEFAULT, sponsorBlockColors: COLORS });
+    expect(await read(alice)).toEqual({
+      sponsorBlock: SB_DEFAULT,
+      sponsorBlockColors: COLORS,
+      twitchAds: TWITCH_DEFAULT,
+    });
   });
 
   it("save what a patch changes, answer them all, and stay the person's own", async () => {
@@ -114,6 +125,7 @@ describe("a person's SponsorBlock choices (docs/automation.md#sponsorblock)", ()
         audio: { show: D, skip: ["sponsor"] },
       },
       sponsorBlockColors: colors,
+      twitchAds: TWITCH_DEFAULT,
     };
     expect(Preferences.parse(await res.json())).toEqual(want);
     expect(await read(carol)).toEqual(want);
@@ -202,5 +214,63 @@ describe("a person's SponsorBlock colors (docs/automation.md#sponsorblock)", () 
       })
       .execute();
     expect((await read(frank)).sponsorBlockColors).toEqual({ ...COLORS, intro: "#123456" });
+  });
+});
+
+describe('a person\'s Twitch ads setting (docs/streams.md "Twitch ads")', () => {
+  it("skips through TTV LOL PRO's proxies until they choose", async () => {
+    const hana = await signedIn(t.db, { username: "pfhana" });
+    expect((await read(hana)).twitchAds).toEqual(TWITCH_DEFAULT);
+    expect(await twitchAdsOf(t.db, hana.userId)).toEqual(TWITCH_DEFAULT);
+  });
+
+  it("patches alone, normalized, keeping the rest, and stays the person's own", async () => {
+    const ivy = await signedIn(t.db, { username: "pfivy" });
+    const mine = { skip: true, proxies: ["mine.example:8080", "theirs.example:3128"] };
+    const res = await patch(ivy, {
+      twitchAds: { skip: true, proxies: [" Mine.example:8080", "theirs.example:3128"] },
+    });
+    expect(res.status).toBe(200);
+    expect(Preferences.parse(await res.json())).toEqual({
+      sponsorBlock: SB_DEFAULT,
+      sponsorBlockColors: COLORS,
+      twitchAds: mine,
+    });
+    expect(await twitchAdsOf(t.db, ivy.userId)).toEqual(mine);
+    expect((await read(bob)).twitchAds).toEqual(TWITCH_DEFAULT);
+    await patch(ivy, { twitchAds: { skip: false, proxies: [] } });
+    expect(await twitchAdsOf(t.db, ivy.userId)).toEqual({ skip: false, proxies: [] });
+  });
+
+  it("keeps the defaults as the defaults, so a later default reaches them", async () => {
+    const jo = await signedIn(t.db, { username: "pfjo" });
+    await patch(jo, { twitchAds: { skip: false, proxies: ["mine.example:8080"] } });
+    await patch(jo, { twitchAds: TWITCH_DEFAULT });
+    const row = await t.db
+      .selectFrom("user_preferences")
+      .select(["twitch_ads_skip", "twitch_ads_proxies"])
+      .where("user_id", "=", jo.userId)
+      .executeTakeFirstOrThrow();
+    expect(row).toEqual({ twitch_ads_skip: null, twitch_ads_proxies: null });
+  });
+
+  it("refuses a proxy that isn't host:port, and skipping through none (400)", async () => {
+    expect(
+      (await patch(alice, { twitchAds: { skip: true, proxies: ["http://p.example:1"] } })).status,
+    ).toBe(400);
+    expect((await patch(alice, { twitchAds: { skip: true, proxies: [] } })).status).toBe(400);
+  });
+
+  it("reads a stored proxy it can't use as gone", async () => {
+    const kim = await signedIn(t.db, { username: "pfkim" });
+    await t.db
+      .insertInto("user_preferences")
+      .values({
+        user_id: kim.userId,
+        twitch_ads_skip: true,
+        twitch_ads_proxies: ["ok.example:1", "not a proxy"],
+      })
+      .execute();
+    expect(await twitchAdsOf(t.db, kim.userId)).toEqual({ skip: true, proxies: ["ok.example:1"] });
   });
 });

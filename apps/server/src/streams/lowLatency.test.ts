@@ -1,0 +1,191 @@
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { OpenAPIHono } from "@hono/zod-openapi";
+import { StreamView } from "@uroboros/contract";
+import { pino } from "pino";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
+import { downloadHarness } from "../../test/downloads.ts";
+import { linkView, seedStream, type SeedPart } from "../../test/streams.ts";
+import { TestDb } from "../../test/testDb.ts";
+import { createApp } from "../api/app.ts";
+import { DEFAULT_LAYOUT } from "../storage/config.ts";
+import { createStore, type MediaStore } from "../storage/index.ts";
+import { partialKey } from "./keys.ts";
+
+/**
+ * A live stream at low latency (docs/streams.md "Low latency"): its pieces listed as they come,
+ * a player's playlist request held until the next is stored, and the pieces served.
+ */
+
+const logger = pino({ level: "silent" });
+let t: TestDb;
+let h: Awaited<ReturnType<typeof downloadHarness>>;
+let store: MediaStore;
+let n = 0;
+
+beforeAll(async () => {
+  t = await TestDb.create();
+  h = await downloadHarness(t.db);
+  store = createStore({
+    kind: "filesystem",
+    root: await mkdtemp(join(tmpdir(), "uroboros-low-latency-")),
+    layout: DEFAULT_LAYOUT,
+  });
+});
+afterAll(async () => {
+  await h.close();
+  await t.close();
+});
+
+const app = (s: SignedIn): OpenAPIHono =>
+  asUser(
+    createApp(
+      // A held playlist request gives up in a moment here, not the 3 s players get.
+      { db: t.db, version: "t", logger, store, downloads: h.ctx, streamHoldMs: 600 },
+      { webDist: null },
+    ),
+    s,
+  );
+const user = () => signedIn(t.db, { username: `ll${String(++n)}` });
+const send = (s: SignedIn, method: string, path: string, json?: unknown) =>
+  app(s).request(path, {
+    method,
+    headers: { "content-type": "application/json" },
+    ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+  });
+
+/** A view of `s`'s linked to a stream seeded with `o`. */
+async function watching(s: SignedIn, o: Parameters<typeof seedStream>[2]) {
+  const res = await send(s, "POST", "/api/streams", { url: "https://www.twitch.tv/somebody" });
+  expect(res.status).toBe(201);
+  const view = StreamView.parse(await res.json());
+  const streamId = await seedStream(t.db, store, o);
+  await linkView(t.db, view.id, streamId);
+  return { viewId: view.id, streamId };
+}
+
+const parts = (count: number): SeedPart[] =>
+  Array.from({ length: count }, (_, i) => ({ n: i, period: 0, startS: i * 6, durationS: 6 }));
+const lines = async (res: Response) => (await res.text()).split("\n");
+/** Live pieces stored for `[n, p]`: 0.9 s, those at p = 0 starting on a keyframe. */
+const pieces = (streamId: string, at: [number, number][]) =>
+  t.db
+    .insertInto("stream_partials")
+    .values(
+      at.map(([n, p]) => ({
+        stream_id: streamId,
+        n,
+        p,
+        duration_s: 0.9,
+        independent: p === 0,
+        size_bytes: 9,
+      })),
+    )
+    .execute();
+
+describe("a live stream at low latency", () => {
+  it("lists a live stream's pieces at low latency, as they come, and only there", async () => {
+    const me = await user();
+    const { viewId, streamId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(3),
+    });
+    await pieces(streamId, [
+      [2, 0],
+      [2, 1],
+      [3, 0],
+      [3, 1],
+    ]);
+    const master = await lines(
+      await send(me, "GET", `/api/streams/${viewId}/master.m3u8?latency=low`),
+    );
+    expect(master).toContain("index.m3u8?latency=low");
+    const low = await lines(await send(me, "GET", `/api/streams/${viewId}/index.m3u8?latency=low`));
+    // Too few pieces yet to say how they come: 3 s behind the newest.
+    expect(low).toContain("#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3.000");
+    expect(
+      low.filter((l) => l.startsWith("#EXT-X-PART:")).map((l) => /part-[\d.]+m4s/.exec(l)?.[0]),
+    ).toEqual(["part-2.0.m4s", "part-2.1.m4s", "part-3.0.m4s", "part-3.1.m4s"]);
+    // The part being filled comes last, after the last finished one.
+    expect(low.at(-2)).toBe('#EXT-X-PART:DURATION=0.900000,URI="part-3.1.m4s"');
+    const normal = await lines(await send(me, "GET", `/api/streams/${viewId}/index.m3u8`));
+    expect(normal.some((l) => l.startsWith("#EXT-X-PART"))).toBe(false);
+    expect(await lines(await send(me, "GET", `/api/streams/${viewId}/master.m3u8`))).toContain(
+      "index.m3u8",
+    );
+  });
+
+  it("holds a low-latency playlist request until the piece it asks for is stored", async () => {
+    const me = await user();
+    const { viewId, streamId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(3),
+    });
+    await pieces(streamId, [[3, 0]]);
+    const asked = send(
+      me,
+      "GET",
+      `/api/streams/${viewId}/index.m3u8?latency=low&_HLS_msn=3&_HLS_part=1`,
+    );
+    await new Promise((r) => setTimeout(r, 100));
+    await pieces(streamId, [[3, 1]]);
+    const res = await asked;
+    expect(res.status).toBe(200);
+    expect(await lines(res)).toContain('#EXT-X-PART:DURATION=0.900000,URI="part-3.1.m4s"');
+  });
+
+  it("answers a held request with the playlist as it stands once its time is up", async () => {
+    const me = await user();
+    const { viewId, streamId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(3),
+    });
+    await pieces(streamId, [[3, 0]]);
+    const began = Date.now();
+    const res = await send(
+      me,
+      "GET",
+      `/api/streams/${viewId}/index.m3u8?latency=low&_HLS_msn=3&_HLS_part=4`,
+    );
+    expect(res.status).toBe(200);
+    expect(Date.now() - began).toBeGreaterThanOrEqual(500);
+    expect((await lines(res)).at(-2)).toBe(
+      '#EXT-X-PART:DURATION=0.900000,URI="part-3.0.m4s",INDEPENDENT=YES',
+    );
+  });
+
+  it("refuses a held request for a part more than two past the newest (400)", async () => {
+    const me = await user();
+    const { viewId, streamId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(3),
+    });
+    await pieces(streamId, [[3, 0]]);
+    const res = await send(
+      me,
+      "GET",
+      `/api/streams/${viewId}/index.m3u8?latency=low&_HLS_msn=6&_HLS_part=0`,
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("serves a piece as the low-latency playlist names it, unchanging", async () => {
+    const me = await user();
+    const { viewId, streamId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(3),
+    });
+    await store.putBytes(partialKey(streamId, 3, 0), Buffer.from("piece-3-0"), "video/mp4");
+    const res = await send(me, "GET", `/api/streams/${viewId}/part-3.0.m4s`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("immutable");
+    expect(await res.text()).toBe("piece-3-0");
+  });
+});

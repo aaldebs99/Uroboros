@@ -8,6 +8,7 @@ import {
   useCreateProfile,
   useDeleteProfile,
   usePatchProfile,
+  useResetProfiles,
   useSetDefaultProfile,
 } from "@/api/library";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +19,7 @@ import { notify } from "@/components/ui/sonner";
 
 import { ProfileDialog } from "./ProfileForm";
 import { describeProfile } from "./profileShape";
+import { ResetDefaults } from "./ResetDefaults";
 
 /** What the open dialog is doing: adding a profile, editing one, or copying one under a new name. */
 type Editing =
@@ -136,11 +138,13 @@ function deleteWords(p: FormatProfile) {
  * Settings › Profiles: every profile the person downloads with, the built-in ones they kept first,
  * then their own. Any of them can be made their default, copied, edited or deleted; a change to a
  * built-in is theirs alone (editing makes it their own copy, deleting hides it from them). The
- * default is what a download uses when no profile is picked.
+ * default is what a download uses when no profile is picked. Reset to defaults brings back the
+ * built-ins and the built-in default, keeping their own.
  */
 export function FormatProfiles() {
   const profiles = useProfiles();
   const remove = useDeleteProfile();
+  const reset = useResetProfiles();
   const confirm = useConfirm();
   const [editing, setEditing] = useState<Editing | null>(null);
   if (profiles.isPending) return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -189,6 +193,19 @@ export function FormatProfiles() {
           />
         ))}
       </ul>
+      <ResetDefaults
+        title="Reset your profiles?"
+        description="The built-in profiles you deleted or edited come back, and the built-in default is your default again. Profiles you added or edited stay, and so do your subscriptions."
+        disabled={reset.isPending}
+        onReset={() => {
+          reset.mutate(undefined, {
+            onSuccess: () => {
+              notify.success("Reset your profiles.");
+            },
+            onError: fail("Could not reset your profiles"),
+          });
+        }}
+      />
       {editing === null ? null : (
         <EditDialog
           editing={editing}

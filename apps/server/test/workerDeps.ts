@@ -82,6 +82,7 @@ export async function workerHarness(db: Kysely<Database>, limit = 3) {
         previewMethod: "download",
         // No test reaches SponsorBlock: every video has no segments unless a test says otherwise.
         sponsorBlock: fakeSponsorBlock(),
+        streams: { concurrency: 1, replayBytes: 4_000_000_000 },
       };
     },
     playbackBus,

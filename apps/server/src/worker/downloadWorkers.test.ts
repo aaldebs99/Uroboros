@@ -40,6 +40,8 @@ afterEach(async () => {
     await workers.close();
     workers = undefined;
   }
+  // A test's leftover job (the shutdown test requeues its fetch) must not run in the next one.
+  await t.db.deleteFrom("jobs").execute();
 });
 afterAll(async () => {
   await bus.close();

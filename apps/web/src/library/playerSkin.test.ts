@@ -5,6 +5,10 @@ import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
 const skinCss = readFileSync(require.resolve("@videojs/react/video/neutral-skin.css"), "utf8");
+const liveSkinCss = readFileSync(
+  require.resolve("@videojs/react/live-video/neutral-skin.css"),
+  "utf8",
+);
 /** A file of the packaged skin, in one of the package's two builds. */
 const skinFile = (build: "dev" | "default", path: string) =>
   readFileSync(
@@ -37,8 +41,15 @@ const presetFile = (build: "dev" | "default", name: string) =>
     ),
     "utf8",
   );
+/** A file of the packaged live video preset or skin, in one of the package's two builds. */
+const liveFile = (build: "dev" | "default", path: string) =>
+  readFileSync(
+    join(dirname(require.resolve("@videojs/react/video")), "../../..", build, path),
+    "utf8",
+  );
 const ourCss = readFileSync(resolve(import.meta.dirname, "player.css"), "utf8");
 const qualityMenu = readFileSync(resolve(import.meta.dirname, "QualityMenu.tsx"), "utf8");
+const livePlayer = readFileSync(resolve(import.meta.dirname, "../stream/LivePlayer.tsx"), "utf8");
 
 describe("player.css against the Neutral video skin", () => {
   // player.css styles the timeline through the skin's own class names, which Video.js does not
@@ -46,8 +57,49 @@ describe("player.css against the Neutral video skin", () => {
   it("targets only class names the shipped skin still has", () => {
     const targeted = [...new Set(ourCss.match(/\.(?:media|video)-[a-z-]+/g) ?? [])];
     expect(targeted.length).toBeGreaterThan(5);
-    const missing = targeted.filter((cls) => !skinCss.includes(cls));
+    const missing = targeted.filter((cls) => !skinCss.includes(cls) && !liveSkinCss.includes(cls));
     expect(missing).toEqual([]);
+  });
+
+  // The live skin's Live button says whether playback is at live through `data-live-edge`: lit
+  // there (its dot in the live color, the skin's own, on no fill), muted once the replay bar took
+  // it back.
+  it("lights the Live button at live and mutes it behind", () => {
+    expect(liveSkinCss).toMatch(
+      /\.media-live-button\[data-live-edge\]:before \{[^}]*background-color: var\(--media-live-color\);/,
+    );
+    const atLive = /\.uro-player \.media-live-button\[data-live-edge\] \{([^}]*)\}/.exec(ourCss);
+    expect(atLive?.[1]).not.toMatch(/background|box-shadow/);
+    expect(ourCss).not.toMatch(/\.media-live-button\[data-live-edge\]::?before/);
+    // At live it has nothing to do, so it is aria-disabled, which the skin shows at half opacity.
+    expect(liveSkinCss).toMatch(/\.media-button\[aria-disabled="true"\] \{[^}]*opacity: \.5;/);
+    expect(ourCss).toMatch(
+      /\.uro-player \.media-live-button\[data-live-edge\] \{[^}]*opacity: 1;[^}]*cursor: default;/,
+    );
+    expect(ourCss).toMatch(
+      /\.uro-player \.media-live-button:not\(\[data-live-edge\]\) \{[^}]*opacity: 0\.6;/,
+    );
+  });
+
+  // Both skins' sheets size every button 2.25rem square with no padding, and the live skin widens
+  // its Live button at the same weight, so whichever sheet comes later wins. The live player loads
+  // the video skin's too (for its menu rows): first, or the Live button is squashed into a square
+  // with LIVE spilling over its neighbors.
+  it("loads the video skin's sheet before the live skin's in the live player", () => {
+    const square =
+      /:where\(\.media-skin\[data-theme="neutral"\]\) \.media-button \{\s*width: var\(--media-control-size\);/;
+    expect(skinCss).toMatch(square);
+    expect(liveSkinCss).toMatch(square);
+    expect(liveSkinCss).toMatch(
+      /:where\(\.media-skin\[data-theme="neutral"\]\) \.media-live-button \{[^}]*width: auto;/,
+    );
+    const imports = [...livePlayer.matchAll(/^import "(@videojs\/react\/[^"]+\.css)";$/gm)].map(
+      (m) => m[1],
+    );
+    expect(imports).toEqual([
+      "@videojs/react/video/neutral-skin.css",
+      "@videojs/react/live-video/neutral-skin.css",
+    ]);
   });
 
   // Captions are turned on and off from the settings menu's Captions submenu alone, so the control
@@ -146,6 +198,57 @@ describe("patches/@videojs__react.patch", () => {
         /function QualitySlot\(\) \{\s*return useContext\(SettingsMenuSlot\) \?\? \/\* @__PURE__ \*\/ jsx\(QualityMenu, \{\}\);/,
       );
       expect(menu).toContain("t2 = /* @__PURE__ */ jsx(QualitySlot, {});");
+    },
+  );
+
+  it.each(["dev", "default"] as const)(
+    "shows what the timeline slot holds above the live skin's buttons (%s build)",
+    (build) => {
+      expect(liveFile(build, "presets/live-video/timeline-slot.js")).toMatch(
+        /const LiveTimelineSlot = createContext\(null\);[\s\S]*export \{ LiveTimelineSlot \}/,
+      );
+      const controls = liveFile(build, "internal/skins/neutral-live-video/layout/controls.js");
+      expect(controls).toContain(
+        'import { LiveTimelineSlot } from "../../../../presets/live-video/timeline-slot.js";',
+      );
+      expect(controls).toMatch(
+        /function TimelineSlot\(\) \{\s*return useContext\(LiveTimelineSlot\);/,
+      );
+      expect(controls).toMatch(
+        /children: \[\s*\/\* @__PURE__ \*\/ jsx\(TimelineSlot, \{\}\),\s*t3,/,
+      );
+    },
+  );
+
+  it.each(["dev", "default"] as const)(
+    "puts the live skin's Live button among its end buttons, just before the settings button (%s build)",
+    (build) => {
+      const controls = liveFile(build, "internal/skins/neutral-live-video/layout/controls.js");
+      expect(controls.match(/jsx\(LiveButton, \{\}\)/g)).toHaveLength(1);
+      expect(controls).toMatch(
+        /t5,\s*\/\* @__PURE__ \*\/ jsx\(LiveButton, \{\}\),\s*\/\* @__PURE__ \*\/ jsx\(SettingsSlot, \{\}\),/,
+      );
+    },
+  );
+
+  it.each(["dev", "default"] as const)(
+    "shows what the timeline slot holds in place of the video skin's time slider and time (%s build)",
+    (build) => {
+      expect(presetFile(build, "timeline-slot.js")).toMatch(
+        /const VideoTimelineSlot = createContext\(null\);[\s\S]*export \{ VideoTimelineSlot \}/,
+      );
+      const controls = skinFile(build, "neutral-video/layout/controls.js");
+      expect(controls).toContain(
+        'import { VideoTimelineSlot } from "../../../../presets/video/timeline-slot.js";',
+      );
+      expect(controls).toMatch(
+        /function TimeSliderSlot\(props\) \{\s*const slot = useContext\(VideoTimelineSlot\);\s*return slot === null \? \/\* @__PURE__ \*\/ jsx\(TimeSlider, props\) : slot\.slider;/,
+      );
+      expect(controls).toMatch(
+        /function TimeSlot\(\) \{\s*const slot = useContext\(VideoTimelineSlot\);\s*return slot === null \? \/\* @__PURE__ \*\/ jsxs\(Group, \{/,
+      );
+      expect(controls).toMatch(/children: \/\* @__PURE__ \*\/ jsx\(TimeSliderSlot, \{/);
+      expect(controls).toMatch(/t7,\s*\/\* @__PURE__ \*\/ jsx\(TimeSlot, \{\}\)\s*\]/);
     },
   );
 

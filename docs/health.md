@@ -69,7 +69,7 @@ those older than 7 days). Each row says:
   it once the fetch stores the video): when you hold it, the link opens it in your library
   instead;
 - the site, and the kind of work the limit held: a download, a pasted link's check, a search, a
-  subscription check, a hover preview, or subtitles;
+  subscription check, a saved stream channel's live check, a hover preview, or subtitles;
 - yt-dlp's message, its last `ERROR:` line, redacted as every stderr line is, up to 1000
   characters (a NUL, which a text column refuses, dropped);
 - the cooldown it set: how long, whether the site said so or it is the estimate (and the limits in

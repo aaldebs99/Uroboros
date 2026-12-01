@@ -39,6 +39,15 @@ export {
 export { previewArgs, previewCopyArgs, type PreviewCopy, type PreviewPlan } from "./previewArgs.ts";
 export { checkEncoder, type EncoderCheck, type EncoderCheckOptions } from "./encoderCheck.ts";
 export { probeKeyframes, type KeyframeOptions } from "./keyframes.ts";
+export { pull, type PullEnd, type PullOptions } from "./pull.ts";
+export { streamReplay, type StreamReplay } from "./replay.ts";
+export {
+  pullFfmpegArgs,
+  pullYtdlpArgs,
+  type PullPlan,
+  type StreamQuality,
+  type StreamVideoCodec,
+} from "./pullArgs.ts";
 export {
   meaningfulLine,
   spawnStream,

@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { Download, Library, Plus, Rss, UserRound, type LucideIcon } from "lucide-react";
+import { Download, Library, Plus, Radio, UserRound, type LucideIcon } from "lucide-react";
 
 import { AddMenu } from "@/components/AddMenu";
 import { Button } from "@/components/ui/button";
 
 type Tab = {
-  to: "/" | "/downloads" | "/subscriptions" | "/account";
+  to: "/" | "/downloads" | "/streams" | "/account";
   label: string;
   icon: LucideIcon;
 };
@@ -15,7 +15,7 @@ const LEFT: readonly Tab[] = [
   { to: "/downloads", label: "Downloads", icon: Download },
 ];
 const RIGHT: readonly Tab[] = [
-  { to: "/subscriptions", label: "Subscriptions", icon: Rss },
+  { to: "/streams", label: "Streams", icon: Radio },
   { to: "/account", label: "You", icon: UserRound },
 ];
 
@@ -34,10 +34,18 @@ function TabLink({ tab }: { tab: Tab }) {
 }
 
 /**
- * Phones' bottom tabs: Library, Downloads, a centred "+" (the Add sheet: Download or Upload),
- * Subscriptions, You.
+ * Phones' bottom tabs: Library, Downloads, a centred "+" (the Add sheet: Download, Stream or Upload),
+ * Streams, You. Subscriptions is in the menu's drawer.
  */
-export function TabBar({ onDownload, onUpload }: { onDownload: () => void; onUpload: () => void }) {
+export function TabBar({
+  onDownload,
+  onStream,
+  onUpload,
+}: {
+  onDownload: () => void;
+  onStream: () => void;
+  onUpload: () => void;
+}) {
   return (
     <nav
       aria-label="Tabs"
@@ -49,6 +57,7 @@ export function TabBar({ onDownload, onUpload }: { onDownload: () => void; onUpl
       <div className="flex flex-1 items-center justify-center">
         <AddMenu
           onDownload={onDownload}
+          onStream={onStream}
           onUpload={onUpload}
           trigger={
             <Button

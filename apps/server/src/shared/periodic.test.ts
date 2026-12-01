@@ -62,4 +62,25 @@ describe("periodicDuty", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(passes).toBe(1);
   });
+
+  it("ends once leadership does, though its first pass never settles", async () => {
+    // A pass waiting for a pool connection when the pool shuts down is never answered: the
+    // leader must still let go, or the replica's shutdown waits on it for good.
+    const stop = new AbortController();
+    const { logger } = recordingLogger();
+    const duty = periodicDuty(
+      "stuck",
+      1000,
+      () => new Promise(() => undefined),
+      logger,
+    )(stop.signal);
+    let ended = false;
+    void duty.then(() => {
+      ended = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    stop.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended).toBe(true);
+  });
 });

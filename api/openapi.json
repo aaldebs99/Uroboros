@@ -357,6 +357,15 @@
         ],
         "type": "object"
       },
+      "ChannelLiveState": {
+        "enum": [
+          "unknown",
+          "offline",
+          "live",
+          "upcoming"
+        ],
+        "type": "string"
+      },
       "ChannelSummary": {
         "properties": {
           "count": {
@@ -970,6 +979,20 @@
               "type": {
                 "enum": [
                   "library"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "streamChannels"
                 ],
                 "type": "string"
               }
@@ -1974,6 +1997,12 @@
         ],
         "type": "string"
       },
+      "LiveCheckMinutes": {
+        "maximum": 1440,
+        "minimum": 1,
+        "nullable": true,
+        "type": "integer"
+      },
       "Liveness": {
         "properties": {
           "status": {
@@ -2378,6 +2407,31 @@
         ],
         "type": "object"
       },
+      "NewStreamChannel": {
+        "properties": {
+          "checkId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "checkMinutes": {
+            "$ref": "#/components/schemas/LiveCheckMinutes"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "notify": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "checkId",
+          "name"
+        ],
+        "type": "object"
+      },
       "NewSubscriptionBody": {
         "properties": {
           "autoDownload": {
@@ -2519,7 +2573,8 @@
           "downloads",
           "shares",
           "subscriptions",
-          "groups"
+          "groups",
+          "streams"
         ],
         "type": "string"
       },
@@ -2920,11 +2975,15 @@
           },
           "sponsorBlockColors": {
             "$ref": "#/components/schemas/SponsorBlockColors"
+          },
+          "twitchAds": {
+            "$ref": "#/components/schemas/TwitchAdsSettings"
           }
         },
         "required": [
           "sponsorBlock",
-          "sponsorBlockColors"
+          "sponsorBlockColors",
+          "twitchAds"
         ],
         "type": "object"
       },
@@ -2935,6 +2994,9 @@
           },
           "sponsorBlockColors": {
             "$ref": "#/components/schemas/SponsorBlockColors"
+          },
+          "twitchAds": {
+            "$ref": "#/components/schemas/TwitchAdsSettings"
           }
         },
         "type": "object"
@@ -3542,7 +3604,8 @@
           "search",
           "subscription",
           "preview",
-          "subtitles"
+          "subtitles",
+          "live_check"
         ],
         "type": "string"
       },
@@ -4471,6 +4534,555 @@
         ],
         "type": "object"
       },
+      "StreamChannel": {
+        "properties": {
+          "checkMinutes": {
+            "$ref": "#/components/schemas/LiveCheckMinutes"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "failures": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "live": {
+            "properties": {
+              "checkedAt": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string"
+              },
+              "releaseAt": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string"
+              },
+              "since": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string"
+              },
+              "state": {
+                "$ref": "#/components/schemas/ChannelLiveState"
+              },
+              "thumbnailUrl": {
+                "nullable": true,
+                "type": "string"
+              },
+              "title": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "title",
+              "thumbnailUrl",
+              "since",
+              "releaseAt",
+              "checkedAt"
+            ],
+            "type": "object"
+          },
+          "liveUrl": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notify": {
+            "type": "boolean"
+          },
+          "showInLibrary": {
+            "type": "boolean"
+          },
+          "site": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "site",
+          "liveUrl",
+          "checkMinutes",
+          "notify",
+          "showInLibrary",
+          "live",
+          "failures",
+          "error",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "StreamChannelEdit": {
+        "properties": {
+          "checkMinutes": {
+            "$ref": "#/components/schemas/LiveCheckMinutes"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "notify": {
+            "type": "boolean"
+          },
+          "showInLibrary": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "StreamCheck": {
+        "properties": {
+          "channel": {
+            "nullable": true,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "savedId": {
+                "format": "uuid",
+                "nullable": true,
+                "type": "string"
+              },
+              "site": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "site",
+              "savedId"
+            ],
+            "type": "object"
+          },
+          "error": {
+            "nullable": true,
+            "properties": {
+              "kind": {
+                "$ref": "#/components/schemas/StreamErrorKind"
+              },
+              "message": {
+                "type": "string"
+              },
+              "stderrTail": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "message",
+              "stderrTail"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/StreamCheckOutcome"
+          },
+          "releaseAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "thumbnailUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "nullable": true,
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "outcome",
+          "title",
+          "thumbnailUrl",
+          "releaseAt",
+          "channel",
+          "error"
+        ],
+        "type": "object"
+      },
+      "StreamCheckOutcome": {
+        "enum": [
+          "live",
+          "upcoming",
+          "on_demand",
+          "offline",
+          "not_a_stream",
+          "unsupported",
+          "failed",
+          null
+        ],
+        "nullable": true,
+        "type": "string"
+      },
+      "StreamErrorKind": {
+        "enum": [
+          "unavailable",
+          "private",
+          "geo_blocked",
+          "age_restricted",
+          "login_required",
+          "login_failed",
+          "rate_limited",
+          "network",
+          "unsupported_url",
+          "unknown",
+          "invalid_url",
+          "invalid_arguments",
+          "cancelled",
+          "timed_out",
+          "spawn_failed",
+          "invalid_output",
+          "storage",
+          "not_a_feed",
+          "not_a_stream",
+          "unsupported_stream",
+          "lost"
+        ],
+        "type": "string"
+      },
+      "StreamJump": {
+        "properties": {
+          "at": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "StreamMode": {
+        "enum": [
+          "live",
+          "on_demand",
+          null
+        ],
+        "nullable": true,
+        "type": "string"
+      },
+      "StreamOffer": {
+        "properties": {
+          "codecs": {
+            "items": {
+              "$ref": "#/components/schemas/StreamVideoCodec"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "fps": {
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "height": {
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "height",
+          "fps",
+          "codecs"
+        ],
+        "type": "object"
+      },
+      "StreamQuality": {
+        "pattern": "^(best|audio|[1-9][0-9]{1,3})$",
+        "type": "string"
+      },
+      "StreamRequest": {
+        "properties": {
+          "url": {
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "videoCodecs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StreamVideoCodec"
+            },
+            "maxItems": 3,
+            "type": "array"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "StreamState": {
+        "enum": [
+          "probing",
+          "upcoming",
+          "queued",
+          "starting",
+          "running",
+          "ended",
+          "stopped",
+          "failed"
+        ],
+        "type": "string"
+      },
+      "StreamSwitch": {
+        "properties": {
+          "at": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/StreamQuality"
+          },
+          "videoCodecs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StreamVideoCodec"
+            },
+            "maxItems": 3,
+            "type": "array"
+          }
+        },
+        "required": [
+          "quality"
+        ],
+        "type": "object"
+      },
+      "StreamVideoCodec": {
+        "enum": [
+          "h264",
+          "av1",
+          "vp9"
+        ],
+        "type": "string"
+      },
+      "StreamView": {
+        "properties": {
+          "channel": {
+            "nullable": true,
+            "type": "string"
+          },
+          "duration": {
+            "nullable": true,
+            "type": "number"
+          },
+          "error": {
+            "nullable": true,
+            "properties": {
+              "kind": {
+                "$ref": "#/components/schemas/StreamErrorKind"
+              },
+              "message": {
+                "type": "string"
+              },
+              "stderrTail": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "message",
+              "stderrTail"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "masterUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/StreamMode"
+          },
+          "offers": {
+            "properties": {
+              "audio": {
+                "type": "boolean"
+              },
+              "video": {
+                "items": {
+                  "$ref": "#/components/schemas/StreamOffer"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "video",
+              "audio"
+            ],
+            "type": "object"
+          },
+          "period": {
+            "nullable": true,
+            "properties": {
+              "fromS": {
+                "type": "number"
+              },
+              "n": {
+                "type": "integer"
+              },
+              "startS": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "n",
+              "startS",
+              "fromS"
+            ],
+            "type": "object"
+          },
+          "pulled": {
+            "nullable": true,
+            "properties": {
+              "endS": {
+                "type": "number"
+              },
+              "startS": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "startS",
+              "endS"
+            ],
+            "type": "object"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/StreamQuality"
+          },
+          "releaseAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/StreamState"
+          },
+          "streamId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "switchError": {
+            "nullable": true,
+            "type": "string"
+          },
+          "switching": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StreamQuality"
+              },
+              {
+                "nullable": true
+              }
+            ]
+          },
+          "thumbnailUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "nullable": true,
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "video": {
+            "nullable": true,
+            "properties": {
+              "codec": {
+                "$ref": "#/components/schemas/StreamVideoCodec"
+              },
+              "height": {
+                "exclusiveMinimum": true,
+                "minimum": 0,
+                "nullable": true,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "codec",
+              "height"
+            ],
+            "type": "object"
+          },
+          "viewers": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "quality",
+          "state",
+          "mode",
+          "title",
+          "channel",
+          "thumbnailUrl",
+          "releaseAt",
+          "duration",
+          "period",
+          "pulled",
+          "viewers",
+          "masterUrl",
+          "video",
+          "streamId",
+          "offers",
+          "switching",
+          "switchError",
+          "error"
+        ],
+        "type": "object"
+      },
+      "StreamWatch": {
+        "properties": {
+          "videoCodecs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StreamVideoCodec"
+            },
+            "maxItems": 3,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "Subscription": {
         "properties": {
           "autoDownload": {
@@ -4905,6 +5517,27 @@
           "mcp"
         ],
         "type": "string"
+      },
+      "TwitchAdsSettings": {
+        "properties": {
+          "proxies": {
+            "items": {
+              "example": "chromium.api.cdn-perfprod.com:2023",
+              "pattern": "^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "skip": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "skip",
+          "proxies"
+        ],
+        "type": "object"
       },
       "Upload": {
         "properties": {
@@ -6758,6 +7391,29 @@
           }
         },
         "summary": "Choose the profile the caller downloads with when they pick none",
+        "tags": [
+          "downloads"
+        ]
+      }
+    },
+    "/api/format-profiles/reset": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FormatProfile"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Their profiles now"
+          }
+        },
+        "summary": "Bring back the built-ins the caller deleted or edited, and the built-in default. Their own profiles stay; one sharing a built-in's name is renamed apart",
         "tags": [
           "downloads"
         ]
@@ -12049,6 +12705,893 @@
         "summary": "Share with these people and groups the caller is in (an empty list stops sharing with people)",
         "tags": [
           "sharing"
+        ]
+      }
+    },
+    "/api/stream-channels": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StreamChannel"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The channels"
+          }
+        },
+        "summary": "The caller's saved stream channels, those live first",
+        "tags": [
+          "streams"
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewStreamChannel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamChannel"
+                }
+              }
+            },
+            "description": "The channel"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such check of the caller's"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "The check found no channel, or the caller saved it already"
+          }
+        },
+        "summary": "Save the channel a checked link belongs to",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/stream-channels/refresh": {
+      "post": {
+        "responses": {
+          "202": {
+            "description": "Queued"
+          }
+        },
+        "summary": "Check the caller's channels never checked in the background, unless checked in the last 5 minutes: they are looking",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/stream-channels/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          }
+        },
+        "summary": "Remove a saved channel",
+        "tags": [
+          "streams"
+        ]
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamChannelEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamChannel"
+                }
+              }
+            },
+            "description": "The channel"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          }
+        },
+        "summary": "Change a saved channel's name, check rate, notifications or place in the Library",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/stream-channels/{id}/check": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Queued"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          }
+        },
+        "summary": "Check now whether a saved channel is live",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/stream-channels/{id}/thumbnail": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The image"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's, or no image kept"
+          }
+        },
+        "summary": "The image a saved channel's site shows of what it is live with, as its last check kept it",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/stream-channels/{id}/watch": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamWatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamView"
+                }
+              }
+            },
+            "description": "The stream, probing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "The caller already watches 3 streams"
+          }
+        },
+        "summary": "Watch a saved channel at its live link: the stream's page says if it isn't live",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/stream-checks": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamCheck"
+                }
+              }
+            },
+            "description": "The check, its probe queued"
+          }
+        },
+        "summary": "Check a link before watching it: a worker asks the site what it is and whose channel",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/stream-checks/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamCheck"
+                }
+              }
+            },
+            "description": "The check"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's, or gone"
+          }
+        },
+        "summary": "A link's check: ask until its outcome is set",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/stream-checks/{id}/watch": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamView"
+                }
+              }
+            },
+            "description": "The stream"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's, or gone"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "The link has no stream to watch"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "The caller already watches 3 streams"
+          }
+        },
+        "summary": "Watch a checked link: its stream starts without asking the site again",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/streams": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamView"
+                }
+              }
+            },
+            "description": "The stream, probing"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "The caller already watches 3 streams"
+          }
+        },
+        "summary": "Stream a link: probed, then pulled while the caller watches, live or on demand",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/streams/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Left"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          }
+        },
+        "summary": "Leave a stream: its pull stops once nobody watches it",
+        "tags": [
+          "streams"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamView"
+                }
+              }
+            },
+            "description": "The stream"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          }
+        },
+        "summary": "A stream's state; asking keeps it watched",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/streams/{id}/index.m3u8": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "low: a live stream's low-latency playlist, its pieces listed as they come",
+            "in": "query",
+            "name": "latency",
+            "required": false,
+            "schema": {
+              "description": "low: a live stream's low-latency playlist, its pieces listed as they come",
+              "enum": [
+                "low"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "At low latency: hold the request until this part is stored",
+            "in": "query",
+            "name": "_HLS_msn",
+            "required": false,
+            "schema": {
+              "description": "At low latency: hold the request until this part is stored",
+              "maximum": 10000000,
+              "minimum": 0,
+              "nullable": true,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "At low latency: hold it until this piece of that part is",
+            "in": "query",
+            "name": "_HLS_part",
+            "required": false,
+            "schema": {
+              "description": "At low latency: hold it until this piece of that part is",
+              "maximum": 10000000,
+              "minimum": 0,
+              "nullable": true,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.apple.mpegurl": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The playlist"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "A held request for a part more than two past the newest"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No part stored yet"
+          }
+        },
+        "summary": "The stream's media playlist: a live replay window, or a video on demand's period",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/streams/{id}/jump": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamJump"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamView"
+                }
+              }
+            },
+            "description": "The stream, its pull moving"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not a video on demand being streamed"
+          }
+        },
+        "summary": "Jump a video on demand: its pull starts a new period there",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/streams/{id}/master.m3u8": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "low: a live stream's low-latency playlist, its pieces listed as they come",
+            "in": "query",
+            "name": "latency",
+            "required": false,
+            "schema": {
+              "description": "low: a live stream's low-latency playlist, its pieces listed as they come",
+              "enum": [
+                "low"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.apple.mpegurl": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The playlist"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No part stored yet"
+          }
+        },
+        "summary": "The stream's multivariant HLS playlist",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/streams/{id}/quality": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamSwitch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamView"
+                }
+              }
+            },
+            "description": "The stream, switching"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "A video on demand's switch without where it plays"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not playing, a broadcast that ended, or a quality it doesn't offer"
+          }
+        },
+        "summary": "Switch a stream's quality: a video on demand goes on where it plays, a live stream moves to the pull at that height",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
+    "/api/streams/{id}/{file}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such file"
+          }
+        },
+        "summary": "init-P.mp4, seg-N.m4s or part-N.P.m4s, as the playlist names them",
+        "tags": [
+          "streams"
         ]
       }
     },

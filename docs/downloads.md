@@ -317,6 +317,11 @@ writes the selector from them:
   see (`user_default_profiles`); without one, the built-in default if they kept it, else their
   first. A download or request without a profile uses it, and `GET /api/format-profiles` marks it
   `isDefault` for the caller.
+- **Reset to defaults** (Settings › Profiles, `POST /api/format-profiles/reset`, answering the list
+  as `GET` does) brings back every built-in the person deleted or edited and the built-in default,
+  deleting their `hidden_profiles` and `user_default_profiles` rows. Their own profiles stay, and
+  their subscriptions with them; one that shares a built-in's name (an edited copy that kept it) is
+  renamed `<name> (yours)`, or `(yours 2)` and on, within 64 characters, so names stay unique.
 
 Fetches and files are shared by profile and revision, so people on a built-in share them; a
 personal profile's files are its owner's. Deleting an account removes its profiles with its
@@ -452,6 +457,8 @@ while the committed list differs from the image's yt-dlp, so a yt-dlp bump regen
   no retry.
 
 ## What a download can reach
+
+(A stream, [streams.md](streams.md), reaches the same.)
 
 yt-dlp fetches whatever http or https link a person pastes, follows its redirects, and does so
 from the server's own network. Nothing holds it to public addresses, so anyone who can download

@@ -120,6 +120,12 @@ describe("API token scopes", () => {
       headers: bearer(t.secret),
     });
     expect(del.status).toBe(403);
+    const stream = await app.request("/api/streams", {
+      method: "POST",
+      headers: { ...bearer(t.secret), "content-type": "application/json" },
+      body: JSON.stringify({ url: "https://www.twitch.tv/somebody" }),
+    });
+    expect(stream.status).toBe(403);
   });
 
   it("keep a read-only token from PUT and PATCH too", async () => {

@@ -16,6 +16,7 @@ import {
   SettingsPage,
   SettingsProfilesPage,
   SettingsSponsorBlockPage,
+  SettingsTwitchAdsPage,
   SettingsTokensPage,
 } from "./routes";
 import {
@@ -29,6 +30,9 @@ import { DownloadsRoute } from "./routes/downloads";
 import { GroupRoute } from "./routes/groups";
 import { ClipsPage } from "./library/ClipsPage";
 import { AudioRoute, ChannelRoute, ItemRoute, LibraryRoute, PlaylistRoute } from "./routes/library";
+import { StreamRoute } from "./routes/stream";
+import { WatchChannelRoute } from "./routes/streams";
+import { StreamChannelsPage } from "./streamChannels/StreamChannelsPage";
 import { RootLayout } from "./routes/root";
 import { NewSubscriptionRoute, SubscriptionRoute } from "./routes/subscriptions";
 import { SubscriptionsPage } from "./subscriptions/SubscriptionsPage";
@@ -64,6 +68,13 @@ const routeTree = rootRoute.addChildren([
   }),
   createRoute({ getParentRoute: () => rootRoute, path: "/library/clips", component: ClipsPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/library/$entryId", component: ItemRoute }),
+  createRoute({ getParentRoute: () => rootRoute, path: "/stream/$viewId", component: StreamRoute }),
+  createRoute({ getParentRoute: () => rootRoute, path: "/streams", component: StreamChannelsPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/streams/$channelId/watch",
+    component: WatchChannelRoute,
+  }),
   createRoute({ getParentRoute: () => rootRoute, path: "/downloads", component: DownloadsRoute }),
   createRoute({
     getParentRoute: () => rootRoute,
@@ -123,6 +134,11 @@ const routeTree = rootRoute.addChildren([
     getParentRoute: () => rootRoute,
     path: "/settings/sponsorblock",
     component: SettingsSponsorBlockPage,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/settings/twitch-ads",
+    component: SettingsTwitchAdsPage,
   }),
   createRoute({
     getParentRoute: () => rootRoute,
