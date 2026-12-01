@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 
 import { backfillWarning, type FormValues, type SectionProps, type SetValue } from "./formValues";
 import { When } from "./When";
+import type { WatchOffer } from "./watchOffer";
 
 const PATTERN_HELP = "Postgres regular expression, case-insensitive. \\b works as a word boundary.";
 
@@ -234,6 +235,7 @@ export function SubscriptionForm({
   kind,
   tabs,
   isNew,
+  watchOffer,
   submitLabel,
   onSubmit,
 }: {
@@ -241,6 +243,8 @@ export function SubscriptionForm({
   kind: "channel" | "playlist";
   tabs: string[];
   isNew: boolean;
+  /** How it may watch for new videos between checks (`watchOffer`). */
+  watchOffer: WatchOffer;
   submitLabel: string;
   onSubmit: (values: FormValues) => Promise<void>;
 }) {
@@ -273,7 +277,7 @@ export function SubscriptionForm({
             }}
           />
         </SettingsRow>
-        <When {...props} isNew={isNew} />
+        <When {...props} isNew={isNew} watchOffer={watchOffer} />
         <Filters {...props} />
         {isNew ? <Backfill {...props} /> : null}
         <Retention {...props} />

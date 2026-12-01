@@ -3,6 +3,8 @@ import { RadioChoice } from "@/components/ui/radio";
 import { SettingsRow } from "@/components/ui/settings-row";
 
 import type { EveryUnit, SectionProps } from "./formValues";
+import { Watch } from "./Watch";
+import type { WatchOffer } from "./watchOffer";
 
 const DELAYS = [0, 6, 12, 24, 48, 72] as const;
 
@@ -96,12 +98,16 @@ function Schedule({ v, set, isNew }: SectionProps & { isNew: boolean }) {
   );
 }
 
-/** When to check, and (with auto-download) how long to wait before downloading. */
-export function When(props: SectionProps & { isNew: boolean }) {
+/**
+ * When to check, how a YouTube subscription watches between checks, and (with auto-download) how
+ * long to wait before downloading.
+ */
+export function When(props: SectionProps & { isNew: boolean; watchOffer: WatchOffer }) {
   const { v, set } = props;
   return (
     <SettingsRow label="When" wide>
       <Schedule {...props} />
+      <Watch v={v} set={set} offer={props.watchOffer} />
       {/* A video someone picks by hand downloads when they pick it: the wait is auto-download's. */}
       {v.autoDownload ? (
         <SelectField

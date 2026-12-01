@@ -9,6 +9,7 @@ import {
   type Subscription,
   type SubscriptionFilters,
   type SubscriptionPatch,
+  type SubscriptionWatch,
 } from "@uroboros/contract";
 
 /** The subscription form's state: number fields stay text until they are sent. */
@@ -36,6 +37,8 @@ export interface FormValues {
   notify: boolean;
   /** Download what passes the filters; off, it waits in the activity as New. */
   autoDownload: boolean;
+  /** How a YouTube subscription watches for new videos between checks (Watch). */
+  watch: SubscriptionWatch;
 }
 
 export type EveryUnit = "minutes" | "hours" | "days";
@@ -75,6 +78,13 @@ const DEFAULT_SCHEDULE = {
   everyValue: "6",
   everyUnit: "hours",
   cron: "0 */6 * * *",
+} as const satisfies Partial<FormValues>;
+
+/** A YouTube subscription watches for new videos between checks, so it checks fully once a day. */
+const DAILY_SCHEDULE = {
+  ...DEFAULT_SCHEDULE,
+  everyValue: "1",
+  everyUnit: "days",
 } as const satisfies Partial<FormValues>;
 
 export function scheduleOf(v: FormValues): CheckSchedule {
@@ -160,15 +170,22 @@ const blank = {
   autoDownload: true,
 } as const satisfies Partial<FormValues>;
 
-/** A new subscription's starting point: the preview's ticked tabs and its profile. */
-export function fromRequest(req: DownloadRequest): FormValues {
+/**
+ * A new subscription's starting point: the preview's ticked tabs and its profile; a YouTube source
+ * checks daily (it watches between checks), by `watch`, the feed unless push is on offer.
+ */
+export function fromRequest(
+  req: DownloadRequest,
+  o: { youtube?: boolean; watch?: SubscriptionWatch } = {},
+): FormValues {
   const ticked = req.groups.filter((g) => g.ticked && g.url !== null).map((g) => g.name);
   return {
     ...blank,
     feeds: ticked.length > 0 ? ticked : req.groups.slice(0, 1).map((g) => g.name),
     profileId: req.profileId,
-    ...DEFAULT_SCHEDULE,
+    ...(o.youtube === true ? DAILY_SCHEDULE : DEFAULT_SCHEDULE),
     timezone: browserTimezone(),
+    watch: o.watch ?? "feed",
   };
 }
 
@@ -192,6 +209,7 @@ export function fromSubscription(sub: Subscription): FormValues {
     deleteWatchedAfterDays: textOf(sub.retention.deleteWatchedAfterDays),
     notify: sub.notify,
     autoDownload: sub.autoDownload,
+    watch: sub.watch,
   };
 }
 
@@ -207,6 +225,7 @@ export function toCreateBody(v: FormValues, requestId: string): NewSubscriptionB
     retention: retentionOf(v),
     notify: v.notify,
     autoDownload: v.autoDownload,
+    watch: v.watch,
   };
 }
 
@@ -223,6 +242,7 @@ export function toPatch(v: FormValues, initial: FormValues): SubscriptionPatch {
   if (!same(retentionOf(v), retentionOf(initial))) patch.retention = retentionOf(v);
   if (v.notify !== initial.notify) patch.notify = v.notify;
   if (v.autoDownload !== initial.autoDownload) patch.autoDownload = v.autoDownload;
+  if (v.watch !== initial.watch) patch.watch = v.watch;
   return patch;
 }
 

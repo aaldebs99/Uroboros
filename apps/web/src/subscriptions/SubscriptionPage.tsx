@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Pause, Play, RefreshCw } from "lucide-react";
 
-import { errorText } from "@/api/client";
+import { errorText, useInfo } from "@/api/client";
 import { subscriptionKeys, updateSubscription, useSubscription } from "@/api/subscriptions";
 import { SubscriptionBadge } from "@/components/StatusBadge";
 import { BackLink } from "@/components/ui/back-link";
@@ -18,6 +18,7 @@ import { fromSubscription, toPatch } from "./formValues";
 import { LatestButton } from "./LatestDialog";
 import { SubscriptionForm } from "./SubscriptionForm";
 import { useSubscriptionActions } from "./SubscriptionsPage";
+import { isYouTubeSource, watchOffer } from "./watchOffer";
 
 function Header({ sub }: { sub: Subscription }) {
   const actions = useSubscriptionActions();
@@ -75,6 +76,7 @@ function Header({ sub }: { sub: Subscription }) {
 /** The settings form; saving sends only what changed. */
 function Settings({ sub }: { sub: Subscription }) {
   const client = useQueryClient();
+  const websub = useInfo().data?.websub === true;
   const initial = fromSubscription(sub);
   return (
     <SubscriptionForm
@@ -83,6 +85,7 @@ function Settings({ sub }: { sub: Subscription }) {
       kind={sub.kind}
       tabs={sub.tabs.map((t) => t.name)}
       isNew={false}
+      watchOffer={watchOffer(isYouTubeSource(sub), sub.kind, websub)}
       submitLabel="Save changes"
       onSubmit={async (values) => {
         const patch = toPatch(values, initial);

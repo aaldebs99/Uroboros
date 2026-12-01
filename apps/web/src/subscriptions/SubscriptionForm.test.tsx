@@ -60,8 +60,12 @@ const request = (kind: "channel" | "playlist") => ({
   createdAt: "2026-11-23T08:00:00.000Z",
 });
 
-function newApi(kind: "channel" | "playlist") {
+const info = (websub: boolean) => () =>
+  Response.json({ name: "uroboros", version: "0.0.0", publicBaseUrl: null, websub });
+
+function newApi(kind: "channel" | "playlist", o: { websub?: boolean } = {}) {
   return fakeApi({
+    "GET /api/info": info(o.websub ?? false),
     [`GET /api/downloads/requests/${REQ}`]: () => Response.json(request(kind)),
     "GET /api/format-profiles": () => Response.json(profiles),
     "POST /api/subscriptions": () => Response.json(subscriptionFixture(), { status: 201 }),
@@ -78,6 +82,7 @@ describe("SubscriptionForm", () => {
     await userEvent.click(await screen.findByRole("checkbox", { name: "Live" }));
     await userEvent.clear(screen.getByLabelText("Check every"));
     await userEvent.type(screen.getByLabelText("Check every"), "12");
+    await userEvent.selectOptions(screen.getByLabelText("Unit"), "hours");
     await userEvent.click(screen.getByRole("radio", { name: /The newest/ }));
     await userEvent.clear(screen.getByLabelText("How many of each tab"));
     await userEvent.type(screen.getByLabelText("How many of each tab"), "5");
@@ -237,6 +242,61 @@ describe("SubscriptionForm", () => {
           excludeLive: false,
         },
       });
+    });
+  });
+  it("checks a YouTube channel daily, watching its feed between checks, where push isn't on", async () => {
+    const calls = newApi("channel");
+    await renderInRouter(<NewSubscriptionPage requestId={REQ} />);
+    expect(
+      await screen.findByText(/Between checks, YouTube's feed is looked at every 15 minutes/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Push from YouTube/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Subscribe" }));
+    await waitFor(() => {
+      expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+        schedule: { kind: "interval", minutes: 1440 },
+        watch: "feed",
+      });
+    });
+  });
+
+  it("offers a channel push from YouTube where the server has a public URL, picked by default", async () => {
+    const calls = newApi("channel", { websub: true });
+    await renderInRouter(<NewSubscriptionPage requestId={REQ} />);
+    const push = await screen.findByRole("radio", { name: /Push from YouTube/ });
+    expect(push).toBeChecked();
+    expect(screen.getByText(/still runs a full check/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: /Check YouTube's feed/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Subscribe" }));
+    await waitFor(() => {
+      expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ watch: "feed" });
+    });
+  });
+
+  it("watches a playlist by its feed alone, and nothing on a Manual schedule", async () => {
+    newApi("playlist", { websub: true });
+    await renderInRouter(<NewSubscriptionPage requestId={REQ} />);
+    expect(await screen.findByText(/YouTube's feed is looked at/)).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Push from YouTube/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Manually" }));
+    expect(screen.queryByText(/YouTube's feed is looked at/)).not.toBeInTheDocument();
+  });
+
+  it("switches a subscription to push, sending only that", async () => {
+    const calls = fakeApi({
+      "GET /api/info": info(true),
+      [`GET /api/subscriptions/${SUB_ID}`]: () => Response.json(subscriptionFixture()),
+      [`GET /api/subscriptions/${SUB_ID}/items`]: () =>
+        Response.json({ items: [], nextCursor: null }),
+      "GET /api/format-profiles": () => Response.json(profiles),
+      [`PATCH /api/subscriptions/${SUB_ID}`]: () => Response.json(subscriptionFixture()),
+    });
+    await renderInRouter(<SubscriptionPage subscriptionId={SUB_ID} />);
+    expect(await screen.findByRole("radio", { name: /Check YouTube's feed/ })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: /Push from YouTube/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => {
+      expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ watch: "push" });
     });
   });
 });

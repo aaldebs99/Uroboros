@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { errorText } from "@/api/client";
+import { errorText, useInfo } from "@/api/client";
 import { useRequest } from "@/api/downloads";
 import { createSubscription, subscriptionKeys } from "@/api/subscriptions";
 import { BackLink } from "@/components/ui/back-link";
@@ -16,6 +16,7 @@ import { YtDlpDetails } from "@/downloads/YtDlpDetails";
 
 import { fromRequest, toCreateBody } from "./formValues";
 import { SubscriptionForm } from "./SubscriptionForm";
+import { isYouTubeUrl, watchOffer } from "./watchOffer";
 
 /** Why a link can't be subscribed to: its check failed (with yt-dlp's words), or it is one video. */
 function NotSubscribable({ request }: { request: DownloadRequest }) {
@@ -46,6 +47,7 @@ export function NewSubscriptionFrame({ children }: { children: ReactNode }) {
  */
 export function NewSubscriptionPage({ requestId }: { requestId: string }) {
   const req = useRequest(requestId);
+  const websub = useInfo().data?.websub === true;
   const client = useQueryClient();
   const navigate = useNavigate();
   const data = req.data;
@@ -75,6 +77,8 @@ export function NewSubscriptionPage({ requestId }: { requestId: string }) {
     );
   }
   const title = data.title ?? data.url;
+  const youtube = isYouTubeUrl(data.url);
+  const offer = watchOffer(youtube, kind, websub);
   return (
     <NewSubscriptionFrame>
       <PageHeader
@@ -83,10 +87,13 @@ export function NewSubscriptionPage({ requestId }: { requestId: string }) {
         description="New videos download by themselves; these settings can change later."
       />
       <SubscriptionForm
-        initial={fromRequest(data)}
+        // Push is the default where it's on offer, which the server's info may say after a moment.
+        key={offer}
+        initial={fromRequest(data, { youtube, watch: offer === "push" ? "push" : "feed" })}
         kind={kind}
         tabs={data.groups.filter((g) => g.url !== null).map((g) => g.name)}
         isNew
+        watchOffer={offer}
         submitLabel="Subscribe"
         onSubmit={async (values) => {
           try {

@@ -45,9 +45,31 @@ export function relativeTime(iso: string, now = Date.now()): string {
   return relative.format(0, "minute");
 }
 
-/** "every 6 hours · checked 2 hours ago" (or "not checked yet"). */
-export function scheduleLabel(sub: Pick<Subscription, "schedule" | "lastCheckedAt">): string {
-  const every = cadence(sub.schedule);
+/** How it watches for new videos between checks, when it does. */
+function watchingLabel(watching: Subscription["watching"] | undefined): string | null {
+  switch (watching) {
+    case "push":
+      return "push from YouTube";
+    case "confirming":
+      return "waiting for YouTube to confirm push";
+    case "feed":
+      return "feed every 15 min";
+    case "none":
+    case undefined:
+      return null;
+  }
+}
+
+/**
+ * "every day · push from YouTube · checked 2 hours ago": its schedule, how it watches between
+ * checks, and its last check (or "not checked yet").
+ */
+export function scheduleLabel(
+  sub: Pick<Subscription, "schedule" | "lastCheckedAt"> & Partial<Pick<Subscription, "watching">>,
+): string {
+  const watching = watchingLabel(sub.watching);
+  const every =
+    watching === null ? cadence(sub.schedule) : `${cadence(sub.schedule)} · ${watching}`;
   return sub.lastCheckedAt === null
     ? `${every} · not checked yet`
     : `${every} · checked ${relativeTime(sub.lastCheckedAt)}`;
