@@ -367,8 +367,10 @@ a broadcast that ended can't switch (409).
 A view is watched while its page asks about it: `GET /api/streams/{id}` (polled four times a second
 while the stream gets ready, every 2 s while a video on demand's pull runs so its timeline knows
 what is pulled, every 20 s otherwise once it plays) and every playlist and part request push its
-deadline two minutes on (`stream_view_live`). Leaving the page sends `DELETE` with keepalive, which
-leaves it watched 15 s more, for a reload. A pull checks every 2 s whether any linked view (or one
+deadline two minutes on (`stream_view_live`). A poll that fails once the stream shows (a replica
+restarting, the network away a moment) leaves the page and its player as they are, and the next asks
+again; only one answering that the view is gone (404) ends the page. Leaving the page sends `DELETE`
+with keepalive, which leaves it watched 15 s more, for a reload. A pull checks every 2 s whether any linked view (or one
 waiting on it for a live switch) is still watched, and stops once none is.
 
 A stream's view says its video (`video: {codec, height}`). Opened in a browser that can't play an

@@ -265,8 +265,12 @@ export function StreamPage({ viewId }: { viewId: string }) {
       </Frame>
     );
   }
-  if (stream.isError) {
-    const gone = stream.error instanceof ApiError && stream.error.status === 404;
+  const view = stream.data;
+  const gone = stream.error instanceof ApiError && stream.error.status === 404;
+  // A poll that fails once the stream shows (a replica restarting, the network a moment away)
+  // leaves its player playing what it has, and the next poll asks again: only a stream that's gone
+  // ends it.
+  if (view === undefined || gone) {
     return (
       <Frame>
         <EmptyState
@@ -278,7 +282,6 @@ export function StreamPage({ viewId }: { viewId: string }) {
       </Frame>
     );
   }
-  const view = stream.data;
   return (
     <Frame>
       <div className="grid gap-6 @6xl:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)]">

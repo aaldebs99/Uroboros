@@ -248,6 +248,41 @@ describe("StreamPage", () => {
     expect(page.getByRole("link", { name: "Library" })).toHaveAttribute("href", "/");
   });
 
+  it("keeps its player through polls that fail, and asks again", async () => {
+    // A switch waiting on its new pull, so the page asks four times a second.
+    let asked = 0;
+    setup(null, {
+      [`GET /api/streams/${ID}`]: () => {
+        asked += 1;
+        if (asked === 2 || asked === 3) {
+          return Response.json({ code: "unavailable", message: "starting" }, { status: 503 });
+        }
+        return Response.json(
+          streamView({ switching: "720", title: asked === 1 ? "Before" : "After" }),
+        );
+      },
+    });
+    const player = await screen.findByTestId("live-player");
+    expect(await screen.findByRole("heading", { name: "After" }, { timeout: 3000 })).toBeVisible();
+    // The same player all along: never swapped for an error and back (fullscreen would go).
+    expect(screen.getByTestId("live-player")).toBe(player);
+  });
+
+  it("ends once a poll says the stream is gone", async () => {
+    let asked = 0;
+    setup(null, {
+      [`GET /api/streams/${ID}`]: () => {
+        asked += 1;
+        return asked === 1
+          ? Response.json(streamView({ switching: "720" }))
+          : Response.json({ code: "not_found", message: "no such stream" }, { status: 404 });
+      },
+    });
+    expect(await screen.findByTestId("live-player")).toBeInTheDocument();
+    expect(await screen.findByText("This stream is gone")).toBeInTheDocument();
+    expect(screen.queryByTestId("live-player")).not.toBeInTheDocument();
+  });
+
   it("goes back to the page it was opened from", async () => {
     const { router } = setup(streamView(), {}, "/downloads");
     await screen.findByTestId("live-player");
