@@ -22,6 +22,7 @@ import { tileGrid } from "@/library/VideoTile";
 
 import { EditChannelDialog } from "./EditChannelDialog";
 import { type ChannelActions, StreamChannelTile } from "./StreamChannelTile";
+import { useLookAtChannels } from "./useLookAtChannels";
 
 /** After Check now, when to look again: a check that changed nothing sends no nudge. */
 const RECHECK_AFTER_MS = 5000;
@@ -88,6 +89,7 @@ function useChannelActions(): ChannelActions & { dialogs: ReactNode } {
  */
 export function StreamChannelsPage() {
   const channels = useStreamChannels();
+  useLookAtChannels(true);
   const actions = useChannelActions();
   const [adding, setAdding] = useState(false);
   const list = channels.data ?? [];

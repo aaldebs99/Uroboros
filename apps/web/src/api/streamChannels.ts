@@ -69,6 +69,12 @@ export const editChannel = (id: string, body: StreamChannelEdit) =>
 
 export const removeChannel = (id: string) => deleteJson(`/api/stream-channels/${id}`);
 
+/**
+ * Asks for the caller's channels never checked in the background to be checked, unless checked in
+ * the last 5 minutes: they are looking. Their list hears as each check is done.
+ */
+export const refreshChannels = () => postNoContent("/api/stream-channels/refresh");
+
 /** Checks a channel now; its list hears when the check is done. */
 export const checkChannelNow = (id: string) => postNoContent(`/api/stream-channels/${id}/check`);
 

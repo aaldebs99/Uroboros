@@ -436,7 +436,7 @@ Library while it's live" (`show_in_library`, on unless turned off), which Hide f
 off.
 
 **Checking.** Each channel is checked every `check_minutes` (1 to 1440; the app offers a minute to
-an hour, 5 unless said), or never in the background (null). A channel never checked in the
+an hour, 5 unless said), or never in the background (null, "When I look" in the app). A channel never checked in the
 background is checked as its person looks (`checkLooked`): Streams and the Library (on Videos,
 unnarrowed) ask `POST /api/stream-channels/refresh` as they open and every 5 minutes while visible,
 and watching one asks for it too, each checking those whose last check is over 5 minutes old; so its

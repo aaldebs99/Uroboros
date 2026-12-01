@@ -15,9 +15,12 @@ export const rateValue = (minutes: number | null): string =>
 /** A select's value as a rate. */
 export const rateOf = (value: string): number | null => (value === OFF ? null : Number(value));
 
-/** "Every minute", "Every 5 minutes", "Every hour", "Never". */
+/**
+ * "Every minute", "Every 5 minutes", "Every hour", "When I look" (never in the background: Streams
+ * and the Library ask for a check as they open).
+ */
 export function rateLabel(minutes: number | null): string {
-  if (minutes === null) return "Never";
+  if (minutes === null) return "When I look";
   if (minutes === 1) return "Every minute";
   if (minutes === 60) return "Every hour";
   if (minutes % 60 === 0) return `Every ${String(minutes / 60)} hours`;

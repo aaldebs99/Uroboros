@@ -63,7 +63,7 @@ function serveLive(channels: StreamChannel[], entries: unknown[] = [entry]) {
 
 describe("saved channels live now, in the Library", () => {
   it("come first, before the videos, and watch the stream", async () => {
-    serveLive([
+    const calls = serveLive([
       onAir,
       streamChannel({
         live: { ...onAir.live, state: "live", title: "Shelved" },
@@ -89,6 +89,10 @@ describe("saved channels live now, in the Library", () => {
     for (const gone of ["Shelved", "Offline one", "Soon"]) {
       expect(screen.queryByText(gone)).not.toBeInTheDocument();
     }
+    // Those never checked in the background are checked as the person looks.
+    expect(
+      calls.some((c) => c.method === "POST" && c.path === "/api/stream-channels/refresh"),
+    ).toBe(true);
   });
 
   it("stay out while a search, a tag or Watched narrows the Library, and of Audio", async () => {
@@ -103,7 +107,7 @@ describe("saved channels live now, in the Library", () => {
       const { unmount } = await renderInRouter(page);
       expect(await screen.findByText("Big Buck Bunny")).toBeInTheDocument();
       expect(screen.queryByText("Playing now")).not.toBeInTheDocument();
-      expect(calls.some((c) => c.path === "/api/stream-channels")).toBe(false);
+      expect(calls.some((c) => c.path.startsWith("/api/stream-channels"))).toBe(false);
       unmount();
     }
   });

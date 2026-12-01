@@ -129,7 +129,7 @@ describe("StreamDialog", () => {
     expect(await within(dialog).findByText("Somebody isn't live right now.")).toBeInTheDocument();
     await userEvent.selectOptions(
       within(dialog).getByRole("combobox", { name: "Check if it's live" }),
-      "Never",
+      "When I look",
     );
     expect(
       within(dialog).getByRole("checkbox", { name: "Notify me when it goes live" }),
@@ -205,7 +205,7 @@ describe("StreamDialog", () => {
     await userEvent.type(link, "not a link");
     await userEvent.click(within(dialog).getByRole("button", { name: "Stream" }));
     expect(await within(dialog).findByText("Paste a web link.")).toBeInTheDocument();
-    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    expect(calls.some((c) => c.method === "POST" && c.path === "/api/stream-checks")).toBe(false);
     await userEvent.clear(link);
     await userEvent.type(link, "twitch.tv/x");
     await userEvent.click(within(dialog).getByRole("button", { name: "Stream" }));

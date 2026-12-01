@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
 import { LiveTile } from "@/streamChannels/LiveTile";
+import { useLookAtChannels } from "@/streamChannels/useLookAtChannels";
 
 import { Chip, ChipRow, FilterChip } from "./Chips";
 import { LibraryGrid } from "./LibraryGrid";
@@ -69,6 +70,8 @@ function useLiveTiles(kind: LibraryKind, filters: LibraryViewFilters) {
     filters.tag === undefined &&
     filters.watched === undefined;
   const channels = useStreamChannels(shown).data ?? [];
+  // Those never checked in the background are checked as the person looks.
+  useLookAtChannels(shown);
   if (!shown) return [];
   return channels
     .filter((ch) => ch.live.state === "live" && ch.showInLibrary)

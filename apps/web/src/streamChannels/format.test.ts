@@ -33,7 +33,7 @@ describe("checksLine", () => {
       checkMinutes: null,
       live: { ...streamChannel().live, checkedAt: null },
     });
-    expect(checksLine(never, NOW)).toBe("example.com · never checked by itself · not checked yet");
+    expect(checksLine(never, NOW)).toBe("example.com · checked when you look · not checked yet");
   });
 });
 

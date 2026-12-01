@@ -34,7 +34,7 @@ const siteName = (site: string) => SITE_NAMES[site] ?? site;
 export function checksLine(ch: StreamChannel, now = Date.now()): string {
   const site = siteName(ch.site);
   const rate =
-    ch.checkMinutes === null ? "never checked by itself" : rateLabel(ch.checkMinutes).toLowerCase();
+    ch.checkMinutes === null ? "checked when you look" : rateLabel(ch.checkMinutes).toLowerCase();
   const checked =
     ch.live.checkedAt === null
       ? "not checked yet"

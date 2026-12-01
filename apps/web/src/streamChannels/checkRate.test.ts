@@ -11,7 +11,7 @@ describe("rateLabel", () => {
       "Every 5 minutes",
       "Every hour",
       "Every 2 hours",
-      "Never",
+      "When I look",
     ]);
   });
 });

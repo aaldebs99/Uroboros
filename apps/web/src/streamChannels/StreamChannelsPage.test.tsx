@@ -117,6 +117,19 @@ describe("StreamChannelsPage", () => {
     expect(thumbnail).toHaveTextContent(/^OLIVE$/);
   });
 
+  it("asks for its never-checked channels to be checked as it opens", async () => {
+    const calls = fakeApi({
+      "GET /api/stream-channels": () => Response.json([streamChannel({ checkMinutes: null })]),
+      "POST /api/stream-channels/refresh": () => new Response(null, { status: 202 }),
+    });
+    await renderInRouter(<StreamChannelsPage />);
+    await waitFor(() => {
+      expect(
+        calls.some((c) => c.method === "POST" && c.path === "/api/stream-channels/refresh"),
+      ).toBe(true);
+    });
+  });
+
   it("checks one now from its menu", async () => {
     const calls = fakeApi({
       "GET /api/stream-channels": () => Response.json([streamChannel()]),
