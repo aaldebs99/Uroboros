@@ -1,5 +1,152 @@
 # Changelog
 
+## [0.1.10](https://github.com/aaldebs99/Uroboros/compare/0.1.9...0.1.10) (2026-12-01)
+
+
+### Features
+
+* **npm:** update package globals (17.13.0 → 17.14.0) ([5a651da](https://github.com/aaldebs99/Uroboros/commit/5a651daf096bc338e2004ba821e135f0a19b4ffe))
+* **npm:** update package smol-toml (1.8.0 → 1.9.1) ([29e072d](https://github.com/aaldebs99/Uroboros/commit/29e072d755808206cf9d84def99a840ed2cf2901))
+* **server:** save files under the video's title, or the clip's name ([7b6d7be](https://github.com/aaldebs99/Uroboros/commit/7b6d7be95e17eac56baae77e8cd25324e5cdacc9))
+* **npm:** update package lucide-react (1.75.0 → 1.81.0) ([5085160](https://github.com/aaldebs99/Uroboros/commit/5085160bf58fdc807a9742fdf82c35a5128a3776))
+* **npm:** update package vite (8.3.8 → 8.4.0) ([bab2026](https://github.com/aaldebs99/Uroboros/commit/bab20267cd8a080158f08d2714aea85d8d67b8b8))
+* **npm:** update package lucide-react (1.81.0 → 1.82.0) ([199cd48](https://github.com/aaldebs99/Uroboros/commit/199cd4863fc515cf32324c65ebd2a6c66518f411))
+* **npm:** update package yaml (2.8.4 → 2.9.1) ([441a172](https://github.com/aaldebs99/Uroboros/commit/441a1722bfdaff64cd4900abe7c140b67b1dfde0))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1178.0 → 3.1179.0) ([7f07494](https://github.com/aaldebs99/Uroboros/commit/7f07494e452a41061da1d05975f56e9fcd7dd6ce))
+* **npm:** update package eslint (10.15.0 → 10.16.0) ([0a281e5](https://github.com/aaldebs99/Uroboros/commit/0a281e52f1f88566e2596e0293394d167a3cb8d5))
+* **ytdlp:** pull a stream, yt-dlp's MPEG-TS piped into ffmpeg as fragmented MP4 ([4f5549c](https://github.com/aaldebs99/Uroboros/commit/4f5549c3dbb64e3a7f1165e9817b7dba456846e1))
+* **streams:** cut a growing fMP4 stream into parts, and list them as HLS ([df1602c](https://github.com/aaldebs99/Uroboros/commit/df1602ce9dd4b953326a3f95dab2e5a1b4b38408))
+* **streams:** the streams tables, their queue and their contract ([78f90fe](https://github.com/aaldebs99/Uroboros/commit/78f90fe758cf214fff58b0a5099247224d36db7b))
+* **streams:** start, follow and leave a stream; its link probed and linked to a pull ([dff6341](https://github.com/aaldebs99/Uroboros/commit/dff6341e3b0ff39f59c45c938e48a3ff1c29b118))
+* **streams:** pull a stream while it is watched, its live replay kept to a size ([2993683](https://github.com/aaldebs99/Uroboros/commit/29936836f0d9f6b13cd0a121fbdf4d17f8830725))
+* **streams:** the leader looks after lost pulls and probes, and old streams ([7015742](https://github.com/aaldebs99/Uroboros/commit/7015742d8a4d19591b3c9f846ff46abd035348af))
+* **web:** stream a link from the Add menu, live or on demand ([1f81254](https://github.com/aaldebs99/Uroboros/commit/1f8125469f8adfb28c1b96898ea2312e1628cdf0))
+* **web:** stream a pasted link from the Ctrl+K palette ([1235803](https://github.com/aaldebs99/Uroboros/commit/123580315416901c71d5a5f20b0c85d24a45fc3f))
+* **streams:** stream at the best quality available by default, not capped at 1080p ([2b14950](https://github.com/aaldebs99/Uroboros/commit/2b149503a6bcec09b2ee248aaca4f83dd1ce5f28))
+* **streams:** a link typed without https:// gets it, as a download's does ([626588f](https://github.com/aaldebs99/Uroboros/commit/626588f4ab786eba865dcc47f55feb5000e74c90))
+* **server:** the fMP4 reader tells whether a fragment starts on a keyframe ([e08a122](https://github.com/aaldebs99/Uroboros/commit/e08a1223b093e637b0455a2906fc5f02e5bc6efe))
+* **streams:** a video on demand's period starts on a short part, cut at its keyframe ([2c1de91](https://github.com/aaldebs99/Uroboros/commit/2c1de917b44ebb180bab39990474949fbbe1dc50))
+* **ytdlp:** a live pull starts five segments back, a video on demand's fragments every second ([0f95823](https://github.com/aaldebs99/Uroboros/commit/0f95823dc0694dc3825b5108e36a1e229ab3642d))
+* **web:** a stream's page looks four times a second while it gets ready ([6c3e9fe](https://github.com/aaldebs99/Uroboros/commit/6c3e9fed157005e7abc52e43adecfde574cfd797))
+* **streams:** a running pull hears a jump at once ([77365d3](https://github.com/aaldebs99/Uroboros/commit/77365d314e70dc30cc3958318a89c205ea874e73))
+* **ytdlp:** a pull can load the answer its probe got, rather than extract the link again ([de43596](https://github.com/aaldebs99/Uroboros/commit/de43596fb8c1742f05c9467384639132c39e5dd5))
+* **streams:** a pull loads its probe's answer, for its first run and every jump ([10333c2](https://github.com/aaldebs99/Uroboros/commit/10333c2f48df971a1751ad0874ca8a2a0c408bb7))
+* **streams:** a back link, a smaller player, Stats, and no click to pause a live stream ([7cc092a](https://github.com/aaldebs99/Uroboros/commit/7cc092a698b3c278e7adad0ff7164b48bd70c09f))
+* **streams:** a video on demand copies AV1 or VP9 where the viewer's browser decodes it ([f5b652f](https://github.com/aaldebs99/Uroboros/commit/f5b652f14d4164c117dd4a5122ed196b96c24fcb))
+* **web:** a stream asks the browser what it decodes smoothly, and starts again where it can't ([3874dac](https://github.com/aaldebs99/Uroboros/commit/3874dacbad1945fce11c07a47da13b5785f824e6))
+* **streams:** schema and contract for stream checks and channels ([e659654](https://github.com/aaldebs99/Uroboros/commit/e659654431806494c41a952f2847143d99da53cb))
+* **streams:** check a link before watching it ([8c15a45](https://github.com/aaldebs99/Uroboros/commit/8c15a456b993853b434304382722a2e75b1efda5))
+* **streams:** saved channels checked in the background ([d10d9d9](https://github.com/aaldebs99/Uroboros/commit/d10d9d90029f0c9db73eb3feed14c22fa9730918))
+* **web:** Stream checks the link first, then watches it or saves its channel ([f8fb94e](https://github.com/aaldebs99/Uroboros/commit/f8fb94ed6fbec7747381db3c37682d7615698c8f))
+* **web:** the Streams page, the live channels a person saved ([008c285](https://github.com/aaldebs99/Uroboros/commit/008c285ee5203c801017349b0df48faaee3c8706))
+* **streams:** low-latency live playlists, their pieces listed as they come ([b824849](https://github.com/aaldebs99/Uroboros/commit/b824849d059a84e39bd54d9621d81ca5a61e2d52))
+* **web:** live streams at low latency, with a Low latency row to turn it off ([95f4919](https://github.com/aaldebs99/Uroboros/commit/95f4919a80e40a156e45430dd486cb82a983f793))
+* **web:** Streams shows channels as tiles, as the Library shows videos ([eec87bf](https://github.com/aaldebs99/Uroboros/commit/eec87bf39947299de240ceacdc26bdcec9027308))
+* **streams:** low latency aims for 3 s on Twitch, waits to refill after running dry ([e6eb807](https://github.com/aaldebs99/Uroboros/commit/e6eb807e5c5ee012e41354792c6ae42546650f6f))
+* **streams:** switch a stream's quality while it plays, with no quality picked before it starts ([10fe616](https://github.com/aaldebs99/Uroboros/commit/10fe61693c9c667d7f74f8b194719404da8208b7))
+* **web:** a stream's Quality menu switches what it plays; no quality to pick before it starts ([e50dc28](https://github.com/aaldebs99/Uroboros/commit/e50dc284381177a62abfdc4cc156da45fccfbcfb))
+* **web:** j, l and the arrows seek a live stream, and a seek within a second of live goes live ([425e2c9](https://github.com/aaldebs99/Uroboros/commit/425e2c94f0d3ae250611925793d6f24596dcc4e9))
+* **web:** Streams takes Subscriptions' place in the phone's bottom tabs ([a857d56](https://github.com/aaldebs99/Uroboros/commit/a857d5698e1351c6ed965b3c2e393daf6e2a43c3))
+* **streams:** a saved channel keeps a copy of its live thumbnail ([2c1bdc5](https://github.com/aaldebs99/Uroboros/commit/2c1bdc542e79db27ed160a5691b901648881c449))
+* **web:** a live channel's tile shows its live thumbnail ([b6dc3d5](https://github.com/aaldebs99/Uroboros/commit/b6dc3d5607489c4dd0972e197865abcdb4bb2fbf))
+* **streams:** a saved channel can stay out of the Library while it's live ([f33982a](https://github.com/aaldebs99/Uroboros/commit/f33982afb0e6f6e0e81a16c5765c46a65328e687))
+* **web:** live channels come first in the Library, with a switch in Edit ([70fdf42](https://github.com/aaldebs99/Uroboros/commit/70fdf4255bd449c23ab8a38095e55050d3a72def))
+* **web:** Streams and the Library ask for never-checked channels to be checked ([9185f07](https://github.com/aaldebs99/Uroboros/commit/9185f0792b782b971e26fd97d3ee89371cb18033))
+* **streams:** a person's Twitch ads choice, and an ad-free Twitch live pull of its own ([d761920](https://github.com/aaldebs99/Uroboros/commit/d7619209e86af71e150b346b7207d02a62c293c5))
+* **streams:** an ad-free Twitch live pull runs on a playlist relay, swapping sessions past ads ([02d2a8f](https://github.com/aaldebs99/Uroboros/commit/02d2a8f8379cf5bc3b9dea4e19b8366fea28ec6a))
+* **web:** Settings › Twitch ads, to skip Twitch's ads and choose the proxy servers ([aee3ef8](https://github.com/aaldebs99/Uroboros/commit/aee3ef8badf0a1baefd4fcd2fa73c838f6b5b150))
+* **streams:** the Twitch relay logs the clean session a run starts on ([db6e2c2](https://github.com/aaldebs99/Uroboros/commit/db6e2c222902194d105f864c2f45db495d3b5657))
+* **downloads:** a person resets their profiles, bringing back the built-ins they deleted or edited ([142c9f5](https://github.com/aaldebs99/Uroboros/commit/142c9f5412849277504ffbbe1489831d791e6cfd))
+* **web:** Reset to defaults on Settings › Profiles, SponsorBlock and Twitch ads ([b73a56c](https://github.com/aaldebs99/Uroboros/commit/b73a56c49a49869e37fb3d8925edd6608b687065))
+
+
+### Bug Fixes
+
+* **container:** update image rustfs/rustfs (1.0.6 → 1.0.7) ([803998d](https://github.com/aaldebs99/Uroboros/commit/803998df3fe4a8f9119d90394b3e3315328de760))
+* **npm:** update package hono (4.13.22 → 4.13.23) ([280e54d](https://github.com/aaldebs99/Uroboros/commit/280e54d44a7f0de74625a597eceff2a5d2a48190))
+* **server:** check a saved clip against the file's own length, as a copy does ([52023c0](https://github.com/aaldebs99/Uroboros/commit/52023c077aeecb6d3bcf46086261bf4a4eca9b96))
+* **streams:** what a live check found: jumps in live timestamps, unknown codecs, offline channels ([f62726a](https://github.com/aaldebs99/Uroboros/commit/f62726aee32fdb5149fd804b7b38d4e6bb50f962))
+* **streams:** a lone timestamp outlier in a live source, and AAC ffprobe can't name ([5f7ec87](https://github.com/aaldebs99/Uroboros/commit/5f7ec87454b16f273ad17549735564214a98f5a2))
+* **streams:** judge a live timestamp jump by where fragments start, one fragment ahead ([12d4be0](https://github.com/aaldebs99/Uroboros/commit/12d4be02d72a473d17529fd2636012ee26405717))
+* **web:** the stream page's sizes in rem, as the pixels ratchet asks ([81acff0](https://github.com/aaldebs99/Uroboros/commit/81acff09585e322d597e1aa1855f7b52c4e5fca2))
+* **server:** a leader duty lets go when leadership ends, even mid-pass ([226eb56](https://github.com/aaldebs99/Uroboros/commit/226eb56a159b52613665f1d992550617cfa769ee))
+* **streams:** what the final review found ([2558b37](https://github.com/aaldebs99/Uroboros/commit/2558b37c309ec6f4aba4f904f117c5de51433f37))
+* **web:** the timeline's comment in Tailwind steps, as the pixels ratchet asks ([52c17ba](https://github.com/aaldebs99/Uroboros/commit/52c17ba135bb354037ab6b99478327d62b5ccd15))
+* **ytdlp:** a stream's init carries copied AAC's config, so browsers play it ([cd28db3](https://github.com/aaldebs99/Uroboros/commit/cd28db3dd522a750deadac71a35b0efc097c9cd7))
+* **web:** play streams through hls.js, and leave Chrome's own HLS player alone ([041e955](https://github.com/aaldebs99/Uroboros/commit/041e95573e4f1807061e5b1439254a1377da5de2))
+* **streams:** a pull carries on seamlessly when its replica restarts ([4dcbf08](https://github.com/aaldebs99/Uroboros/commit/4dcbf08cc3e091ece72cfe678c9bc4b47f0e20f2))
+* **web:** a stream's player takes 65% of the page, like the watch page's, the library beside it ([5ce8318](https://github.com/aaldebs99/Uroboros/commit/5ce8318ece3084d966ad5f98a1682d8c1ab6574e))
+* **web:** play every HLS through hls.js, library sessions and previews too ([9d6768c](https://github.com/aaldebs99/Uroboros/commit/9d6768c7cc91b955adf98cceab099d2b80569770))
+* **web:** a live stream's replay bar sits in the player's controls, full at the live edge ([b57647f](https://github.com/aaldebs99/Uroboros/commit/b57647fa837b3309133c6facd583aa1bcff7eb0d))
+* **web:** a streamed video on demand's timeline and time sit in the player's controls, in place of Video.js's own ([80e4155](https://github.com/aaldebs99/Uroboros/commit/80e415529fbbcb404722c0e78baea2de5d67e7af))
+* **ytdlp:** a stream takes stereo audio where the site has it ([3a4e286](https://github.com/aaldebs99/Uroboros/commit/3a4e286f1b71d862f1aaaf4f3d89962be4c7ff88))
+* **streams:** a jump plays from the spot asked for, with its sound ([eb7c386](https://github.com/aaldebs99/Uroboros/commit/eb7c386c94e61a2b2d11c1111ba9ed70db463715))
+* **streams:** a video on demand starts and seeks where asked while its pull runs far ahead ([b9ca063](https://github.com/aaldebs99/Uroboros/commit/b9ca06384b790ac19ab337c43ced14667aac3b2c))
+* **streams:** only an IDR is a keyframe, so a seek never starts decoding at a scene cut ([09c5bce](https://github.com/aaldebs99/Uroboros/commit/09c5bce92e546ba0c0fcc2aa89e98ceae087d59d))
+* **streams:** no part outgrows ten targets, keyframe or not ([052dd18](https://github.com/aaldebs99/Uroboros/commit/052dd18947730f72133442849a061e9c641bdf8b))
+* **streams:** demote an intra keyframe only near a recent IDR, and only in H.264 ([3ec4d2b](https://github.com/aaldebs99/Uroboros/commit/3ec4d2b1df8a515c0c637656b202cc54fa1aec38))
+* **ytdlp:** a video on demand's timeline starts at 0 whatever its source's clock says ([deb6b05](https://github.com/aaldebs99/Uroboros/commit/deb6b05592504937cf6c4710c1e2db68886008e0))
+* **web:** Video.js leaves a playlist that says where to start, in place of autoplay ([ac4221f](https://github.com/aaldebs99/Uroboros/commit/ac4221f8e542f3fc33347a20083fc2332f3e8779))
+* **web:** a video's Save to Streams sits above the Stream dialog's actions ([164a3b8](https://github.com/aaldebs99/Uroboros/commit/164a3b869edf9e01229d879ea7b02e67aabd984a))
+* **streams:** a low-latency playlist played two bursts behind its newest piece, without catch-up ([9e17acf](https://github.com/aaldebs99/Uroboros/commit/9e17acf8b077c40234443f72dc70012c824f3efc))
+* **web:** the live player's Live button sits by the settings button, lit at live and muted behind it ([4e8e3db](https://github.com/aaldebs99/Uroboros/commit/4e8e3db2c7a59df2bd525f0a289a164500056f47))
+* **streams:** audio alone on demand comes over MPEG-TS, not an m4a muxer that can't stream ([a7e535c](https://github.com/aaldebs99/Uroboros/commit/a7e535c2660cb03f64667b3787537dac1cb5bb00))
+* **web:** the Live button at live at full strength, not half as disabled ([3d4bb90](https://github.com/aaldebs99/Uroboros/commit/3d4bb90e39abf0433e13564f6bccce1081259980))
+* **web:** the Live button lit by its red dot alone, and sized as the live skin says ([92f2647](https://github.com/aaldebs99/Uroboros/commit/92f26476feb16606f6de7d336f01bb9cc50ef822))
+* **streams:** a live broadcast's title as its site shows it ([88ca68b](https://github.com/aaldebs99/Uroboros/commit/88ca68baa33578269de6c7d4fe2afabcabce3bfc))
+* **streams:** a never-checked channel is checked when its person looks, and sends no notices ([e718bb8](https://github.com/aaldebs99/Uroboros/commit/e718bb8c8509d17240008e2e761ac8aaaa185ff7))
+* **web:** a stalled live stream reloads its video in place, so fullscreen stays ([668d307](https://github.com/aaldebs99/Uroboros/commit/668d3076f40d2c1dd0269f76a7b8febe9f50e9f3))
+* **web:** a stream's page keeps its player through a failed poll ([41cd97b](https://github.com/aaldebs99/Uroboros/commit/41cd97b4582f930f04d01b23fa82c29dc06ad306))
+* **web:** an on-demand stream's seek past its copy, or a jump, keeps fullscreen ([a21e9ff](https://github.com/aaldebs99/Uroboros/commit/a21e9ff31bdfe55bfdd2d7375a1144964a8c33be))
+* **streams:** a Twitch relay whose session stops answering takes one with the ad ([b2a3ddd](https://github.com/aaldebs99/Uroboros/commit/b2a3ddd83ebd69ed699204f63961d7b31d60089a))
+* **web:** Save and watch tried again after a failed watch only watches ([a28085b](https://github.com/aaldebs99/Uroboros/commit/a28085b7911ed8afd2117870777e5397314694c9))
+
+
+### Performance Improvements
+
+* **ytdlp:** a video on demand's pull reads in 10 MB requests, which YouTube sends at once ([a650092](https://github.com/aaldebs99/Uroboros/commit/a650092b347af2d30b7576e1fe748201046c7270))
+
+
+### Code Refactoring
+
+* schema.ts and Player.test.tsx back under their line caps after the merge ([a6ab7fd](https://github.com/aaldebs99/Uroboros/commit/a6ab7fde170a718efcf2307f1e4ddd84a45f2e38))
+* **streams:** the branch's nine stream migrations as one ([455ff72](https://github.com/aaldebs99/Uroboros/commit/455ff72c88e24ee7f110f2e3c2bb0e884caf28ee))
+
+
+### Documentation
+
+* saved file names without the profile or clip times ([5be081a](https://github.com/aaldebs99/Uroboros/commit/5be081a9ba59dd561bc5ffc6c0ba2659792507c7))
+* screenshots in the README and the docs ([cf5667a](https://github.com/aaldebs99/Uroboros/commit/cf5667aed3aad2a48c11fc59fb7eb8d73d8d0f43))
+* **streams:** how a stream is probed, pulled, kept and played ([24f45a5](https://github.com/aaldebs99/Uroboros/commit/24f45a57cba41306df124c578d7cc0c9d56250b9))
+* **streams:** Video.js's own engine does keep a live window seekable; Chrome's player didn't ([19cf274](https://github.com/aaldebs99/Uroboros/commit/19cf27481bf0798ae1359412e594974d7dedb88a))
+* **streams:** how fast a stream starts, and what cut it short ([a995f0b](https://github.com/aaldebs99/Uroboros/commit/a995f0b0f9a2d83d098b4725b3fa9f06b3e50264))
+* **streams:** ranged reads, where a period starts, true keyframes, YouTube's ad wait ([167f6d3](https://github.com/aaldebs99/Uroboros/commit/167f6d38828d06aafa50e136175f17da78a69811))
+* **streams:** when an intra keyframe is demoted, and the ten-target hold ([e55c42b](https://github.com/aaldebs99/Uroboros/commit/e55c42bf79126dae3e024e921cc3758adefd25f5))
+* **streams:** a video on demand's clock from 0, and the Video.js patch in place of autoplay ([ce290e2](https://github.com/aaldebs99/Uroboros/commit/ce290e24da772a8f5e245b77c56d6389bfc87607))
+* **streams:** AV1 and VP9 on demand, what the browser says, and the Matroska pipe ([9463947](https://github.com/aaldebs99/Uroboros/commit/94639473df7de35f908d9a5815a53ec53a3216bc))
+* **streams:** checking a link first, and saved channels checked in the background ([22a71a2](https://github.com/aaldebs99/Uroboros/commit/22a71a24fbe5a5a1f0b909a3be3a07864522954d))
+* **streams:** low latency, its pieces, held playlist requests and the Live button ([9719f2b](https://github.com/aaldebs99/Uroboros/commit/9719f2b69a2046fa4b8ec8f483addb4f9699ffae))
+* **streams:** low latency's 3 s aim, the refill after running dry, and the reload ([7e1d697](https://github.com/aaldebs99/Uroboros/commit/7e1d697a36919c47eccce52dd72d2dce68a38e81))
+* **streams:** switching quality while a stream plays, no quality picked before it starts ([4d243f6](https://github.com/aaldebs99/Uroboros/commit/4d243f6f303e3bfdb1131ec789ae1592409bf530))
+* **streams:** skipping Twitch's ads, through a playlist relay and a person's proxy servers ([32e1edf](https://github.com/aaldebs99/Uroboros/commit/32e1edfb2117b17fd39dd12ea2629a34d790f87e))
+* Reset to defaults on Settings › Profiles, SponsorBlock and Twitch ads ([6b9e8e8](https://github.com/aaldebs99/Uroboros/commit/6b9e8e8aac9dc3ce0d912ddbf47201513315584e))
+* **streams:** each Not yet item its own bullet, and the probe job's comment on it ([971ec34](https://github.com/aaldebs99/Uroboros/commit/971ec34f404316e72afcaf8275c5837451c927fa))
+
+
+### Tests
+
+* **jobs:** worker tests stop the worker only once the run has started ([ab85046](https://github.com/aaldebs99/Uroboros/commit/ab85046da05eb4cd580d9d4d7166d81f67d81b69))
+* **worker:** session tests wait on the takeover and the pause, not on timing ([e6b3554](https://github.com/aaldebs99/Uroboros/commit/e6b35546d5cceb6576fb7a371df407b9dbafee1f))
+* **streams:** the fake ffmpeg reads yt-dlp's output to its end, as ffmpeg does ([39eebd9](https://github.com/aaldebs99/Uroboros/commit/39eebd922505d61d03809c0058c8da6918f566d8))
+* **streams:** a live check's logins test saves a Twitch login, a site that signs in with a password ([1242542](https://github.com/aaldebs99/Uroboros/commit/12425425c05ce23bdae6c27f6df6bd42c1481342))
+* **streams:** the slow-start test's stream wants 250 s, as a jump leaves it ([414661d](https://github.com/aaldebs99/Uroboros/commit/414661d9a8cd3913b4f735d5fcc2c0087b48a19d))
+
+
+### Miscellaneous Chores
+
+* **screenshots:** seed a throwaway Uroboros with invented sample content ([4b2a6e7](https://github.com/aaldebs99/Uroboros/commit/4b2a6e7d26f28a9f1cc15a14519886c7c8ced8ef))
+* **screenshots:** mise run screenshots takes the README and docs screenshots ([13a947c](https://github.com/aaldebs99/Uroboros/commit/13a947c879e517af61ed03227d9beb8c3967d985))
+* **screenshots:** the demo seed exits 2 and names the setting on bad storage config ([c82eeaa](https://github.com/aaldebs99/Uroboros/commit/c82eeaa1d85aeb0360c98a83d3bdc2e572d47539))
 ## [0.1.9](https://github.com/aaldebs99/Uroboros/compare/0.1.8...0.1.9) (2026-11-29)
 
 
