@@ -124,6 +124,8 @@ export function pullHarness() {
       return store;
     },
     lastArgv: () => h.lastArgv(),
+    /** A file the latest fake yt-dlp saved with a `copyArgFile` step (null: none). */
+    lastCopied: (name: string) => h.lastCopied(name),
     fake,
     depsWith,
     deps: async (ytdlp: Scenario, ffmpeg: Scenario) => (await depsWith(ytdlp, ffmpeg)).d,

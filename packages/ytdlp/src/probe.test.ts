@@ -76,6 +76,29 @@ describe("probe", () => {
     expect(await run.argv()).toContain("--dump-single-json");
   });
 
+  it("asks through a proxy, with headers and extractor arguments, when told to (a Twitch session)", async () => {
+    const run = await fake({ steps: [{ stdout: await fixture("probe-video.json") }] });
+    await probe(URL, {
+      ...run.options,
+      via: {
+        proxy: "http://proxy.example:2023",
+        headers: { "X-Device-Id": "0123abcd" },
+        extractorArgs: ["twitch:client_id=web"],
+      },
+    });
+    const argv = await run.argv();
+    expect(argv.slice(-8)).toEqual([
+      "--proxy",
+      "http://proxy.example:2023",
+      "--add-headers",
+      "X-Device-Id:0123abcd",
+      "--extractor-args",
+      "twitch:client_id=web",
+      "--",
+      URL,
+    ]);
+  });
+
   it("hands yt-dlp's answer as it came to whoever keeps it, a stream's pull for one", async () => {
     const json = await fixture("probe-video.json");
     const run = await fake({ steps: [{ stdout: json }] });

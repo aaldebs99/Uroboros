@@ -279,7 +279,18 @@ async function pullStream(
 ) {
   const row = await deps.db
     .selectFrom("streams")
-    .select(["id", "url", "mode", "quality", "started_by", "plan", "state", "wanted_from"])
+    .select([
+      "id",
+      "url",
+      "mode",
+      "quality",
+      "started_by",
+      "plan",
+      "state",
+      "wanted_from",
+      "extractor",
+      "ad_relay_proxies",
+    ])
     .where("id", "=", job.data.streamId)
     .executeTakeFirst();
   if (row === undefined || !PULLABLE.has(row.state)) return;
@@ -290,6 +301,8 @@ async function pullStream(
     quality: row.quality,
     startedBy: row.started_by,
     plan: row.plan as StreamPlan,
+    extractor: row.extractor,
+    adRelayProxies: row.ad_relay_proxies,
   };
   const token = randomUUID();
   await sql`

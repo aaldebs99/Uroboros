@@ -6,6 +6,8 @@ import { LiveTimeline } from "../streams/liveTimeline.ts";
 import { type StreamPlan, videoCodecOf } from "../streams/plan.ts";
 import { type TrueKeyframes, trueKeyframes } from "../streams/trueKeyframes.ts";
 import { streamWatched } from "../streams/views.ts";
+import { TWITCH_LIVE_EXTRACTOR } from "../twitchAds/applies.ts";
+import { type RelayRun, startRelayForRun } from "../twitchAds/run.ts";
 import {
   Fmp4Reader,
   type Fragment,
@@ -50,6 +52,10 @@ export interface PullStream {
   quality: StreamQuality;
   startedBy: string | null;
   plan: StreamPlan;
+  /** yt-dlp's extractor: an ad-free pull is a Twitch live stream's (docs/streams.md "Twitch ads"). */
+  extractor: string;
+  /** An ad-free pull's proxy servers; null for every other pull. */
+  adRelayProxies: string[] | null;
 }
 
 export interface RunContext {
@@ -77,6 +83,29 @@ function replayFor(ctx: RunContext, start: RunStart): StreamReplay | null {
   const kept = ctx.replay?.current ?? null;
   if (kept === null || Date.now() >= kept.until) return null;
   return ctx.stream.mode === "on_demand" || start.kind === "start" ? kept : null;
+}
+
+/**
+ * The relay an ad-free Twitch live pull's run reads (docs/streams.md "Twitch ads"), started before
+ * yt-dlp; null for every other pull.
+ */
+function relayFor(
+  ctx: RunContext,
+  options: Omit<ReturnType<typeof ytdlpOptions>, "timeoutMs">,
+  signal: AbortSignal,
+): Promise<RelayRun> | null {
+  const proxies = ctx.stream.adRelayProxies;
+  const { mode, extractor } = ctx.stream;
+  if (proxies === null || mode !== "live" || extractor !== TWITCH_LIVE_EXTRACTOR) return null;
+  const { flat: _flat, ...ytdlp } = options;
+  return startRelayForRun({
+    url: ctx.stream.url,
+    quality: ctx.stream.quality,
+    proxies,
+    ytdlp,
+    signal,
+    log: ctx.deps.logger.child({ streamId: ctx.stream.id }),
+  });
 }
 
 class Stop extends Error {
@@ -246,12 +275,16 @@ export async function runPull(ctx: RunContext, start: RunStart): Promise<RunResu
     },
   );
   const reason = () => (controller.signal.reason as Stop).end;
-  const replay = replayFor(ctx, start);
+  // An ad-free pull's runs load their relay's answer, never the probe's.
+  const replay = ctx.stream.adRelayProxies === null ? replayFor(ctx, start) : null;
   const replayed = replay !== null;
+  let relay: RelayRun | null = null;
   try {
     const { timeoutMs: _timeout, ...options } = ytdlpOptions(
       ctx.stream.startedBy === null ? ctx.deps : await withLoginsOf(ctx.deps, ctx.stream.startedBy),
     );
+    relay = await relayFor(ctx, options, controller.signal);
+    const info = relay?.info ?? replay?.info;
     await pull(
       ctx.stream.url,
       planOf(ctx.stream, start),
@@ -259,7 +292,7 @@ export async function runPull(ctx: RunContext, start: RunStart): Promise<RunResu
         ...options,
         ffmpeg: ctx.deps.ffmpeg,
         signal: controller.signal,
-        ...(replay === null ? {} : { replay: replay.info }),
+        ...(info === undefined ? {} : { replay: info }),
       },
       run.consume,
     );
@@ -269,6 +302,7 @@ export async function runPull(ctx: RunContext, start: RunStart): Promise<RunResu
     if (controller.signal.aborted) return { end: reason(), stored: run.stored(), replayed };
     return { end: "failed", error: err, stored: run.stored(), replayed };
   } finally {
+    relay?.stop();
     clearInterval(watch);
     deaf?.();
     ctx.jobSignal.removeEventListener("abort", onLost);

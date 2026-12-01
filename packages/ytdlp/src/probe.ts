@@ -25,6 +25,21 @@ export interface ProbeOptions extends YtDlpOptions {
   stream?: { quality: StreamQuality; videoCodecs: readonly StreamVideoCodec[] };
   /** Hears yt-dlp's answer as it came, before it is checked (a stream keeps it for its pull). */
   onAnswer?: (raw: unknown) => void;
+  /**
+   * How the server itself has yt-dlp ask (a Twitch session skipping ads, docs/streams.md "Twitch
+   * ads"): through a proxy, with headers and extractor arguments. Never a person's: a profile's
+   * arguments go through `extraArgs`, which the allowlist checks.
+   */
+  via?: { proxy?: string; headers?: Record<string, string>; extractorArgs?: readonly string[] };
+}
+
+/** `via` as yt-dlp's arguments. */
+function viaArgs(via: NonNullable<ProbeOptions["via"]>): string[] {
+  return [
+    ...(via.proxy === undefined ? [] : ["--proxy", via.proxy]),
+    ...Object.entries(via.headers ?? {}).flatMap(([k, v]) => ["--add-headers", `${k}:${v}`]),
+    ...(via.extractorArgs ?? []).flatMap((a) => ["--extractor-args", a]),
+  ];
 }
 
 function parseJson(text: string, result: RunResult): unknown {
@@ -61,6 +76,7 @@ export async function probe(url: string, options: ProbeOptions = {}): Promise<Pr
       ...streamFormatArgs(quality, videoCodecs),
     );
   }
+  if (options.via !== undefined) own.push(...viaArgs(options.via));
   return withRunFiles(options, async (files) => {
     const result = await runProcess({
       binary: options.binary ?? DEFAULT_BINARY,
