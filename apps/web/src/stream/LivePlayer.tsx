@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { readLowLatency, storeLowLatency, storeVolume } from "@/lib/playerPrefs";
 import { applyRememberedVolume, PLAYER_BRAND } from "@/library/playerStyle";
 
+import { LiveHotkeys } from "./LiveHotkeys";
 import { LiveRefill } from "./liveRefill";
 import { LiveTimeline } from "./LiveTimeline";
 import { type QualityMenu, qualityRows } from "./streamQualities";
@@ -44,7 +45,9 @@ export function liveSource(masterUrl: string, o: { native: boolean; low: boolean
  * elsewhere. Starts at the live edge. hls.js rather than Video.js's own engine, which gives up on
  * its one origin for minutes after a single failed request and waits at the smallest hole in what
  * it buffered. A click on the picture doesn't pause it (the patch takes that gesture out of the
- * live skin): the play button and the keys (Space, `k`) do. Its settings menu, which the patch
+ * live skin): the play button and the keys (Space, `k`) do. `j`/`l` and the arrows seek within the
+ * replay window, a seek within a second of live going live, and every key works page-wide
+ * (`LiveHotkeys`). Its settings menu, which the patch
  * adds to the live skin, has a Stats row, whose panel shows over the picture (`streamStats`), and
  * a Low latency row (on unless turned off, remembered on this browser), which loads the other
  * playlist at that delay; at low latency a stream that runs dry waits for a few seconds to be
@@ -93,6 +96,7 @@ export function LivePlayer(p: {
             data-own-swipe=""
           >
             {overlay}
+            <LiveHotkeys />
             <HlsJsVideo
               ref={video}
               source={liveSource(p.view.masterUrl ?? "", { native: p.native, low })}

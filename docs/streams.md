@@ -30,7 +30,10 @@ The page (`stream/StreamPage.tsx`) is laid out like a video's watch page:
 
 A click on a live stream's picture only shows the controls; its play button and the keys (Space,
 `k`) pause it. The Video.js patch takes the click to pause out of the live skin and gives it a
-settings slot, since the live skin has no settings menu of its own.
+settings slot, since the live skin has no settings menu of its own. The live skin has no keys that
+seek, so the page adds them (`stream/LiveHotkeys.tsx`): `j` and `l` seek 10 s and the arrows 5 s
+within the replay window, as in a video, and a seek that lands within a second of where live
+plays, or past it, goes live. Its keys, the skin's too, work page-wide, as a video's do.
 
 ## Starting
 
@@ -276,7 +279,8 @@ server goes away a moment (a replica restarted), though its playlist goes on. Me
 minutes on Twitch: a stall or two a minute, most a burst's wait (about 2 s), the refill's longer.
 
 **Going back to live** lands on the player's target behind the newest piece, not the newest second
-(which leaves nothing buffered): the replay bar's end (`liveTarget`) and the Live button
+(which leaves nothing buffered): the replay bar let go or a key's seek landing within a second of
+it or past it (`liveTarget`), and the Live button
 (`patches/@videojs__core.patch`). The Live button sits on the right, just before the settings
 button (`patches/@videojs__react.patch`; between Play and Volume, the volume slider opened over it):
 its dot in the live color while playback is at live, grey and the button muted once the replay

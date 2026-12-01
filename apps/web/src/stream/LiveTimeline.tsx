@@ -41,20 +41,31 @@ export function liveSpan(
   return { start, edge, at: currentTime >= live ? edge : Math.max(start, currentTime) };
 }
 
+/** Within this many seconds of where live plays, a seek goes live. */
+export const LIVE_SNAP = 1;
+
 /**
- * Where a drag let go at `at` plays from: where live begins (the player's target behind the newest
- * part) when it was let go there or past it, else where it was let go. The newest second itself
- * leaves nothing buffered: at low latency playback would stall at once.
+ * Where a seek to `at` plays from, a drag let go or a key: where live plays when it lands within a
+ * second of it or past it, else where it was asked, kept within the window. Live is where the Live
+ * button goes: where live begins (the player's target behind the newest part), or the newest second
+ * when the player doesn't say. The newest second itself leaves nothing buffered: at low latency
+ * playback would stall at once.
  */
-export function liveTarget(at: number, liveEdgeStart: number): number {
-  return Number.isFinite(liveEdgeStart) && at >= liveEdgeStart ? liveEdgeStart : at;
+export function liveTarget(
+  at: number,
+  span: { start: number; edge: number },
+  liveEdgeStart: number,
+): number {
+  const live = Number.isFinite(liveEdgeStart) ? liveEdgeStart : span.edge;
+  return at >= live - LIVE_SNAP ? live : Math.max(span.start, at);
 }
 
 /**
  * A live stream's replay bar (docs/streams.md), in the live skin's timeline slot above its buttons:
  * the whole bar is what the replay window keeps, full at the live edge, since a live stream has no
  * length to show. Dragging moves back within the window, seeking where it is let go (to where live
- * plays, at its end); behind live, its end says how far. The skin's Live button goes back to live.
+ * plays within a second of it or past it, `liveTarget`); behind live, its end says how far. The
+ * skin's Live button goes back to live.
  */
 export function LiveTimeline() {
   const seekable = usePlayer((s) => s.seekable);
@@ -80,7 +91,7 @@ export function LiveTimeline() {
         onValueChange={setDragged}
         onValueCommit={(at) => {
           setDragged(null);
-          void store.seek(liveTarget(at, liveEdgeStart));
+          void store.seek(liveTarget(at, span, liveEdgeStart));
         }}
         // The controls stay up while a drag lasts, however long.
         onDragStart={() => {

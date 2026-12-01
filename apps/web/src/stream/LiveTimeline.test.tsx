@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { LiveTimeline, liveSpan } from "./LiveTimeline";
+import { LiveTimeline, liveSpan, liveTarget } from "./LiveTimeline";
 
 /**
  * A live stream's replay bar, in the player's controls (docs/streams.md): the whole bar is the
@@ -47,6 +47,29 @@ describe("liveSpan", () => {
   });
 });
 
+describe("liveTarget", () => {
+  const span = { start: 40, edge: 150 };
+
+  it("goes to where live plays from within a second of it, or past it", () => {
+    expect(liveTarget(131.5, span, 132)).toBe(132);
+    expect(liveTarget(131, span, 132)).toBe(132);
+    expect(liveTarget(145, span, 132)).toBe(132);
+    expect(liveTarget(160, span, 132)).toBe(132);
+  });
+
+  it("plays where it was asked further behind, within the window", () => {
+    expect(liveTarget(130.5, span, 132)).toBe(130.5);
+    expect(liveTarget(60, span, 132)).toBe(60);
+    expect(liveTarget(20, span, 132)).toBe(40);
+  });
+
+  it("takes the newest second for live when the player doesn't say, as the Live button does", () => {
+    expect(liveTarget(149.5, span, Number.NaN)).toBe(150);
+    expect(liveTarget(170, span, Number.NaN)).toBe(150);
+    expect(liveTarget(148, span, Number.NaN)).toBe(148);
+  });
+});
+
 describe("LiveTimeline", () => {
   it("is full at the live edge, spanning the replay window", () => {
     render(<LiveTimeline />);
@@ -83,6 +106,15 @@ describe("LiveTimeline", () => {
       fireEvent.keyDown(screen.getByRole("slider", { name: "Replay" }), { key: "End" });
     });
     expect(seek).toHaveBeenCalledWith(132);
+  });
+
+  it("goes live when let go within a second of where live plays", () => {
+    state = { seekable: [[0, 150]], liveEdgeStart: 130.5, currentTime: 120 };
+    render(<LiveTimeline />);
+    act(() => {
+      fireEvent.keyDown(screen.getByRole("slider", { name: "Replay" }), { key: "ArrowRight" });
+    });
+    expect(seek).toHaveBeenCalledWith(130.5);
   });
 
   it("shows nothing until there is a window to scrub", () => {
