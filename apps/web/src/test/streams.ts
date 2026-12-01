@@ -54,6 +54,7 @@ export function streamChannel(over: Partial<StreamChannel> = {}): StreamChannel 
     liveUrl: "https://www.twitch.tv/somebody",
     checkMinutes: 5,
     notify: true,
+    showInLibrary: true,
     live: {
       state: "offline",
       title: null,

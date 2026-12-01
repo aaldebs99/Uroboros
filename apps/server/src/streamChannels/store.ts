@@ -122,6 +122,7 @@ export async function editChannel(
     .set({
       ...(edit.name === undefined ? {} : { name: edit.name }),
       ...(edit.notify === undefined ? {} : { notify: edit.notify }),
+      ...(edit.showInLibrary === undefined ? {} : { show_in_library: edit.showInLibrary }),
       ...rate,
     })
     .where("id", "=", id)
@@ -150,6 +151,7 @@ export function toStreamChannel(row: ChannelRow): StreamChannel {
     liveUrl: row.live_url,
     checkMinutes: row.check_minutes,
     notify: row.notify,
+    showInLibrary: row.show_in_library,
     live: {
       state: row.live_state,
       title: row.live_title,

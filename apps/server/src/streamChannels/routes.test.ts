@@ -155,6 +155,24 @@ describe("a person's channels", () => {
     ).toBe(404);
   });
 
+  it("shows a channel in the Library while it's live unless its person turns that off", async () => {
+    const me = await user();
+    const ch = await saved(me, "shelved");
+    expect(ch.showInLibrary).toBe(true);
+    const edit = (showInLibrary: boolean) =>
+      send(me, "PATCH", `/api/stream-channels/${ch.id}`, { showInLibrary });
+    expect(StreamChannel.parse(await (await edit(false)).json())).toMatchObject({
+      name: "My shelved",
+      showInLibrary: false,
+    });
+    expect(StreamChannel.parse(await (await edit(true)).json()).showInLibrary).toBe(true);
+    const theirs = await send(await user(), "PATCH", `/api/stream-channels/${ch.id}`, {
+      showInLibrary: false,
+    });
+    expect(theirs.status).toBe(404);
+    expect((await rowOf(ch.id)).show_in_library).toBe(true);
+  });
+
   it("checks one now, and removes one with its waiting check", async () => {
     const me = await user();
     const ch = await saved(me, "checked");

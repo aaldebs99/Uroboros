@@ -4596,6 +4596,9 @@
           "notify": {
             "type": "boolean"
           },
+          "showInLibrary": {
+            "type": "boolean"
+          },
           "site": {
             "type": "string"
           }
@@ -4607,6 +4610,7 @@
           "liveUrl",
           "checkMinutes",
           "notify",
+          "showInLibrary",
           "live",
           "failures",
           "error",
@@ -4625,6 +4629,9 @@
             "type": "string"
           },
           "notify": {
+            "type": "boolean"
+          },
+          "showInLibrary": {
             "type": "boolean"
           }
         },
@@ -12796,7 +12803,7 @@
             "description": "Not the caller's"
           }
         },
-        "summary": "Change a saved channel's name, check rate or notifications",
+        "summary": "Change a saved channel's name, check rate, notifications or place in the Library",
         "tags": [
           "streams"
         ]

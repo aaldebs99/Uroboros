@@ -77,6 +77,8 @@ export const StreamChannel = z
     checkMinutes: LiveCheckMinutes,
     /** Whether going live pushes a notification to the caller's devices (the bell lists it anyway). */
     notify: z.boolean(),
+    /** Whether it shows at the top of the caller's Library while it is live. */
+    showInLibrary: z.boolean(),
     live: z.object({
       state: ChannelLiveState,
       /** The live or scheduled broadcast's title. */
@@ -117,6 +119,7 @@ export const StreamChannelEdit = z
     name: ChannelName.optional(),
     checkMinutes: LiveCheckMinutes.optional(),
     notify: z.boolean().optional(),
+    showInLibrary: z.boolean().optional(),
   })
   .openapi("StreamChannelEdit");
 export type StreamChannelEdit = z.infer<typeof StreamChannelEdit>;

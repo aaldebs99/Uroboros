@@ -72,7 +72,7 @@ const routes = {
     method: "patch",
     path: "/api/stream-channels/{id}",
     tags: TAGS,
-    summary: "Change a saved channel's name, check rate or notifications",
+    summary: "Change a saved channel's name, check rate, notifications or place in the Library",
     request: { params: idParams, ...body(StreamChannelEdit) },
     responses: { 200: json(StreamChannel, "The channel"), 404: error("Not the caller's") },
   }),

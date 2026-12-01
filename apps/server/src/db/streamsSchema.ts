@@ -164,6 +164,8 @@ export interface StreamChannelsTable {
   /** Null: never checked in the background. */
   check_minutes: Nullable<number>;
   notify: Generated<boolean>;
+  /** Whether it shows at the top of its person's Library while it is live. */
+  show_in_library: Generated<boolean>;
   next_check_at: NullableTime;
   live_state: Generated<ChannelLiveStateColumn>;
   live_video_id: Nullable<string>;
