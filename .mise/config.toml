@@ -302,6 +302,12 @@ cp assets/logos/uroboros.svg apps/web/public/uroboros-tile.svg
 pnpm dlx @vite-pwa/assets-generator@2.0.0 --root apps/web
 """
 
+[tasks.screenshots]
+description = "Take the README and docs screenshots (docs/screenshots) from a throwaway, seeded stack; needs Docker; commit the result"
+# The capture runs in Playwright's image from the repo's own node_modules (playwright-core).
+depends = ["install"]
+run = "scripts/screenshots/run.sh"
+
 [tasks."build:server"]
 description = "Bundle the server with tsdown into apps/server/dist/{server,migrate,gen}.mjs"
 depends = ["install"]

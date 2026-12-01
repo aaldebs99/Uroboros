@@ -6,6 +6,11 @@ is, the version, and the rate limits sites put on it. The page reads it again ev
 is open. Every relative time on it ("2 minutes ago") shows the real date and time, in the browser's
 own time zone, on hover, and swaps to it when clicked (another click swaps back).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/health-dark.webp">
+  <img alt="Admin › Health: the replicas, a site's rate limit now, and the recent ones" src="screenshots/health-light.webp">
+</picture>
+
 ## Replicas
 
 Each replica checks in (`src/health/heartbeat.ts`) once it has migrated and attached its database:

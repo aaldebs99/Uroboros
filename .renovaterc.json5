@@ -224,6 +224,26 @@
       automerge: false,
     },
     {
+      // The screenshots' Playwright (`mise run screenshots`): tools/screenshots' playwright-core and
+      // the image in compose.screenshots.yaml that brings its browsers, which must be the same
+      // version (tools/screenshots/src/pins.test.ts fails CI otherwise). MCR gives the docker
+      // datasource no release timestamps, so the image takes no soak (it would stay pending
+      // forever, as GHCR images do above); the npm package keeps it, and a PR that arrives with the
+      // image alone fails the pin test until the package's soak ends and joins it.
+      description: "Playwright for the screenshots: the npm package and its image together, reviewed",
+      matchDepNames: ["playwright-core", "mcr.microsoft.com/playwright"],
+      groupName: "playwright",
+      semanticCommitType: "build",
+      semanticCommitScope: "screenshots",
+      automerge: false,
+    },
+    {
+      description: "The screenshots' Playwright image: no soak, as MCR has no release timestamps",
+      matchDatasources: ["docker"],
+      matchDepNames: ["mcr.microsoft.com/playwright"],
+      minimumReleaseAge: null,
+    },
+    {
       // jellyfin-ffmpeg, the transcoder (Dockerfile, custom manager below): reviewed like the
       // download ffmpeg, `build(image)`, never a `feat!`; the soak applies (GitHub releases carry
       // their dates). A new major also renames the package (jellyfin-ffmpeg8), which the

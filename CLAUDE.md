@@ -51,6 +51,7 @@ The web UI follows the `uroboros-design-system` skill (`.claude/skills/uroboros-
 | `docker:build`, `docker:smoke`                                     | the image (`uroboros:local`); build + smoke test                               |
 | `docker:up`, `docker:up:dev`, `docker:up:dev:build`, `docker:down` | :18080, prod images (loopback) or server and UI hot reload (every interface)   |
 | `icons`                                                            | PWA icons in `apps/web/public` from `assets/logos/uroboros-transparent.svg`    |
+| `screenshots`                                                      | README/docs screenshots (`docs/screenshots`) from a seeded throwaway stack     |
 | `changelog`                                                        | git-cliff into CHANGELOG.md                                                    |
 
 Every host port has an override: `UROBOROS_PORT` (Caddy, 18080), `UROBOROS_POSTGRES_PORT`

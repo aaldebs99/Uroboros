@@ -26,6 +26,34 @@ from your phone as an app. It replaces [ytdl-material](https://github.com/Tzahi1
 - **Automation**: an API for scripts, and an MCP server so AI tools such as Claude Code can search
   your library ([docs/mcp.md](docs/mcp.md)).
 
+## Screenshots
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/library-dark.webp">
+  <img alt="The library: saved videos in a grid, each with its channel, size and when it was added" src="docs/screenshots/library-light.webp">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/watch-dark.webp">
+  <img alt="Watching a video: chapters and SponsorBlock segments on the timeline, the description, and more from the library beside it" src="docs/screenshots/watch-light.webp">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/library-phone-dark.webp">
+  <img alt="The library on a phone" src="docs/screenshots/library-phone-light.webp" width="250">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/watch-phone-dark.webp">
+  <img alt="Watching on a phone" src="docs/screenshots/watch-phone-light.webp" width="250">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/downloads-phone-dark.webp">
+  <img alt="Downloads on a phone" src="docs/screenshots/downloads-phone-light.webp" width="250">
+</picture>
+
+Everything in them is made up. `mise run screenshots` takes them again from a throwaway copy of
+Uroboros filled with sample content; the docs show the rest.
+
 ## Pull requests and issues
 
 **This GitHub repository is a public mirror.** Uroboros is developed on a private forge, and every push
