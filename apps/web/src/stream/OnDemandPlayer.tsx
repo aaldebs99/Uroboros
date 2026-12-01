@@ -39,7 +39,7 @@ export function OnDemandPlayer(p: {
   const start = p.view.period?.startS ?? 0;
   const from = p.view.period?.fromS ?? start;
   const [position, setPosition] = useState(from);
-  const [seek, setSeek] = useState<{ time: number } | null>(null);
+  const [seek, setSeek] = useState<{ time: number; pause: boolean } | null>(null);
   /** A reload of the player at a pulled spot its playlist didn't reach yet (`n` in its source). */
   const [reload, setReload] = useState<{ n: number; at: number } | null>(null);
   // A jump's period starts over in the same player: from its own spot, with no seek or reload left
