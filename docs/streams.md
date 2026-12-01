@@ -436,7 +436,11 @@ Library while it's live" (`show_in_library`, on unless turned off), which Hide f
 off.
 
 **Checking.** Each channel is checked every `check_minutes` (1 to 1440; the app offers a minute to
-an hour, 5 unless said), or never (null: only Check now asks). The leader's live checks duty
+an hour, 5 unless said), or never in the background (null). A channel never checked in the
+background is checked as its person looks (`checkLooked`): Streams and the Library (on Videos,
+unnarrowed) ask `POST /api/stream-channels/refresh` as they open and every 5 minutes while visible,
+and watching one asks for it too, each checking those whose last check is over 5 minutes old; so its
+state and thumbnail are fresh whenever it is seen, at most one check every 5 minutes. The leader's live checks duty
 (`src/streamChannels/due.ts`) looks every 5 s, claims each due channel of an active person with a
 conditional update that moves `next_check_at` on, as subscriptions' checks are claimed, and queues
 `check` on the `live` queue (key `live|<channel id>`, so Check now folds into a waiting one). A
@@ -463,7 +467,9 @@ cooldown covers the whole site, downloads included: one reason the default is 5 
 
 **Telling.** Going live files a "<name> is live" notice (kind `streams`, the broadcast's title below,
 urgency high) that opens `/streams/<id>/watch`, pushed while the channel's notify switch is on; the
-bell lists it either way, and the channel's next one replaces it. Each broadcast is told once: the
+bell lists it either way, and the channel's next one replaces it; a channel never checked in the
+background tells nothing (no notice of going live, nor of failing checks), its person looking at it
+already. Each broadcast is told once: the
 check claims it with one update (`notified_video_id IS DISTINCT FROM` its id, and the channel wasn't
 live already), so a broadcast that reconnects, or YouTube's `/live` moving between two at once, says
 nothing. Each check that changes what a channel shows (its thumbnail too) nudges its person's
@@ -515,6 +521,7 @@ token can't start, leave or jump one, or check, save, change or remove anything.
 | `GET`, `POST /api/stream-channels`                  | the saved channels; save a check's channel (409 if saved)        |
 | `PATCH`, `DELETE /api/stream-channels/{id}`         | change a channel's name, rate or notify; remove it               |
 | `POST /api/stream-channels/{id}/check`              | check it now: 202                                                |
+| `POST /api/stream-channels/refresh`                 | check those never checked in the background, unless within 5 min |
 | `GET /api/stream-channels/{id}/thumbnail`           | its copy of the broadcast's image; 404 while there is none       |
 | `POST /api/stream-channels/{id}/watch`              | watch it at its live link: 201 with the view, probing            |
 

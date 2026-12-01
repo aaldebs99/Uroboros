@@ -17,7 +17,7 @@ import { need, present, type StreamContext } from "../streams/context.ts";
 import type { PendingStream } from "../streams/link.ts";
 import { startView } from "../streams/start.ts";
 import { MAX_LIVE_VIEWS, ownView } from "../streams/views.ts";
-import { checkLiveNow, liveCheckKey } from "./due.ts";
+import { checkLiveNow, checkLooked, LOOK_FRESH_MS, liveCheckKey } from "./due.ts";
 import {
   deleteChannel,
   editChannel,
@@ -83,6 +83,13 @@ const routes = {
     summary: "Remove a saved channel",
     request: { params: idParams },
     responses: { 204: { description: "Removed" }, 404: error("Not the caller's") },
+  }),
+  refresh: createRoute({
+    method: "post",
+    path: "/api/stream-channels/refresh",
+    tags: TAGS,
+    summary: `Check the caller's channels never checked in the background, unless checked in the last ${String(LOOK_FRESH_MS / 60_000)} minutes: they are looking`,
+    responses: { 202: { description: "Queued" } },
   }),
   check: createRoute({
     method: "post",
@@ -180,6 +187,12 @@ export function registerStreamChannelRoutes(
     return c.body(null, 204);
   });
 
+  app.openapi(routes.refresh, async (c) => {
+    const ctx = need(context);
+    await checkLooked(ctx, currentPrincipal(c).userId);
+    return c.body(null, 202);
+  });
+
   app.openapi(routes.check, async (c) => {
     const ctx = need(context);
     const ch = await ownChannel(ctx.db, currentPrincipal(c).userId, c.req.valid("param").id);
@@ -199,6 +212,8 @@ export function registerStreamChannelRoutes(
     const ctx = need(context);
     const { userId } = currentPrincipal(c);
     const ch = await ownChannel(ctx.db, userId, c.req.valid("param").id);
+    // One never checked in the background is checked as it is watched, its state and image fresh.
+    await checkLooked(ctx, userId, ch.id);
     const id = await startView(ctx, userId, {
       url: ch.live_url,
       videoCodecs: c.req.valid("json").videoCodecs,

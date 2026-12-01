@@ -209,6 +209,23 @@ describe("a person's channels", () => {
     expect((await send(await user(), "GET", path)).status).toBe(404);
   });
 
+  it("checks the caller's never-checked channels as they look, and as they watch one", async () => {
+    const me = await user();
+    const ch = await saved(me, "looked");
+    const quiet = await send(me, "PATCH", `/api/stream-channels/${ch.id}`, { checkMinutes: null });
+    expect(quiet.status).toBe(200);
+    await t.db
+      .updateTable("stream_channels")
+      .set({ last_checked_at: new Date(Date.now() - 10 * 60_000) })
+      .where("id", "=", ch.id)
+      .execute();
+    expect((await send(me, "POST", "/api/stream-channels/refresh")).status).toBe(202);
+    expect((await liveJobs(t.db, "live")).map((j) => j.key)).toContain(liveCheckKey(ch.id));
+    await t.db.deleteFrom("jobs").where("key", "=", liveCheckKey(ch.id)).execute();
+    expect((await send(me, "POST", `/api/stream-channels/${ch.id}/watch`, {})).status).toBe(201);
+    expect((await liveJobs(t.db, "live")).map((j) => j.key)).toContain(liveCheckKey(ch.id));
+  });
+
   it("watches one at its live link, at the best available", async () => {
     const me = await user();
     const ch = await saved(me, "watched");

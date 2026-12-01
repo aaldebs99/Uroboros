@@ -97,7 +97,8 @@ async function recordSeen(deps: WorkerDeps, ch: ChannelRow, seen: Seen): Promise
     })
     .where("id", "=", ch.id)
     .execute();
-  if (told) {
+  // A channel never checked in the background says nothing: it is checked as its person looks.
+  if (told && ch.check_minutes !== null) {
     await sendNotice(noticeDeps(deps), {
       userId: ch.user_id,
       kind: "streams",
@@ -127,7 +128,7 @@ async function recordFailure(deps: WorkerDeps, ch: ChannelRow, err: unknown): Pr
     .where("id", "=", ch.id)
     .returning("failures")
     .executeTakeFirst();
-  if (row?.failures === FAILING_AFTER) {
+  if (row?.failures === FAILING_AFTER && ch.check_minutes !== null) {
     await sendNotice(noticeDeps(deps), {
       userId: ch.user_id,
       kind: "streams",

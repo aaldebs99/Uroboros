@@ -4,7 +4,7 @@ import { signedIn } from "../../test/auth.ts";
 import { downloadHarness } from "../../test/downloads.ts";
 import { liveJobs } from "../../test/jobs.ts";
 import { TestDb } from "../../test/testDb.ts";
-import { checkDueChannels, liveCheckKey } from "./due.ts";
+import { checkDueChannels, checkLooked, liveCheckKey, LOOK_FRESH_MS } from "./due.ts";
 
 /** Saved stream channels' background live checks, queued as they fall due (docs/streams.md#channels). */
 
@@ -86,5 +86,49 @@ describe("checkDueChannels", () => {
     await checkDueChannels(h.ctx);
     expect(await queued()).not.toContain(liveCheckKey(disabled.id));
     expect(await queued()).not.toContain(liveCheckKey(revoked.id));
+  });
+});
+
+describe("checkLooked", () => {
+  /** A channel of `userId`'s, never checked in the background unless `minutes`, last checked `agoMs` ago. */
+  async function looked(userId: string, agoMs: number | null, minutes: number | null = null) {
+    const { id } = await t.db
+      .insertInto("stream_channels")
+      .values({
+        user_id: userId,
+        channel_key: `twitch:l${String(++n)}`,
+        site: "twitch",
+        name: `l${String(n)}`,
+        live_url: `https://www.twitch.tv/l${String(n)}`,
+        check_minutes: minutes,
+        last_checked_at: agoMs === null ? null : new Date(Date.now() - agoMs),
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    return id;
+  }
+
+  it("checks the person's never-checked channels whose last check is over 5 minutes old", async () => {
+    const { userId } = await signedIn(t.db, { username: `lk${String(++n)}` });
+    const stale = await looked(userId, LOOK_FRESH_MS + 60_000);
+    const never = await looked(userId, null);
+    const fresh = await looked(userId, 60_000);
+    const rated = await looked(userId, LOOK_FRESH_MS + 60_000, 5);
+    const { userId: other } = await signedIn(t.db, { username: `lk${String(++n)}` });
+    const theirs = await looked(other, null);
+    expect(await checkLooked(h.ctx, userId)).toBe(2);
+    const keys = await queued();
+    expect(keys).toEqual(expect.arrayContaining([liveCheckKey(stale), liveCheckKey(never)]));
+    for (const id of [fresh, rated, theirs]) expect(keys).not.toContain(liveCheckKey(id));
+    // Looking again folds into the checks waiting.
+    expect(await checkLooked(h.ctx, userId)).toBe(0);
+  });
+
+  it("checks only the one channel watched, when it is one", async () => {
+    const { userId } = await signedIn(t.db, { username: `lk${String(++n)}` });
+    const watched = await looked(userId, null);
+    const other = await looked(userId, null);
+    expect(await checkLooked(h.ctx, userId, watched)).toBe(1);
+    expect(await queued()).not.toContain(liveCheckKey(other));
   });
 });

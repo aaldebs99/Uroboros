@@ -24,13 +24,41 @@ export interface LiveCheckJob {
 /** A channel's live check: one at a time, and a check asked for now folds into a waiting one. */
 export const liveCheckKey = (channelId: string): string => `live|${channelId}`;
 
-/** Queues a channel's live check now. */
+/** Queues a channel's live check now; false when one was waiting already. */
 export async function checkLiveNow(
   q: JobQueue<LiveCheckJob>,
   channelId: string,
   on?: Kysely<Database>,
-): Promise<void> {
-  await q.add("check", { channelId }, { key: liveCheckKey(channelId) }, on);
+): Promise<boolean> {
+  return q.add("check", { channelId }, { key: liveCheckKey(channelId) }, on);
+}
+
+/** How recent a check of a channel never checked in the background is while its person looks. */
+export const LOOK_FRESH_MS = 5 * 60_000;
+
+/**
+ * Checks the person's channels never checked in the background (or only `channelId`, if it is one
+ * of them) whose last check is over LOOK_FRESH_MS old: they are looking at them (Streams or the
+ * Library open, or watching one). Returns how many checks it queued.
+ */
+export async function checkLooked(
+  ctx: DownloadContext,
+  userId: string,
+  channelId?: string,
+): Promise<number> {
+  const before = new Date(Date.now() - LOOK_FRESH_MS);
+  let stale = ctx.db
+    .selectFrom("stream_channels")
+    .select("id")
+    .where("user_id", "=", userId)
+    .where("check_minutes", "is", null)
+    .where((eb) => eb.or([eb("last_checked_at", "is", null), eb("last_checked_at", "<", before)]));
+  if (channelId !== undefined) stale = stale.where("id", "=", channelId);
+  let queued = 0;
+  for (const { id } of await stale.execute()) {
+    if (await checkLiveNow(ctx.queues.live, id)) queued++;
+  }
+  return queued;
 }
 
 /** Queues every due live check of a channel with an active owner; returns how many. */

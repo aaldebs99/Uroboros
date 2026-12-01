@@ -41,6 +41,8 @@ interface Seed {
   site?: string;
   liveUrl?: string;
   notify?: boolean;
+  /** Unset: every 5 minutes; null: never in the background. */
+  checkMinutes?: number | null;
   live?: { state: "live"; videoId: string };
 }
 
@@ -57,7 +59,7 @@ async function channel(o: Seed = {}) {
       name: `Channel ${String(n)}`,
       live_url: o.liveUrl ?? `https://www.youtube.com/${handle}/live`,
       notify: o.notify ?? true,
-      check_minutes: 5,
+      check_minutes: o.checkMinutes === undefined ? 5 : o.checkMinutes,
       ...(o.live === undefined
         ? {}
         : {
@@ -216,6 +218,23 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x4
 const BROADCAST = "live0000001";
 const imageOf = `https://i.ytimg.com/vi/${BROADCAST}/hq720_live.jpg`;
 const stored = async (key: string) => (await h.deps(OFFLINE)).store.stat(key);
+
+describe("a channel never checked in the background", () => {
+  it("records the broadcast it finds live, but tells nobody", async () => {
+    const ch = await channel({ checkMinutes: null });
+    await run(ch.id, await answering("q1"));
+    expect(await row(ch.id)).toMatchObject({ live_state: "live", notified_video_id: "q1" });
+    expect(await listedNotices(t.db, ch.userId)).toEqual([]);
+    expect(await queuedPushes(t.db, ch.userId)).toHaveLength(0);
+  });
+
+  it("counts its failed checks without a notice", async () => {
+    const ch = await channel({ checkMinutes: null });
+    for (let i = 0; i < 3; i++) await run(ch.id, PRIVATE);
+    expect((await row(ch.id)).failures).toBe(3);
+    expect(await listedNotices(t.db, ch.userId)).toEqual([]);
+  });
+});
 
 describe("a channel's live thumbnail", () => {
   it("is kept in storage, under the channel's folder, while it is live", async () => {

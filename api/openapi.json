@@ -12727,6 +12727,19 @@
         ]
       }
     },
+    "/api/stream-channels/refresh": {
+      "post": {
+        "responses": {
+          "202": {
+            "description": "Queued"
+          }
+        },
+        "summary": "Check the caller's channels never checked in the background, unless checked in the last 5 minutes: they are looking",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
     "/api/stream-channels/{id}": {
       "delete": {
         "parameters": [
