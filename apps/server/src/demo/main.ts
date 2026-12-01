@@ -4,13 +4,37 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigError, loadMigrateConfig } from "../config.ts";
 import { createDb } from "../db/kysely.ts";
-import { storageEnvProblems, storageEnvSchema, toStorageConfig } from "../storage/config.ts";
+import {
+  type StorageConfig,
+  storageEnvProblems,
+  storageEnvSchema,
+  toStorageConfig,
+} from "../storage/config.ts";
 import { createStore } from "../storage/index.ts";
 import { generateAssets } from "./generate.ts";
 import { seedDemo } from "./seed.ts";
 
 /** DejaVu Sans Bold, which the dev image carries (jellyfin-ffmpeg's fonts). */
 const DEFAULT_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf";
+
+interface DemoConfig {
+  databaseUrl: string;
+  storage: StorageConfig;
+}
+
+/** The database and storage the seed fills; a bad setting is a `ConfigError` naming it. */
+function demoConfig(env: NodeJS.ProcessEnv): DemoConfig {
+  const { databaseUrl } = loadMigrateConfig(env);
+  const parsed = storageEnvSchema.safeParse(env);
+  const problems = parsed.success
+    ? storageEnvProblems(parsed.data)
+    : parsed.error.issues.map((i) => [i.path.join("."), i.message] as const);
+  if (!parsed.success || problems.length > 0) {
+    const lines = problems.map(([name, problem]) => `${name}: ${problem}`);
+    throw new ConfigError(`invalid configuration:\n${lines.join("\n")}`);
+  }
+  return { databaseUrl, storage: toStorageConfig(parsed.data) };
+}
 
 /**
  * `demoSeed.ts <ids.json> <admin username> [font]`: the README and docs screenshots' sample
@@ -25,20 +49,15 @@ export async function main(argv: string[]): Promise<number> {
     console.error("usage: demoSeed.ts <ids.json> <admin username> [font, which must exist]");
     return 2;
   }
-  let databaseUrl: string;
-  const env = storageEnvSchema.parse(process.env);
+  let config: DemoConfig;
   try {
-    databaseUrl = loadMigrateConfig(process.env).databaseUrl;
+    config = demoConfig(process.env);
   } catch (err) {
-    if (err instanceof ConfigError) console.error(err.message);
+    if (!(err instanceof ConfigError)) throw err;
+    console.error(err.message);
     return 2;
   }
-  const problems = storageEnvProblems(env);
-  if (problems.length > 0) {
-    for (const [name, problem] of problems) console.error(`${name}: ${problem}`);
-    return 2;
-  }
-  const storage = toStorageConfig(env);
+  const { databaseUrl, storage } = config;
   const db = createDb(databaseUrl);
   const dir = await mkdtemp(join(tmpdir(), "uroboros-demo-"));
   try {
