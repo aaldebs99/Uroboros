@@ -59,7 +59,7 @@ skill, this skill wins. The existing files are listed in each reference.
     `mx-auto max-w-*` column that leaves empty bands either side. A block that reads badly
     stretched (a form, a paragraph) caps its own width and stays at the left margin. The one
     exception is a settings page (Settings' views, a group's page, Account, a subscription's): its
-    column caps at `max-w-[55rem]` and is centered (`settingsColumn`). Details in
+    column caps at `max-w-[80rem]` and is centered (`settingsColumn`). Details in
     [shell-and-navigation](references/shell-and-navigation.md#page-width).
 11. **Sizes are rem, never pixels.** One knob sizes the whole UI: the root font size, 100% of the
     reader's browser size on desktop and 110% on phones, times `--ui-scale` (the account menu's
