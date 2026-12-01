@@ -18,10 +18,11 @@ import { fromSubscription, toPatch } from "./formValues";
 import { LatestButton } from "./LatestDialog";
 import { SubscriptionForm } from "./SubscriptionForm";
 import { useSubscriptionActions } from "./SubscriptionsPage";
-import { isYouTubeSource, watchOffer } from "./watchOffer";
+import { isYouTubeSource, pushOffered } from "./pushOffer";
 
 function Header({ sub }: { sub: Subscription }) {
   const actions = useSubscriptionActions();
+  const pushOn = useInfo().data?.websub;
   return (
     <>
       <PageHeader
@@ -29,7 +30,7 @@ function Header({ sub }: { sub: Subscription }) {
         title={sub.title ?? sub.url}
         description={
           <span className="flex flex-wrap items-center gap-2">
-            {sourceLabel(sub)} · {scheduleLabel(sub)}
+            {sourceLabel(sub)} · {scheduleLabel(sub, { pushOn })}
             <SubscriptionBadge sub={sub} />
           </span>
         }
@@ -85,7 +86,7 @@ function Settings({ sub }: { sub: Subscription }) {
       kind={sub.kind}
       tabs={sub.tabs.map((t) => t.name)}
       isNew={false}
-      watchOffer={watchOffer(isYouTubeSource(sub), sub.kind, websub)}
+      pushOffered={pushOffered(isYouTubeSource(sub), sub.kind, websub)}
       submitLabel="Save changes"
       onSubmit={async (values) => {
         const patch = toPatch(values, initial);

@@ -232,10 +232,10 @@ export interface SubscriptionsTable {
   lease_until: Timestamp | null;
   warning: string | null;
   filters_changed_at: Defaulted<Date | string>;
-  /** How it watches for new videos between checks (docs/automation.md#watching-for-new-videos). */
-  watch: Defaulted<"feed" | "push">;
-  /** When its YouTube feed was last looked at; null before the first look. */
-  feed_looked_at: Timestamp | null;
+  /** It checks by WebSub push from YouTube, `interval_minutes` its backup (docs/automation.md#checks). */
+  push: Defaulted<boolean>;
+  /** When its last full listing ran; null when one is wanted (never yet, a push, Check now). */
+  listed_at: Timestamp | null;
   created_at: Created;
   updated_at: Defaulted<Date | string>;
 }

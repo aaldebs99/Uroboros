@@ -1,11 +1,11 @@
 import type { Subscription } from "@uroboros/contract";
 
 /**
- * Which ways of watching for new videos the form offers (docs/automation.md#watching-for-new-videos):
- * `push` (Push from YouTube or the feed: a YouTube channel, on a server with a public URL), `feed`
- * (YouTube's feed only: a playlist, or no public URL), or `none` (another site's).
+ * Whether the form offers Push from YouTube as a way to check (docs/automation.md#checks): a YouTube
+ * channel's, on a server with a public URL for Google's hub to call back on.
  */
-export type WatchOffer = "push" | "feed" | "none";
+export const pushOffered = (youtube: boolean, kind: "channel" | "playlist", websub: boolean) =>
+  youtube && kind === "channel" && websub;
 
 /** Whether `url` is YouTube's, as a link pasted to subscribe is. */
 export function isYouTubeUrl(url: string): boolean {
@@ -20,12 +20,3 @@ export function isYouTubeUrl(url: string): boolean {
 /** Whether a subscription follows YouTube: a channel's videos, or a playlist's listing. */
 export const isYouTubeSource = (sub: Pick<Subscription, "extractor">): boolean =>
   sub.extractor === "youtube" || sub.extractor === "youtubetab";
-
-export function watchOffer(
-  youtube: boolean,
-  kind: "channel" | "playlist",
-  websub: boolean,
-): WatchOffer {
-  if (!youtube) return "none";
-  return kind === "channel" && websub ? "push" : "feed";
-}

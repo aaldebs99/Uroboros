@@ -6,8 +6,8 @@ import { downloadHarness, post, seededDefault } from "../../test/downloads.ts";
 import { TestDb } from "../../test/testDb.ts";
 
 /**
- * A subscription's watch choice (docs/automation.md#watching-for-new-videos): push from YouTube
- * for a channel, where the server has a public URL, or YouTube's feed.
+ * Push from YouTube, a way to check (docs/automation.md#checks): a YouTube channel's, where the
+ * server has a public URL, with a backup check every so often; and Check now listing in full.
  */
 
 let t: TestDb;
@@ -18,7 +18,7 @@ let profileId: string;
 beforeAll(async () => {
   t = await TestDb.create();
   h = await downloadHarness(t.db);
-  alice = await signedIn(t.db, { username: "alice-watch" });
+  alice = await signedIn(t.db, { username: "alice-push" });
   profileId = (await seededDefault(t.db)).id;
 });
 afterAll(async () => {
@@ -79,19 +79,26 @@ const patch = (id: string, json: unknown) =>
     body: JSON.stringify(json),
   });
 
-describe("watching for new videos", () => {
-  it("is by YouTube's feed by default, and by push for a channel once there is a public URL", async () => {
-    expect(await created()).toMatchObject({ watch: "feed", watching: "feed" });
+const PUSH = { kind: "websub", minutes: 1440 } as const;
+const stored = (id: string) =>
+  t.db
+    .selectFrom("subscriptions")
+    .select(["push", "interval_minutes", "next_check_at", "listed_at"])
+    .where("id", "=", id)
+    .executeTakeFirstOrThrow();
+
+describe("push from YouTube", () => {
+  it("checks a YouTube channel by push, with the backup check picked, where there is a public URL", async () => {
     h.ctx.publicBaseUrl = "https://uro.example.com";
-    expect(await created()).toMatchObject({ watch: "push", watching: "feed" });
-    expect(await created({ kind: "playlist", extractor: "youtubetab" })).toMatchObject({
-      watch: "feed",
-    });
+    const sub = await created({}, { schedule: PUSH });
+    expect(sub).toMatchObject({ schedule: PUSH, push: "confirming" });
+    expect(sub.nextCheckAt).not.toBeNull();
+    expect(await stored(sub.id)).toMatchObject({ push: true, interval_minutes: 1440 });
   });
 
-  it("says push is confirming until the hub verifies it, then that it pushes", async () => {
+  it("says it is confirming until the hub verifies it, then that it is active", async () => {
     h.ctx.publicBaseUrl = "https://uro.example.com";
-    const sub = await created({}, { watch: "push" });
+    const sub = await created({}, { schedule: PUSH });
     const row = {
       channel_id: sub.sourceId,
       token: randomUUID(),
@@ -101,48 +108,57 @@ describe("watching for new videos", () => {
     await t.db.insertInto("websub_topics").values(row).execute();
     const get = async () =>
       Subscription.parse(await (await h.app(alice).request(`/api/subscriptions/${sub.id}`)).json());
-    expect((await get()).watching).toBe("confirming");
+    expect((await get()).push).toBe("confirming");
     await t.db
       .updateTable("websub_topics")
       .set({ lease_until: new Date(Date.now() + 86_400_000) })
       .execute();
-    expect((await get()).watching).toBe("push");
+    expect((await get()).push).toBe("active");
   });
 
-  it("refuses push for a playlist, another site, or without a public URL", async () => {
-    const without = await subscribe({}, { watch: "push" });
+  it("is refused for a playlist, another site, without a public URL, or with a backup under the minimum", async () => {
+    const without = await subscribe({}, { schedule: PUSH });
     expect(without.status).toBe(400);
     expect(ApiErrorBody.parse(await without.json()).message).toMatch(/UROBOROS_PUBLIC_BASE_URL/);
     h.ctx.publicBaseUrl = "https://uro.example.com";
     const playlist = await subscribe(
       { kind: "playlist", extractor: "youtubetab" },
-      { watch: "push" },
+      { schedule: PUSH },
     );
     expect(playlist.status).toBe(400);
     expect(ApiErrorBody.parse(await playlist.json()).message).toBe(
-      "Push works for YouTube channels only",
+      "Push from YouTube works for YouTube channels only",
     );
-    expect((await subscribe({ extractor: "vimeo" }, { watch: "push" })).status).toBe(400);
+    expect((await subscribe({ extractor: "vimeo" }, { schedule: PUSH })).status).toBe(400);
+    const often = await subscribe({}, { schedule: { kind: "websub", minutes: 5 } });
+    expect(often.status).toBe(400);
   });
 
-  it("switches between push and the feed in an edit", async () => {
+  it("switches with polling in an edit, and is null for any other schedule", async () => {
     h.ctx.publicBaseUrl = "https://uro.example.com";
-    const sub = await created({}, { watch: "feed" });
-    const res = await patch(sub.id, { watch: "push" });
-    expect(res.status).toBe(200);
-    expect(Subscription.parse(await res.json()).watch).toBe("push");
+    const sub = await created();
+    expect(sub.push).toBeNull();
+    const pushed = Subscription.parse(await (await patch(sub.id, { schedule: PUSH })).json());
+    expect(pushed).toMatchObject({ schedule: PUSH, push: "confirming" });
+    const every = { kind: "interval", minutes: 360 };
+    const polled = Subscription.parse(await (await patch(sub.id, { schedule: every })).json());
+    expect(polled).toMatchObject({ schedule: every, push: null });
+    expect(await stored(sub.id)).toMatchObject({ push: false });
     h.ctx.publicBaseUrl = null;
-    expect((await patch(sub.id, { watch: "push" })).status).toBe(400);
-    expect(Subscription.parse(await (await patch(sub.id, { watch: "feed" })).json()).watch).toBe(
-      "feed",
-    );
+    expect((await patch(sub.id, { schedule: PUSH })).status).toBe(400);
   });
 
-  it("is none for another site, a Manual schedule, or a paused subscription", async () => {
-    expect((await created({ extractor: "vimeo" })).watching).toBe("none");
-    expect((await created({}, { schedule: { kind: "manual" } })).watching).toBe("none");
+  it("Check now lists in full, whatever YouTube's feed shows", async () => {
     const sub = await created();
-    const paused = Subscription.parse(await (await patch(sub.id, { enabled: false })).json());
-    expect(paused.watching).toBe("none");
+    await t.db
+      .updateTable("subscriptions")
+      .set({ listed_at: new Date() })
+      .where("id", "=", sub.id)
+      .execute();
+    const res = await h
+      .app(alice)
+      .request(`/api/subscriptions/${sub.id}/check`, { method: "POST" });
+    expect(res.status).toBe(202);
+    expect((await stored(sub.id)).listed_at).toBeNull();
   });
 });

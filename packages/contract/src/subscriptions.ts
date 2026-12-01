@@ -69,12 +69,15 @@ const Interval = z.number().int().min(1).max(MAX_CHECK_INTERVAL_MINUTES);
 /**
  * When a subscription is checked: every `minutes` (between the deployment's minimum and a week),
  * on a standard 5-field cron (minute hour day month weekday) in an IANA timezone, whose runs are
- * never closer together than the minimum (the server checks both), or `manual`: only when the
- * person checks it.
+ * never closer together than the minimum (the server checks both), `manual`: only when the person
+ * checks it, or `websub`: when YouTube pushes a new video through Google's WebSub hub (a YouTube
+ * channel's, with `UROBOROS_PUBLIC_BASE_URL` set), with a backup check every `minutes`, since the
+ * hub doesn't promise every push arrives (docs/automation.md#checks).
  */
 export const CheckSchedule = z
   .discriminatedUnion("kind", [
     z.object({ kind: z.literal("interval"), minutes: Interval }),
+    z.object({ kind: z.literal("websub"), minutes: Interval }),
     z.object({ kind: z.literal("manual") }),
     z.object({
       kind: z.literal("cron"),
@@ -88,23 +91,11 @@ const Delay = z.number().int().min(0).max(168);
 const FeedNames = z.array(z.string().min(1).max(64)).min(1).max(10);
 
 /**
- * How a YouTube subscription watches for new videos between its checks
- * (docs/automation.md#watching-for-new-videos): `push` (a channel's, with `UROBOROS_PUBLIC_BASE_URL`
- * set), Google's WebSub hub telling Uroboros of each new video; `feed`, YouTube's public feed looked
- * at every 15 minutes. Other sites' subscriptions only check on their schedule.
+ * A `websub` schedule's push: `active` while the hub's subscription stands, `confirming` until the
+ * hub has verified one (the backup checks meanwhile).
  */
-export const SubscriptionWatch = z.enum(["push", "feed"]).openapi("SubscriptionWatch");
-export type SubscriptionWatch = z.infer<typeof SubscriptionWatch>;
-
-/**
- * How a subscription watches now: `push` (the hub confirmed it), `confirming` (push asked for, not
- * confirmed yet: the feed watches meanwhile), `feed`, or `none` (not YouTube, a Manual schedule, or
- * paused).
- */
-export const SubscriptionWatching = z
-  .enum(["push", "confirming", "feed", "none"])
-  .openapi("SubscriptionWatching");
-export type SubscriptionWatching = z.infer<typeof SubscriptionWatching>;
+export const SubscriptionPush = z.enum(["active", "confirming"]).openapi("SubscriptionPush");
+export type SubscriptionPush = z.infer<typeof SubscriptionPush>;
 
 export const NewSubscriptionBody = z
   .object({
@@ -130,8 +121,6 @@ export const NewSubscriptionBody = z
     notify: z.boolean().default(true),
     /** Download what passes the filters; false leaves it `new` in the activity, to pick. */
     autoDownload: z.boolean().default(true),
-    /** By default `push` for a YouTube channel when push is on, else `feed`. */
-    watch: SubscriptionWatch.optional(),
   })
   .openapi("NewSubscriptionBody");
 export type NewSubscriptionBody = z.infer<typeof NewSubscriptionBody>;
@@ -157,7 +146,6 @@ export const SubscriptionPatch = z
     enabled: z.boolean().optional(),
     notify: z.boolean().optional(),
     autoDownload: z.boolean().optional(),
-    watch: SubscriptionWatch.optional(),
   })
   .refine((p) => Object.values(p).some((v) => v !== undefined), {
     message: "nothing to change",
@@ -199,8 +187,8 @@ export const Subscription = z
     failures: z.number().int(),
     /** Why the last check was incomplete (a playlist past the entry cap). */
     warning: z.string().nullable(),
-    watch: SubscriptionWatch,
-    watching: SubscriptionWatching,
+    /** A `websub` schedule's push; null for any other schedule. */
+    push: SubscriptionPush.nullable(),
     counts: z.object({
       queued: z.number().int(),
       /** Videos a check left for the person to pick (auto-download off). */

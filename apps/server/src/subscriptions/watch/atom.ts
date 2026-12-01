@@ -1,5 +1,5 @@
 /**
- * YouTube's Atom (docs/automation.md#watching-for-new-videos): the public feed of a channel or a
+ * YouTube's Atom (docs/automation.md#youtubes-feed-first): the public feed of a channel or a
  * playlist, and what Google's WebSub hub pushes. Read with a few patterns rather than an XML
  * parser: only the video, its channel and when it was published matter, in a shape YouTube has
  * kept for years.

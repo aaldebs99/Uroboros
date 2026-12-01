@@ -4,12 +4,12 @@ import { isSecretShape, safeEqual } from "../auth/secrets.ts";
 import type { DownloadContext } from "../downloads/dispatch.ts";
 import { checkNow } from "../subscriptions/queue.ts";
 import { type AtomEntry, parseAtom } from "../subscriptions/watch/atom.ts";
-import { YOUTUBE_EXTRACTORS } from "../subscriptions/watch/choice.ts";
-import { freshVideos } from "../subscriptions/watch/fresh.ts";
+import { unseen } from "../subscriptions/watch/fresh.ts";
+import { wantListing, YOUTUBE_EXTRACTORS } from "../subscriptions/watch/push.ts";
 import { LEASE_S, topicOf } from "./hub.ts";
 
 /**
- * The callback Google's WebSub hub calls (docs/automation.md#watching-for-new-videos), one per
+ * The callback Google's WebSub hub calls (docs/automation.md#checks), one per
  * channel at `/api/public/websub/<token>`: outside sign-in, like every `/api/public/` path, since
  * the hub has no session. A GET is the hub verifying a subscription Uroboros asked for (it echoes
  * the challenge only for the topic and mode asked); a POST is a notification, taken only when
@@ -37,8 +37,9 @@ function signedBy(secret: string, body: Buffer, header: string | undefined): boo
 }
 
 /**
- * Queues a check for each subscription watching `channelId` by push that the pushed videos are new
- * to (an edit of an old video's title is not); how many.
+ * Queues a check, a full listing (YouTube's feed may not show the video yet), for each subscription
+ * checking `channelId` by push that a pushed video is new to (an edit of an old one's title is not);
+ * how many.
  */
 async function checkPushed(
   ctx: DownloadContext,
@@ -48,19 +49,20 @@ async function checkPushed(
   const subs = await ctx.db
     .selectFrom("subscriptions as s")
     .innerJoin("users as u", "u.id", "s.user_id")
-    .select(["s.id", "s.last_checked_at"])
+    .select("s.id")
     .where("s.source_id", "=", channelId)
-    .where("s.watch", "=", "push")
+    .where("s.push", "=", true)
     .where("s.kind", "=", "channel")
     .where("s.extractor", "in", YOUTUBE_EXTRACTORS)
     .where("s.enabled", "=", true)
-    .where((eb) => eb.or([eb("s.interval_minutes", "is not", null), eb("s.cron", "is not", null)]))
     .where("u.disabled_at", "is", null)
     .where("u.revoked_at", "is", null)
     .execute();
   let queued = 0;
+  const videoIds = entries.map((e) => e.videoId);
   for (const sub of subs) {
-    if ((await freshVideos(ctx.db, sub, entries)).length === 0) continue;
+    if ((await unseen(ctx.db, sub.id, videoIds)).length === 0) continue;
+    await wantListing(ctx.db, sub.id);
     await checkNow(ctx.queues.automation, sub.id);
     queued++;
   }

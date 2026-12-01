@@ -269,7 +269,7 @@ function appInfo(version: string, opts: AppOptions) {
     version,
     publicBaseUrl,
     clips: clipsOn(opts),
-    // Google's WebSub hub needs somewhere to call back (docs/automation.md#watching-for-new-videos).
+    // Google's WebSub hub needs somewhere to call back (docs/automation.md#checks).
     websub: publicBaseUrl !== null,
   };
 }

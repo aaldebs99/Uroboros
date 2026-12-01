@@ -51,22 +51,18 @@ describe("scheduleLabel", () => {
     ).toBe("on cron 0 9 * * 1 (Europe/Berlin) · checked yesterday");
   });
 
-  it("says how it watches for new videos between checks", () => {
+  it("says a push schedule's backup, and whether YouTube confirmed it or push is off", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
-    const daily = {
-      schedule: { kind: "interval", minutes: 1440 },
-      lastCheckedAt: at(-300),
-    } as const;
-    expect(scheduleLabel({ ...daily, watching: "push" })).toBe(
-      "every day · push from YouTube · checked 5 minutes ago",
+    const sub = { schedule: { kind: "websub", minutes: 1440 }, lastCheckedAt: at(-300) } as const;
+    expect(scheduleLabel({ ...sub, push: "active" })).toBe(
+      "push from YouTube, backup every day · checked 5 minutes ago",
     );
-    expect(scheduleLabel({ ...daily, watching: "confirming" })).toBe(
-      "every day · waiting for YouTube to confirm push · checked 5 minutes ago",
+    expect(scheduleLabel({ ...sub, push: "confirming" })).toBe(
+      "push from YouTube (waiting for YouTube to confirm), backup every day · checked 5 minutes ago",
     );
-    expect(scheduleLabel({ ...daily, watching: "feed" })).toBe(
-      "every day · feed every 15 min · checked 5 minutes ago",
+    expect(scheduleLabel({ ...sub, push: "confirming" }, { pushOn: false })).toBe(
+      "push off (no public URL), backup every day · checked 5 minutes ago",
     );
-    expect(scheduleLabel({ ...daily, watching: "none" })).toBe("every day · checked 5 minutes ago");
   });
 });

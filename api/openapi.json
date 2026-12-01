@@ -450,6 +450,26 @@
             "properties": {
               "kind": {
                 "enum": [
+                  "websub"
+                ],
+                "type": "string"
+              },
+              "minutes": {
+                "maximum": 10080,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "minutes"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
                   "manual"
                 ],
                 "type": "string"
@@ -2489,9 +2509,6 @@
           },
           "schedule": {
             "$ref": "#/components/schemas/CheckSchedule"
-          },
-          "watch": {
-            "$ref": "#/components/schemas/SubscriptionWatch"
           }
         },
         "required": [
@@ -5208,6 +5225,9 @@
           "profileName": {
             "type": "string"
           },
+          "push": {
+            "$ref": "#/components/schemas/SubscriptionPush"
+          },
           "retention": {
             "$ref": "#/components/schemas/Retention"
           },
@@ -5233,12 +5253,6 @@
           "warning": {
             "nullable": true,
             "type": "string"
-          },
-          "watch": {
-            "$ref": "#/components/schemas/SubscriptionWatch"
-          },
-          "watching": {
-            "$ref": "#/components/schemas/SubscriptionWatching"
           }
         },
         "required": [
@@ -5267,8 +5281,7 @@
           "error",
           "failures",
           "warning",
-          "watch",
-          "watching",
+          "push",
           "counts",
           "createdAt"
         ],
@@ -5455,27 +5468,17 @@
           },
           "schedule": {
             "$ref": "#/components/schemas/CheckSchedule"
-          },
-          "watch": {
-            "$ref": "#/components/schemas/SubscriptionWatch"
           }
         },
         "type": "object"
       },
-      "SubscriptionWatch": {
+      "SubscriptionPush": {
         "enum": [
-          "push",
-          "feed"
-        ],
-        "type": "string"
-      },
-      "SubscriptionWatching": {
-        "enum": [
-          "push",
+          "active",
           "confirming",
-          "feed",
-          "none"
+          null
         ],
+        "nullable": true,
         "type": "string"
       },
       "SubtitleTrack": {

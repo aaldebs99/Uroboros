@@ -11,8 +11,8 @@ import { websubReconciler } from "./duty.ts";
 import { type FetchHub, HUB } from "./hub.ts";
 
 /**
- * WebSub subscriptions (docs/automation.md#watching-for-new-videos): the leader keeps Google's hub
- * subscribed to the channels whose subscriptions watch by push, and to no others.
+ * WebSub subscriptions (docs/automation.md#checks): the leader keeps Google's hub
+ * subscribed to the channels whose subscriptions check by push, and to no others.
  */
 
 let t: TestDb;
@@ -39,7 +39,7 @@ beforeEach(async () => {
 
 const withBase = (publicBaseUrl: string | null): DownloadContext => ({ ...h.ctx, publicBaseUrl });
 
-/** A subscription of a fresh user to Blender's channel, watching by push. */
+/** A subscription of a fresh user to Blender's channel, checking by push (backup every 6 hours). */
 async function subscription(columns: Partial<Insertable<SubscriptionsTable>> = {}) {
   const { userId } = await signedIn(t.db, { username: `hub${String(++n)}` });
   return insertSubscription(t.db, {
@@ -47,7 +47,7 @@ async function subscription(columns: Partial<Insertable<SubscriptionsTable>> = {
     profileId,
     sourceId: CHANNEL,
     feeds: [{ name: "Videos", url: "https://www.youtube.com/@BlenderOfficial/videos" }],
-    columns: { watch: "push", ...columns },
+    columns: { push: true, ...columns },
   });
 }
 
@@ -68,7 +68,7 @@ const topics = () => t.db.selectFrom("websub_topics").selectAll().execute();
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
 
 describe("the WebSub duty", () => {
-  it("subscribes a channel newly watched by push, once, with a random callback and secret", async () => {
+  it("subscribes a channel newly checked by push, once, with a random callback and secret", async () => {
     await subscription();
     await subscription();
     const google = hub();
@@ -127,12 +127,12 @@ describe("the WebSub duty", () => {
     expect(row?.callback).toBe(`https://new.example.com/api/public/websub/${row?.token ?? ""}`);
   });
 
-  it("unsubscribes a channel no longer watched by push, forgetting it a day on if the hub never confirms", async () => {
+  it("unsubscribes a channel no longer checked by push, forgetting it a day on if the hub never confirms", async () => {
     const id = await subscription();
     const google = hub();
     const pass = websubReconciler(withBase(BASE), google.fetchImpl);
     await pass();
-    await t.db.updateTable("subscriptions").set({ watch: "feed" }).where("id", "=", id).execute();
+    await t.db.updateTable("subscriptions").set({ push: false }).where("id", "=", id).execute();
     await pass();
     expect(google.asked.map((f) => f.get("hub.mode"))).toEqual(["subscribe", "unsubscribe"]);
     expect(google.asked[1]?.has("hub.secret")).toBe(false);
@@ -147,14 +147,14 @@ describe("the WebSub duty", () => {
     expect(await topics()).toEqual([]);
   });
 
-  it("subscribes again to a channel watched by push again while unsubscribing", async () => {
+  it("subscribes again to a channel checked by push again while unsubscribing", async () => {
     const id = await subscription();
     const google = hub();
     const pass = websubReconciler(withBase(BASE), google.fetchImpl);
     await pass();
-    await t.db.updateTable("subscriptions").set({ watch: "feed" }).where("id", "=", id).execute();
+    await t.db.updateTable("subscriptions").set({ push: false }).where("id", "=", id).execute();
     await pass();
-    await t.db.updateTable("subscriptions").set({ watch: "push" }).where("id", "=", id).execute();
+    await t.db.updateTable("subscriptions").set({ push: true }).where("id", "=", id).execute();
     await pass();
     expect(google.asked.map((f) => f.get("hub.mode"))).toEqual([
       "subscribe",
@@ -164,10 +164,9 @@ describe("the WebSub duty", () => {
     expect(await topics()).toMatchObject([{ wanted: "subscribe" }]);
   });
 
-  it("wants no channel watched by the feed, paused, on a Manual schedule, or a playlist", async () => {
-    await subscription({ watch: "feed" });
+  it("wants no channel polled, paused, or a playlist", async () => {
+    await subscription({ push: false });
     await subscription({ enabled: false, next_check_at: null });
-    await subscription({ interval_minutes: null });
     await subscription({ kind: "playlist", extractor: "youtubetab" });
     const google = hub();
     await websubReconciler(withBase(BASE), google.fetchImpl)();

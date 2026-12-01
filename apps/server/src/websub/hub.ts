@@ -1,6 +1,6 @@
 /**
  * Google's WebSub hub, which YouTube publishes each channel's feed to
- * (docs/automation.md#watching-for-new-videos): Uroboros asks it to subscribe a callback to a
+ * (docs/automation.md#checks): Uroboros asks it to subscribe a callback to a
  * channel's topic; it verifies the callback (a GET echoing its challenge), then POSTs the feed's
  * entry, signed with our secret, for each new or edited video. Open to anyone: no key or login.
  */

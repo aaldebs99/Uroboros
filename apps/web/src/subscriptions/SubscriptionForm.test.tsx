@@ -82,7 +82,6 @@ describe("SubscriptionForm", () => {
     await userEvent.click(await screen.findByRole("checkbox", { name: "Live" }));
     await userEvent.clear(screen.getByLabelText("Check every"));
     await userEvent.type(screen.getByLabelText("Check every"), "12");
-    await userEvent.selectOptions(screen.getByLabelText("Unit"), "hours");
     await userEvent.click(screen.getByRole("radio", { name: /The newest/ }));
     await userEvent.clear(screen.getByLabelText("How many of each tab"));
     await userEvent.type(screen.getByLabelText("How many of each tab"), "5");
@@ -244,45 +243,44 @@ describe("SubscriptionForm", () => {
       });
     });
   });
-  it("checks a YouTube channel daily, watching its feed between checks, where push isn't on", async () => {
-    const calls = newApi("channel");
+  it("offers a YouTube channel push from YouTube where the server has a public URL, backed up daily", async () => {
+    const calls = newApi("channel", { websub: true });
     await renderInRouter(<NewSubscriptionPage requestId={REQ} />);
-    expect(
-      await screen.findByText(/Between checks, YouTube's feed is looked at every 15 minutes/),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: /Push from YouTube/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "Push from YouTube" })).toBeChecked();
+    expect(screen.getByLabelText("Backup check every")).toHaveValue(1);
+    expect(screen.getByLabelText("Unit")).toHaveValue("days");
     await userEvent.click(screen.getByRole("button", { name: "Subscribe" }));
     await waitFor(() => {
       expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
-        schedule: { kind: "interval", minutes: 1440 },
-        watch: "feed",
+        schedule: { kind: "websub", minutes: 1440 },
       });
     });
   });
 
-  it("offers a channel push from YouTube where the server has a public URL, picked by default", async () => {
-    const calls = newApi("channel", { websub: true });
+  it("explains each way to check behind the ! by its heading", async () => {
+    newApi("channel", { websub: true });
     await renderInRouter(<NewSubscriptionPage requestId={REQ} />);
-    const push = await screen.findByRole("radio", { name: /Push from YouTube/ });
-    expect(push).toBeChecked();
-    expect(screen.getByText(/still runs a full check/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: /Check YouTube's feed/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "How checks work" }));
+    expect(
+      await screen.findByText(/Google doesn't promise every notification arrives/),
+    ).toBeVisible();
+    expect(screen.getByText(/looks at YouTube's public feed/)).toBeVisible();
+  });
+
+  it("offers no push for a playlist, nor without a public URL, and checks every 6 hours", async () => {
+    const calls = newApi("playlist", { websub: true });
+    await renderInRouter(<NewSubscriptionPage requestId={REQ} />);
+    expect(await screen.findByRole("radio", { name: "Every" })).toBeChecked();
+    expect(screen.queryByRole("radio", { name: "Push from YouTube" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Subscribe" }));
     await waitFor(() => {
-      expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ watch: "feed" });
+      expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+        schedule: { kind: "interval", minutes: 360 },
+      });
     });
   });
 
-  it("watches a playlist by its feed alone, and nothing on a Manual schedule", async () => {
-    newApi("playlist", { websub: true });
-    await renderInRouter(<NewSubscriptionPage requestId={REQ} />);
-    expect(await screen.findByText(/YouTube's feed is looked at/)).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: /Push from YouTube/ })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Manually" }));
-    expect(screen.queryByText(/YouTube's feed is looked at/)).not.toBeInTheDocument();
-  });
-
-  it("switches a subscription to push, sending only that", async () => {
+  it("switches a subscription to push, its backup the interval it had", async () => {
     const calls = fakeApi({
       "GET /api/info": info(true),
       [`GET /api/subscriptions/${SUB_ID}`]: () => Response.json(subscriptionFixture()),
@@ -292,11 +290,29 @@ describe("SubscriptionForm", () => {
       [`PATCH /api/subscriptions/${SUB_ID}`]: () => Response.json(subscriptionFixture()),
     });
     await renderInRouter(<SubscriptionPage subscriptionId={SUB_ID} />);
-    expect(await screen.findByRole("radio", { name: /Check YouTube's feed/ })).toBeChecked();
-    await userEvent.click(screen.getByRole("radio", { name: /Push from YouTube/ }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Push from YouTube" }));
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => {
-      expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ watch: "push" });
+      expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({
+        schedule: { kind: "websub", minutes: 360 },
+      });
     });
+  });
+
+  it("says push is off where the server has no public URL", async () => {
+    const pushed = subscriptionFixture({ schedule: { kind: "websub", minutes: 1440 }, push: null });
+    fakeApi({
+      "GET /api/info": info(false),
+      [`GET /api/subscriptions/${SUB_ID}`]: () => Response.json(pushed),
+      [`GET /api/subscriptions/${SUB_ID}/items`]: () =>
+        Response.json({ items: [], nextCursor: null }),
+      "GET /api/format-profiles": () => Response.json(profiles),
+    });
+    await renderInRouter(<SubscriptionPage subscriptionId={SUB_ID} />);
+    expect(await screen.findByRole("radio", { name: "Push from YouTube" })).toBeChecked();
+    expect(screen.getByText(/Push is off on this server/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/push off \(no public URL\), backup every day/),
+    ).toBeInTheDocument();
   });
 });

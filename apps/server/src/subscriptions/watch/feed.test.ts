@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { atom, atomEntry } from "../../../test/atom.ts";
-import { type FetchFeed, FeedUnavailable, feedUrls, fetchFeed } from "./feed.ts";
+import { type FetchFeed, FeedUnavailable, feedUrlOf, fetchFeed } from "./feed.ts";
 
 /** Which of YouTube's feeds a subscription looks at, and how (docs/automation.md). */
 
@@ -8,37 +8,38 @@ const CHANNEL = "UCSMOQeBJ2RAnuFungnQOxLg";
 const FEED = "https://www.youtube.com/feeds/videos.xml";
 const tab = (name: string, url: string) => ({ name, url });
 
-describe("feedUrls", () => {
-  it("looks at each followed channel tab's uploads playlist", () => {
-    const urls = feedUrls({
-      kind: "channel",
-      source_id: CHANNEL,
-      feeds: [
-        tab("Videos", "https://www.youtube.com/@BlenderOfficial/videos"),
-        tab("Shorts", `https://www.youtube.com/channel/${CHANNEL}/shorts`),
-        tab("Live", "https://www.youtube.com/@BlenderOfficial/streams"),
-        tab("Podcasts", "https://www.youtube.com/@BlenderOfficial/podcasts"),
-      ],
-    });
-    expect(urls).toEqual([
-      `${FEED}?playlist_id=UULFSMOQeBJ2RAnuFungnQOxLg`,
-      `${FEED}?playlist_id=UUSHSMOQeBJ2RAnuFungnQOxLg`,
-      `${FEED}?playlist_id=UULVSMOQeBJ2RAnuFungnQOxLg`,
-    ]);
+describe("feedUrlOf", () => {
+  const channel = { kind: "channel" as const, source_id: CHANNEL };
+  it("reads each channel tab from its uploads playlist", () => {
+    expect(
+      feedUrlOf(channel, tab("Videos", "https://www.youtube.com/@BlenderOfficial/videos")),
+    ).toBe(`${FEED}?playlist_id=UULFSMOQeBJ2RAnuFungnQOxLg`);
+    expect(
+      feedUrlOf(channel, tab("Shorts", `https://www.youtube.com/channel/${CHANNEL}/shorts`)),
+    ).toBe(`${FEED}?playlist_id=UUSHSMOQeBJ2RAnuFungnQOxLg`);
+    expect(
+      feedUrlOf(channel, tab("Live", "https://www.youtube.com/@BlenderOfficial/streams")),
+    ).toBe(`${FEED}?playlist_id=UULVSMOQeBJ2RAnuFungnQOxLg`);
   });
 
-  it("looks at a playlist's own feed", () => {
-    const id = "PLa1F2ddGya_8NhFM-rx_xh5SlIGbHyrZZ";
-    expect(feedUrls({ kind: "playlist", source_id: id, feeds: [] })).toEqual([
-      `${FEED}?playlist_id=${id}`,
-    ]);
+  it("has none for a tab without an uploads playlist, an id not of YouTube's shape, or an ordinary playlist", () => {
+    const podcasts = tab("Podcasts", "https://www.youtube.com/@BlenderOfficial/podcasts");
+    expect(feedUrlOf(channel, podcasts)).toBeNull();
+    const videos = tab("Videos", "https://www.youtube.com/@b/videos");
+    expect(feedUrlOf({ kind: "channel", source_id: "@b" }, videos)).toBeNull();
+    expect(feedUrlOf({ kind: "channel", source_id: "UC1&x=y" }, videos)).toBeNull();
+    // A playlist's feed is its first 15 in its own order: a video added at the end never shows.
+    const list = tab("Open movies", "https://www.youtube.com/playlist?list=PLa1F2ddGya_8NhFM");
+    expect(
+      feedUrlOf({ kind: "playlist", source_id: "PLa1F2ddGya_8NhFM-rx_xh5Sl" }, list),
+    ).toBeNull();
   });
 
-  it("has none for an id not of YouTube's shape, or a mix", () => {
-    const videos = [tab("Videos", "https://www.youtube.com/@b/videos")];
-    expect(feedUrls({ kind: "channel", source_id: "@b", feeds: videos })).toEqual([]);
-    expect(feedUrls({ kind: "channel", source_id: "UC1&x=y", feeds: videos })).toEqual([]);
-    expect(feedUrls({ kind: "playlist", source_id: "RDMMxyz12345678", feeds: [] })).toEqual([]);
+  it("reads an uploads playlist's own feed, newest first", () => {
+    const uploads = tab("Uploads", "https://www.youtube.com/playlist?list=UUSMOQ");
+    expect(feedUrlOf({ kind: "playlist", source_id: "UUSMOQeBJ2RAnuFungnQOxLg" }, uploads)).toBe(
+      `${FEED}?playlist_id=UUSMOQeBJ2RAnuFungnQOxLg`,
+    );
   });
 });
 

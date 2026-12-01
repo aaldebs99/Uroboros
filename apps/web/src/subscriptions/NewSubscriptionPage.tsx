@@ -16,7 +16,7 @@ import { YtDlpDetails } from "@/downloads/YtDlpDetails";
 
 import { fromRequest, toCreateBody } from "./formValues";
 import { SubscriptionForm } from "./SubscriptionForm";
-import { isYouTubeUrl, watchOffer } from "./watchOffer";
+import { isYouTubeUrl, pushOffered } from "./pushOffer";
 
 /** Why a link can't be subscribed to: its check failed (with yt-dlp's words), or it is one video. */
 function NotSubscribable({ request }: { request: DownloadRequest }) {
@@ -77,8 +77,7 @@ export function NewSubscriptionPage({ requestId }: { requestId: string }) {
     );
   }
   const title = data.title ?? data.url;
-  const youtube = isYouTubeUrl(data.url);
-  const offer = watchOffer(youtube, kind, websub);
+  const push = pushOffered(isYouTubeUrl(data.url), kind, websub);
   return (
     <NewSubscriptionFrame>
       <PageHeader
@@ -88,12 +87,12 @@ export function NewSubscriptionPage({ requestId }: { requestId: string }) {
       />
       <SubscriptionForm
         // Push is the default where it's on offer, which the server's info may say after a moment.
-        key={offer}
-        initial={fromRequest(data, { youtube, watch: offer === "push" ? "push" : "feed" })}
+        key={String(push)}
+        initial={fromRequest(data, { push })}
         kind={kind}
         tabs={data.groups.filter((g) => g.url !== null).map((g) => g.name)}
         isNew
-        watchOffer={offer}
+        pushOffered={push}
         submitLabel="Subscribe"
         onSubmit={async (values) => {
           try {

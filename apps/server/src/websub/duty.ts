@@ -3,16 +3,16 @@ import { newSecret } from "../auth/secrets.ts";
 import type { Database } from "../db/schema.ts";
 import type { WebsubTopicsTable } from "../db/websubSchema.ts";
 import type { DownloadContext } from "../downloads/dispatch.ts";
-import { YOUTUBE_EXTRACTORS } from "../subscriptions/watch/choice.ts";
+import { YOUTUBE_EXTRACTORS } from "../subscriptions/watch/push.ts";
 import { askHub, callbackOf, type FetchHub } from "./hub.ts";
 
 /**
- * WebSub subscriptions (docs/automation.md#watching-for-new-videos), a leader duty: every minute
- * the leader makes Google's hub subscriptions match the channels whose subscriptions watch by push.
+ * WebSub subscriptions (docs/automation.md#checks), a leader duty: every minute the leader makes
+ * Google's hub subscriptions match the channels whose subscriptions check by push.
  * It subscribes a channel newly wanted, renews a lease ending within a day (or one the hub never
  * confirmed, an hour after asking), subscribes again when the public URL changed, and unsubscribes
  * a channel no longer wanted. Without a public URL there is nothing for the hub to call back on:
- * the rows go, and those subscriptions watch the feed.
+ * the rows go, and those subscriptions run only their backup checks.
  */
 
 /** How often the leader looks over the hub subscriptions. */
@@ -28,21 +28,17 @@ type TopicRow = Selectable<WebsubTopicsTable>;
 
 const CHANNEL_ID = /^UC[\w-]{22}$/;
 
-/**
- * The channels whose subscriptions watch by push: enabled, on a schedule (a Manual one runs nothing
- * on its own), their owners active.
- */
+/** The channels whose subscriptions check by push: enabled, their owners active. */
 async function wantedChannels(db: Kysely<Database>): Promise<Set<string>> {
   const rows = await db
     .selectFrom("subscriptions as s")
     .innerJoin("users as u", "u.id", "s.user_id")
     .select("s.source_id")
     .distinct()
-    .where("s.watch", "=", "push")
+    .where("s.push", "=", true)
     .where("s.kind", "=", "channel")
     .where("s.extractor", "in", YOUTUBE_EXTRACTORS)
     .where("s.enabled", "=", true)
-    .where((eb) => eb.or([eb("s.interval_minutes", "is not", null), eb("s.cron", "is not", null)]))
     .where("u.disabled_at", "is", null)
     .where("u.revoked_at", "is", null)
     .execute();

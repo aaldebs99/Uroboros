@@ -1,4 +1,4 @@
-/** YouTube's Atom for tests (docs/automation.md#watching-for-new-videos): a feed of entries. */
+/** YouTube's Atom for tests (docs/automation.md#youtubes-feed-first): a feed of entries. */
 
 /** Blender's channel id. */
 export const CHANNEL = "UCSMOQeBJ2RAnuFungnQOxLg";

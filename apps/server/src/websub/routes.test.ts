@@ -14,7 +14,7 @@ import { insertSubscription } from "../../test/listings.ts";
 import { TestDb } from "../../test/testDb.ts";
 
 /**
- * The callback Google's WebSub hub calls (docs/automation.md#watching-for-new-videos): verifying a
+ * The callback Google's WebSub hub calls (docs/automation.md#checks): verifying a
  * subscription Uroboros asked for, then pushing each new video, signed with the channel's secret.
  */
 
@@ -63,7 +63,7 @@ const verify = (path: string, query: Record<string, string>) =>
 
 const stored = () => t.db.selectFrom("websub_topics").selectAll().executeTakeFirst();
 
-/** A subscription of a fresh user to Blender's channel, checked an hour ago, watching by push. */
+/** A subscription of a fresh user to Blender's channel, checked and listed an hour ago, by push. */
 async function subscription(columns: Partial<Insertable<SubscriptionsTable>> = {}) {
   const { userId } = await signedIn(t.db, { username: `push${String(++n)}` });
   return insertSubscription(t.db, {
@@ -71,7 +71,12 @@ async function subscription(columns: Partial<Insertable<SubscriptionsTable>> = {
     profileId,
     sourceId: CHANNEL,
     feeds: [{ name: "Videos", url: "https://www.youtube.com/@BlenderOfficial/videos" }],
-    columns: { watch: "push", last_checked_at: new Date(Date.now() - 3_600_000), ...columns },
+    columns: {
+      push: true,
+      last_checked_at: new Date(Date.now() - 3_600_000),
+      listed_at: new Date(Date.now() - 3_600_000),
+      ...columns,
+    },
   });
 }
 
@@ -126,15 +131,22 @@ describe("the hub's verification", () => {
 });
 
 describe("a pushed video", () => {
-  it("queues a check of each subscription watching its channel by push it is new to", async () => {
+  it("queues a full check of each subscription checking its channel by push it is new to", async () => {
     const { path, secret } = await topic();
     const pushed = await subscription();
-    await subscription({ watch: "feed" });
-    await subscription({ interval_minutes: null });
+    const polled = await subscription({ push: false });
     const res = await push(path, atom(atomEntry("freshVideo1", now())), secret);
     expect(res.status).toBe(204);
     expect(await checks()).toEqual([`check|${pushed}`]);
     expect((await stored())?.notified_at).not.toBeNull();
+    // YouTube's feed may not show the video yet: the check lists in full.
+    const listed = await t.db
+      .selectFrom("subscriptions")
+      .select(["id", "listed_at"])
+      .where("id", "in", [pushed, polled])
+      .execute();
+    expect(listed.find((r) => r.id === pushed)?.listed_at).toBeNull();
+    expect(listed.find((r) => r.id === polled)?.listed_at).not.toBeNull();
   });
 
   it("queues nothing for a video the subscription has seen (an edit of its title), or a deletion", async () => {

@@ -4,7 +4,7 @@ type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 /**
  * `websub_topics`: Google's hub subscription for one YouTube channel, serving every subscription to
- * it that watches by push (docs/automation.md#watching-for-new-videos).
+ * it that checks by push (docs/automation.md#checks).
  */
 export interface WebsubTopicsTable {
   id: Generated<string>;

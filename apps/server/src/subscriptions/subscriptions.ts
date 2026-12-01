@@ -15,7 +15,7 @@ import { checkPattern, normalizePattern } from "./patterns.ts";
 import { checkSchedule, firstCheckAt, scheduleColumns } from "./schedule.ts";
 import { checkNow } from "./queue.ts";
 import { listedQuery, ownSubscription, toSubscription, type ListedRow } from "./store.ts";
-import { checkWatch, defaultWatch } from "./watch/choice.ts";
+import { checkPush, wantListing } from "./watch/push.ts";
 
 const UNIQUE_VIOLATION = "23505";
 
@@ -33,7 +33,10 @@ export async function listSubscriptions(
   return rows.map(present);
 }
 
-/** Asks for a check of one of the person's subscriptions now; a paused one answers 409. */
+/**
+ * Asks for a check of one of the person's subscriptions now, a full listing whatever YouTube's feed
+ * shows; a paused one answers 409.
+ */
 export async function checkSubscriptionNow(
   ctx: DownloadContext,
   userId: string,
@@ -41,6 +44,7 @@ export async function checkSubscriptionNow(
 ): Promise<Subscription> {
   const row = await ownSubscription(ctx.db, userId, id);
   if (!row.enabled) throw new ApiError("conflict", "this subscription is paused");
+  await wantListing(ctx.db, row.id);
   await checkNow(ctx.queues.automation, row.id);
   return present(row);
 }
@@ -122,7 +126,7 @@ export async function createSubscription(
   const src = await previewRequest(ctx, userId, body.requestId);
   const feeds = pickFeeds(src.tabs, body.feeds);
   checkSchedule(body.schedule, ctx.limits.minCheckIntervalMinutes);
-  checkWatch(body.watch, src, ctx.publicBaseUrl);
+  checkPush(body.schedule, src, ctx.publicBaseUrl);
   await checkProfile(ctx, userId, body.profileId);
   const row = await ctx.db
     .insertInto("subscriptions")
@@ -146,7 +150,6 @@ export async function createSubscription(
       backfill_count: body.backfill.count,
       keep_last: body.retention.keepLast,
       delete_watched_after_days: body.retention.deleteWatchedAfterDays,
-      watch: body.watch ?? defaultWatch(src, ctx.publicBaseUrl),
     })
     .returning("id")
     .executeTakeFirstOrThrow()
@@ -178,7 +181,7 @@ async function changes(
     checkSchedule(patch.schedule, ctx.limits.minCheckIntervalMinutes);
   }
   if (patch.profileId !== undefined) await checkProfile(ctx, current.user_id, patch.profileId);
-  checkWatch(patch.watch, current, ctx.publicBaseUrl);
+  checkPush(patch.schedule, current, ctx.publicBaseUrl);
   return {
     ...(patch.feeds === undefined
       ? {}
@@ -199,7 +202,6 @@ async function changes(
     ...nextCheckChange(current, patch),
     ...(patch.notify === undefined ? {} : { notify: patch.notify }),
     ...(patch.autoDownload === undefined ? {} : { auto_download: patch.autoDownload }),
-    ...(patch.watch === undefined ? {} : { watch: patch.watch }),
     updated_at: new Date(),
   };
 }

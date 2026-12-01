@@ -4,7 +4,6 @@ import type { Database, FeedJson, SubscriptionsTable } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
 import { channelKey } from "../library/channelKey.ts";
 import { scheduleOf } from "./schedule.ts";
-import { watchingOf } from "./watch/choice.ts";
 
 export type SubscriptionRow = Selectable<SubscriptionsTable>;
 
@@ -15,15 +14,15 @@ export type ListedRow = SubscriptionRow & {
   new: string;
   filtered: string;
   waiting: string;
-  push_state: "push" | "confirming" | null;
+  push_state: "active" | "confirming" | null;
 };
 
 const count = (outcome: string) =>
   sql<string>`(SELECT count(*) FROM subscription_items i WHERE i.subscription_id = s.id AND i.outcome = ${outcome})`;
 
-/** Its channel's WebSub subscription: standing (`push`), not verified yet (`confirming`), or none. */
-const pushState = sql<"push" | "confirming" | null>`(SELECT CASE WHEN w.lease_until > now()
-  THEN 'push' ELSE 'confirming' END FROM websub_topics w
+/** Its channel's WebSub subscription: standing (`active`), not verified yet (`confirming`), or none. */
+const pushState = sql<"active" | "confirming" | null>`(SELECT CASE WHEN w.lease_until > now()
+  THEN 'active' ELSE 'confirming' END FROM websub_topics w
   WHERE w.channel_id = s.source_id AND w.wanted = 'subscribe')`;
 
 /** The caller's subscriptions with their profile name and counts. */
@@ -107,8 +106,8 @@ export function toSubscription(row: ListedRow): Subscription {
     error: errorOf(row),
     failures: row.failures,
     warning: row.warning,
-    watch: row.watch,
-    watching: watchingOf(row),
+    // Before the duty asks the hub for a new one, push is as good as confirming.
+    push: row.push ? (row.push_state ?? "confirming") : null,
     counts: {
       queued: Number(row.queued),
       new: Number(row.new),

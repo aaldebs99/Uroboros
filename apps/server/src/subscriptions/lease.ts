@@ -49,8 +49,11 @@ export async function freeLease(db: Kysely<Database>, id: string): Promise<void>
 }
 
 export type CheckOutcome =
-  /** `primedUrls`: the feeds this check primed (a feed edited in meanwhile keeps its edit). */
-  | { ok: true; primedUrls: string[]; warning: string | null }
+  /**
+   * `primedUrls`: the feeds this check primed (a feed edited in meanwhile keeps its edit);
+   * `listed`: it listed them in full, rather than ending at YouTube's feed (`listed_at`).
+   */
+  | { ok: true; primedUrls: string[]; warning: string | null; listed?: boolean }
   | { ok: false; kind: DownloadErrorKind; message: string };
 
 /**
@@ -85,6 +88,7 @@ export async function releaseLease(
             failures: 0,
             feeds: primeFeeds(outcome.primedUrls),
             warning: outcome.warning,
+            ...(outcome.listed === true ? { listed_at: new Date() } : {}),
           }
         : {
             lease_until: null,
