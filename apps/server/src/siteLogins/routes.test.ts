@@ -6,7 +6,9 @@ import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
 import { mcpToken } from "../../test/mcp.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
+import { seal } from "../secrets/seal.ts";
 import { loginsForFetch, loginsOf } from "./forJobs.ts";
+import { loginAad } from "./store.ts";
 
 const logger = pino({ level: "silent" });
 const KEY = Buffer.alloc(32, 9);
@@ -86,8 +88,8 @@ describe("site logins", () => {
 
   it("removes a login, and answers 404 for one that is not there", async () => {
     const u = await signedIn(testDb.db, { username: "sl3" });
-    await put(app, u, "twitch", { username: "a", password: "bbbb" });
-    const del = () => asUser(app, u).request("/api/me/site-logins/twitch", { method: "DELETE" });
+    await put(app, u, "dropout", { username: "a", password: "bbbb" });
+    const del = () => asUser(app, u).request("/api/me/site-logins/dropout", { method: "DELETE" });
     expect((await del()).status).toBe(204);
     expect((await del()).status).toBe(404);
     expect((await list(app, u)).logins).toEqual([]);
@@ -126,6 +128,47 @@ describe("site logins", () => {
     expect(await loginsOf(testDb.db, OTHER_KEY, u.userId)).toEqual([]);
   });
 
+  it("ignores a login saved for a site no longer listed, Twitch's, in the list and the jobs", async () => {
+    const u = await signedIn(testDb.db, { username: "sl9" });
+    await put(app, u, "vimeo", { username: "v", password: "vimeo-pw" });
+    // Saved before Twitch left the list (its password sign-in is gone).
+    await testDb.db
+      .insertInto("site_logins")
+      .values({
+        user_id: u.userId,
+        site: "twitch",
+        username: "t",
+        password_sealed: seal(KEY, "twitch-pw", loginAad(u.userId, "twitch")),
+      })
+      .execute();
+    expect((await list(app, u)).logins).toEqual([expect.objectContaining({ site: "vimeo" })]);
+    expect(await loginsOf(testDb.db, KEY, u.userId)).toEqual([
+      { site: "vimeo", username: "v", password: "vimeo-pw" },
+    ]);
+    const profile = await testDb.db
+      .selectFrom("format_profiles")
+      .select(["id", "revision"])
+      .executeTakeFirstOrThrow();
+    const key = "fetch|twitch:vod|9|p|r";
+    await testDb.db
+      .insertInto("downloads")
+      .values({
+        user_id: u.userId,
+        url: "https://www.twitch.tv/videos/9",
+        extractor: "twitch:vod",
+        video_id: "9",
+        profile_id: profile.id,
+        profile_revision: profile.revision,
+        fetch_key: key,
+        args: JSON.stringify({}),
+        state: "queued",
+      })
+      .execute();
+    expect(await loginsForFetch(testDb.db, KEY, key)).toEqual([
+      { site: "vimeo", username: "v", password: "vimeo-pw" },
+    ]);
+  });
+
   it("refuses the person's own API token, reading or saving", async () => {
     const u = await signedIn(testDb.db, { username: "sl7" });
     const headers = {
@@ -151,7 +194,7 @@ describe("loginsForFetch", () => {
     const idle = await signedIn(testDb.db, { username: "sl8c" });
     await put(app, first, "vimeo", { username: "first", password: "first-pw" });
     await put(app, second, "vimeo", { username: "second", password: "second-pw" });
-    await put(app, second, "twitch", { username: "second", password: "second-tw" });
+    await put(app, second, "soundcloud", { username: "second", password: "second-sc" });
     await put(app, idle, "tumblr", { username: "idle", password: "idle-pw" });
     const profile = await testDb.db
       .selectFrom("format_profiles")
@@ -180,7 +223,7 @@ describe("loginsForFetch", () => {
     }
     const logins = await loginsForFetch(testDb.db, KEY, key);
     expect(logins.sort((a, b) => a.site.localeCompare(b.site))).toEqual([
-      { site: "twitch", username: "second", password: "second-tw" },
+      { site: "soundcloud", username: "second", password: "second-sc" },
       { site: "vimeo", username: "first", password: "first-pw" },
     ]);
     expect(await loginsForFetch(testDb.db, null, key)).toEqual([]);

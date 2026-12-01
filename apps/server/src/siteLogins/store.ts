@@ -1,4 +1,9 @@
-import type { LoginSite, SiteLoginBody, SiteLoginView } from "@uroboros/contract";
+import {
+  LOGIN_SITES,
+  type LoginSite,
+  type SiteLoginBody,
+  type SiteLoginView,
+} from "@uroboros/contract";
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { open, seal } from "../secrets/seal.ts";
@@ -45,6 +50,8 @@ export async function listLogins(
     .selectFrom("site_logins")
     .select(COLUMNS)
     .where("user_id", "=", userId)
+    // A site no longer listed (Twitch's) is no LoginSite: listing it would fail the page's parse.
+    .where("site", "in", LOGIN_SITES)
     .orderBy("site")
     .execute();
   return rows.map((row) => view(key, row));

@@ -56,7 +56,7 @@ export function SettingsLoginsPage() {
       <Section
         icon={KeyRound}
         title="Site logins"
-        description="Your accounts on sites that need one (Vimeo, Twitch, SoundCloud…). Your links and subscriptions sign in with them. Passwords stay encrypted on the server and are never shown again."
+        description="Your accounts on sites that need one (Vimeo, SoundCloud, Dropout…). Your links and subscriptions sign in with them. Passwords stay encrypted on the server and are never shown again."
       >
         <SiteLogins />
       </Section>

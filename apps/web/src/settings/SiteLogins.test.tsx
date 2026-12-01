@@ -29,28 +29,30 @@ describe("SiteLogins", () => {
     const options = within(within(dialog).getByRole("listbox", { name: "Site" }))
       .getAllByRole("option")
       .map((o) => o.textContent);
-    expect(options).toContain("twitch");
+    expect(options).toContain("soundcloud");
     expect(options).not.toContain("vimeo");
+    // Cookies only, or no sign-in left: never offered.
     expect(options).not.toContain("youtube");
+    expect(options).not.toContain("twitch");
   });
 
   it("adds a login in a dialog: a searched-for site, the username and the password, then Save", async () => {
     const calls = fakeApi({
       "GET /api/me/site-logins": () => Response.json({ enabled: true, logins: [] }),
-      "PUT /api/me/site-logins/twitch": () =>
-        Response.json({ site: "twitch", username: "me", state: "ok", updatedAt: T }),
+      "PUT /api/me/site-logins/soundcloud": () =>
+        Response.json({ site: "soundcloud", username: "me", state: "ok", updatedAt: T }),
     });
     renderWithQuery(<SiteLogins />);
     expect(await screen.findByText("No saved logins yet.")).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Site" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Add login" }));
     const dialog = screen.getByRole("dialog", { name: "Add a login" });
-    await userEvent.type(within(dialog).getByRole("combobox", { name: "Site" }), "twi");
+    await userEvent.type(within(dialog).getByRole("combobox", { name: "Site" }), "soundc");
     expect(
       within(within(dialog).getByRole("listbox", { name: "Site" }))
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["twitch"]);
+    ).toEqual(["soundcloud"]);
     await userEvent.keyboard("{Enter}");
     await userEvent.type(within(dialog).getByLabelText("Username or email"), " me ");
     const password = within(dialog).getByLabelText("Password");
@@ -59,7 +61,7 @@ describe("SiteLogins", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(calls.find((c) => c.method === "PUT")).toMatchObject({
-        path: "/api/me/site-logins/twitch",
+        path: "/api/me/site-logins/soundcloud",
         body: { username: "me", password: 'p a"ss' },
       });
     });
