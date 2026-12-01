@@ -1,8 +1,9 @@
-import type { StreamErrorKind, StreamQuality } from "@uroboros/contract";
+import type { StreamErrorKind, StreamQuality, TwitchAdsSettings } from "@uroboros/contract";
 import type { ProbeResult } from "@uroboros/ytdlp";
 import { sql, type Kysely, type Transaction } from "kysely";
 import type { Database } from "../db/schema.ts";
 import type { StreamMode } from "../db/streamsSchema.ts";
+import { relayProxiesFor } from "../twitchAds/applies.ts";
 import { liveStreamKey, onDemandStreamKey } from "./keys.ts";
 import { broadcastTitle } from "./liveTitle.ts";
 import { type Offers, offersOf, resolvedQuality } from "./offers.ts";
@@ -32,10 +33,12 @@ export interface NewStream {
   /** What the source offers, for the player's Quality menu and its switches. */
   offers: Offers;
   startedBy: string;
+  /** An ad-free Twitch pull's proxy servers, its starter's (docs/streams.md "Twitch ads"); else null. */
+  adRelayProxies: string[] | null;
 }
 
 /** A pull a probe found, before a view links it: a checked link keeps it (stream_checks.pending). */
-export type PendingStream = Omit<NewStream, "key" | "startedBy">;
+export type PendingStream = Omit<NewStream, "key" | "startedBy" | "adRelayProxies">;
 
 type Video = Extract<ProbeResult, { kind: "video" }>;
 
@@ -70,16 +73,23 @@ export function pendingStream(
 
 /**
  * The pull for the view that links it: a live stream's key is shared by everyone watching it at
- * its quality (the height it plays), a video on demand's is the view's own.
+ * its quality (the height it plays), a video on demand's is the view's own. A Twitch live stream
+ * whose person skips its ads (`twitchAds`, theirs) is the ad-free pull, made with their proxies.
  */
-export function streamFor(p: PendingStream, view: { id: string; userId: string }): NewStream {
+export function streamFor(
+  p: PendingStream,
+  view: { id: string; userId: string },
+  twitchAds: TwitchAdsSettings,
+): NewStream {
+  const adRelayProxies = relayProxiesFor(p, twitchAds);
   return {
     ...p,
     key:
       p.mode === "live"
-        ? liveStreamKey(p.extractor, p.videoId, p.quality)
+        ? liveStreamKey(p.extractor, p.videoId, p.quality, adRelayProxies !== null)
         : onDemandStreamKey(view.id),
     startedBy: view.userId,
+    adRelayProxies,
   };
 }
 
@@ -108,6 +118,7 @@ export async function activeStreamFor(
       plan: JSON.stringify(s.plan),
       offers: JSON.stringify(s.offers),
       started_by: s.startedBy,
+      ad_relay_proxies: s.adRelayProxies,
     })
     .onConflict((oc) => oc.column("stream_key").where("state", "in", ACTIVE_STREAM).doNothing())
     .execute();

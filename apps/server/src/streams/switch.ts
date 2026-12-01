@@ -96,11 +96,22 @@ async function switchLive(
   }
   const from = await ctx.db
     .selectFrom("streams")
-    .select(["url", "extractor", "video_id", "title", "channel", "thumbnail_url", "info", "offers"])
+    .select([
+      "url",
+      "extractor",
+      "video_id",
+      "title",
+      "channel",
+      "thumbnail_url",
+      "info",
+      "offers",
+      "ad_relay_proxies",
+    ])
     .where("id", "=", streamId)
     .executeTakeFirstOrThrow();
+  // An ad-free Twitch pull stays ad-free at the new height, through the same proxies.
   const next: NewStream = {
-    key: liveStreamKey(from.extractor, from.video_id, quality),
+    key: liveStreamKey(from.extractor, from.video_id, quality, from.ad_relay_proxies !== null),
     mode: "live",
     quality,
     url: from.url,
@@ -114,6 +125,7 @@ async function switchLive(
     plan,
     offers: from.offers as Offers,
     startedBy: userId,
+    adRelayProxies: from.ad_relay_proxies,
   };
   for (let i = 0; i < SWITCH_TRIES; i++) {
     const moved = await ctx.db.transaction().execute(async (tx) => {

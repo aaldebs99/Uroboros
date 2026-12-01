@@ -197,13 +197,17 @@ export { MarkNoticesReadBody, Notice, NoticeKind, NoticeList } from "./notices.t
 export {
   DEFAULT_SPONSORBLOCK,
   DEFAULT_SPONSORBLOCK_COLORS,
+  DEFAULT_TWITCH_ADS,
+  MAX_PROXY_SERVERS,
   Preferences,
   PreferencesPatch,
+  ProxyServer,
   SPONSORBLOCK_COLOR_KEYS,
   SponsorBlockChoice,
   type SponsorBlockColorKey,
   SponsorBlockColors,
   SponsorBlockSettings,
+  TwitchAdsSettings,
 } from "./preferences.ts";
 export { PreviewWork } from "./previews.ts";
 export {

@@ -34,6 +34,11 @@ export interface StreamsTable {
   plan: Json;
   /** streams/offers.ts's Offers: what the source offers, from the probe. */
   offers: ColumnType<unknown, string | undefined, string>;
+  /**
+   * An ad-free Twitch live pull's proxy servers (docs/streams.md "Twitch ads"): its starter's, which
+   * everyone joining it uses. Null for every other pull.
+   */
+  ad_relay_proxies: ColumnType<string[] | null, string[] | null | undefined, string[] | null>;
   started_by: ColumnType<string | null, string | null | undefined, string | null>;
   state: Generated<StreamRowState>;
   wanted_from: Generated<number>;

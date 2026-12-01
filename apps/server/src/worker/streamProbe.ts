@@ -3,6 +3,7 @@ import type { StreamQuality } from "@uroboros/contract";
 import { toDownloadError } from "../downloads/errors.ts";
 import type { StreamProbeJob } from "../downloads/queues.ts";
 import { RequeueError } from "../jobs/errors.ts";
+import { twitchAdsOf } from "../library/preferences.ts";
 import { pullJobKey } from "../streams/keys.ts";
 import {
   failView,
@@ -96,6 +97,7 @@ async function decide(deps: WorkerDeps, view: ViewToProbe, planned: Asked): Prom
         streamFor(
           pendingStream(info as Video, outcome.mode, outcome.plan, view.quality, view.url),
           { id: view.id, userId: view.user_id },
+          await twitchAdsOf(deps.db, view.user_id),
         ),
       );
       // A live pull already running for the key absorbs this; a new one loads the answer.

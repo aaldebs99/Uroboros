@@ -238,3 +238,58 @@ describe("a stream link's probe", () => {
     });
   });
 });
+
+describe('skipping Twitch\'s ads (docs/streams.md "Twitch ads")', () => {
+  const TWITCH = "https://www.twitch.tv/somebody";
+  const twitchLive = (id: string) =>
+    answering({ ...LIVE, id, extractor: "twitch:stream", webpage_url: TWITCH });
+  const DEFAULT_PROXIES = [
+    "chromium.api.cdn-perfprod.com:2023",
+    "firefox.api.cdn-perfprod.com:2023",
+  ];
+  const choose = (who: SignedIn, skip: boolean, proxies: string[]) =>
+    t.db
+      .insertInto("user_preferences")
+      .values({ user_id: who.userId, twitch_ads_skip: skip, twitch_ads_proxies: proxies })
+      .execute();
+
+  it("links someone who skips them to the ad-free pull, which keeps their proxies", async () => {
+    const view = await viewRow(await probeAs(await user(), await twitchLive("adfree"), TWITCH));
+    const stream = await streamRow(view.stream_id ?? "");
+    expect(stream.stream_key).toBe(liveStreamKey("twitch:stream", "adfree", "360", true));
+    expect(stream.stream_key.endsWith("|noads")).toBe(true);
+    expect(stream.ad_relay_proxies).toEqual(DEFAULT_PROXIES);
+  });
+
+  it("links someone who turned skipping off to the plain pull, apart from the ad-free one", async () => {
+    const off = await user();
+    await choose(off, false, []);
+    const scenario = await twitchLive("apart");
+    const plain = await viewRow(await probeAs(off, scenario, TWITCH));
+    const free = await viewRow(await probeAs(await user(), scenario, TWITCH));
+    const stream = await streamRow(plain.stream_id ?? "");
+    expect(stream.stream_key).toBe(liveStreamKey("twitch:stream", "apart", "360"));
+    expect(stream.ad_relay_proxies).toBeNull();
+    expect(free.stream_id).not.toBe(plain.stream_id);
+  });
+
+  it("shares an ad-free pull, which goes on through the proxies of whoever started it", async () => {
+    const scenario = await twitchLive("joined");
+    const first = await viewRow(await probeAs(await user(), scenario, TWITCH));
+    const other = await user();
+    await choose(other, true, ["mine.example:8080"]);
+    const second = await viewRow(await probeAs(other, scenario, TWITCH));
+    expect(second.stream_id).toBe(first.stream_id);
+    expect((await streamRow(first.stream_id ?? "")).ad_relay_proxies).toEqual(DEFAULT_PROXIES);
+  });
+
+  it("leaves another site's live stream to its one pull, whatever the person chose", async () => {
+    const off = await user();
+    await choose(off, false, []);
+    const scenario = await answering({ ...LIVE, id: "elsewhere" });
+    const a = await viewRow(await probeAs(off, scenario));
+    const b = await viewRow(await probeAs(await user(), scenario));
+    expect(a.stream_id).toBe(b.stream_id);
+    expect((await streamRow(a.stream_id ?? "")).ad_relay_proxies).toBeNull();
+  });
+});

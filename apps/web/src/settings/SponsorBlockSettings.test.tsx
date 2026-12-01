@@ -1,6 +1,10 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { DEFAULT_SPONSORBLOCK, DEFAULT_SPONSORBLOCK_COLORS } from "@uroboros/contract";
+import {
+  DEFAULT_SPONSORBLOCK,
+  DEFAULT_SPONSORBLOCK_COLORS,
+  DEFAULT_TWITCH_ADS,
+} from "@uroboros/contract";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeApi } from "@/test/fakeApi";
@@ -16,6 +20,7 @@ const D = ["interaction", "selfpromo", "sponsor"];
 const prefs = {
   sponsorBlock: DEFAULT_SPONSORBLOCK,
   sponsorBlockColors: DEFAULT_SPONSORBLOCK_COLORS,
+  twitchAds: DEFAULT_TWITCH_ADS,
 };
 
 describe("Settings › SponsorBlock", () => {

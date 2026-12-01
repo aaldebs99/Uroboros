@@ -2,6 +2,7 @@ import type { StreamVideoCodec } from "@uroboros/contract";
 import type { StreamReplay } from "@uroboros/ytdlp";
 import { ApiError } from "../api/errors.ts";
 import type { DownloadContext } from "../downloads/dispatch.ts";
+import { twitchAdsOf } from "../library/preferences.ts";
 import type { CheckRow } from "./checks.ts";
 import { probeJobKey, pullJobKey } from "./keys.ts";
 import { linkToStream, type PendingStream, streamFor } from "./link.ts";
@@ -61,7 +62,8 @@ export async function watchChecked(
   }
   await underLimit(ctx, userId);
   const id = await createView(ctx.db, userId, check.url);
-  const streamId = await linkToStream(ctx.db, id, streamFor(pending, { id, userId }));
+  const twitchAds = await twitchAdsOf(ctx.db, userId);
+  const streamId = await linkToStream(ctx.db, id, streamFor(pending, { id, userId }, twitchAds));
   const replay = check.replay as StreamReplay | null;
   // A live pull already running for the key absorbs this; a new one loads the answer while fresh.
   await ctx.queues.stream.add(

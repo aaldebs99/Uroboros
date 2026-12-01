@@ -275,6 +275,25 @@ describe("a live stream's switch", () => {
     expect(await viewersOf(t.db, streamId)).toBe(0);
   });
 
+  it("keeps an ad-free Twitch pull ad-free at the new height, through the same proxies", async () => {
+    const me = await user();
+    const { viewId, streamId } = await watchingLive(me, "adfree");
+    await t.db
+      .updateTable("streams")
+      .set({
+        stream_key: liveStreamKey("generic", "adfree", "1080", true),
+        ad_relay_proxies: ["mine.example:8080"],
+      })
+      .where("id", "=", streamId)
+      .execute();
+    expect((await switchTo(me, viewId, { quality: "720" })).status).toBe(202);
+    const next = (await viewRow(viewId)).next_stream_id ?? "";
+    expect(await streamRow(next)).toMatchObject({
+      stream_key: liveStreamKey("generic", "adfree", "720", true),
+      ad_relay_proxies: ["mine.example:8080"],
+    });
+  });
+
   it("says why a switch failed, playing on what it had", async () => {
     const me = await user();
     const { viewId, streamId } = await watchingLive(me, "failing");

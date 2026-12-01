@@ -1,5 +1,9 @@
 import { act, waitFor } from "@testing-library/react";
-import { DEFAULT_SPONSORBLOCK, DEFAULT_SPONSORBLOCK_COLORS } from "@uroboros/contract";
+import {
+  DEFAULT_SPONSORBLOCK,
+  DEFAULT_SPONSORBLOCK_COLORS,
+  DEFAULT_TWITCH_ADS,
+} from "@uroboros/contract";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeApi } from "@/test/fakeApi";
@@ -18,6 +22,7 @@ describe("changing the SponsorBlock setting", () => {
     const prefs = {
       sponsorBlock: DEFAULT_SPONSORBLOCK,
       sponsorBlockColors: DEFAULT_SPONSORBLOCK_COLORS,
+      twitchAds: DEFAULT_TWITCH_ADS,
     };
     const calls = fakeApi({
       [`GET /api/library/${ITEM_ID}`]: () => Response.json(itemFixture),

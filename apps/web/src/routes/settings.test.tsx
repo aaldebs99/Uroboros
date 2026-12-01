@@ -2,7 +2,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { DEFAULT_SPONSORBLOCK, DEFAULT_SPONSORBLOCK_COLORS } from "@uroboros/contract";
+import {
+  DEFAULT_SPONSORBLOCK,
+  DEFAULT_SPONSORBLOCK_COLORS,
+  DEFAULT_TWITCH_ADS,
+} from "@uroboros/contract";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createAppRouter } from "../router";
@@ -31,6 +35,7 @@ function renderAt(path: string) {
       Response.json({
         sponsorBlock: DEFAULT_SPONSORBLOCK,
         sponsorBlockColors: DEFAULT_SPONSORBLOCK_COLORS,
+        twitchAds: DEFAULT_TWITCH_ADS,
       }),
   });
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));

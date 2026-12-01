@@ -2975,11 +2975,15 @@
           },
           "sponsorBlockColors": {
             "$ref": "#/components/schemas/SponsorBlockColors"
+          },
+          "twitchAds": {
+            "$ref": "#/components/schemas/TwitchAdsSettings"
           }
         },
         "required": [
           "sponsorBlock",
-          "sponsorBlockColors"
+          "sponsorBlockColors",
+          "twitchAds"
         ],
         "type": "object"
       },
@@ -2990,6 +2994,9 @@
           },
           "sponsorBlockColors": {
             "$ref": "#/components/schemas/SponsorBlockColors"
+          },
+          "twitchAds": {
+            "$ref": "#/components/schemas/TwitchAdsSettings"
           }
         },
         "type": "object"
@@ -5510,6 +5517,27 @@
           "mcp"
         ],
         "type": "string"
+      },
+      "TwitchAdsSettings": {
+        "properties": {
+          "proxies": {
+            "items": {
+              "example": "chromium.api.cdn-perfprod.com:2023",
+              "pattern": "^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "skip": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "skip",
+          "proxies"
+        ],
+        "type": "object"
       },
       "Upload": {
         "properties": {

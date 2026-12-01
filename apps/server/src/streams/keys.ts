@@ -2,9 +2,18 @@ import type { StreamQuality } from "@uroboros/contract";
 
 /** A stream's keys (docs/streams.md): its pull's sharing key, its jobs' keys, its files. */
 
-/** A live stream is shared by everyone watching it at one quality. */
-export const liveStreamKey = (extractor: string, videoId: string, quality: StreamQuality): string =>
-  ["stream", "live", extractor, videoId, quality].map(encodeURIComponent).join("|");
+/**
+ * A live stream is shared by everyone watching it at one quality; those skipping Twitch's ads share
+ * an ad-free pull of their own (`|noads`, docs/streams.md "Twitch ads").
+ */
+export const liveStreamKey = (
+  extractor: string,
+  videoId: string,
+  quality: StreamQuality,
+  adFree = false,
+): string =>
+  ["stream", "live", extractor, videoId, quality].map(encodeURIComponent).join("|") +
+  (adFree ? "|noads" : "");
 
 /** A video on demand is one person's own, so their jumps move nobody else. */
 export const onDemandStreamKey = (viewId: string): string => `stream|on_demand|${viewId}`;

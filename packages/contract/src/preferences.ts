@@ -80,6 +80,51 @@ export const DEFAULT_SPONSORBLOCK_COLORS: SponsorBlockColors = frozen({
 });
 
 /**
+ * A proxy server as `host:port` (Settings › Twitch ads): a host name or IPv4 address and a port,
+ * kept lower-case. An HTTP proxy that tunnels HTTPS (CONNECT), as TTV LOL PRO's are.
+ */
+export const ProxyServer = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$/, "a proxy server is host:port")
+  .refine((s) => {
+    const port = Number(s.slice(s.lastIndexOf(":") + 1));
+    return port >= 1 && port <= 65535;
+  }, "a port is 1 to 65535")
+  .openapi({ example: "chromium.api.cdn-perfprod.com:2023" });
+
+/** The most proxy servers a person lists. */
+export const MAX_PROXY_SERVERS = 10;
+
+/**
+ * Settings › Twitch ads (docs/streams.md "Twitch ads"): whether a person's Twitch live streams skip
+ * Twitch's ads, their playlists fetched through these proxy servers (in ad-free countries) and
+ * swapped to a clean session when an ad break starts. Each proxy once, in the order given; skipping
+ * needs one.
+ */
+export const TwitchAdsSettings = z
+  .object({
+    skip: z.boolean(),
+    proxies: z
+      .array(ProxyServer)
+      .max(MAX_PROXY_SERVERS)
+      .transform((ps) => [...new Set(ps)]),
+  })
+  .refine((s) => !s.skip || s.proxies.length > 0, {
+    message: "add a proxy server, or turn skipping off",
+    path: ["proxies"],
+  })
+  .openapi("TwitchAdsSettings");
+export type TwitchAdsSettings = z.output<typeof TwitchAdsSettings>;
+
+/** What someone who never chose gets: skipping, through TTV LOL PRO's Chromium and Firefox proxies. */
+export const DEFAULT_TWITCH_ADS: TwitchAdsSettings = frozen({
+  skip: true,
+  proxies: ["chromium.api.cdn-perfprod.com:2023", "firefox.api.cdn-perfprod.com:2023"],
+});
+
+/**
  * How a person likes the app, kept on their account so it follows them to every device
  * (`GET /api/me/preferences`); a person who never chose has the defaults.
  */
@@ -89,6 +134,8 @@ export const Preferences = z
     sponsorBlock: SponsorBlockSettings,
     /** The colors their player draws SponsorBlock's segments and highlight in. */
     sponsorBlockColors: SponsorBlockColors,
+    /** Whether their Twitch live streams skip ads, and through which proxy servers. */
+    twitchAds: TwitchAdsSettings,
   })
   .openapi("Preferences");
 export type Preferences = z.output<typeof Preferences>;

@@ -153,11 +153,16 @@ describe("watching a checked link", () => {
     expect(res.status).toBe(201);
     const view = StreamView.parse(await res.json());
     expect(view).toMatchObject({ state: "queued", mode: "live", title: "Somebody's stream" });
+    // A Twitch live stream, and its person skips Twitch's ads (the default): the ad-free pull.
     const stream = await t.db
       .selectFrom("streams")
-      .select(["id", "stream_key"])
-      .where("stream_key", "=", liveStreamKey("twitch:stream", "v1", "720"))
+      .select(["id", "stream_key", "ad_relay_proxies"])
+      .where("stream_key", "=", liveStreamKey("twitch:stream", "v1", "720", true))
       .executeTakeFirstOrThrow();
+    expect(stream.ad_relay_proxies).toEqual([
+      "chromium.api.cdn-perfprod.com:2023",
+      "firefox.api.cdn-perfprod.com:2023",
+    ]);
     const [pull] = (await liveJobs(t.db, "stream")).filter((j) => j.key === pullJobKey(stream.id));
     expect(pull?.data).toEqual({ streamId: stream.id, replay });
   });

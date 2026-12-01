@@ -120,6 +120,52 @@ describe("the streams tables", () => {
     expect(rows).toEqual([]);
   });
 
+  it("keep the proxies an ad-free Twitch pull goes through, none for any other, ten at most", async () => {
+    const plain = await stream("stream|live|twitch:stream|ads|1080");
+    const free = await stream("stream|live|twitch:stream|ads|1080|noads");
+    await t.db
+      .updateTable("streams")
+      .set({ ad_relay_proxies: ["a.example:1", "b.example:2"] })
+      .where("id", "=", free.id)
+      .execute();
+    const rows = await t.db
+      .selectFrom("streams")
+      .select(["id", "ad_relay_proxies"])
+      .where("id", "in", [plain.id, free.id])
+      .execute();
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.ad_relay_proxies]))).toEqual({
+      [plain.id]: null,
+      [free.id]: ["a.example:1", "b.example:2"],
+    });
+    const eleven = Array.from({ length: 11 }, (_, i) => `p${String(i)}.example:80`);
+    await expect(
+      t.db
+        .updateTable("streams")
+        .set({ ad_relay_proxies: eleven })
+        .where("id", "=", free.id)
+        .execute(),
+    ).rejects.toThrow(/check/);
+  });
+
+  it("keep a person's Twitch ads choice as the defaults until they choose, ten proxies at most", async () => {
+    const user = await insertUser(t.db, { username: `twitchads${String(++n)}` });
+    await t.db.insertInto("user_preferences").values({ user_id: user }).execute();
+    const row = await t.db
+      .selectFrom("user_preferences")
+      .select(["twitch_ads_skip", "twitch_ads_proxies"])
+      .where("user_id", "=", user)
+      .executeTakeFirstOrThrow();
+    expect(row).toEqual({ twitch_ads_skip: null, twitch_ads_proxies: null });
+    const eleven = Array.from({ length: 11 }, (_, i) => `p${String(i)}.example:80`);
+    await expect(
+      t.db
+        .updateTable("user_preferences")
+        .set({ twitch_ads_proxies: eleven })
+        .where("user_id", "=", user)
+        .execute(),
+    ).rejects.toThrow(/check/);
+  });
+
   it("let the job queue take stream pulls", async () => {
     const queue = new JobQueue<{ streamId: string }>(t.db, "stream");
     expect(await queue.add("stream", { streamId: "s" }, { key: "stream|s" })).toBe(true);
