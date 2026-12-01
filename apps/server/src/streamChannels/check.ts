@@ -20,6 +20,7 @@ import type { LiveCheckJob } from "./due.ts";
 import { channelOf } from "./identity.ts";
 import { FAILING_AFTER, failingNotice, liveNotice } from "./notices.ts";
 import type { ChannelRow } from "./store.ts";
+import { type FetchImage, keepThumbnail, type Showing } from "./thumbnail.ts";
 
 /**
  * A saved stream channel's live check (docs/streams.md#channels), the `live` queue's job: yt-dlp
@@ -74,7 +75,7 @@ const changed = (ch: ChannelRow, seen: Seen) =>
   ch.failures > 0 ||
   (seen.state !== "offline" && ch.live_title !== seen.title);
 
-/** Records what the check saw, tells the person when it went live, and nudges their list. */
+/** Records what the check saw, and tells the person when it went live. */
 async function recordSeen(deps: WorkerDeps, ch: ChannelRow, seen: Seen): Promise<void> {
   const live = seen.state === "live" ? seen : null;
   const told = live !== null && (await claimNotice(deps.db, ch.id, live.videoId));
@@ -104,9 +105,12 @@ async function recordSeen(deps: WorkerDeps, ch: ChannelRow, seen: Seen): Promise
       push: ch.notify,
     });
   }
-  if (changed(ch, seen)) {
-    await publishDownloadEvent(deps.db, { kind: "streamChannels", userId: ch.user_id });
-  }
+}
+
+/** The broadcast a check saw, for its thumbnail; none while it is offline. */
+function showingOf(seen: Seen, info: ProbeResult | null): Showing | null {
+  if (seen.state === "offline" || info?.kind !== "video") return null;
+  return { live: seen.state === "live", info };
 }
 
 /** A check that failed: counted, and the person told once a streak reaches FAILING_AFTER. */
@@ -179,8 +183,12 @@ async function waitOutLimit(deps: WorkerDeps, ch: ChannelRow, site: string, err:
   throw new RequeueError(requeueDelay(until), { cause: err });
 }
 
-/** The `live` queue's `check` job. A site cooling down isn't asked: the check waits (throws). */
-export function liveCheckProcessor(deps: WorkerDeps) {
+/**
+ * The `live` queue's `check` job. A site cooling down isn't asked: the check waits (throws). What
+ * it saw is recorded, its thumbnail kept (`fetchImage` fetches it), and the person's list nudged
+ * when either changed.
+ */
+export function liveCheckProcessor(deps: WorkerDeps, fetchImage?: FetchImage) {
   return async (job: { data: LiveCheckJob }): Promise<void> => {
     const ch = await deps.db
       .selectFrom("stream_channels")
@@ -208,6 +216,11 @@ export function liveCheckProcessor(deps: WorkerDeps) {
     }
     await clearRateLimit(deps.db, site, "site");
     if (info !== null) await learnChannelId(deps.db, ch, info);
-    await recordSeen(deps, ch, info === null ? { state: "offline" } : seenOf(info));
+    const seen: Seen = info === null ? { state: "offline" } : seenOf(info);
+    await recordSeen(deps, ch, seen);
+    const newImage = await keepThumbnail(deps, ch, showingOf(seen, info), fetchImage);
+    if (changed(ch, seen) || newImage) {
+      await publishDownloadEvent(deps.db, { kind: "streamChannels", userId: ch.user_id });
+    }
   };
 }

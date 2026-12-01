@@ -64,6 +64,20 @@ describe("the stream channels tables", () => {
     expect(left).toEqual([]);
   });
 
+  it("put a removed channel's folder in the trash, however its row goes", async () => {
+    const fay = await insertUser(t.db, { username: "fay-channels" });
+    const removed = await channel(fay, "twitch:removed");
+    const withUser = await channel(fay, "twitch:with-user");
+    await t.db.deleteFrom("stream_channels").where("id", "=", removed.id).execute();
+    await t.db.deleteFrom("users").where("id", "=", fay).execute();
+    const trashed = await t.db
+      .selectFrom("storage_trash")
+      .select("key")
+      .where("key", "in", [`.stream-channels/${removed.id}/`, `.stream-channels/${withUser.id}/`])
+      .execute();
+    expect(trashed).toHaveLength(2);
+  });
+
   it("let a live check go on its own queue, a stream notice in the bell, and a rate limit in the log", async () => {
     const erin = await insertUser(t.db, { username: "erin-channels" });
     const queue = new JobQueue<{ channelId: string }>(t.db, "live");

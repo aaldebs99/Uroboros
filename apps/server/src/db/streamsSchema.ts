@@ -169,7 +169,11 @@ export interface StreamChannelsTable {
   live_video_id: Nullable<string>;
   notified_video_id: Nullable<string>;
   live_title: Nullable<string>;
+  /** The site's own address for the live thumbnail, as yt-dlp gave it. */
   live_thumbnail_url: Nullable<string>;
+  /** The stored copy's key (`.stream-channels/<id>/live.<ext>`), and when it was fetched. */
+  live_thumbnail_key: Nullable<string>;
+  live_thumbnail_at: NullableTime;
   live_since: NullableTime;
   release_at: NullableTime;
   last_checked_at: NullableTime;

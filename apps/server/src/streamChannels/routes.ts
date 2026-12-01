@@ -1,3 +1,4 @@
+import { extname } from "node:path";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   ApiErrorBody,
@@ -9,6 +10,8 @@ import {
 } from "@uroboros/contract";
 import { ApiError } from "../api/errors.ts";
 import { currentPrincipal } from "../api/principal.ts";
+import { serve } from "../downloads/libraryRoutes.ts";
+import { contentTypeOf } from "../storage/contentType.ts";
 import { checkChannel, type CheckRow, ownCheck } from "../streams/checks.ts";
 import { need, present, type StreamContext } from "../streams/context.ts";
 import type { PendingStream } from "../streams/link.ts";
@@ -35,6 +38,10 @@ const json = <S extends z.ZodType>(schema: S, description: string) => ({
   content: { "application/json": { schema } },
 });
 const error = (description: string) => json(ApiErrorBody, description);
+const binary = (description: string, type: string) => ({
+  description,
+  content: { [type]: { schema: z.string().openapi({ format: "binary" }) } },
+});
 const body = <S extends z.ZodType>(schema: S) => ({
   body: { content: { "application/json": { schema } } },
 });
@@ -84,6 +91,18 @@ const routes = {
     summary: "Check now whether a saved channel is live",
     request: { params: idParams },
     responses: { 202: { description: "Queued" }, 404: error("Not the caller's") },
+  }),
+  thumbnail: createRoute({
+    method: "get",
+    path: "/api/stream-channels/{id}/thumbnail",
+    tags: TAGS,
+    summary:
+      "The image a saved channel's site shows of what it is live with, as its last check kept it",
+    request: { params: idParams },
+    responses: {
+      200: binary("The image", "image/jpeg"),
+      404: error("Not the caller's, or no image kept"),
+    },
   }),
   watch: createRoute({
     method: "post",
@@ -135,7 +154,10 @@ export function registerStreamChannelRoutes(
     const check = await ownCheck(ctx.db, userId, checkId);
     const found = checkChannel(check);
     if (found === null) throw new ApiError("conflict", "this link belongs to no channel to save");
-    const id = await saveChannel(ctx.db, userId, found, { ...given, live: liveOf(check) });
+    const live = liveOf(check);
+    const id = await saveChannel(ctx.db, userId, found, { ...given, live });
+    // A channel live or scheduled as it is saved is checked at once, for its thumbnail.
+    if (live.state === "live" || live.state === "upcoming") await checkLiveNow(ctx.queues.live, id);
     return c.json(toStreamChannel(await ownChannel(ctx.db, userId, id)), 201);
   });
 
@@ -163,6 +185,14 @@ export function registerStreamChannelRoutes(
     const ch = await ownChannel(ctx.db, currentPrincipal(c).userId, c.req.valid("param").id);
     await checkLiveNow(ctx.queues.live, ch.id);
     return c.body(null, 202);
+  });
+
+  app.openapi(routes.thumbnail, async (c) => {
+    const ctx = need(context);
+    const ch = await ownChannel(ctx.db, currentPrincipal(c).userId, c.req.valid("param").id);
+    const key = ch.live_thumbnail_key;
+    if (key === null) throw new ApiError("not_found", "no live thumbnail");
+    return serve(c, ctx.store, key, contentTypeOf(extname(key).slice(1)), null);
   });
 
   app.openapi(routes.watch, async (c) => {

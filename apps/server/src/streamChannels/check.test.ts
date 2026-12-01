@@ -1,5 +1,5 @@
 import { fixture, type Scenario } from "@uroboros/ytdlp/testing";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { signedIn } from "../../test/auth.ts";
 import { listedNotices } from "../../test/notices.ts";
 import { holdSite, loggedLimits, queuedPushes } from "../../test/rateLimits.ts";
@@ -8,6 +8,7 @@ import { workerHarness } from "../../test/workerDeps.ts";
 import { RequeueError } from "../jobs/errors.ts";
 import { saveLogin } from "../siteLogins/store.ts";
 import { liveCheckProcessor } from "./check.ts";
+import { type FetchImage, THUMBNAIL_FRESH_MS, thumbnailKey } from "./thumbnail.ts";
 
 /** A saved stream channel's live check (docs/streams.md#channels). */
 
@@ -70,8 +71,21 @@ async function channel(o: Seed = {}) {
   return { userId: me.userId, id };
 }
 
+/** The site's image host, as the checks' fetch of a thumbnail finds it: nothing there unless said. */
+let fetched: string[] = [];
+let imageAnswer: () => Promise<Response> = () =>
+  Promise.resolve(new Response(null, { status: 404 }));
+const fetchImage: FetchImage = (url) => {
+  fetched.push(url);
+  return imageAnswer();
+};
+beforeEach(() => {
+  fetched = [];
+  imageAnswer = () => Promise.resolve(new Response(null, { status: 404 }));
+});
+
 const run = async (channelId: string, scenario: Scenario) =>
-  liveCheckProcessor(await h.deps(scenario))({ data: { channelId } });
+  liveCheckProcessor(await h.deps(scenario), fetchImage)({ data: { channelId } });
 const row = (id: string) =>
   t.db.selectFrom("stream_channels").selectAll().where("id", "=", id).executeTakeFirstOrThrow();
 
@@ -158,7 +172,10 @@ describe("a channel's live check", () => {
     const deps = await h.deps({
       steps: [{ copyArgFile: "--netrc-location", name: ".netrc", as: "seen" }, ...live.steps],
     });
-    await liveCheckProcessor({ ...deps, ytdlp: { ...deps.ytdlp, secretsKey: key } })({
+    await liveCheckProcessor(
+      { ...deps, ytdlp: { ...deps.ytdlp, secretsKey: key } },
+      fetchImage,
+    )({
       data: { channelId: ch.id },
     });
     expect(await h.lastCopied("seen")).toContain('login "me" password "pw"');
@@ -192,5 +209,77 @@ describe("a channel's live check", () => {
     expect(await queuedPushes(t.db, ch.userId)).toHaveLength(1);
     await run(ch.id, await answering("b1"));
     expect(await row(ch.id)).toMatchObject({ failures: 0, last_error_message: null });
+  });
+});
+
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 1, 2, 3]);
+const BROADCAST = "live0000001";
+const imageOf = `https://i.ytimg.com/vi/${BROADCAST}/hq720_live.jpg`;
+const stored = async (key: string) => (await h.deps(OFFLINE)).store.stat(key);
+
+describe("a channel's live thumbnail", () => {
+  it("is kept in storage, under the channel's folder, while it is live", async () => {
+    imageAnswer = () => Promise.resolve(new Response(JPEG));
+    const ch = await channel();
+    await run(ch.id, await answering(BROADCAST));
+    expect(fetched).toEqual([imageOf]);
+    const r = await row(ch.id);
+    expect(r.live_thumbnail_key).toBe(thumbnailKey(ch.id, "jpg"));
+    expect(r.live_thumbnail_at).not.toBeNull();
+    expect(await stored(thumbnailKey(ch.id, "jpg"))).toEqual({ size: JPEG.length });
+  });
+
+  it("is fetched again for a new broadcast, or once it is 4 minutes old, not every check", async () => {
+    imageAnswer = () => Promise.resolve(new Response(JPEG));
+    const ch = await channel();
+    await run(ch.id, await answering(BROADCAST));
+    await run(ch.id, await answering(BROADCAST));
+    expect(fetched).toHaveLength(1);
+    await t.db
+      .updateTable("stream_channels")
+      .set({ live_thumbnail_at: new Date(Date.now() - THUMBNAIL_FRESH_MS - 1000) })
+      .where("id", "=", ch.id)
+      .execute();
+    await run(ch.id, await answering(BROADCAST));
+    expect(fetched).toHaveLength(2);
+    await run(ch.id, await answering("live0000002"));
+    expect(fetched).toHaveLength(3);
+  });
+
+  it("goes once the channel is offline", async () => {
+    imageAnswer = () => Promise.resolve(new Response(JPEG));
+    const ch = await channel();
+    await run(ch.id, await answering(BROADCAST));
+    await run(ch.id, OFFLINE);
+    expect(await row(ch.id)).toMatchObject({ live_thumbnail_key: null, live_thumbnail_at: null });
+    expect(await stored(thumbnailKey(ch.id, "jpg"))).toBeNull();
+  });
+
+  it("fails nothing when the image can't be had", async () => {
+    imageAnswer = () => Promise.reject(new TypeError("fetch failed"));
+    const ch = await channel();
+    await run(ch.id, await answering(BROADCAST));
+    expect(await row(ch.id)).toMatchObject({
+      live_state: "live",
+      failures: 0,
+      live_thumbnail_key: null,
+    });
+  });
+
+  it("isn't left behind by a channel removed while it was fetched", async () => {
+    const ch = await channel();
+    imageAnswer = async () => {
+      await t.db.deleteFrom("stream_channels").where("id", "=", ch.id).execute();
+      return new Response(JPEG);
+    };
+    await run(ch.id, await answering(BROADCAST));
+    expect(await stored(thumbnailKey(ch.id, "jpg"))).toBeNull();
+  });
+
+  it("is never fetched for a site whose image host isn't known", async () => {
+    const ch = await channel({ site: "example.com", liveUrl: "https://example.com/live" });
+    await run(ch.id, await answering(BROADCAST));
+    expect((await row(ch.id)).live_state).toBe("live");
+    expect(fetched).toEqual([]);
   });
 });

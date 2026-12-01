@@ -422,9 +422,11 @@ A person's saved channels (`stream_channels`; Streams in the side navigation, `/
 checked in the background so they hear when it goes live. `POST /api/stream-channels {checkId, name,
 checkMinutes, notify}` saves the channel a check found (409 when the person
 has it already under any of its keys, or the check found none). A channel live as it is saved counts
-that broadcast as told. The page shows them as tiles, as the Library shows videos, live first: each
-tile's thumbnail is the channel's initial with what its last check saw in the corner, its thumbnail
-and its name watch it, and its menu has Watch, Check now, Edit and Remove.
+that broadcast as told, and one live or scheduled as it is saved is checked at once (for its
+thumbnail). The page shows them as tiles, as the Library shows videos, live first: each tile's
+thumbnail is the broadcast's image (below) or else the channel's initial, with what its last check
+saw in the corner; its thumbnail and its name watch it, and its menu has Watch, Check now, Edit and
+Remove.
 
 **Checking.** Each channel is checked every `check_minutes` (1 to 1440; the app offers a minute to
 an hour, 5 unless said), or never (null: only Check now asks). The leader's live checks duty
@@ -452,8 +454,30 @@ urgency high) that opens `/streams/<id>/watch`, pushed while the channel's notif
 bell lists it either way, and the channel's next one replaces it. Each broadcast is told once: the
 check claims it with one update (`notified_video_id IS DISTINCT FROM` its id, and the channel wasn't
 live already), so a broadcast that reconnects, or YouTube's `/live` moving between two at once, says
-nothing. Each check that changes what a channel shows nudges its person's pages (`streamChannels`
-on the event stream).
+nothing. Each check that changes what a channel shows (its thumbnail too) nudges its person's
+pages (`streamChannels` on the event stream).
+
+**Thumbnails.** A live or scheduled channel's tile shows the image its site shows of the broadcast,
+fetched by the check (`src/streamChannels/thumbnail.ts`; no other yt-dlp run, no frame grabbed):
+
+| Site    | The image                                                                                                                                         |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Twitch  | the preview yt-dlp names, at 1280x720 (`static-cdn.jtvnw.net/previews-ttv/live_user_<login>-1280x720.jpg`, about 140 KB, redrawn every 5 minutes) |
+| YouTube | `i.ytimg.com/vi/<id>/hq720_live.jpg` (about 50 KB); a scheduled broadcast's own thumbnail                                                         |
+| Kick    | `web.kick.com/api/v1/channels/<channel id>/thumbnail.jpeg?height=720` (about 64 KB): the API yt-dlp reads leaves its thumbnail empty              |
+| others  | none: the tile keeps the initial                                                                                                                  |
+
+Only those three hosts are ever asked, over https, with no redirect followed, within 5 s, and only
+an answer under 1 MiB whose first bytes make it a JPEG, PNG or WebP is kept: a generic extractor's
+page could name any address, one inside the server's network among them. The copy goes into the
+media store at `.stream-channels/<id>/live.<ext>` (`live_thumbnail_key`, `live_thumbnail_at`), as a
+stream's parts go under `.streams/<id>/`: a check runs on any replica, and the image is served by
+whichever takes the request. A check fetches it for a new broadcast, or once the copy is 4 minutes
+old (the sites redraw theirs every 5), and drops it once the channel is offline; a fetch that fails
+keeps what there was and fails nothing. However a channel's row goes, a trigger puts its folder in
+`storage_trash` for the reaper. Browsers load it from the app (`GET
+/api/stream-channels/{id}/thumbnail`, at an address with `?v=` the time it was fetched, so each new
+image is a new address): the CSP allows no other image host, and nobody's browser asks the site.
 
 **Watching.** `/streams/<id>/watch` starts the channel's stream once (`POST
 /api/stream-channels/{id}/watch`: a view of its live link at the best available, probing as any view does)
@@ -479,6 +503,7 @@ token can't start, leave or jump one, or check, save, change or remove anything.
 | `GET`, `POST /api/stream-channels`                  | the saved channels; save a check's channel (409 if saved)        |
 | `PATCH`, `DELETE /api/stream-channels/{id}`         | change a channel's name, rate or notify; remove it               |
 | `POST /api/stream-channels/{id}/check`              | check it now: 202                                                |
+| `GET /api/stream-channels/{id}/thumbnail`           | its copy of the broadcast's image; 404 while there is none       |
 | `POST /api/stream-channels/{id}/watch`              | watch it at its live link: 201 with the view, probing            |
 
 ## What a stream can reach

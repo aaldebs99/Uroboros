@@ -98,8 +98,9 @@ describe("saving a channel", () => {
     });
     const row = await rowOf(ch.id);
     expect(row).toMatchObject({ live_video_id: "b1", notified_video_id: "b1" });
-    // Its first check comes within its first interval.
+    // Its first check comes within its first interval, and one comes at once for its thumbnail.
     expect(row.next_check_at?.getTime()).toBeLessThanOrEqual(Date.now() + 5 * 60_000);
+    expect((await liveJobs(t.db, "live")).map((j) => j.key)).toContain(liveCheckKey(ch.id));
   });
 
   it("saves it once, finds no channel to save in a playlist, and only from the caller's checks", async () => {
@@ -162,6 +163,32 @@ describe("a person's channels", () => {
     expect((await send(await user(), "DELETE", `/api/stream-channels/${ch.id}`)).status).toBe(404);
     expect((await send(me, "DELETE", `/api/stream-channels/${ch.id}`)).status).toBe(204);
     expect((await liveJobs(t.db, "live")).map((j) => j.key)).not.toContain(liveCheckKey(ch.id));
+  });
+
+  it("serves the caller's copy of a channel's live thumbnail, at an address of its own", async () => {
+    const me = await user();
+    const ch = await saved(me, "pictured", { outcome: "live", pending: pending("p") });
+    expect(ch.live.thumbnailUrl).toBeNull();
+    const path = `/api/stream-channels/${ch.id}/thumbnail`;
+    expect((await send(me, "GET", path)).status).toBe(404);
+    const key = `.stream-channels/${ch.id}/live.jpg`;
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    await store.putBytes(key, jpeg, "image/jpeg");
+    const at = new Date("2026-11-30T18:00:00.000Z");
+    await t.db
+      .updateTable("stream_channels")
+      .set({ live_thumbnail_key: key, live_thumbnail_at: at })
+      .where("id", "=", ch.id)
+      .execute();
+    const list = z
+      .array(StreamChannel)
+      .parse(await (await send(me, "GET", "/api/stream-channels")).json());
+    expect(list[0]?.live.thumbnailUrl).toBe(`${path}?v=${String(at.getTime())}`);
+    const res = await send(me, "GET", path);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(jpeg);
+    expect((await send(await user(), "GET", path)).status).toBe(404);
   });
 
   it("watches one at its live link, at the best available", async () => {

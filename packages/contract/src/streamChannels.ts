@@ -81,6 +81,10 @@ export const StreamChannel = z
       state: ChannelLiveState,
       /** The live or scheduled broadcast's title. */
       title: z.string().nullable(),
+      /**
+       * The app's copy of the image its site shows of the broadcast, live or scheduled
+       * (`/api/stream-channels/{id}/thumbnail`, a new address for each new image); null while none.
+       */
       thumbnailUrl: z.string().nullable(),
       /** Since when it has been live, as far as the checks saw. */
       since: z.iso.datetime().nullable(),

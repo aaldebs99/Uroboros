@@ -136,6 +136,12 @@ export async function deleteChannel(db: Kysely<Database>, userId: string, id: st
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
+/** The app's address for the channel's copy of its live thumbnail: a new one for each new image. */
+function thumbnailUrl(row: ChannelRow): string | null {
+  if (row.live_thumbnail_key === null || row.live_thumbnail_at === null) return null;
+  return `/api/stream-channels/${row.id}/thumbnail?v=${String(row.live_thumbnail_at.getTime())}`;
+}
+
 export function toStreamChannel(row: ChannelRow): StreamChannel {
   return {
     id: row.id,
@@ -147,7 +153,7 @@ export function toStreamChannel(row: ChannelRow): StreamChannel {
     live: {
       state: row.live_state,
       title: row.live_title,
-      thumbnailUrl: row.live_thumbnail_url,
+      thumbnailUrl: thumbnailUrl(row),
       since: iso(row.live_since),
       releaseAt: iso(row.release_at),
       checkedAt: iso(row.last_checked_at),

@@ -12836,6 +12836,48 @@
         ]
       }
     },
+    "/api/stream-channels/{id}/thumbnail": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The image"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not the caller's, or no image kept"
+          }
+        },
+        "summary": "The image a saved channel's site shows of what it is live with, as its last check kept it",
+        "tags": [
+          "streams"
+        ]
+      }
+    },
     "/api/stream-channels/{id}/watch": {
       "post": {
         "parameters": [
