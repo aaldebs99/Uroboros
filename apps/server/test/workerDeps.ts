@@ -82,6 +82,8 @@ export async function workerHarness(db: Kysely<Database>, limit = 3) {
         previewMethod: "download",
         // No test reaches SponsorBlock: every video has no segments unless a test says otherwise.
         sponsorBlock: fakeSponsorBlock(),
+        // No test reaches YouTube: a check's feed read fails, so it lists with the fake yt-dlp.
+        fetchFeed: () => Promise.reject(new Error("no network in tests")),
         streams: { concurrency: 1, replayBytes: 4_000_000_000 },
       };
     },

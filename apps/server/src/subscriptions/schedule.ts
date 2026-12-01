@@ -4,9 +4,11 @@ import { ApiError } from "../api/errors.ts";
 
 /**
  * A subscription's check schedule (docs/automation.md): every N minutes, a standard 5-field cron
- * in an IANA timezone, or manual (no scheduled checks at all). The first two are held to the
- * deployment's shortest interval (`UROBOROS_MIN_CHECK_INTERVAL_MINUTES`), a cron by the gap
- * between its next runs.
+ * in an IANA timezone, manual (no scheduled checks at all), or WebSub push from YouTube with a
+ * backup check every N minutes. All but manual are held to the deployment's shortest interval
+ * (`UROBOROS_MIN_CHECK_INTERVAL_MINUTES`), a cron by the gap between its next runs. Push is stored
+ * as `push` with the backup in `interval_minutes`, so the scheduler runs the backup like any
+ * interval.
  */
 
 /** Enough runs to catch a cron that bunches up somewhere in its day ("0,1 9 * * *"). */
@@ -67,6 +69,7 @@ export function checkSchedule(schedule: CheckSchedule, min: number): void {
     case "manual":
       return;
     case "interval":
+    case "websub":
       if (schedule.minutes < min) {
         throw new ApiError("bad_request", `checks run at most every ${minutesText(min)}`);
       }
@@ -76,22 +79,29 @@ export function checkSchedule(schedule: CheckSchedule, min: number): void {
   }
 }
 
-/** The columns a schedule is stored in: at most one kind set; neither for manual. */
+/**
+ * The columns a schedule is stored in: at most one of interval and cron set, neither for manual;
+ * push with its backup interval.
+ */
 export function scheduleColumns(schedule: CheckSchedule): {
   interval_minutes: number | null;
   cron: string | null;
   cron_tz: string | null;
+  push: boolean;
 } {
   switch (schedule.kind) {
     case "manual":
-      return { interval_minutes: null, cron: null, cron_tz: null };
+      return { interval_minutes: null, cron: null, cron_tz: null, push: false };
     case "interval":
-      return { interval_minutes: schedule.minutes, cron: null, cron_tz: null };
+      return { interval_minutes: schedule.minutes, cron: null, cron_tz: null, push: false };
+    case "websub":
+      return { interval_minutes: schedule.minutes, cron: null, cron_tz: null, push: true };
     case "cron":
       return {
         interval_minutes: null,
         cron: schedule.expression.trim().replace(/\s+/g, " "),
         cron_tz: schedule.timezone,
+        push: false,
       };
   }
 }
@@ -100,10 +110,15 @@ export interface ScheduleRow {
   interval_minutes: number | null;
   cron: string | null;
   cron_tz: string | null;
+  /** Checked by push, `interval_minutes` its backup; the scheduler needs only the interval. */
+  push?: boolean;
 }
 
 /** The stored schedule as the contract has it. */
 export function scheduleOf(row: ScheduleRow): CheckSchedule {
+  if (row.push === true && row.interval_minutes !== null) {
+    return { kind: "websub", minutes: row.interval_minutes };
+  }
   if (row.cron !== null) {
     return { kind: "cron", expression: row.cron, timezone: row.cron_tz ?? "UTC" };
   }

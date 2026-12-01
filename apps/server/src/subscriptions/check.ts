@@ -20,6 +20,7 @@ import { FAILING_AFTER, failingNotice, newVideosNotice } from "./notices.ts";
 import { PatternTimeout } from "./patterns.ts";
 import type { CheckJob } from "./queue.ts";
 import { recordAndQueue, type Decision } from "./record.ts";
+import { needsListing } from "./watch/precheck.ts";
 import type { SubscriptionRow } from "./store.ts";
 
 const keyOf = candidateKey;
@@ -160,12 +161,19 @@ async function recordFollowed(deps: WorkerDeps, sub: SubscriptionRow, merged: Ca
   await deps.db.transaction().execute((tx) => recordPlaylistItems(tx, sub.user_id, ref, merged));
 }
 
-/** Runs one check; "stale" when the filters changed while it ran (it then recorded nothing). */
+/**
+ * Runs one check; "stale" when the filters changed while it ran (it then recorded nothing). It ends
+ * at YouTube's feed when that shows nothing new (`needsListing`), with no yt-dlp.
+ */
 async function runCheck(
   deps: WorkerDeps,
   sub: SubscriptionRow,
   signal?: AbortSignal,
 ): Promise<"done" | "stale"> {
+  if (!(await needsListing(deps, sub))) {
+    await releaseLease(deps.db, sub.id, { ok: true, primedUrls: [], warning: sub.warning });
+    return "done";
+  }
   const { merged, warning } = await listAll(deps, sub, signal);
   await recordFollowed(deps, sub, merged);
   const known = await recorded(deps, sub, merged);
@@ -185,7 +193,7 @@ async function runCheck(
     });
   }
   const primedUrls = sub.feeds.filter((f) => (f.primedAt ?? null) === null).map((f) => f.url);
-  await releaseLease(deps.db, sub.id, { ok: true, primedUrls, warning });
+  await releaseLease(deps.db, sub.id, { ok: true, primedUrls, warning, listed: true });
   return "done";
 }
 

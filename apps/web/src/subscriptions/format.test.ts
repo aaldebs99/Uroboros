@@ -50,4 +50,19 @@ describe("scheduleLabel", () => {
       }),
     ).toBe("on cron 0 9 * * 1 (Europe/Berlin) · checked yesterday");
   });
+
+  it("says a push schedule's backup, and whether YouTube confirmed it or push is off", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    const sub = { schedule: { kind: "websub", minutes: 1440 }, lastCheckedAt: at(-300) } as const;
+    expect(scheduleLabel({ ...sub, push: "active" })).toBe(
+      "push from YouTube, backup every day · checked 5 minutes ago",
+    );
+    expect(scheduleLabel({ ...sub, push: "confirming" })).toBe(
+      "push from YouTube (waiting for YouTube to confirm), backup every day · checked 5 minutes ago",
+    );
+    expect(scheduleLabel({ ...sub, push: "confirming" }, { pushOn: false })).toBe(
+      "push off (no public URL), backup every day · checked 5 minutes ago",
+    );
+  });
 });

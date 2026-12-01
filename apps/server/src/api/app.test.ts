@@ -135,6 +135,18 @@ describe("info", () => {
       version: "1.2.3",
       publicBaseUrl: null,
       clips: true,
+      websub: false,
+    });
+  });
+
+  it("offers push from YouTube once there is a public address for its hub to call back on", async () => {
+    const res = await createApp(deps(), {
+      webDist: null,
+      publicBaseUrl: "https://uro.example.com",
+    }).request("/api/info");
+    expect(await res.json()).toMatchObject({
+      publicBaseUrl: "https://uro.example.com",
+      websub: true,
     });
   });
 

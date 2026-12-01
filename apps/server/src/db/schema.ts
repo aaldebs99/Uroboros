@@ -27,6 +27,7 @@ import type { RateLimitEventsTable, SiteCooldownsTable } from "./rateLimitsSchem
 import type { MediaEditsTable } from "./editsSchema.ts";
 import type { SaveLinksTable } from "./saveLinksSchema.ts";
 import type { SavedClipsTable } from "./savedClipsSchema.ts";
+import type { WebsubTopicsTable } from "./websubSchema.ts";
 import type { GroupMembersTable, GroupsTable } from "./groupsSchema.ts";
 import type {
   ClipSharesTable,
@@ -231,6 +232,10 @@ export interface SubscriptionsTable {
   lease_until: Timestamp | null;
   warning: string | null;
   filters_changed_at: Defaulted<Date | string>;
+  /** It checks by WebSub push from YouTube, `interval_minutes` its backup (docs/automation.md#checks). */
+  push: Defaulted<boolean>;
+  /** When its last full listing ran; null when one is wanted (never yet, a push, Check now). */
+  listed_at: Timestamp | null;
   created_at: Created;
   updated_at: Defaulted<Date | string>;
 }
@@ -423,6 +428,7 @@ export interface Database extends StreamsTables {
   media_edits: MediaEditsTable;
   subscriptions: SubscriptionsTable;
   subscription_items: SubscriptionItemsTable;
+  websub_topics: WebsubTopicsTable;
   storage_trash: StorageTrashTable;
   rendition_keyframes: RenditionKeyframesTable;
   playback_sessions: PlaybackSessionsTable;

@@ -38,6 +38,7 @@ export const subscriptionFixture = (over: Partial<Subscription> = {}): Subscript
   lastCheckedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
   nextCheckAt: new Date(Date.now() + 4 * 3_600_000).toISOString(),
   checking: false,
+  push: null,
   error: null,
   failures: 0,
   warning: null,

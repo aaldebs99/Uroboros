@@ -57,12 +57,31 @@ describe("a Manually schedule", () => {
     expect(() => {
       checkSchedule({ kind: "manual" }, 60);
     }).not.toThrow();
-    expect(scheduleColumns({ kind: "manual" })).toEqual(manual);
+    expect(scheduleColumns({ kind: "manual" })).toEqual({ ...manual, push: false });
     expect(scheduleOf(manual)).toEqual({ kind: "manual" });
   });
 
   it("has no first check", () => {
     expect(firstCheckAt(manual, null, at("2026-11-23T10:00:00Z"))).toBeNull();
     expect(firstCheckAt(manual, at("2026-11-23T09:00:00Z"), at("2026-11-23T10:00:00Z"))).toBeNull();
+  });
+});
+
+describe("push from YouTube", () => {
+  it("is stored as its backup interval with push set, read back as push, and held to the minimum", () => {
+    const columns = scheduleColumns({ kind: "websub", minutes: 1440 });
+    expect(columns).toEqual({ interval_minutes: 1440, cron: null, cron_tz: null, push: true });
+    expect(scheduleOf(columns)).toEqual({ kind: "websub", minutes: 1440 });
+    expect(scheduleOf({ ...columns, push: false })).toEqual({ kind: "interval", minutes: 1440 });
+    expect(() => {
+      checkSchedule({ kind: "websub", minutes: 30 }, 60);
+    }).toThrow(/at most every 60 minutes/);
+  });
+
+  it("runs its backup check like an interval", () => {
+    const columns = scheduleColumns({ kind: "websub", minutes: 60 });
+    expect(firstCheckAt(columns, null, at("2026-11-23T10:00:00Z"))).toEqual(
+      at("2026-11-23T10:00:00Z"),
+    );
   });
 });

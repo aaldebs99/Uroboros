@@ -10,8 +10,11 @@ export function intervalLabel(minutes: number): string {
   return say(minutes, "minute");
 }
 
-/** "every 6 hours", "on cron 0 9 * * 1 (Europe/Berlin)", or "manual" (only when asked). */
-function cadence(schedule: CheckSchedule): string {
+/**
+ * "every 6 hours", "on cron 0 9 * * 1 (Europe/Berlin)", "manual" (only when asked), or "push from
+ * YouTube, backup every day" with whether the hub confirmed it, or that push is off on the server.
+ */
+function cadence(schedule: CheckSchedule, push: Subscription["push"] | undefined, pushOn: boolean) {
   switch (schedule.kind) {
     case "interval":
       return intervalLabel(schedule.minutes).toLowerCase();
@@ -19,6 +22,13 @@ function cadence(schedule: CheckSchedule): string {
       return `on cron ${schedule.expression} (${schedule.timezone})`;
     case "manual":
       return "manual";
+    case "websub": {
+      const backup = `backup ${intervalLabel(schedule.minutes).toLowerCase()}`;
+      if (!pushOn) return `push off (no public URL), ${backup}`;
+      return push === "active"
+        ? `push from YouTube, ${backup}`
+        : `push from YouTube (waiting for YouTube to confirm), ${backup}`;
+    }
   }
 }
 
@@ -45,9 +55,15 @@ export function relativeTime(iso: string, now = Date.now()): string {
   return relative.format(0, "minute");
 }
 
-/** "every 6 hours · checked 2 hours ago" (or "not checked yet"). */
-export function scheduleLabel(sub: Pick<Subscription, "schedule" | "lastCheckedAt">): string {
-  const every = cadence(sub.schedule);
+/**
+ * "every 6 hours · checked 2 hours ago" (or "not checked yet"); `pushOn` false when the server has
+ * push off (no public URL), as `GET /api/info` says.
+ */
+export function scheduleLabel(
+  sub: Pick<Subscription, "schedule" | "lastCheckedAt"> & Partial<Pick<Subscription, "push">>,
+  o: { pushOn?: boolean | undefined } = {},
+): string {
+  const every = cadence(sub.schedule, sub.push, o.pushOn ?? true);
   return sub.lastCheckedAt === null
     ? `${every} · not checked yet`
     : `${every} · checked ${relativeTime(sub.lastCheckedAt)}`;

@@ -49,7 +49,7 @@ describe("AccountPage", () => {
     api();
     await renderInRouter(<AccountPage me={local} />);
     const title = await screen.findByRole("heading", { level: 1, name: "Account" });
-    expect(title.closest("section")).toHaveClass("mx-auto", "max-w-3xl");
+    expect(title.closest("section")).toHaveClass("mx-auto", "max-w-[80rem]");
   });
 
   it("leaves API tokens to Settings", async () => {

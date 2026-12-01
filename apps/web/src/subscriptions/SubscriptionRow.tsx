@@ -2,6 +2,7 @@ import type { Subscription } from "@uroboros/contract";
 import { Link } from "@tanstack/react-router";
 import { EllipsisVertical, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
 
+import { useInfo } from "@/api/client";
 import { Avatar } from "@/components/Avatar";
 import { SubscriptionBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -58,6 +59,7 @@ function menuFor(sub: Subscription, actions: RowActions): MenuAction[] {
 /** One subscription: what it follows, how often, its state, and a ⋮ menu. */
 export function SubscriptionRow({ sub, actions }: { sub: Subscription; actions: RowActions }) {
   const title = sub.title ?? sub.url;
+  const pushOn = useInfo().data?.websub;
   return (
     <li className="flex items-center gap-3 rounded-[0.75rem] p-3 hover:bg-raised">
       <Avatar name={title} className="size-12 shrink-0 text-base" />
@@ -75,7 +77,7 @@ export function SubscriptionRow({ sub, actions }: { sub: Subscription; actions: 
         <p className="truncate text-xs text-muted-foreground">
           {sourceLabel(sub)} · {sub.profileName}
         </p>
-        <p className="truncate text-xs text-muted-foreground">{scheduleLabel(sub)}</p>
+        <p className="truncate text-xs text-muted-foreground">{scheduleLabel(sub, { pushOn })}</p>
       </div>
       <ResponsiveMenu
         title={title}

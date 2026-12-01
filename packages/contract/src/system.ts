@@ -32,6 +32,12 @@ export const Info = z
      * off.
      */
     clips: z.boolean().default(false),
+    /**
+     * Whether subscriptions to YouTube channels can check by WebSub push: `UROBOROS_PUBLIC_BASE_URL`
+     * is set, for Google's hub to call back on (docs/automation.md#checks). An older
+     * server answers without it: off.
+     */
+    websub: z.boolean().default(false),
   })
   .openapi("Info");
 export type Info = z.infer<typeof Info>;

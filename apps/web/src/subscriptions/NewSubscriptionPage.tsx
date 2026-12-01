@@ -4,18 +4,21 @@ import { useNavigate } from "@tanstack/react-router";
 import { LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { errorText } from "@/api/client";
+import { errorText, useInfo } from "@/api/client";
 import { useRequest } from "@/api/downloads";
 import { createSubscription, subscriptionKeys } from "@/api/subscriptions";
 import { BackLink } from "@/components/ui/back-link";
 import { PageHeader } from "@/components/ui/page-header";
 import { notify } from "@/components/ui/sonner";
+import { settingsColumn } from "@/components/ui/settings-column";
 import { DOWNLOAD_ERROR_TEXT } from "@/downloads/errorText";
 import { LoginHint } from "@/downloads/LoginHint";
 import { YtDlpDetails } from "@/downloads/YtDlpDetails";
+import { cn } from "@/lib/utils";
 
 import { fromRequest, toCreateBody } from "./formValues";
 import { SubscriptionForm } from "./SubscriptionForm";
+import { isYouTubeUrl, pushOffered } from "./pushOffer";
 
 /** Why a link can't be subscribed to: its check failed (with yt-dlp's words), or it is one video. */
 function NotSubscribable({ request }: { request: DownloadRequest }) {
@@ -30,10 +33,10 @@ function NotSubscribable({ request }: { request: DownloadRequest }) {
   );
 }
 
-/** The page's frame in every state: the way back to Subscriptions above it. */
+/** The page's frame in every state: the way back to Subscriptions above it, in the settings column. */
 export function NewSubscriptionFrame({ children }: { children: ReactNode }) {
   return (
-    <section className="grid w-full gap-6">
+    <section className={cn(settingsColumn, "gap-6")}>
       <BackLink to="/subscriptions">Subscriptions</BackLink>
       {children}
     </section>
@@ -46,6 +49,7 @@ export function NewSubscriptionFrame({ children }: { children: ReactNode }) {
  */
 export function NewSubscriptionPage({ requestId }: { requestId: string }) {
   const req = useRequest(requestId);
+  const websub = useInfo().data?.websub === true;
   const client = useQueryClient();
   const navigate = useNavigate();
   const data = req.data;
@@ -75,6 +79,7 @@ export function NewSubscriptionPage({ requestId }: { requestId: string }) {
     );
   }
   const title = data.title ?? data.url;
+  const push = pushOffered(isYouTubeUrl(data.url), kind, websub);
   return (
     <NewSubscriptionFrame>
       <PageHeader
@@ -83,10 +88,13 @@ export function NewSubscriptionPage({ requestId }: { requestId: string }) {
         description="New videos download by themselves; these settings can change later."
       />
       <SubscriptionForm
-        initial={fromRequest(data)}
+        // Push is the default where it's on offer, which the server's info may say after a moment.
+        key={String(push)}
+        initial={fromRequest(data, { push })}
         kind={kind}
         tabs={data.groups.filter((g) => g.url !== null).map((g) => g.name)}
         isNew
+        pushOffered={push}
         submitLabel="Subscribe"
         onSubmit={async (values) => {
           try {

@@ -450,6 +450,26 @@
             "properties": {
               "kind": {
                 "enum": [
+                  "websub"
+                ],
+                "type": "string"
+              },
+              "minutes": {
+                "maximum": 10080,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "minutes"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
                   "manual"
                 ],
                 "type": "string"
@@ -1608,6 +1628,10 @@
           },
           "version": {
             "type": "string"
+          },
+          "websub": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
@@ -5201,6 +5225,9 @@
           "profileName": {
             "type": "string"
           },
+          "push": {
+            "$ref": "#/components/schemas/SubscriptionPush"
+          },
           "retention": {
             "$ref": "#/components/schemas/Retention"
           },
@@ -5254,6 +5281,7 @@
           "error",
           "failures",
           "warning",
+          "push",
           "counts",
           "createdAt"
         ],
@@ -5443,6 +5471,15 @@
           }
         },
         "type": "object"
+      },
+      "SubscriptionPush": {
+        "enum": [
+          "active",
+          "confirming",
+          null
+        ],
+        "nullable": true,
+        "type": "string"
       },
       "SubtitleTrack": {
         "properties": {

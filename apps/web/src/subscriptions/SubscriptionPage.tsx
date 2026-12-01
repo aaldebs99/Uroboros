@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Pause, Play, RefreshCw } from "lucide-react";
 
-import { errorText } from "@/api/client";
+import { errorText, useInfo } from "@/api/client";
 import { subscriptionKeys, updateSubscription, useSubscription } from "@/api/subscriptions";
 import { SubscriptionBadge } from "@/components/StatusBadge";
 import { BackLink } from "@/components/ui/back-link";
@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { notify } from "@/components/ui/sonner";
+import { settingsColumn } from "@/components/ui/settings-column";
+import { cn } from "@/lib/utils";
 
 import { ActivityList } from "./ActivityList";
 import { scheduleLabel, sourceLabel } from "./format";
@@ -18,9 +20,11 @@ import { fromSubscription, toPatch } from "./formValues";
 import { LatestButton } from "./LatestDialog";
 import { SubscriptionForm } from "./SubscriptionForm";
 import { useSubscriptionActions } from "./SubscriptionsPage";
+import { isYouTubeSource, pushOffered } from "./pushOffer";
 
 function Header({ sub }: { sub: Subscription }) {
   const actions = useSubscriptionActions();
+  const pushOn = useInfo().data?.websub;
   return (
     <>
       <PageHeader
@@ -28,7 +32,7 @@ function Header({ sub }: { sub: Subscription }) {
         title={sub.title ?? sub.url}
         description={
           <span className="flex flex-wrap items-center gap-2">
-            {sourceLabel(sub)} · {scheduleLabel(sub)}
+            {sourceLabel(sub)} · {scheduleLabel(sub, { pushOn })}
             <SubscriptionBadge sub={sub} />
           </span>
         }
@@ -75,6 +79,7 @@ function Header({ sub }: { sub: Subscription }) {
 /** The settings form; saving sends only what changed. */
 function Settings({ sub }: { sub: Subscription }) {
   const client = useQueryClient();
+  const websub = useInfo().data?.websub === true;
   const initial = fromSubscription(sub);
   return (
     <SubscriptionForm
@@ -83,6 +88,7 @@ function Settings({ sub }: { sub: Subscription }) {
       kind={sub.kind}
       tabs={sub.tabs.map((t) => t.name)}
       isNew={false}
+      pushOffered={pushOffered(isYouTubeSource(sub), sub.kind, websub)}
       submitLabel="Save changes"
       onSubmit={async (values) => {
         const patch = toPatch(values, initial);
@@ -102,13 +108,13 @@ function Settings({ sub }: { sub: Subscription }) {
   );
 }
 
-/** One subscription: its state, settings and what its checks found. */
+/** One subscription: its state, settings and what its checks found, in the settings column. */
 export function SubscriptionPage({ subscriptionId }: { subscriptionId: string }) {
   const query = useSubscription(subscriptionId);
   const sub = query.data;
   if (query.isError) {
     return (
-      <section className="grid w-full gap-6">
+      <section className={cn(settingsColumn, "gap-6")}>
         <BackLink to="/subscriptions">Subscriptions</BackLink>
         <p className="text-destructive">{errorText(query.error)}</p>
       </section>
@@ -116,7 +122,7 @@ export function SubscriptionPage({ subscriptionId }: { subscriptionId: string })
   }
   if (sub === undefined) return null;
   return (
-    <section className="grid w-full gap-6">
+    <section className={cn(settingsColumn, "gap-6")}>
       <BackLink to="/subscriptions">Subscriptions</BackLink>
       <Header sub={sub} />
       {sub.error === null ? null : (

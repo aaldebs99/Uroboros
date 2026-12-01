@@ -1,5 +1,6 @@
 import type { ProbeResult } from "@uroboros/ytdlp";
 import { sql } from "kysely";
+import { readCapped } from "../shared/readCapped.ts";
 import { contentTypeOf } from "../storage/contentType.ts";
 import { imageExt } from "../uploads/images.ts";
 import type { WorkerDeps } from "../worker/deps.ts";
@@ -68,18 +69,6 @@ export function liveThumbnailUrl(site: string, info: VideoInfo, live: boolean): 
 
 /** `fetch`, or a stand-in for it in tests. */
 export type FetchImage = (url: string, init: RequestInit) => Promise<Response>;
-
-/** The body, unless it runs past `max` bytes (then it stops reading). */
-async function readCapped(body: ReadableStream<Uint8Array>, max: number): Promise<Buffer | null> {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of body) {
-    size += chunk.byteLength;
-    if (size > max) return null;
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
-}
 
 /**
  * The image at `url`, if it is on one of IMAGE_HOSTS over https, answers 200 without a redirect

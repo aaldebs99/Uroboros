@@ -1,4 +1,5 @@
 import type { DownloadContext } from "../downloads/dispatch.ts";
+import type { FetchFeed } from "../subscriptions/watch/feed.ts";
 import type { PushService } from "../push/service.ts";
 import type { SponsorBlockClient } from "../sponsorblock/client.ts";
 import type { OpenedLogin } from "../siteLogins/forJobs.ts";
@@ -55,6 +56,8 @@ export interface WorkerDeps extends DownloadContext {
   previewMethod: "download" | "transcode";
   /** SponsorBlock's API, asked for YouTube videos' segments (docs/automation.md#sponsorblock). */
   sponsorBlock: SponsorBlockClient;
+  /** How YouTube's feed is fetched (docs/automation.md#checks): `fetch` unless a test stands in. */
+  fetchFeed?: FetchFeed;
   /**
    * Streams (docs/streams.md): the pulls this process runs at once (0: it takes none), and the
    * bytes a live stream's replay window keeps.

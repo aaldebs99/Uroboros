@@ -16,6 +16,11 @@ export interface DownloadContext {
   queues: DownloadQueues;
   limits: DownloadLimits;
   logger: Logger;
+  /**
+   * `UROBOROS_PUBLIC_BASE_URL`, the origin Google's WebSub hub calls back on: subscriptions check by
+   * push only with one (docs/automation.md#checks).
+   */
+  publicBaseUrl?: string | null;
 }
 
 const ACTIVE = ["queued", "running"] as const;

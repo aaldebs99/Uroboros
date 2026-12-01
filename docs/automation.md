@@ -50,6 +50,14 @@ one of:
   `cron-parser` and refused when any two of its next 200 runs are closer than the
   minimum interval, so `0,1 9 * * *` is as refused as `*/5 * * * *`. It first runs at its next
   time.
+- **Push from YouTube** (`push`, with the backup in `interval_minutes`): a YouTube channel's, on a
+  server with `UROBOROS_PUBLIC_BASE_URL` set. Google's WebSub hub tells Uroboros of each new video
+  within seconds, which queues a check (below); since the hub doesn't promise every notification
+  arrives, a backup check also runs every N minutes the person picks (a day by default), scheduled
+  like an interval. Refused (400) for a playlist, another site, or without a public URL; a
+  subscription left on it after the public URL goes runs only its backup. The web app offers it
+  first, and by default, where it can work, and explains the choices behind a `!` by "Check for
+  new videos".
 - **Manually** (neither column set): never on its own. `next_check_at` stays null (a CHECK holds
   it there), so the leader never queues it; **Check now** and **Download latest…** work as for any
   enabled subscription. A new one still checks once at once, to take stock of what is there
@@ -64,7 +72,8 @@ start per two seconds. A check (`src/subscriptions/check.ts`):
 1. Takes the subscription's 15-minute lease (an `UPDATE ... RETURNING` that only succeeds while no
    other check holds it, the subscription is enabled and its owner active), renewed between feeds
    and probes. A second check at the same time returns at once.
-2. Lists each followed feed flat, capped at `UROBOROS_MAX_PLAYLIST_ENTRIES` from the top (a channel
+2. Reads YouTube's feed first, and ends there, with no yt-dlp, when it shows nothing new (below).
+   Otherwise it lists each followed feed flat, capped at `UROBOROS_MAX_PLAYLIST_ENTRIES` from the top (a channel
    tab lists newest first, so the cap keeps the newest). A playlist that reaches the cap sets the
    subscription's warning: only its first N entries are followed. A playlist subscription also
    records the playlist as one of its owner's YouTube playlists, with the listed positions
@@ -81,6 +90,45 @@ start per two seconds. A check (`src/subscriptions/check.ts`):
 6. Records how it went, frees the lease, and resets or counts the failures in a row. Priming sets
    `primedAt` in SQL on the row's own feeds, so a tab added or removed while the check ran stays as
    edited. A check cut by shutdown records nothing and frees its lease; the schedule runs it again.
+
+### YouTube's feed first
+
+YouTube publishes a public Atom feed of a channel tab's and an uploads playlist's 15 newest videos:
+a plain request, with no key or login, which Google caches for 15 minutes
+(`src/subscriptions/watch/`). A check of a YouTube subscription reads it first, a feed per followed
+tab (the uploads playlist YouTube keeps for it: the channel id after its `UC` behind `UULF` for
+Videos without Shorts, `UUSH` for Shorts, `UULV` for Live), and ends there, recording the check and
+listing nothing, when no video in it is both unseen and out since an hour before the last full
+listing (`listed_at`). That hour covers the feed and the listing seeing an upload at different
+moments; a video the listing never shows (members only, say) stops counting once a listing ran an
+hour after it came out. The check lists in full with yt-dlp instead:
+
+- for another site's subscription, and a playlist (its feed is its first 15 in its own order,
+  where a video added at the end never shows) or a tab with no uploads playlist (Podcasts);
+- on a feed's first check (priming and the backfill need the whole listing);
+- after a push or **Check now**, which clear `listed_at` (the feed may not show the video yet);
+- while a video it holds back is due (a wait over, an upcoming or live one, one to check again),
+  since only a listing reconsiders those;
+- when the feed fails. The request goes to `www.youtube.com` over https only, follows no
+  redirect, gives up after 10 s and reads at most 1 MiB; a missing feed (404: no Shorts) is empty, and any other answer that isn't an Atom
+  feed (a 403, a consent or bot-challenge page, a body over 1 MiB) counts as failing, so a check
+  never goes quiet on an answer it can't read.
+
+**Push.** One hub subscription per channel serves every subscription checking it by push
+(`websub_topics`, `src/websub/`). The hub must reach the public URL from the internet (https
+recommended), so an install reachable only on its own network can't push; one behind a tunnel or a
+forwarded port can. Every minute the leader makes the hub subscriptions match: it subscribes a
+channel newly wanted, with a random callback token (`/api/public/websub/<token>`, outside sign-in,
+kept out of the logs) and a random secret; renews a lease ending within a day (it asks for 10
+days) or one the hub hasn't confirmed an hour after asking; subscribes again when the public URL
+changed; and unsubscribes a channel no longer wanted (forgotten once the hub confirms, or a day
+on). Without a public URL the rows go. The hub verifies each subscription with a GET echoing its
+challenge, answered only for the topic and mode asked. A notification is taken only when its
+`X-Hub-Signature` is the body's HMAC under the channel's secret (others are answered 204 and
+ignored, as WebSub asks); for each subscription checking that channel by push that the video is
+new to (an edited title of an old one isn't), it clears `listed_at` and queues a check. The API's
+`push` says `confirming` until the hub has verified the subscription and `active` while it
+stands; `GET /api/info` says whether the server can push (`websub`).
 
 ### Filters, in order
 

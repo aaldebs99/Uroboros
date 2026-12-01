@@ -60,8 +60,12 @@ const request = (kind: "channel" | "playlist") => ({
   createdAt: "2026-11-23T08:00:00.000Z",
 });
 
-function newApi(kind: "channel" | "playlist") {
+const info = (websub: boolean) => () =>
+  Response.json({ name: "uroboros", version: "0.0.0", publicBaseUrl: null, websub });
+
+function newApi(kind: "channel" | "playlist", o: { websub?: boolean } = {}) {
   return fakeApi({
+    "GET /api/info": info(o.websub ?? false),
     [`GET /api/downloads/requests/${REQ}`]: () => Response.json(request(kind)),
     "GET /api/format-profiles": () => Response.json(profiles),
     "POST /api/subscriptions": () => Response.json(subscriptionFixture(), { status: 201 }),
@@ -238,5 +242,90 @@ describe("SubscriptionForm", () => {
         },
       });
     });
+  });
+  it("offers a YouTube channel push from YouTube where the server has a public URL, backed up daily", async () => {
+    const calls = newApi("channel", { websub: true });
+    await renderInRouter(<NewSubscriptionPage requestId={REQ} />);
+    expect(await screen.findByRole("radio", { name: "Push from YouTube" })).toBeChecked();
+    expect(screen.getByLabelText("Backup check every")).toHaveValue(1);
+    expect(screen.getByLabelText("Unit")).toHaveValue("days");
+    await userEvent.click(screen.getByRole("button", { name: "Subscribe" }));
+    await waitFor(() => {
+      expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+        schedule: { kind: "websub", minutes: 1440 },
+      });
+    });
+  });
+
+  it("explains each way to check behind the ! by its heading", async () => {
+    newApi("channel", { websub: true });
+    await renderInRouter(<NewSubscriptionPage requestId={REQ} />);
+    await userEvent.click(await screen.findByRole("button", { name: "How checks work" }));
+    expect(
+      await screen.findByText(/Google doesn't promise every notification arrives/),
+    ).toBeVisible();
+    expect(screen.getByText(/looks at YouTube's public feed/)).toBeVisible();
+  });
+
+  it("offers no push for a playlist, and checks it every 6 hours", async () => {
+    const calls = newApi("playlist", { websub: true });
+    await renderInRouter(<NewSubscriptionPage requestId={REQ} />);
+    expect(await screen.findByRole("radio", { name: "Every" })).toBeChecked();
+    expect(screen.queryByRole("radio", { name: "Push from YouTube" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Subscribe" }));
+    await waitFor(() => {
+      expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+        schedule: { kind: "interval", minutes: 360 },
+      });
+    });
+  });
+
+  it("offers a YouTube channel no push where the server has no public URL", async () => {
+    const calls = newApi("channel", { websub: false });
+    await renderInRouter(<NewSubscriptionPage requestId={REQ} />);
+    expect(await screen.findByRole("radio", { name: "Every" })).toBeChecked();
+    expect(screen.queryByRole("radio", { name: "Push from YouTube" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Subscribe" }));
+    await waitFor(() => {
+      expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+        schedule: { kind: "interval", minutes: 360 },
+      });
+    });
+  });
+
+  it("switches a subscription to push, its backup the interval it had", async () => {
+    const calls = fakeApi({
+      "GET /api/info": info(true),
+      [`GET /api/subscriptions/${SUB_ID}`]: () => Response.json(subscriptionFixture()),
+      [`GET /api/subscriptions/${SUB_ID}/items`]: () =>
+        Response.json({ items: [], nextCursor: null }),
+      "GET /api/format-profiles": () => Response.json(profiles),
+      [`PATCH /api/subscriptions/${SUB_ID}`]: () => Response.json(subscriptionFixture()),
+    });
+    await renderInRouter(<SubscriptionPage subscriptionId={SUB_ID} />);
+    await userEvent.click(await screen.findByRole("radio", { name: "Push from YouTube" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => {
+      expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({
+        schedule: { kind: "websub", minutes: 360 },
+      });
+    });
+  });
+
+  it("says push is off where the server has no public URL", async () => {
+    const pushed = subscriptionFixture({ schedule: { kind: "websub", minutes: 1440 }, push: null });
+    fakeApi({
+      "GET /api/info": info(false),
+      [`GET /api/subscriptions/${SUB_ID}`]: () => Response.json(pushed),
+      [`GET /api/subscriptions/${SUB_ID}/items`]: () =>
+        Response.json({ items: [], nextCursor: null }),
+      "GET /api/format-profiles": () => Response.json(profiles),
+    });
+    await renderInRouter(<SubscriptionPage subscriptionId={SUB_ID} />);
+    expect(await screen.findByRole("radio", { name: "Push from YouTube" })).toBeChecked();
+    expect(screen.getByText(/Push is off on this server/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/push off \(no public URL\), backup every day/),
+    ).toBeInTheDocument();
   });
 });

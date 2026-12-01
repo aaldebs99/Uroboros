@@ -234,6 +234,7 @@ export function SubscriptionForm({
   kind,
   tabs,
   isNew,
+  pushOffered,
   submitLabel,
   onSubmit,
 }: {
@@ -241,6 +242,8 @@ export function SubscriptionForm({
   kind: "channel" | "playlist";
   tabs: string[];
   isNew: boolean;
+  /** Push from YouTube is a way to check it may pick (`pushOffered`). */
+  pushOffered: boolean;
   submitLabel: string;
   onSubmit: (values: FormValues) => Promise<void>;
 }) {
@@ -273,7 +276,7 @@ export function SubscriptionForm({
             }}
           />
         </SettingsRow>
-        <When {...props} isNew={isNew} />
+        <When {...props} isNew={isNew} pushOffered={pushOffered} />
         <Filters {...props} />
         {isNew ? <Backfill {...props} /> : null}
         <Retention {...props} />

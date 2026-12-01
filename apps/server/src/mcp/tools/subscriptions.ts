@@ -61,7 +61,7 @@ export const subscriptionTools: Tool[] = [
     name: "create_subscription",
     title: "Subscribe",
     description:
-      "Follows a channel or playlist from a preview in state choosing: feeds names its groups to follow, profileId the format (list_profiles), schedule how often to check (an interval in minutes, a cron in a timezone, or manual: only when check_subscription asks). New videos download as they appear unless autoDownload is false, which leaves them new in the activity for the person to pick; a scheduled subscription's first check runs at once.",
+      "Follows a channel or playlist from a preview in state choosing: feeds names its groups to follow, profileId the format (list_profiles), schedule how to check (an interval in minutes, a cron in a timezone, websub: push from YouTube for a channel when the server has a public URL, with a backup interval in minutes, or manual: only when check_subscription asks). New videos download as they appear unless autoDownload is false, which leaves them new in the activity for the person to pick; a scheduled subscription's first check runs at once.",
     input: NewSubscriptionBody,
     output: Subscription,
     write: true,

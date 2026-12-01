@@ -69,12 +69,15 @@ const Interval = z.number().int().min(1).max(MAX_CHECK_INTERVAL_MINUTES);
 /**
  * When a subscription is checked: every `minutes` (between the deployment's minimum and a week),
  * on a standard 5-field cron (minute hour day month weekday) in an IANA timezone, whose runs are
- * never closer together than the minimum (the server checks both), or `manual`: only when the
- * person checks it.
+ * never closer together than the minimum (the server checks both), `manual`: only when the person
+ * checks it, or `websub`: when YouTube pushes a new video through Google's WebSub hub (a YouTube
+ * channel's, with `UROBOROS_PUBLIC_BASE_URL` set), with a backup check every `minutes`, since the
+ * hub doesn't promise every push arrives (docs/automation.md#checks).
  */
 export const CheckSchedule = z
   .discriminatedUnion("kind", [
     z.object({ kind: z.literal("interval"), minutes: Interval }),
+    z.object({ kind: z.literal("websub"), minutes: Interval }),
     z.object({ kind: z.literal("manual") }),
     z.object({
       kind: z.literal("cron"),
@@ -86,6 +89,13 @@ export const CheckSchedule = z
 export type CheckSchedule = z.infer<typeof CheckSchedule>;
 const Delay = z.number().int().min(0).max(168);
 const FeedNames = z.array(z.string().min(1).max(64)).min(1).max(10);
+
+/**
+ * A `websub` schedule's push: `active` while the hub's subscription stands, `confirming` until the
+ * hub has verified one (the backup checks meanwhile).
+ */
+export const SubscriptionPush = z.enum(["active", "confirming"]).openapi("SubscriptionPush");
+export type SubscriptionPush = z.infer<typeof SubscriptionPush>;
 
 export const NewSubscriptionBody = z
   .object({
@@ -177,6 +187,8 @@ export const Subscription = z
     failures: z.number().int(),
     /** Why the last check was incomplete (a playlist past the entry cap). */
     warning: z.string().nullable(),
+    /** A `websub` schedule's push; null for any other schedule. */
+    push: SubscriptionPush.nullable(),
     counts: z.object({
       queued: z.number().int(),
       /** Videos a check left for the person to pick (auto-download off). */

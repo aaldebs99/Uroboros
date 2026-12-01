@@ -65,9 +65,11 @@ on a watch page). Pages use all of it:
   below.
 - A block that reads badly stretched (a form's fields, a long paragraph) caps its own width
   (`max-w-3xl`, about 768px) and stays at the left margin.
-- A settings page (Settings' views, a group's page under Settings › Groups, and Account) caps its
-  whole column at `max-w-3xl` and centers it in the main area: `settingsColumn` in
-  `components/ui/settings-column.ts`.
+- A settings page (Settings' views, a group's page under Settings › Groups, Account, and a
+  subscription's page, new or existing) caps its whole column at `max-w-[80rem]` (1280px; the
+  `max-w-3xl` it had read cramped) and centers it in the main area: `settingsColumn` in
+  `components/ui/settings-column.ts`. A small form inside one may cap itself narrower (the password
+  form's `max-w-sm`).
 - Sign-in, which has no shell, is the one centred page. Dialogs are centred overlays.
 - Not yet followed: Admin › Users and Admin › Groups still centre a `max-w-5xl` column. Bring each one to this rule when you next change it.
 

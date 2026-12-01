@@ -58,8 +58,8 @@ skill, this skill wins. The existing files are listed in each reference.
     grids, lists, tables and the watch page grow with the window. Never center a page in an
     `mx-auto max-w-*` column that leaves empty bands either side. A block that reads badly
     stretched (a form, a paragraph) caps its own width and stays at the left margin. The one
-    exception is a settings page (Settings' views, a group's page, Account): its column caps at
-    `max-w-3xl` and is centered (`settingsColumn`). Details in
+    exception is a settings page (Settings' views, a group's page, Account, a subscription's): its
+    column caps at `max-w-[80rem]` and is centered (`settingsColumn`). Details in
     [shell-and-navigation](references/shell-and-navigation.md#page-width).
 11. **Sizes are rem, never pixels.** One knob sizes the whole UI: the root font size, 100% of the
     reader's browser size on desktop and 110% on phones, times `--ui-scale` (the account menu's
