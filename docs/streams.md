@@ -598,13 +598,14 @@ saved stream is its init and parts joined with `ffmpeg -c copy`, filed as a medi
 
 ## Not yet
 
-- saving a stream into the library; - Admin › Stats counting streams' storage; - an on-demand pull
-  pausing when it is far ahead of its viewer: it runs at the network's speed, so a video on demand
-  is stored whole while it is watched (about 1.1 GB an hour of 1080p H.264, 4.9 GB of 4K AV1 at 30
-  fps, 11 GB of 4K VP9 at 60 fps), and deleted once nobody watches; - blocking playlist reloads for
-  a video on demand (a live stream's low-latency playlist has them), so the player hears of a new
-  part the moment it is stored rather than at its next reload: a seek past the player's copy reloads
-  the player today;
+- saving a stream into the library;
+- Admin › Stats counting streams' storage;
+- an on-demand pull pausing when it is far ahead of its viewer: it runs at the network's speed, so a
+  video on demand is stored whole while it is watched (about 1.1 GB an hour of 1080p H.264, 4.9 GB
+  of 4K AV1 at 30 fps, 11 GB of 4K VP9 at 60 fps), and deleted once nobody watches;
+- blocking playlist reloads for a video on demand (a live stream's low-latency playlist has them),
+  so the player hears of a new part the moment it is stored rather than at its next reload: a seek
+  past the player's copy reloads the player today;
 - low latency on Safari and iPhones (Apple's own player), and finding why Chrome sometimes pauses
   just before a low-latency piece arrives;
 - a stream's probe on a queue of its own: it shares the `probe` queue with downloads' probes,

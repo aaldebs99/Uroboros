@@ -65,12 +65,12 @@ export interface PreviewJob {
   mediaId: string;
 }
 
-/** Probe one person's stream link (the probe queue's `stream` jobs; docs/streams.md). */
 /** A pasted link checked before it is watched (docs/streams.md#checking-a-link). */
 export interface StreamCheckJob {
   checkId: string;
 }
 
+/** Probe one person's stream link (the probe queue's `stream` jobs; docs/streams.md). */
 export interface StreamProbeJob {
   viewId: string;
   /** The video codecs the person's browser decodes smoothly (none said: H.264 alone). */
