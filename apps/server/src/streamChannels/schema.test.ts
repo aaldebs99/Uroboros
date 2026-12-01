@@ -3,7 +3,7 @@ import { TestDb } from "../../test/testDb.ts";
 import { insertUser } from "../../test/users.ts";
 import { JobQueue } from "../jobs/queues.ts";
 
-/** Stream checks and channels (migrations/20261130193406_stream_channels.sql, docs/streams.md). */
+/** Stream checks and channels (migrations/20261201050511_streams.sql, docs/streams.md). */
 
 let t: TestDb;
 beforeAll(async () => {

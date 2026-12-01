@@ -4,7 +4,7 @@ import { TestDb } from "../../test/testDb.ts";
 import { insertUser } from "../../test/users.ts";
 import { JobQueue } from "../jobs/queues.ts";
 
-/** The streams tables (migrations/20261125214353_streams.sql, docs/streams.md). */
+/** The streams tables (migrations/20261201050511_streams.sql, docs/streams.md). */
 
 let t: TestDb;
 beforeAll(async () => {
