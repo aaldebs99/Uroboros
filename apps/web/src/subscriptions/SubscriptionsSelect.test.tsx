@@ -128,6 +128,27 @@ describe("selecting subscriptions", () => {
     expect(await screen.findByText("Unsubscribed from 2 subscriptions.")).toBeInTheDocument();
   });
 
+  it("keeps the way out of select mode when the list drops to one", async () => {
+    desktop();
+    let listed = subs;
+    api({
+      "GET /api/subscriptions": () => Response.json(listed),
+      "POST /api/subscriptions/bulk/edit": () => {
+        // Meanwhile another device unsubscribed from all but one.
+        listed = [subs[0] as (typeof subs)[number]];
+        return Response.json(listed);
+      },
+    });
+    await renderInRouter(<SubscriptionsPage />);
+    await pick("Alpha");
+    await userEvent.click(within(bar()).getByRole("button", { name: "Pause" }));
+    await waitFor(() => {
+      expect(screen.queryByText("Gamma")).not.toBeInTheDocument();
+    });
+    await userEvent.click(within(bar()).getByRole("button", { name: "Leave select mode" }));
+    expect(screen.getByRole("button", { name: "Actions for Alpha" })).toBeInTheDocument();
+  });
+
   it("keeps Edit on a phone, the others under More actions", async () => {
     api();
     await renderInRouter(<SubscriptionsPage />);

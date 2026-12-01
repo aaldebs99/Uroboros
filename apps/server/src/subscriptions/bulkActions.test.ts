@@ -108,9 +108,11 @@ describe("POST /api/subscriptions/bulk/check", () => {
       .execute();
     expect(listedAt.map((r) => r.listed_at)).toEqual([null, null]);
     // Asked again while those wait: the same checks, none added.
+    const before = (await checks()).sort();
     expect((await post(h.app(alice), "/api/subscriptions/bulk/check", { ids: [a] })).status).toBe(
       202,
     );
+    expect((await checks()).sort()).toEqual(before);
   });
 
   it("checks none when one is paused, naming it", async () => {

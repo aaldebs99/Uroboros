@@ -168,17 +168,27 @@ describe("BulkEditPage", () => {
     expect(screen.getByRole("button", { name: "Save 2 subscriptions" })).toBeDisabled();
   });
 
-  it("says when some are gone, and has the way back in every state", async () => {
+  it("says when some are gone, and leaves them out", async () => {
     api({ "GET /api/subscriptions": () => Response.json([alpha]) });
     await page([A, B]);
     expect(await screen.findByText(/1 of them is gone/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Edit 1 subscription" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Subscriptions" })).toHaveAttribute(
+      "href",
+      "/subscriptions",
+    );
+  });
+
+  it("has the way back when the list can't be had", async () => {
     api({
       "GET /api/subscriptions": () =>
         Response.json({ code: "internal", message: "boom" }, { status: 500 }),
     });
     await page([A]);
-    const back = within(document.body).getAllByRole("link", { name: /Subscriptions/ });
-    expect(back.length).toBeGreaterThan(0);
+    expect(await screen.findByText("The server failed. Try again later.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Subscriptions" })).toHaveAttribute(
+      "href",
+      "/subscriptions",
+    );
   });
 });

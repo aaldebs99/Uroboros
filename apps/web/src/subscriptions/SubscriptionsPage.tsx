@@ -103,7 +103,8 @@ export function SubscriptionsPage() {
         </EmptyState>
       ) : (
         <div className="grid min-w-0 gap-2">
-          {list.length > 1 ? (
+          {/* Kept while selecting, so a list that drops to one still has the way out. */}
+          {list.length > 1 || selection.active ? (
             <SelectionBar
               selection={selection}
               noun={["subscription", "subscriptions"]}
