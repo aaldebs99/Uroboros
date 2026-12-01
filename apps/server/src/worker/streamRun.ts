@@ -190,8 +190,14 @@ function cuttingFor(ctx: RunContext, start: RunStart, box: Init): Cutting {
   };
 }
 
+/** For the watchdog: when the run stores what came, and when it waits on its source again. */
+interface Reading {
+  storing: () => void;
+  waiting: () => void;
+}
+
 /** Cuts the run's fMP4 into parts and stores each; a resume skips what was stored already. */
-function consumer(ctx: RunContext, start: RunStart, stopped: () => boolean, onBytes: () => void) {
+function consumer(ctx: RunContext, start: RunStart, stopped: () => boolean, reading: Reading) {
   const clock = runClock(ctx, start);
   let stored = 0;
   const consume = async (fmp4: AsyncIterable<Buffer>) => {
@@ -217,15 +223,20 @@ function consumer(ctx: RunContext, start: RunStart, stopped: () => boolean, onBy
       for (const g of c.timeline === null ? [f] : c.timeline.fix(f)) await keepOne(c, g);
     };
     for await (const chunk of fmp4) {
-      onBytes();
+      reading.storing();
       clock.bytes();
       for (const box of reader.push(chunk)) {
         if (box.kind === "init") cut = cuttingFor(ctx, start, box);
         else if (cut !== null) await keep(cut, box);
       }
+      reading.waiting();
     }
     const last = stopped() || cut === null ? null : cut.segmenter.end();
-    if (last !== null && cut !== null) await store(cut, last);
+    if (last !== null && cut !== null) {
+      reading.storing();
+      await store(cut, last);
+      reading.waiting();
+    }
   };
   return { consume, stored: () => stored };
 }
@@ -260,20 +271,22 @@ export async function runPull(ctx: RunContext, start: RunStart): Promise<RunResu
   };
   ctx.jobSignal.addEventListener("abort", onLost, { once: true });
   ctx.shutdown.addEventListener("abort", onShutdown, { once: true });
-  let lastBytes = Date.now();
+  // Since when the run has waited on its source; null while it stores what came, which is no
+  // silence of the source's, however long it takes.
+  let waitingSince: number | null = Date.now();
   const look = () => {
-    void check(ctx, start, lastBytes, stop);
+    void check(ctx, start, waitingSince, stop);
   };
   const watch = setInterval(look, ctx.timings.checkMs);
   const deaf = ctx.hear?.(ctx.stream.id, look);
-  const run = consumer(
-    ctx,
-    start,
-    () => controller.signal.aborted,
-    () => {
-      lastBytes = Date.now();
+  const run = consumer(ctx, start, () => controller.signal.aborted, {
+    storing: () => {
+      waitingSince = null;
     },
-  );
+    waiting: () => {
+      waitingSince = Date.now();
+    },
+  });
   const reason = () => (controller.signal.reason as Stop).end;
   // An ad-free pull's runs load their relay's answer, never the probe's.
   const replay = ctx.stream.adRelayProxies === null ? replayFor(ctx, start) : null;
@@ -311,17 +324,18 @@ export async function runPull(ctx: RunContext, start: RunStart): Promise<RunResu
 }
 
 /**
- * The run's periodic look: is it still watched, still sending, not jumped? A video on demand's
- * switch is a jump too, whose quality moves even where its spot doesn't (docs/streams.md
- * "Switching quality").
+ * The run's periodic look: is it still watched, still sending (silent no longer than the watchdog's
+ * while, `waitingSince` null while it stores what came), not jumped? A video on demand's switch is
+ * a jump too, whose quality moves even where its spot doesn't (docs/streams.md "Switching
+ * quality").
  */
 async function check(
   ctx: RunContext,
   start: RunStart,
-  lastBytes: number,
+  waitingSince: number | null,
   stop: (end: RunEnd) => void,
 ) {
-  if (Date.now() - lastBytes > ctx.timings.watchdogMs) stop("stalled");
+  if (waitingSince !== null && Date.now() - waitingSince > ctx.timings.watchdogMs) stop("stalled");
   try {
     if (!(await streamWatched(ctx.deps.db, ctx.stream.id))) stop("unwatched");
     if (ctx.stream.mode !== "on_demand") return;
