@@ -78,6 +78,11 @@ describe("StreamTimeline", () => {
     expect(onJump).not.toHaveBeenCalled();
   });
 
+  it("shows the time under the pointer in a preview, as a video's timeline does", () => {
+    const { container } = renderTimeline();
+    expect(container.querySelector(".media-slider-preview output")).not.toBeNull();
+  });
+
   it("shows nothing until the video has a length", () => {
     const { container } = render(
       <StreamTimeline duration={0} pulled={null} position={0} onSeek={vi.fn()} onJump={vi.fn()} />,

@@ -1,9 +1,9 @@
-import { Slider } from "@videojs/react";
 import { usePlayer } from "@videojs/react/live-video";
-import { useRef, useState } from "react";
 
 import { formatDuration } from "@/downloads/format";
 import type { SeekPolicy, SeekState } from "@/library/PlayerHotkeys";
+
+import { StreamSlider } from "./streamSlider";
 
 /**
  * Playback counts as live up to 5 s before where the player says live begins, or in the window's
@@ -61,6 +61,11 @@ export function liveTarget(
   return at >= live - LIVE_SNAP ? live : Math.max(span.start, at);
 }
 
+/** A spot on the replay bar as its preview says it: how far behind live, or Live within a second. */
+export function replayLabel(at: number, edge: number): string {
+  return edge - at < LIVE_SNAP ? "Live" : `−${formatDuration(edge - at)}`;
+}
+
 /** The replay window: the oldest and newest seconds kept; null before anything is. */
 function windowOf(state: SeekState): { start: number; edge: number } | null {
   const first = state.seekable[0];
@@ -113,37 +118,21 @@ export function LiveTimeline() {
   const liveEdgeStart = usePlayer((s) => s.liveEdgeStart);
   const currentTime = usePlayer((s) => s.currentTime);
   const store = usePlayer();
-  const [dragged, setDragged] = useState<number | null>(null);
-  const unlock = useRef<(() => void) | null>(null);
   const span = liveSpan(seekable, liveEdgeStart, currentTime);
   if (span === null) return null;
   return (
-    <Slider.Root
-      className="media-slider uro-stream-slider"
+    <StreamSlider
       label="Replay"
       min={span.start}
       max={span.edge}
       step={STEP}
       largeStep={LARGE_STEP}
-      value={dragged ?? span.at}
-      onValueChange={setDragged}
-      onValueCommit={(at) => {
-        setDragged(null);
+      value={span.at}
+      onCommit={(at) => {
         void store.seek(liveTarget(at, span, liveEdgeStart));
       }}
-      // The controls stay up while a drag lasts, however long.
-      onDragStart={() => {
-        unlock.current = store.requestControlsLock();
-      }}
-      onDragEnd={() => {
-        unlock.current?.();
-        unlock.current = null;
-      }}
-    >
-      <Slider.Track className="media-slider-track">
-        <Slider.Fill className="media-slider-fill" />
-      </Slider.Track>
-      <Slider.Thumb className="media-slider-thumb" />
-    </Slider.Root>
+      format={(at) => replayLabel(at, span.edge)}
+      lock={() => store.requestControlsLock()}
+    />
   );
 }
