@@ -377,7 +377,8 @@ stream (`twitch:stream`) whose person skips the ads links to an ad-free pull of 
 ends in `|noads`), made with the proxies of whoever started it (`streams.ad_relay_proxies`), which
 everyone joining it uses and a live quality switch keeps; someone who doesn't skip them shares the
 plain pull. Other sites and videos on demand ignore the setting, and a change applies to the
-streams a person starts or joins after it.
+streams a person starts or joins after it. The page's Reset to defaults turns skipping back on
+through TTV LOL PRO's two.
 
 Twitch decides on ads by where a session's playlists are asked from, so an ad-free pull's every run
 starts a relay first (`src/twitchAds/`):
