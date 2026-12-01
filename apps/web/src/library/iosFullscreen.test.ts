@@ -1,51 +1,36 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { phoneFullscreen, resumeAfterSystemFullscreen } from "./iosFullscreen";
+import { resumeAfterSystemFullscreen, usesIosPlayer } from "./iosFullscreen";
 
 /**
- * Fullscreen on an iPhone, which has no element fullscreen: in the home-screen app the player
- * fills the screen ("fill"); in a Safari tab the video goes to iOS's own player ("native"), and
- * playback that iOS pauses as that player closes goes on.
+ * Fullscreen on an iPhone, which has no element fullscreen, in a Safari tab and the home-screen app
+ * alike: the video goes to iOS's own player, and playback starts again as that player closes.
  */
 
 type Proto = { webkitSetPresentationMode?: unknown };
 const proto = HTMLVideoElement.prototype as unknown as Proto;
 
-function env(o: { elementFullscreen?: boolean; standalone?: boolean; navStandalone?: boolean }) {
-  return {
-    doc: { fullscreenEnabled: o.elementFullscreen ?? false } as unknown as Document,
-    win: {
-      matchMedia: (q: string) => ({
-        matches: q === "(display-mode: standalone)" && o.standalone === true,
-      }),
-      navigator: { standalone: o.navStandalone },
-    } as unknown as Window,
-  };
-}
+const doc = (elementFullscreen: boolean) => ({
+  doc: { fullscreenEnabled: elementFullscreen } as unknown as Document,
+});
 
-describe("phoneFullscreen", () => {
+describe("usesIosPlayer", () => {
   afterEach(() => {
     delete proto.webkitSetPresentationMode;
   });
 
-  it("is nothing where element fullscreen works: desktop, Android, iPad", () => {
+  it("is false where element fullscreen works: desktop, Android, iPad", () => {
     proto.webkitSetPresentationMode = () => undefined;
-    expect(phoneFullscreen(env({ elementFullscreen: true }))).toBeNull();
+    expect(usesIosPlayer(doc(true))).toBe(false);
   });
 
-  it("is nothing where the video has no presentation mode of its own either", () => {
-    expect(phoneFullscreen(env({}))).toBeNull();
+  it("is false where the video has no presentation mode of its own either", () => {
+    expect(usesIosPlayer(doc(false))).toBe(false);
   });
 
-  it("is iOS's own player in a Safari tab on an iPhone", () => {
+  it("is true on an iPhone, the home-screen app included", () => {
     proto.webkitSetPresentationMode = () => undefined;
-    expect(phoneFullscreen(env({}))).toBe("native");
-  });
-
-  it("fills the screen in the home-screen app", () => {
-    proto.webkitSetPresentationMode = () => undefined;
-    expect(phoneFullscreen(env({ standalone: true }))).toBe("fill");
-    expect(phoneFullscreen(env({ navStandalone: true }))).toBe("fill");
+    expect(usesIosPlayer(doc(false))).toBe(true);
   });
 });
 
@@ -60,9 +45,10 @@ describe("resumeAfterSystemFullscreen", () => {
   /** A video whose presentation mode and pause state the test sets. */
   function video() {
     const v = document.createElement("video");
-    const state = { mode: "inline", paused: false };
+    const state = { mode: "inline", paused: false, ended: false };
     Object.defineProperty(v, "webkitPresentationMode", { get: () => state.mode });
     Object.defineProperty(v, "paused", { get: () => state.paused });
+    Object.defineProperty(v, "ended", { get: () => state.ended });
     const set = (mode: "inline" | "fullscreen") => {
       state.mode = mode;
       v.dispatchEvent(new Event("webkitpresentationmodechanged"));
@@ -71,7 +57,11 @@ describe("resumeAfterSystemFullscreen", () => {
       state.paused = true;
       v.dispatchEvent(new Event("pause"));
     };
-    return { v, set, pause };
+    const end = () => {
+      state.ended = true;
+      pause();
+    };
+    return { v, set, pause, end };
   }
 
   it("plays again when iOS pauses the video a beat after its player closes", () => {
@@ -88,7 +78,19 @@ describe("resumeAfterSystemFullscreen", () => {
     stop();
   });
 
-  it("leaves a pause made inside iOS's player, before it closed, alone", () => {
+  it("plays again when iOS paused it just before its close was told", () => {
+    const { v, set, pause } = video();
+    const play = vi.fn();
+    const stop = resumeAfterSystemFullscreen(v, play);
+    set("fullscreen");
+    pause();
+    set("inline");
+    vi.advanceTimersByTime(500);
+    expect(play).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("plays again whatever happened inside iOS's player: a pause made there too", () => {
     const { v, set, pause } = video();
     const play = vi.fn();
     const stop = resumeAfterSystemFullscreen(v, play);
@@ -98,18 +100,31 @@ describe("resumeAfterSystemFullscreen", () => {
     vi.advanceTimersByTime(5000);
     set("inline");
     vi.advanceTimersByTime(1000);
+    expect(play).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("leaves a video that ended inside iOS's player at its end", () => {
+    const { v, set, end } = video();
+    const play = vi.fn();
+    const stop = resumeAfterSystemFullscreen(v, play);
+    set("fullscreen");
+    end();
+    set("inline");
+    vi.advanceTimersByTime(2000);
     expect(play).not.toHaveBeenCalled();
     stop();
   });
 
-  it("leaves a video that wasn't playing as it went fullscreen alone", () => {
+  it("leaves a pause made well after the close alone", () => {
     const { v, set, pause } = video();
-    pause();
     const play = vi.fn();
     const stop = resumeAfterSystemFullscreen(v, play);
     set("fullscreen");
     set("inline");
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(5000);
+    pause();
+    vi.advanceTimersByTime(2000);
     expect(play).not.toHaveBeenCalled();
     stop();
   });

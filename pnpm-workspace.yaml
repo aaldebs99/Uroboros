@@ -50,12 +50,6 @@ allowBuilds:
 #   back to where live plays (the player's target behind the newest part, a low-latency playlist's
 #   PART-HOLD-BACK), not to the newest second, which leaves nothing buffered and stalls at once
 #   (apps/web/src/library/liveButton.test.ts checks both builds).
-# - @videojs/core, fullscreen (dist/*/dom/presentation/fullscreen.js and the fullscreen, pip and
-#   remote-playback features), in both builds: a container that opts in (`data-uro-fill-fallback`,
-#   set by the player in an iPhone's home-screen app, which has no element fullscreen) fills the
-#   screen (`data-uro-fill`) instead of handing the video to iOS's own player, which shows none of
-#   the player's controls and pauses it as it closes (apps/web/src/library/fillFullscreen.test.ts
-#   checks both builds).
 patchedDependencies:
   "@videojs/core": patches/@videojs__core.patch
   "@videojs/hlsjs-video": patches/@videojs__hlsjs-video.patch

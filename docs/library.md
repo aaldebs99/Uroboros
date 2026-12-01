@@ -249,12 +249,12 @@ With `&end=<seconds>` too (a video shared opened at a clip), the player marks th
 timeline and pauses once at its end.
 
 Fullscreen is the skin's (its button, `f`, a double tap), except on an iPhone, which has no element
-fullscreen and would hand the video to iOS's own player, showing none of the player's controls and
-pausing the video as it closes (`iosFullscreen.ts`). In the home-screen app the player fills the
-screen instead, over the app's bars, its own controls and all (`patches/@videojs__core.patch` turns
-fullscreen into the container's `data-uro-fill`, which `player.css` makes the whole screen). In a
-Safari tab, whose bars would stay, iOS's own player stays, and playback it paused as it closed goes
-on, unless the viewer paused it inside that player. The same player plays streams
+fullscreen, not even in the home-screen app: the video goes to iOS's own player, which shows none of
+the player's controls and pauses the video as it closes (`iosFullscreen.ts`). Nothing of ours can
+take its place cleanly (a page can only cover its viewport, which leaves the status bar and, in
+landscape, the notch's sides to the page), so iOS's player stays, in Safari and the app alike, and
+playback starts again as it closes, whatever happened inside it, unless the video ended there. The
+same player plays streams
 ([streams.md](streams.md#one-player)), so all of this holds there too.
 
 <picture>

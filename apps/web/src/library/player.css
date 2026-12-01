@@ -487,33 +487,3 @@
 .uro-player .media-live-button:not([data-live-edge]):is(:hover, :focus-visible) {
   opacity: 1;
 }
-
-/*
- * Fullscreen in an iPhone's home-screen app (library/iosFullscreen.ts): the iPhone has no element
- * fullscreen, so the player fills the screen instead (patches/@videojs__core.patch sets
- * `data-uro-fill`), over the app's bars, its own controls and all, rather than iOS's own player
- * taking the video over. Its size and ratio are inline (PLAYER_BRAND), hence the !important. While
- * it fills, the page under it doesn't scroll, and none of its ancestors may be a containing block
- * for it: a container (the pages' `@container` frames) or a transform would hold it to themselves.
- */
-.uro-player[data-uro-fill] {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  width: 100vw !important;
-  height: 100dvh;
-  aspect-ratio: auto !important;
-  border-radius: 0;
-  --media-border-radius: 0;
-}
-
-html:has(.uro-player[data-uro-fill]) {
-  overflow: hidden;
-}
-
-:has(.uro-player[data-uro-fill]) {
-  container-type: normal !important;
-  contain: none !important;
-  transform: none !important;
-  filter: none !important;
-}

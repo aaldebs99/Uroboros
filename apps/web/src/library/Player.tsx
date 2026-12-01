@@ -27,7 +27,7 @@ import { centerCaptions } from "./captions";
 import { ClipWindowExtension, windowChapters } from "./clipWindow";
 import { type ClipControl, ClipOverlay, ClipSlots } from "./ClipControls";
 import { HighlightJump } from "./HighlightJump";
-import { phoneFullscreen, resumeAfterSystemFullscreen } from "./iosFullscreen";
+import { resumeAfterSystemFullscreen, usesIosPlayer } from "./iosFullscreen";
 import { PlayerErrorWatch } from "./PlayerErrorWatch";
 import { PlayerHotkeys, type SeekPolicy } from "./PlayerHotkeys";
 import { LiveCapablePlayer } from "./playerStore";
@@ -211,16 +211,16 @@ export function Player(p: PlayerProps) {
       onVideo?.(null);
     };
   }, [onVideo, mediaKey]);
-  // An iPhone: its home-screen app fills the screen for fullscreen; a Safari tab's iOS player
-  // leaves playback paused as it closes, which goes on (iosFullscreen.ts).
-  const phone = useMemo(() => phoneFullscreen(), []);
+  // An iPhone's fullscreen is iOS's own player, which leaves playback paused as it closes: it
+  // plays on (iosFullscreen.ts).
+  const iosPlayer = useMemo(() => usesIosPlayer(), []);
   useEffect(() => {
     const v = video.current;
-    if (v === null || phone !== "native") return;
+    if (v === null || !iosPlayer) return;
     return resumeAfterSystemFullscreen(v, () => {
       tryPlay(v);
     });
-  }, [phone, mediaKey]);
+  }, [iosPlayer, mediaKey]);
   // Captions across the middle, whatever side the file pins them to.
   useEffect(() => {
     const v = video.current;
@@ -289,7 +289,6 @@ export function Player(p: PlayerProps) {
                 style={style}
                 className="uro-player overflow-hidden bg-black md:rounded-[0.75rem]"
                 data-own-swipe=""
-                {...(phone === "fill" ? { "data-uro-fill-fallback": "" } : {})}
               >
                 {p.audio === undefined ? null : <AudioArtwork src={p.audio.thumbnailUrl} />}
                 {p.overlay}
