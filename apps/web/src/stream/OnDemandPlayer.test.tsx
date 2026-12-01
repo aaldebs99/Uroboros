@@ -63,12 +63,73 @@ function seekTo(at: number) {
 }
 
 /** The player's video, its playlist reaching `end` seconds past its first part. */
-function playerReaches(end: number) {
+function playerReaches(end: number, o: { paused?: boolean } = {}) {
   const ranges = { length: 1, start: () => 0, end: () => end };
   act(() => {
-    seen.props?.onVideo?.({ seekable: ranges } as unknown as HTMLVideoElement);
+    seen.props?.onVideo?.({
+      seekable: ranges,
+      paused: o.paused ?? false,
+    } as unknown as HTMLVideoElement);
   });
 }
+
+/** A key's seek to `at` on the whole video, through the player's seek policy (PlayerHotkeys). */
+function keySeek(at: number) {
+  const policy = seen.props?.seekPolicy;
+  if (policy === undefined) throw new Error("no seek policy");
+  const store = { state: { currentTime: 0, duration: 0, seekable: [] }, seek: () => undefined };
+  act(() => {
+    policy.seek(at, store);
+  });
+}
+
+describe("OnDemandPlayer's keys", () => {
+  it("move within the whole video, from where it plays on it", () => {
+    renderPeriod({ n: 1, startS: 1797.73, fromS: 1800 }, 2400);
+    const store = { state: { currentTime: 0, duration: 0, seekable: [] }, seek: () => undefined };
+    expect(seen.props?.seekPolicy?.span(store)).toEqual({ min: 0, max: 3600, at: 1800 });
+  });
+
+  it("seek inside what is pulled, as the timeline does", () => {
+    renderPeriod({ n: 1, startS: 1797.73, fromS: 1800 }, 2400);
+    playerReaches(30);
+    keySeek(1810);
+    expect(seen.props?.seek?.time).toBeCloseTo(12.27, 6);
+    expect(seen.props?.seek?.pause).toBe(false);
+  });
+
+  it("keep a paused video paused, as a video's keys do: a frame step stays on its frame", () => {
+    renderPeriod({ n: 1, startS: 1797.73, fromS: 1800 }, 2400);
+    playerReaches(30, { paused: true });
+    keySeek(1810);
+    expect(seen.props?.seek?.time).toBeCloseTo(12.27, 6);
+    expect(seen.props?.seek?.pause).toBe(true);
+  });
+
+  it("reach past the player's copy, and jump past what is pulled", () => {
+    const jumps: number[] = [];
+    seen.mounts = 0;
+    render(
+      <OnDemandPlayer
+        view={streamView({
+          mode: "on_demand",
+          duration: 3600,
+          period: { n: 1, startS: 1797.73, fromS: 1800 },
+          pulled: { startS: 1800, endS: 2400 },
+        })}
+        native={false}
+        onJump={(at) => jumps.push(at)}
+        stats={OFF}
+        quality={null}
+      />,
+    );
+    playerReaches(30);
+    keySeek(2100);
+    expect(seen.props?.src).toContain("&r=1");
+    keySeek(3000);
+    expect(jumps).toEqual([3000]);
+  });
+});
 
 describe("OnDemandPlayer", () => {
   it("shows a jump's period from the spot asked for, where its playlist starts it", () => {

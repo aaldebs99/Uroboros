@@ -2,10 +2,11 @@ import type { StreamView } from "@uroboros/contract";
 import { useState } from "react";
 
 import { Player } from "@/library/Player";
+import type { SeekPolicy } from "@/library/PlayerHotkeys";
 
 import { type QualityMenu, qualityRows } from "./streamQualities";
 import { type StatsToggle, streamStats } from "./StreamStats";
-import { StreamTime, StreamTimeline } from "./StreamTimeline";
+import { seekOrJump, StreamTime, StreamTimeline } from "./StreamTimeline";
 
 const NONE: [] = [];
 const nothing = () => undefined;
@@ -22,7 +23,9 @@ const nothing = () => undefined;
  * end). That reload, and a jump's period, are a new source in the same player and video element:
  * fullscreen, which is the player's, stays.
  * Its settings menu has the Quality submenu where the source offers more than one, a switch going
- * on from where it plays, and a Stats row, whose panel shows over the picture (`streamStats`).
+ * on from where it plays, and a Stats row, whose panel shows over the picture (`streamStats`). The
+ * keys move on the whole video as its timeline does: inside what is pulled a seek (or that reload),
+ * anywhere else a jump.
  */
 export function OnDemandPlayer(p: {
   view: StreamView;
@@ -36,7 +39,7 @@ export function OnDemandPlayer(p: {
   const start = p.view.period?.startS ?? 0;
   const from = p.view.period?.fromS ?? start;
   const [position, setPosition] = useState(from);
-  const [seek, setSeek] = useState<{ time: number } | null>(null);
+  const [seek, setSeek] = useState<{ time: number; pause: boolean } | null>(null);
   /** A reload of the player at a pulled spot its playlist didn't reach yet (`n` in its source). */
   const [reload, setReload] = useState<{ n: number; at: number } | null>(null);
   // A jump's period starts over in the same player: from its own spot, with no seek or reload left
@@ -58,6 +61,26 @@ export function OnDemandPlayer(p: {
       ? offset() + video.seekable.end(video.seekable.length - 1)
       : Number.NEGATIVE_INFINITY;
   const duration = p.view.duration ?? Math.max(position, p.view.pulled?.endS ?? 0);
+  /**
+   * A pulled spot: a seek where the player's playlist reaches, else that reload. A paused video
+   * stays paused, as a video's keys and timeline leave it (a frame step stays on its frame).
+   */
+  const onSeek = (at: number) => {
+    if (at <= reach()) {
+      setSeek({ time: at - offset(), pause: video?.paused === true });
+      return;
+    }
+    setSeek(null);
+    setReload((r) => ({ n: (r?.n ?? 0) + 1, at }));
+  };
+  const seekPolicy: SeekPolicy = {
+    span: () => (duration > 0 ? { min: 0, max: duration, at: position } : null),
+    seek: (at) => {
+      const to = seekOrJump(at, duration, p.view.pulled);
+      if ("seek" in to) onSeek(to.seek);
+      else p.onJump(to.jump);
+    },
+  };
   const rows = qualityRows(p.quality, () => position);
   const { settings, overlay } = streamStats(p.view, p.stats, null, rows);
   return (
@@ -82,20 +105,14 @@ export function OnDemandPlayer(p: {
       }}
       onPause={nothing}
       onEnded={nothing}
+      seekPolicy={seekPolicy}
       timeline={{
         slider: (
           <StreamTimeline
             duration={duration}
             pulled={p.view.pulled}
             position={position}
-            onSeek={(at) => {
-              if (at <= reach()) {
-                setSeek({ time: at - offset() });
-                return;
-              }
-              setSeek(null);
-              setReload((r) => ({ n: (r?.n ?? 0) + 1, at }));
-            }}
+            onSeek={onSeek}
             onJump={p.onJump}
           />
         ),

@@ -248,6 +248,15 @@ instead ([transcoding.md](transcoding.md)). The page starts where the person lef
 With `&end=<seconds>` too (a video shared opened at a clip), the player marks the range on the
 timeline and pauses once at its end.
 
+Fullscreen is the skin's (its button, `f`, a double tap), except on an iPhone, which has no element
+fullscreen, not even in the home-screen app: the video goes to iOS's own player, which shows none of
+the player's controls and pauses the video as it closes (`iosFullscreen.ts`). Nothing of ours can
+take its place cleanly (a page can only cover its viewport, which leaves the status bar and, in
+landscape, the notch's sides to the page), so iOS's player stays, in Safari and the app alike, and
+playback starts again as it closes, whatever happened inside it, unless the video ended there. The
+same player plays streams
+([streams.md](streams.md#one-player)), so all of this holds there too.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/watch-dark.webp">
   <img alt="The item page: the player with chapters and SponsorBlock segments, the description and tags, and more from the library" src="screenshots/watch-light.webp">

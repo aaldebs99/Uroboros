@@ -382,23 +382,10 @@
 }
 
 /*
- * A live stream's replay bar (stream/LiveTimeline.tsx, in the live skin's timeline slot from
- * patches/@videojs__react.patch), on its own row above the live skin's buttons: the whole bar is
- * the replay window, full at the live edge, and how far behind live playback is shows at its end.
- */
-.uro-player .uro-live-timeline {
-  flex: 0 0 100%;
-  order: -1;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding-inline: 0.25rem;
-}
-
-/*
- * A stream's own slider in the timeline's look: the live replay bar, and a video on demand's
- * timeline (stream/StreamTimeline.tsx, in the video skin's timeline slot, on the timeline's row).
- * A tall hit area around the thin bar.
+ * A stream's own slider in the timeline's look, in the video skin's timeline slot on the
+ * timeline's row: a live stream's replay bar (stream/LiveTimeline.tsx, the whole bar the replay
+ * window, full at the live edge) and a video on demand's timeline (stream/StreamTimeline.tsx). A
+ * tall hit area around the thin bar.
  */
 .uro-player .uro-stream-slider {
   height: 1rem;
@@ -435,6 +422,11 @@
   box-shadow: 0 0 0.375rem color-mix(in oklch, var(--primary) 60%, transparent);
 }
 
+/* Its hover preview, the time (or how far behind live) under the pointer: no hairline, as above. */
+.uro-player .uro-stream-slider .media-slider-preview::before {
+  display: none;
+}
+
 /* The round accent thumb shows on hover, drag or focus, as the timeline's does. */
 .uro-player .uro-stream-slider .media-slider-thumb {
   border-radius: 50%;
@@ -446,18 +438,43 @@
   opacity: 1;
 }
 
-.uro-player .uro-live-behind {
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
+/*
+ * The Live button, among the video skin's end buttons just before the settings button while it
+ * plays live (patches/@videojs__react.patch). The video skin's sheet has no rules for it, so its
+ * look is the live skin's, here: a pill reading LIVE after a dot, lit at live, its dot in the skin's
+ * live color, and muted once the replay bar took playback back, its dot grey, until a press goes
+ * back to live. At live it has nothing to do, so it is aria-disabled, which the skin shows at half
+ * opacity with a not-allowed cursor: neither here, where it says it is live.
+ */
+.uro-player .media-live-button {
+  align-items: center;
+  gap: calc(var(--media-spacing) * 1.5);
+  width: auto;
+  padding-inline: calc(var(--media-spacing) * 3);
+  padding-block: calc(var(--media-spacing) * 2);
+  font-size: calc(var(--media-spacing) * 2.75);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
 }
 
-/*
- * The live skin's Live button, among its end buttons just before the settings button
- * (patches/@videojs__react.patch): lit at live, its dot in the skin's live color, and muted once
- * the replay bar took playback back, its dot grey, until a press goes back to live. At live it has
- * nothing to do, so it is aria-disabled, which the skin shows at half opacity with a not-allowed
- * cursor: neither here, where it says it is live.
- */
+.uro-player .media-live-button::before {
+  content: "";
+  display: inline-block;
+  flex-shrink: 0;
+  width: calc(var(--media-spacing) * 2);
+  height: calc(var(--media-spacing) * 2);
+  border-radius: 50%;
+  background-color: color-mix(in oklab, currentcolor 40%, transparent);
+  transition: background-color var(--media-duration, 0.15s) cubic-bezier(0, 0, 0.2, 1);
+}
+
+.uro-player .media-live-button[data-live-edge]::before {
+  background-color: var(--media-live-color);
+}
+
 .uro-player .media-live-button[data-live-edge] {
   opacity: 1;
   cursor: default;

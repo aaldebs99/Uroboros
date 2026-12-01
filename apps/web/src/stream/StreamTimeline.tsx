@@ -1,8 +1,8 @@
-import { Slider } from "@videojs/react";
 import { usePlayer } from "@videojs/react/video";
-import { useRef, useState } from "react";
 
 import { formatDuration } from "@/downloads/format";
+
+import { StreamSlider } from "./streamSlider";
 
 /** The arrow keys step 5 s, Page Up and Down a minute. */
 const STEP = 5;
@@ -28,7 +28,8 @@ const share = (s: number, duration: number) =>
  * A video on demand's timeline (docs/streams.md), in the video skin's timeline slot in place of its
  * time slider, which knows only the period's playlist: the video's whole length, what has been
  * pulled shaded. Dragging shows where it would land, and letting go there seeks inside what is
- * pulled or jumps anywhere else, the server starting the pull again where it lands.
+ * pulled or jumps anywhere else, the server starting the pull again where it lands. Hovering shows
+ * the time there (`StreamSlider`).
  */
 export function StreamTimeline(p: {
   duration: number;
@@ -38,49 +39,34 @@ export function StreamTimeline(p: {
   onJump: (at: number) => void;
 }) {
   const store = usePlayer();
-  const [dragged, setDragged] = useState<number | null>(null);
-  const unlock = useRef<(() => void) | null>(null);
   // Nothing to draw on until the video has a length.
   if (p.duration <= 0) return null;
   return (
-    <Slider.Root
-      className="media-slider uro-stream-slider"
+    <StreamSlider
       label="Position"
       min={0}
       max={p.duration}
       step={STEP}
       largeStep={LARGE_STEP}
-      value={dragged ?? Math.min(p.position, p.duration)}
-      onValueChange={setDragged}
-      onValueCommit={(at) => {
-        setDragged(null);
+      value={Math.min(p.position, p.duration)}
+      onCommit={(at) => {
         const to = seekOrJump(at, p.duration, p.pulled);
         if ("seek" in to) p.onSeek(to.seek);
         else p.onJump(to.jump);
       }}
-      // The controls stay up while a drag lasts, however long.
-      onDragStart={() => {
-        unlock.current = store.requestControlsLock();
-      }}
-      onDragEnd={() => {
-        unlock.current?.();
-        unlock.current = null;
-      }}
+      format={formatDuration}
+      lock={() => store.requestControlsLock()}
     >
-      <Slider.Track className="media-slider-track">
-        {p.pulled === null ? null : (
-          <div
-            className="uro-stream-pulled"
-            style={{
-              left: share(p.pulled.startS, p.duration),
-              width: share(p.pulled.endS - p.pulled.startS, p.duration),
-            }}
-          />
-        )}
-        <Slider.Fill className="media-slider-fill" />
-      </Slider.Track>
-      <Slider.Thumb className="media-slider-thumb" />
-    </Slider.Root>
+      {p.pulled === null ? null : (
+        <div
+          className="uro-stream-pulled"
+          style={{
+            left: share(p.pulled.startS, p.duration),
+            width: share(p.pulled.endS - p.pulled.startS, p.duration),
+          }}
+        />
+      )}
+    </StreamSlider>
   );
 }
 

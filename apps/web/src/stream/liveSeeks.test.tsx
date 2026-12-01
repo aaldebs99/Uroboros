@@ -1,21 +1,21 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import {
-  LiveVideoPlayer,
-  NeutralLiveVideoSkin,
-  Video as LiveVideo,
-} from "@videojs/react/live-video";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { Player } from "@/library/Player";
+
 import { streamView } from "../test/streams";
-import { LiveHotkeys } from "./LiveHotkeys";
 import { LivePlayer } from "./LivePlayer";
+import { liveSeeks } from "./LiveTimeline";
 
 /**
- * A live stream's keys (docs/streams.md): `j`/`l` seek 10 s and the arrows 5 s within the replay
- * window, a seek within a second of live going live, and page-wide like a video's keys. jsdom's
+ * A live stream's keys (docs/streams.md), the player's own through its seek policy (`liveSeeks`):
+ * `j`/`l` seek 10 s and the arrows 5 s within the replay window, `0`-`9`, Home and End go to a share
+ * of it, a seek within a second of live going live, and page-wide like a video's keys. jsdom's
  * video says nothing of where live begins, so live is the window's newest second, 150.
  */
+
+const noop = () => undefined;
 
 /** Replaces a media property on every video for one test. */
 function stub(name: "readyState" | "seekable", value: unknown): () => void {
@@ -43,12 +43,20 @@ async function liveAt(at: number, page: ReactNode = null) {
   );
   const { container } = render(
     <>
-      <LiveVideoPlayer>
-        <NeutralLiveVideoSkin>
-          <LiveVideo />
-          <LiveHotkeys />
-        </NeutralLiveVideoSkin>
-      </LiveVideoPlayer>
+      <Player
+        live
+        src="/live/master.m3u8"
+        title="live"
+        start={0}
+        autoPlay={false}
+        seek={null}
+        chapters={[]}
+        subtitles={[]}
+        onTime={noop}
+        onPause={noop}
+        onEnded={noop}
+        seekPolicy={liveSeeks}
+      />
       {page}
     </>,
   );
@@ -100,6 +108,16 @@ describe("a live stream's keys", () => {
     const { video, press } = await liveAt(4);
     press("j");
     expect(video.currentTime).toBe(0);
+  });
+
+  it("go to a share of the window with 0-9, its start with Home, and live with End", async () => {
+    const { video, press } = await liveAt(100);
+    press("4");
+    expect(video.currentTime).toBe(60);
+    press("Home");
+    expect(video.currentTime).toBe(0);
+    press("End");
+    expect(video.currentTime).toBe(150);
   });
 
   it("work page-wide: a key pressed with the focus elsewhere on the page reaches the player", async () => {

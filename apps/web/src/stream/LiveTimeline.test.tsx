@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { LiveTimeline, liveSpan, liveTarget } from "./LiveTimeline";
+import { LiveTime, LiveTimeline, liveSpan, liveTarget, replayLabel } from "./LiveTimeline";
 
 /**
  * A live stream's replay bar, in the player's controls (docs/streams.md): the whole bar is the
@@ -70,6 +70,14 @@ describe("liveTarget", () => {
   });
 });
 
+describe("replayLabel", () => {
+  it("says how far behind live a spot on the bar is, and Live within a second of the edge", () => {
+    expect(replayLabel(130, 150)).toBe("−0:20");
+    expect(replayLabel(0, 150)).toBe("−2:30");
+    expect(replayLabel(149.5, 150)).toBe("Live");
+  });
+});
+
 describe("LiveTimeline", () => {
   it("is full at the live edge, spanning the replay window", () => {
     render(<LiveTimeline />);
@@ -77,14 +85,29 @@ describe("LiveTimeline", () => {
     expect(slider).toHaveAttribute("aria-valuemin", "0");
     expect(slider).toHaveAttribute("aria-valuemax", "150");
     expect(slider).toHaveAttribute("aria-valuenow", "150");
-    expect(screen.queryByText(/^−/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^−/, { selector: "time" })).not.toBeInTheDocument();
   });
 
-  it("draws where playback is behind live, and says how far", () => {
+  it("draws where playback is behind live, and the time says how far", () => {
     state = { ...state, currentTime: 50 };
-    render(<LiveTimeline />);
+    render(
+      <>
+        <LiveTimeline />
+        <LiveTime />
+      </>,
+    );
     expect(screen.getByRole("slider", { name: "Replay" })).toHaveAttribute("aria-valuenow", "50");
-    expect(screen.getByText("−1:40")).toBeInTheDocument();
+    expect(screen.getByText("−1:40").closest(".video-controls-time")).not.toBeNull();
+  });
+
+  it("shows how far behind live the pointer is in a preview, as a video's timeline shows the time", () => {
+    const { container } = render(<LiveTimeline />);
+    expect(container.querySelector(".media-slider-preview output")).not.toBeNull();
+  });
+
+  it("says nothing of the time at live, where the Live button says so", () => {
+    const { container } = render(<LiveTime />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("seeks back within the window where it is let go", () => {

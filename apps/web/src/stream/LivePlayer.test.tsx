@@ -1,7 +1,8 @@
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import type { Ref, VideoHTMLAttributes } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { storeLowLatency } from "@/lib/playerPrefs";
 import { streamView } from "@/test/streams";
 
 import { LivePlayer } from "./LivePlayer";
@@ -15,7 +16,13 @@ import { LivePlayer } from "./LivePlayer";
 // jsdom has no MediaSource for hls.js: a plain video stands in.
 vi.mock("@videojs/react/media/hlsjs-video", () => ({
   HlsJsVideo: (p: { ref?: Ref<HTMLVideoElement> } & VideoHTMLAttributes<HTMLVideoElement>) => (
-    <video ref={p.ref} aria-label={p["aria-label"]} autoPlay={p.autoPlay} playsInline />
+    <video
+      ref={p.ref}
+      aria-label={p["aria-label"]}
+      autoPlay={p.autoPlay}
+      onError={p.onError}
+      playsInline
+    />
   ),
 }));
 
@@ -29,6 +36,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  localStorage.clear();
 });
 
 describe("LivePlayer", () => {
@@ -62,5 +70,28 @@ describe("LivePlayer", () => {
     );
     expect(container.querySelector(".uro-player")).toBe(player);
     expect(container.querySelector("video")).not.toBe(video);
+  });
+
+  it("backs off a player that keeps failing, 2 s doubling to 30 s, and from 2 s again once it plays", async () => {
+    // Low latency off: no stall reloads, only the failures'.
+    storeLowLatency(false);
+    const { container } = render(
+      <LivePlayer view={streamView()} native={false} stats={stats} quality={null} />,
+    );
+    const video = () => container.querySelector("video") as HTMLVideoElement;
+    /** Fails the current video; true when it was reloaded after exactly `ms`. */
+    async function failsAndReloadsAfter(ms: number) {
+      const failed = video();
+      fireEvent.error(failed);
+      await act(() => vi.advanceTimersByTimeAsync(ms - 1));
+      if (video() !== failed) return false;
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      return video() !== failed;
+    }
+    for (const ms of [2000, 4000, 8000, 16_000, 30_000, 30_000]) {
+      expect(await failsAndReloadsAfter(ms)).toBe(true);
+    }
+    fireEvent.playing(video());
+    expect(await failsAndReloadsAfter(2000)).toBe(true);
   });
 });

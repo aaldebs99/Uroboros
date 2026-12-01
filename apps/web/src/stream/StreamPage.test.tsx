@@ -61,9 +61,15 @@ const onDemand = (n: number, startS: number) =>
   });
 
 describe("StreamPage", () => {
-  it("says it is checking the link while the probe runs", async () => {
+  it("says it is checking the link while the probe runs, where the player will be", async () => {
     setup(streamView({ state: "probing", mode: null, title: null, masterUrl: null, pulled: null }));
-    expect(await screen.findByText("Checking the link…")).toBeInTheDocument();
+    const text = await screen.findByText("Checking the link…");
+    // The watch page's placeholder: edge to edge on phones, its corners from md up.
+    expect(text.closest("[aria-busy='true']")).toHaveClass(
+      "max-md:-mx-4",
+      "md:rounded-[0.75rem]",
+      "aspect-video",
+    );
   });
 
   it("says it is starting until the first part is there", async () => {
@@ -100,14 +106,16 @@ describe("StreamPage", () => {
     expect(heading.closest(".mx-auto")).toBeNull();
   });
 
-  it("lays out like a watch page, its player smaller: 60% of it, the library's videos beside", async () => {
+  it("lays out like a watch page: its player 65% of it, the library's videos beside", async () => {
     setup(streamView(), {
       "GET /api/library": () => Response.json({ entries: [itemFixture], nextCursor: null }),
     });
     const player = await screen.findByTestId("live-player");
     expect(player.closest("article")?.parentElement).toHaveClass(
-      "@6xl:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)]",
+      "@6xl:grid-cols-[minmax(0,13fr)_minmax(18rem,7fr)]",
     );
+    // Edge to edge on phones, as a video's player.
+    expect(player.parentElement).toHaveClass("max-md:-mx-4");
     const aside = screen.getByRole("complementary", { name: "Suggestions" });
     expect(
       await within(aside).findByRole("link", { name: new RegExp(itemFixture.title) }),
