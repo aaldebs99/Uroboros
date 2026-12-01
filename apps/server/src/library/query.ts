@@ -12,6 +12,7 @@ import { EDITED_COLUMNS } from "./edits.ts";
 import { channelKey, parseChannelKey } from "./channelKey.ts";
 import { channelHides, inChannel } from "./channelMatch.ts";
 import { linkMatch } from "./linkMatch.ts";
+import { menuFactsFor } from "./menuFacts.ts";
 import { originOf, platformName } from "./platform.ts";
 import { thumbnailUrl } from "./thumbnailUrl.ts";
 import { decodeCursor, encodeCursor, type Cursor } from "./cursor.ts";
@@ -266,7 +267,8 @@ function inPlaylist(qb: Base, f: LibraryFilters): Base {
 /**
  * One page of the caller's library (docs/library.md), or, with `as`, of another person's entries
  * the caller reaches through a share (the share's route checked that, and narrows with `entry`,
- * `playlist` or `source`); those entries carry none of the owner's tags, Keep or subscription.
+ * `playlist` or `source`); those entries carry none of the owner's tags, Keep or subscription,
+ * and never offer a SponsorBlock refetch.
  */
 export async function listLibraryPage(
   db: Kysely<Database>,
@@ -297,7 +299,12 @@ export async function listLibraryPage(
     }
     const searched = terms === null ? [] : [sql<number[]>`h.tiers`.as("tiers")];
     return (qb as SelectQueryBuilder<Database, never, object>)
-      .select([...ENTRY_COLUMNS, ...searched, (spec.keyExpr ?? spec.expr).as("sort_key")] as never)
+      .select([
+        ...ENTRY_COLUMNS,
+        "e.rendition_id",
+        ...searched,
+        (spec.keyExpr ?? spec.expr).as("sort_key"),
+      ] as never)
       .orderBy(sql`${spec.expr} ${sql.raw(spec.dir)}`)
       .orderBy(sql`e.id ${sql.raw(spec.dir)}`)
       .limit(size + 1)
@@ -306,7 +313,7 @@ export async function listLibraryPage(
   };
   // A search's page also says where each entry matched, under the same bound.
   const pageOf = async (tx: Kysely<Database>) => {
-    const typed = (await read(tx)) as unknown as EntryRow[];
+    const typed = (await read(tx)) as unknown as PageRow[];
     const pageRows = typed.slice(0, size);
     const matches =
       terms === null
@@ -322,9 +329,11 @@ export async function listLibraryPage(
   const { typed, pageRows, matches } =
     terms === null ? await pageOf(db) : await underSearchTimeout(db, pageOf);
   const last = pageRows.at(-1);
+  const own = as === undefined;
+  const menuFacts = await menuFactsFor(db, pageRows, own);
   return {
     entries: pageRows.map((r) => {
-      const entry = toEntry(r, as === undefined);
+      const entry = { ...toEntry(r, own), ...menuFacts(r) };
       return matches === null ? entry : { ...entry, match: matches.get(r.media_id) ?? null };
     }),
     nextCursor:
@@ -404,6 +413,9 @@ export interface EntryRow {
   tiers?: number[];
   sort_key: unknown;
 }
+
+/** A library page's row: an entry's, and its file, for the tile's SponsorBlock refetch. */
+type PageRow = EntryRow & { rendition_id: string };
 
 /** A hand-made cursor whose key does not cast to the sort's type (22007, 22P02) is 400. */
 function badCursorKey(err: unknown): never {

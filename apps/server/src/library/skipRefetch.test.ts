@@ -1,5 +1,5 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import { LibraryItem } from "@uroboros/contract";
+import { LibraryItem, LibraryPage } from "@uroboros/contract";
 import { sql } from "kysely";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -9,7 +9,8 @@ import { liveJobs } from "../../test/jobs.ts";
 import { seedDownloadedEntry, seedEntry, seedProfileless } from "../../test/library.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
-import { latestDownload, quietSkipsJobKey, skipsJobKey } from "./skipRefetch.ts";
+import { listLibraryPage } from "./query.ts";
+import { latestDownload, latestDownloads, quietSkipsJobKey, skipsJobKey } from "./skipRefetch.ts";
 
 const logger = pino({ level: "silent" });
 let t: TestDb;
@@ -123,6 +124,95 @@ describe("refetching an entry's SponsorBlock segments", () => {
       return rows.map((r) => String(r["QUERY PLAN"])).join("\n");
     });
     expect(plan).toContain("downloads_rendition_idx");
+  });
+});
+
+describe("a library page's entries", () => {
+  const listed = async (s: SignedIn) => {
+    const res = await app(s).request("/api/library");
+    expect(res.status).toBe(200);
+    const page = LibraryPage.parse(await res.json());
+    return new Map(page.entries.map((e) => [e.id, e.sponsorSegmentsRefetchable]));
+  };
+
+  it("say which can fetch their SponsorBlock segments again, as each one's item does", async () => {
+    const me = await user();
+    const offered = [
+      await seedDownloadedEntry(t.db, me.userId),
+      await seedDownloadedEntry(t.db, me.userId, {
+        args: { audioOnly: true, audioFormat: "opus" },
+      }),
+      await seedDownloadedEntry(t.db, me.userId, { args: { extraArgs: ["--embed-chapters"] } }),
+    ];
+    const withheld = [
+      await seedProfileless(t.db, me.userId, { uploadedBy: me.userId }),
+      await seedEntry(t.db, me.userId),
+      await seedDownloadedEntry(t.db, me.userId, {
+        args: { extraArgs: ["--sponsorblock-remove=sponsor"] },
+      }),
+      await seedDownloadedEntry(t.db, me.userId, { extractor: "vimeo" }),
+    ];
+    const page = await listed(me);
+    for (const e of offered) expect(page.get(e.entryId), e.entryId).toBe(true);
+    for (const e of withheld) expect(page.get(e.entryId), e.entryId).toBe(false);
+  });
+
+  it("go by each file's latest download", async () => {
+    const me = await user();
+    const e = await seedDownloadedEntry(t.db, me.userId);
+    const first = await t.db
+      .selectFrom("downloads")
+      .select(["user_id", "profile_id", "profile_revision", "args", "video_id", "url", "fetch_key"])
+      .where("rendition_id", "=", e.renditionId)
+      .executeTakeFirstOrThrow();
+    // Downloaded again later with a profile that cuts the file: SponsorBlock's times no longer fit.
+    await t.db
+      .insertInto("downloads")
+      .values({
+        ...first,
+        args: JSON.stringify({
+          ...(first.args as object),
+          extraArgs: ["--download-sections", "*0-60"],
+        }),
+        extractor: "youtube",
+        state: "done",
+        rendition_id: e.renditionId,
+        created_at: sql<Date>`now() + interval '1 minute'`,
+      })
+      .execute();
+    expect((await listed(me)).get(e.entryId)).toBe(false);
+    expect((await item(me, e.entryId)).sponsorSegmentsRefetchable).toBe(false);
+  });
+
+  it("find their files' latest downloads by index, not by reading the whole download history", async () => {
+    const me = await user();
+    const [a, b] = [
+      await seedDownloadedEntry(t.db, me.userId),
+      await seedDownloadedEntry(t.db, me.userId),
+    ];
+    const plan = await t.db.transaction().execute(async (tx) => {
+      await sql`SET LOCAL enable_seqscan = off`.execute(tx);
+      const rows = await latestDownloads(tx, [a.renditionId, b.renditionId]).explain();
+      return rows.map((r) => String(r["QUERY PLAN"])).join("\n");
+    });
+    expect(plan).toContain("downloads_rendition_idx");
+  });
+
+  it("never offer it on someone else's video listed through a share", async () => {
+    const [owner, friend] = [await user(), await user()];
+    const e = await seedDownloadedEntry(t.db, owner.userId);
+    await shareWith(owner, friend, e.entryId);
+    const page = await listLibraryPage(
+      t.db,
+      friend.userId,
+      { entry: e.entryId },
+      {
+        ownerId: owner.userId,
+      },
+    );
+    expect(page.entries.map((x) => [x.id, x.sponsorSegmentsRefetchable])).toEqual([
+      [e.entryId, false],
+    ]);
   });
 });
 

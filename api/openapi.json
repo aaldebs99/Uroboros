@@ -1980,6 +1980,15 @@
             "properties": {
               "match": {
                 "$ref": "#/components/schemas/SearchMatch"
+              },
+              "sponsorSegmentsRefetchable": {
+                "default": false,
+                "type": "boolean"
+              },
+              "webpageUrl": {
+                "default": null,
+                "nullable": true,
+                "type": "string"
               }
             },
             "type": "object"

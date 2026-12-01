@@ -370,6 +370,17 @@ describe("GET /api/library", () => {
     ]);
   });
 
+  it("gives each entry its page on the original site, for its ⋮ menu's Open on original site", async () => {
+    const fay = await signedIn(testDb.db, { username: "qfay" });
+    await add(fay, 1, { webpage_url: "https://www.youtube.com/watch?v=one" });
+    await add(fay, 2, { webpage_url: null });
+    const entries = (await page(fay, "?sort=title&order=asc")).entries;
+    expect(entries.map((e) => [e.title, e.webpageUrl])).toEqual([
+      ["Video 1", "https://www.youtube.com/watch?v=one"],
+      ["Video 2", null],
+    ]);
+  });
+
   it("keeps the bunny reachable by its entry id", () => {
     expect(bunny.entryId).toMatch(/^[0-9a-f-]{36}$/);
   });
