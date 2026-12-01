@@ -225,8 +225,11 @@ describe("a stream's pull", () => {
       expect((await periods(streamId)).map((p) => p.kind)).toEqual(["start", "jump"]);
     });
     expect(await p.lastArgv()).toEqual(expect.arrayContaining(["--download-sections", "*100-inf"]));
-    const left = (await parts(streamId)).filter((p) => p.period === 0);
-    expect(left.every((p) => p.evicted_at !== null)).toBe(true);
+    // The period it left goes once the jump's first part is stored, a moment after its period.
+    await eventually(async () => {
+      const left = (await parts(streamId)).filter((p) => p.period === 0);
+      expect(left.every((p) => p.evicted_at !== null)).toBe(true);
+    });
     await unwatch(viewId);
     await run;
   });
