@@ -6,7 +6,7 @@ export { LOGIN_SITES };
 
 /**
  * A site yt-dlp can sign in to with a username and password, by its netrc machine name ("vimeo",
- * "twitch"). The list is generated from the pinned yt-dlp (`mise run gen:login-sites`).
+ * "soundcloud"). The list is generated from the pinned yt-dlp (`mise run gen:login-sites`).
  */
 export const LoginSite = z.enum(LOGIN_SITES).openapi("LoginSite");
 export type LoginSite = z.infer<typeof LoginSite>;

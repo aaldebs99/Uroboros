@@ -28,7 +28,10 @@ describe("fetch with saved site logins", () => {
     const [first, second] = [await user(), await user()];
     await saveLogin(testDb.db, key, first.userId, "vimeo", { username: "a", password: "first-pw" });
     await saveLogin(testDb.db, key, second.userId, "vimeo", { username: "b", password: "second" });
-    await saveLogin(testDb.db, key, second.userId, "twitch", { username: "b", password: "tw-pw" });
+    await saveLogin(testDb.db, key, second.userId, "soundcloud", {
+      username: "b",
+      password: "sc-pw",
+    });
     const data = await queuedFetch(testDb.db, "logins-1", [first, second]);
     const deps = await h.deps(
       await downloadScenario([{ copyArgFile: "--netrc-location", name: ".netrc", as: "seen" }]),
@@ -39,7 +42,7 @@ describe("fetch with saved site logins", () => {
     )(fetchJob(data));
     const seen = (await h.lastCopied("seen"))?.split("\n").filter(Boolean).sort();
     expect(seen).toEqual([
-      'machine twitch login "b" password "tw-pw"',
+      'machine soundcloud login "b" password "sc-pw"',
       'machine vimeo login "a" password "first-pw"',
     ]);
     expect((await downloadStates(testDb.db, "logins-1")).map((s) => s.state)).toEqual([

@@ -429,8 +429,14 @@ image (no Deno needed).
 People save a username and password for any site yt-dlp can sign in to, under Settings › Logins
 (`/api/me/site-logins`, cookie sessions only: an API token is refused). The sites are the pinned
 yt-dlp's netrc machine names, generated into `packages/contract/src/generated/loginSites.ts` by
-`mise run gen:login-sites` (YouTube is left out: it takes cookies only); the image smoke test fails
-while the committed list differs from the image's yt-dlp, so a yt-dlp bump regenerates it.
+`mise run gen:login-sites`; the image smoke test fails while the committed list differs from the
+image's yt-dlp, so a yt-dlp bump regenerates it. Two sites with a machine name are left out:
+YouTube, which takes cookies only, and Twitch, whose password sign-in is gone. yt-dlp posts a
+saved Twitch login to `passport.twitch.tv/login` before every Twitch extraction, that endpoint
+answers 502 to every request, and so a saved Twitch login failed every Twitch link (yt-dlp's
+Twitch extractor takes an account only as its `auth-token` cookie, which Uroboros doesn't keep).
+The saved ones were deleted (`20261201060508_drop_twitch_logins.sql`), and a login saved for a
+site the list no longer has is ignored: never listed, never handed to yt-dlp.
 
 - **At rest:** one `site_logins` row per person and site. The password is sealed with AES-256-GCM
   (`src/secrets/seal.ts`; nonce, ciphertext and tag, with the owner and site as additional data)

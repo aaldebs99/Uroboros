@@ -168,8 +168,8 @@ describe("a channel's live check", () => {
 
   it("asks with its person's saved logins", async () => {
     const key = Buffer.alloc(32, 7);
-    const ch = await channel({ site: "twitch", liveUrl: "https://www.twitch.tv/signedin" });
-    await saveLogin(t.db, key, ch.userId, "twitch", { username: "me", password: "pw" });
+    const ch = await channel({ site: "vimeo", liveUrl: "https://vimeo.com/event/1" });
+    await saveLogin(t.db, key, ch.userId, "vimeo", { username: "me", password: "pw" });
     const live = await answering("b1");
     const deps = await h.deps({
       steps: [{ copyArgFile: "--netrc-location", name: ".netrc", as: "seen" }, ...live.steps],

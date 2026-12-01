@@ -1,3 +1,4 @@
+import { LOGIN_SITES } from "@uroboros/contract";
 import type { Kysely } from "kysely";
 import type { Logger } from "pino";
 import type { Database } from "../db/schema.ts";
@@ -39,7 +40,11 @@ function openFirstPerSite(key: Buffer, rows: readonly Sealed[], logger?: Logger)
   return [...bySite.values()];
 }
 
-/** One person's logins, for a run on their behalf (their probe, their subscription's checks). */
+/**
+ * One person's logins, for a run on their behalf (their probe, their subscription's checks). Only
+ * listed sites' (`LOGIN_SITES`): a login saved for a site the pinned yt-dlp no longer signs in to
+ * (Twitch's, before its password sign-in went) would fail every link of that site.
+ */
 export async function loginsOf(
   db: Kysely<Database>,
   key: Buffer | null | undefined,
@@ -51,6 +56,7 @@ export async function loginsOf(
     .selectFrom("site_logins")
     .select(["user_id", "site", "username", "password_sealed"])
     .where("user_id", "=", userId)
+    .where("site", "in", LOGIN_SITES)
     .execute();
   return openFirstPerSite(key, rows, logger);
 }
@@ -72,6 +78,7 @@ export async function loginsForFetch(
     .select(["l.user_id", "l.site", "l.username", "l.password_sealed"])
     .where("d.fetch_key", "=", fetchKey)
     .where("d.state", "in", ["queued", "running"])
+    .where("l.site", "in", LOGIN_SITES)
     .orderBy("d.created_at")
     .orderBy("d.id")
     .execute();

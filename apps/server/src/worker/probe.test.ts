@@ -302,7 +302,7 @@ describe("probe", () => {
   it("signs in with the requester's saved logins only, and names a refused login", async () => {
     const other = await signedIn(testDb.db, { username: "probe-other" });
     await saveLogin(testDb.db, KEY, user.userId, "vimeo", { username: "me", password: "mine-pw" });
-    await saveLogin(testDb.db, KEY, other.userId, "twitch", {
+    await saveLogin(testDb.db, KEY, other.userId, "soundcloud", {
       username: "x",
       password: "their-pw",
     });
