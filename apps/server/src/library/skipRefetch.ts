@@ -49,10 +49,38 @@ export async function refetchSource(
   renditionId: string,
 ): Promise<RefetchSource | null> {
   const row = await latestDownload(db, renditionId).executeTakeFirst();
-  if (row === undefined) return null;
-  const args = row.args as ProfileArgs;
-  if (shiftsTimeline(args.extraArgs)) return null;
+  if (row === undefined || !keepsTimes(row.args)) return null;
   return { videoId: row.video_id };
+}
+
+/** A download's arguments left SponsorBlock's times fitting the file: nothing cut or trimmed it. */
+const keepsTimes = (args: unknown): boolean => !shiftsTimeline((args as ProfileArgs).extraArgs);
+
+/** Each of `renditionIds`' latest YouTube download, by `downloads_rendition_idx`. */
+export function latestDownloads(db: Kysely<Database>, renditionIds: readonly string[]) {
+  return db
+    .selectFrom("renditions as r")
+    .innerJoin("media as m", "m.id", "r.media_id")
+    .innerJoin("downloads as d", "d.rendition_id", "r.id")
+    .where("r.id", "in", renditionIds)
+    .where("m.extractor", "=", "youtube")
+    .distinctOn("r.id")
+    .select(["r.id", "d.args"])
+    .orderBy("r.id")
+    .orderBy("d.created_at", "desc");
+}
+
+/**
+ * Of `renditionIds`, the files whose segments can be fetched again (`refetchSource`'s rule), in one
+ * query for a library page's tiles.
+ */
+export async function refetchableAmong(
+  db: Kysely<Database>,
+  renditionIds: readonly string[],
+): Promise<Set<string>> {
+  if (renditionIds.length === 0) return new Set();
+  const rows = await latestDownloads(db, renditionIds).execute();
+  return new Set(rows.filter((r) => keepsTimes(r.args)).map((r) => r.id));
 }
 
 /**

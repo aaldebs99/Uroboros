@@ -3,13 +3,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { errorText } from "@/api/client";
-import { setWatched, useLibraryPages, useRemoveEntry, type LibraryFilters } from "@/api/library";
+import { useLibraryPages, useRemoveEntry, type LibraryFilters } from "@/api/library";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { TileSkeleton } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/sonner";
 
 import { AddToPlaylist } from "./AddToPlaylist";
+import { EditEntryDetails } from "./EditDetailsDialog";
 import { removeDescription } from "./removeText";
 import { EntryTile, tileGrid } from "./VideoTile";
 
@@ -51,6 +52,8 @@ export function LibraryGrid({
   const remove = useRemoveEntry();
   const confirm = useConfirm();
   const [saving, setSaving] = useState<LibraryEntry | null>(null);
+  /** The entry whose details are being edited, from its tile's ⋮. */
+  const [editing, setEditing] = useState<string | null>(null);
   const more = () => {
     if (pages.hasNextPage && !pages.isFetchingNextPage) void pages.fetchNextPage();
   };
@@ -106,12 +109,8 @@ export function LibraryGrid({
             onSaveToPlaylist={() => {
               setSaving(e);
             }}
-            onToggleWatched={() => {
-              setWatched(e.id, !(e.progress?.watched ?? false))
-                .then(() => client.invalidateQueries({ queryKey: ["api", "library"] }))
-                .catch((err: unknown) => {
-                  notify.error(errorText(err));
-                });
+            onEdit={() => {
+              setEditing(e.id);
             }}
           />
         ))}
@@ -124,6 +123,14 @@ export function LibraryGrid({
         </div>
       ) : null}
       {confirm.dialog}
+      {editing === null ? null : (
+        <EditEntryDetails
+          entryId={editing}
+          onOpenChange={(open) => {
+            if (!open) setEditing(null);
+          }}
+        />
+      )}
       {saving === null ? null : (
         <AddToPlaylist
           entryId={saving.id}

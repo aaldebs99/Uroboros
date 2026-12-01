@@ -36,7 +36,10 @@ public links in [sharing.md](sharing.md).
 - `cursor`: keyset paging on the sort key and the entry id, so entries added while someone pages
   never cause duplicates or gaps. A cursor this server didn't make is 400.
 
-Each entry carries the caller's progress and tags, and the key of its channel page.
+Each entry carries the caller's progress and tags, and the key of its channel page. For its
+tile's ⋮ menu it also carries its page on the original site (`webpageUrl`) and whether its
+SponsorBlock segments can be fetched again (`sponsorSegmentsRefetchable`, worked out for the whole
+page in one query, `src/library/menuFacts.ts`); through a share, never the latter.
 
 The web app fetches its lists again when a download of the caller's finishes or an upload of theirs
 is filed, over the live stream it already holds ([downloads.md](downloads.md#live-progress)), so a
@@ -241,7 +244,9 @@ segments again from the page's ⋮ menu (Refresh SponsorBlock segments,
 and a bottom sheet on phones) also holds Mark as watched and Mark as unwatched (which starts the
 video over, below), the current one checked, Keep (below), Edit details on a video of the
 person's own (below), Open on original site and, last in danger text, Remove (which asks first);
-the row beside it has Clip (below), Save, Save to playlist and Share. When the browser
+the row beside it has Clip (below), Save, Save to playlist and Share. A library tile's ⋮ menu
+(`VideoTile.tsx`) has Save and Save to playlist, then the same rows (`entryMenu.ts`), Edit details
+opening as the item loads. When the browser
 cannot play the file (MKV, or a codec it lacks), it plays a compatible HLS copy made on demand
 instead ([transcoding.md](transcoding.md)). The page starts where the person left off, or at `?t=<seconds>`
 (a search match's moment) when the address has it; the next video of a queue never carries it.
@@ -408,9 +413,9 @@ search, channels, playlists, a shared playlist and Shared › With me); the rows
 
 An entry a subscription brought carries it (`subscription`), and that subscription's retention may
 remove it; **Keep** (`PUT /api/library/{id}/kept`), being in one of the person's playlists, or
-being shared on its own exempts it ([automation.md](automation.md)). The item page's ⋮ menu offers
-Keep, checked while kept, only while the subscription has retention (`subscription.hasRetention`):
-one that keeps every video has nothing to exempt it from.
+being shared on its own exempts it ([automation.md](automation.md)). The ⋮ menu of the item page
+and of each library tile offers Keep, checked while kept, only while the subscription has retention
+(`subscription.hasRetention`): one that keeps every video has nothing to exempt it from.
 Removing an entry, by hand or by retention, deletes the row; the reaper frees the file a day after
 its last entry goes.
 

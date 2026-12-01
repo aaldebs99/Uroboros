@@ -116,7 +116,7 @@ describe("library browsing", () => {
     const urls = api({ "/api/library": () => ({ entries: [entry(1)], nextCursor: null }) });
     await renderInRouter(<LibraryPage />);
     await userEvent.click(await screen.findByRole("button", { name: "Actions for Video 1" }));
-    await userEvent.click(await screen.findByText("Mark watched"));
+    await userEvent.click(await screen.findByText("Mark as watched"));
     await waitFor(() => {
       expect(urls.some((u) => u.pathname === `/api/library/${entry(1).id}/watched`)).toBe(true);
     });

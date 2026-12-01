@@ -1,14 +1,15 @@
 import type { LibraryEntry, LibraryPageEntry } from "@uroboros/contract";
 import { Link } from "@tanstack/react-router";
-import { Download, Eye, EyeOff, Film, ListPlus, MoreVertical, Trash2 } from "lucide-react";
+import { Download, Film, ListPlus, MoreVertical } from "lucide-react";
 
 import { entrySaveLink } from "@/api/library";
 import { Avatar } from "@/components/Avatar";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { ResponsiveMenu } from "@/components/ui/responsive-menu";
+import { type MenuAction, ResponsiveMenu } from "@/components/ui/responsive-menu";
 import { formatBytes, formatDuration } from "@/downloads/format";
 
+import { useEntryActions } from "./entryMenu";
 import { MatchLine } from "./MatchLine";
 import { saveAction } from "./saveInWindow";
 import { PreviewSurface } from "./ThumbnailPreview";
@@ -78,20 +79,29 @@ export function VideoThumbnail({
 
 /**
  * A bare tile: the thumbnail, then the avatar, a two-line title, the meta line (and, with a search,
- * where it matched) and ⋮.
+ * where it matched) and ⋮. Its ⋮ has Save and Save to playlist, then every row the watch page's ⋮
+ * has (`useEntryActions`): it is the person's own entry, so Edit details and Remove too.
  */
 export function EntryTile({
   entry,
   onRemove,
-  onToggleWatched,
+  onEdit,
   onSaveToPlaylist,
 }: {
   entry: LibraryPageEntry;
   onRemove: () => void;
-  onToggleWatched: () => void;
+  onEdit: () => void;
   onSaveToPlaylist: () => void;
 }) {
-  const watched = entry.progress?.watched ?? false;
+  const [first, ...rest] = useEntryActions({ ...entry, sharedBy: null }, { onEdit, onRemove });
+  const actions: MenuAction[] = [
+    saveAction("Save", Download, `/api/library/${entry.id}/file`, (token) =>
+      entrySaveLink(entry.id, token),
+    ),
+    { label: "Save to playlist", icon: ListPlus, onSelect: onSaveToPlaylist },
+    ...(first === undefined ? [] : [{ ...first, separated: true }]),
+    ...rest,
+  ];
   return (
     <li className="grid gap-3 max-md:gap-2.5">
       {/* The thumbnail opens the video too. The title is the link keyboards and screen readers
@@ -142,18 +152,7 @@ export function EntryTile({
         </div>
         <ResponsiveMenu
           title={`Actions for ${entry.title}`}
-          actions={[
-            saveAction("Save", Download, `/api/library/${entry.id}/file`, (token) =>
-              entrySaveLink(entry.id, token),
-            ),
-            { label: "Save to playlist", icon: ListPlus, onSelect: onSaveToPlaylist },
-            {
-              label: watched ? "Mark unwatched" : "Mark watched",
-              icon: watched ? EyeOff : Eye,
-              onSelect: onToggleWatched,
-            },
-            { label: "Remove", icon: Trash2, destructive: true, onSelect: onRemove },
-          ]}
+          actions={actions}
           trigger={
             <Button
               variant="ghost"

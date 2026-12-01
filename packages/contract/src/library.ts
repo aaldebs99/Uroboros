@@ -54,10 +54,21 @@ export type SearchMatch = z.infer<typeof SearchMatch>;
 
 /**
  * A library page's entry: with `q`, also where it matched (null when only its title or channel
- * did, which the tile shows).
+ * did, which the tile shows), and what the tile's ⋮ menu offers beyond the entry's own fields.
  */
 export const LibraryPageEntry = LibraryEntry.extend({
   match: SearchMatch.nullable().optional(),
+  /**
+   * The video's page on its site, for the tile's Open on original site; null for an upload. Null
+   * from a replica that doesn't say.
+   */
+  webpageUrl: z.string().nullable().default(null),
+  /**
+   * The caller's own downloaded YouTube video: they may fetch its SponsorBlock segments again
+   * (`POST /api/library/{id}/skip-segments/refetch`), as the item says. False from a replica that
+   * doesn't say.
+   */
+  sponsorSegmentsRefetchable: z.boolean().default(false),
 }).openapi("LibraryPageEntry");
 export type LibraryPageEntry = z.infer<typeof LibraryPageEntry>;
 
