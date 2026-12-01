@@ -21,19 +21,37 @@ A stream is one of two things, and yt-dlp's probe tells which before anything pl
 The page (`stream/StreamPage.tsx`) is laid out like a video's watch page:
 
 - **The back link** above the player goes to the page the stream was opened from (`WatchBack`).
-- **The player** takes 60% of the page's width (a watch page's takes 65%), the library's videos
-  beside it.
+- **The player** is a video's own (`library/Player.tsx`, [one player](#one-player)): it takes 65%
+  of the page's width and runs edge to edge on phones, as a watch page's does, the library's videos
+  beside it. While the link is checked or the first part comes, the watch page's placeholder stands
+  where it will be.
 - **The settings menu** has a Quality submenu where the source offers more than one, and a Stats
   row. The panel says how the stream plays (live or on demand, at the quality it plays: `1080p60`)
   and, read off the player, its size on screen, the frames dropped, the buffer ahead and the newest
   part's download (`StreamStats`), as a library video's does.
 
-A click on a live stream's picture only shows the controls; its play button and the keys (Space,
-`k`) pause it. The Video.js patch takes the click to pause out of the live skin and gives it a
-settings slot, since the live skin has no settings menu of its own. The live skin has no keys that
-seek, so the page adds them (`stream/LiveHotkeys.tsx`): `j` and `l` seek 10 s and the arrows 5 s
-within the replay window, as in a video, and a seek that lands within a second of where live
-plays, or past it, goes live. Its keys, the skin's too, work page-wide, as a video's do.
+### One player
+
+Videos, live streams and videos on demand all play in the same `Player`, on Video.js's video skin,
+with the same controls, settings menu (Speed, Captions, Audio track and the page's own rows), keys,
+gestures, title, volume memory and error handling. What differs is only what a stream needs:
+
+- **A live stream** (`live`): its store also knows where live begins (`library/playerStore.ts`, the
+  video preset's features plus Video.js's live feature); the Live button sits just before the
+  settings button; the replay bar takes the time slider's place and how far behind live
+  (`−1:40`, nothing at live) the time's; and a click on the picture only shows the controls, its
+  play button and the keys (Space, `k`) pausing it (`patches/@videojs__react.patch`,
+  `VideoLiveMode`). Speed above 1× catches up through the replay and goes back to 1× at the live
+  edge (`LiveSpeed`). A reload, after it stalls, fails or moves to another pull, swaps the video
+  element alone (`mediaKey`), so fullscreen stays.
+- **A video on demand**: its own timeline and time, the whole video's (below).
+- **The keys that seek** (the arrows 5 s, `j`/`l` 10 s, `0`-`9`, Home/End, the frame steps) go
+  through each one's seek policy (`library/PlayerHotkeys.tsx`): a video's own length; a live
+  stream's replay window, a seek landing within a second of where live plays, or past it, going
+  live (`liveSeeks`), so End goes live; a video on demand's whole video, seeking inside what is
+  pulled and jumping anywhere else, as its timeline does. They work page-wide, as a video's do.
+- **Both stream timelines** share one slider (`stream/streamSlider.tsx`) in the skin timeline's
+  look, with its hover preview: the time there, or how far behind live.
 
 ## Starting
 
@@ -219,13 +237,13 @@ of 1080p60 Twitch (8 Mbit/s).
 Its media playlist (`GET /api/streams/{id}/index.m3u8`, `src/streams/playlist.ts`) is a sliding
 window: no playlist type, so players follow its live edge, the media sequence moving on as parts go,
 `ENDLIST` once the broadcast ends. A window that spans an init change lists from the newest init on,
-one init per playlist. The page plays it in Video.js's live player, whose Live button goes back to
-live ([Low latency](#low-latency)), with a replay bar in its controls above the buttons
-(`LiveTimeline`, in a timeline slot the Video.js patch adds to the live skin). A live stream has no
-length to show, so the whole bar is the replay window, from the oldest part kept to the newest, and
-full while playback counts as live (Video.js's Live button's rule: within 5 s of where the player
-says live begins). Dragging back seeks within the window, and the bar's end says how far behind live
-playback is.
+one init per playlist. The page plays it in the [one player](#one-player), whose Live button goes
+back to live ([Low latency](#low-latency)), with a replay bar in place of the time slider
+(`LiveTimeline`, in the video skin's timeline slot). A live stream has no length to show, so the
+whole bar is the replay window, from the oldest part kept to the newest, and full while playback
+counts as live (Video.js's Live button's rule: within 5 s of where the player says live begins).
+Dragging back seeks within the window, and the time beside the buttons says how far behind live
+playback is (`LiveTime`).
 
 Both kinds of stream play through hls.js, like every HLS the app plays, except on Safari and
 iPhones, which play HLS themselves (`hasNativeHls`; [transcoding.md](transcoding.md#sessions) says
@@ -287,11 +305,9 @@ minutes on Twitch: a stall or two a minute, most a burst's wait (about 2 s), the
 (which leaves nothing buffered): the replay bar let go or a key's seek landing within a second of
 it or past it (`liveTarget`), and the Live button
 (`patches/@videojs__core.patch`). The Live button sits on the right, just before the settings
-button (`patches/@videojs__react.patch`; between Play and Volume, the volume slider opened over it):
-its dot in the live color while playback is at live, grey and the button muted once the replay
-bar took it back (`library/player.css`). The live player loads the video skin's sheet before the
-live skin's: both size every button square, and the live skin's wider Live button wins only as
-the later sheet.
+button (`patches/@videojs__react.patch`): its dot in the live color while playback is at live,
+grey and the button muted once the replay bar took it back. The video skin's sheet has no rules
+for it, so its look, the live skin's pill, is in `library/player.css`.
 
 **Known:** in Chrome, playback sometimes pauses for 0.1–0.5 s just before a burst arrives, though
 seconds are buffered, a few times in a row about once a minute; hls.js only reports it ("stalling
