@@ -1,5 +1,70 @@
 # Changelog
 
+## [0.1.11](https://github.com/aaldebs99/Uroboros/compare/0.1.10...0.1.11) (2026-12-02)
+
+
+### Features
+
+* **web:** live streams play in the video player, with one set of shortcuts ([67d6c90](https://github.com/aaldebs99/Uroboros/commit/67d6c90bbf99f106581ae107d5464efc606a3a92))
+* **web:** a stream's timelines share one slider, with the time under the pointer ([1d938c2](https://github.com/aaldebs99/Uroboros/commit/1d938c2da80494daa4e786dddbbe5643756a26d8))
+* **web:** Speed on live streams, back to 1× at the live edge ([a81c27d](https://github.com/aaldebs99/Uroboros/commit/a81c27d94c357631bc03d9c79d3e298354c16607))
+* **web:** the stream page lays out like the watch page ([a209aaa](https://github.com/aaldebs99/Uroboros/commit/a209aaa20620f891b56fcc8faa703547b174f870))
+* **web:** on iPhone, fullscreen fills the screen in the app, and Safari's player no longer leaves playback paused ([6d46cef](https://github.com/aaldebs99/Uroboros/commit/6d46cef7061af8c2cb5746ac985974ac5fcb5f2e))
+* **web:** on iPhone, iOS's own player in the app too, the fill gone, and playback always goes on as it closes ([b07bd19](https://github.com/aaldebs99/Uroboros/commit/b07bd196e9bb45b1ad444bef324d39466f148d22))
+* **library:** a library page's entries carry their original page and whether SponsorBlock segments can be fetched again ([dd7a7cc](https://github.com/aaldebs99/Uroboros/commit/dd7a7cc35b7d5bb7dff4803fb2e2fd28a9955867))
+* **web:** a library tile's ⋮ menu has everything the watch page's has: Keep, Edit details, Open on original site and Refresh SponsorBlock segments ([1cb9e36](https://github.com/aaldebs99/Uroboros/commit/1cb9e36eafc904940f27fffedfab3efabb6291f5))
+* **subscriptions:** watch YouTube's feed between scheduled checks ([6ad45e6](https://github.com/aaldebs99/Uroboros/commit/6ad45e6e07abb6e0fe3fee9d09c90e08886b919a))
+* **subscriptions:** push from YouTube through WebSub, chosen per subscription ([782ecfe](https://github.com/aaldebs99/Uroboros/commit/782ecfef75f8103005aece54045fea69692f2711))
+* **web:** choose push or feed per subscription ([9aaf9eb](https://github.com/aaldebs99/Uroboros/commit/9aaf9ebebd9245abd8e2f6d87eab887e1c72a75f))
+* **subscriptions:** push from YouTube is a way to check; polling reads the feed first ([9de92ba](https://github.com/aaldebs99/Uroboros/commit/9de92bac7e756aa5bdccf8da77216ed45cbafaa8))
+* **web:** a subscription's page in the settings column ([a79e48b](https://github.com/aaldebs99/Uroboros/commit/a79e48b518fc130d4d861477f36e05926ac3c484))
+* **web:** the settings column is a little wider, 55rem ([c82fab3](https://github.com/aaldebs99/Uroboros/commit/c82fab338e8b5b4f6a8e27675da8f8d2fba7841d))
+* **web:** try the settings column at 66rem ([285c460](https://github.com/aaldebs99/Uroboros/commit/285c46055686e742ba06337e1b42578ba31ab113))
+* **web:** try the settings column at 80rem ([b0d4ad1](https://github.com/aaldebs99/Uroboros/commit/b0d4ad1306ad980c597565f39dc9afdc32f26d13))
+* **subscriptions:** bulk edit, unsubscribe and check routes, all or nothing ([244a099](https://github.com/aaldebs99/Uroboros/commit/244a099507939b9982661fa0bc289c8aa9597fb1))
+* **web:** a reusable select mode, selection bar and bulk form for lists ([aa29a39](https://github.com/aaldebs99/Uroboros/commit/aa29a395d4a476bca2757cef2b4491e9fbc5dfd2))
+* **web:** select several subscriptions to edit, pause, resume, check or unsubscribe at once ([a0ac630](https://github.com/aaldebs99/Uroboros/commit/a0ac630b36fdd1b11a7c98b77efc9100a506bfa3))
+
+
+### Bug Fixes
+
+* **downloads:** Twitch leaves the sites to sign in to, its password sign-in gone ([65a5ba1](https://github.com/aaldebs99/Uroboros/commit/65a5ba13adf108e84ced8d7d3da547e4ad77ad14))
+* **streams:** Twitch channels sent as fMP4 play through the ad relay, init segment and all ([112a9be](https://github.com/aaldebs99/Uroboros/commit/112a9bea530c1e6475a1be2d18043f75a84c3031))
+* **web:** the Live button's dot round at 50%, not a pixel radius ([9ba9d87](https://github.com/aaldebs99/Uroboros/commit/9ba9d872081c7d32b71622fcb24b0db942b662b1))
+* **web:** a stream's seek leaves a paused video paused, and a failing live player backs off ([20a15f3](https://github.com/aaldebs99/Uroboros/commit/20a15f3e7ca96b4954a33ece060f0c516a7185bb))
+* **web:** the on-demand player's seek state carries whether to stay paused ([d5bd533](https://github.com/aaldebs99/Uroboros/commit/d5bd53389088d4a5053432c68acde14f82aa8be3))
+* **transcode:** a page that went away without stopping its session no longer keeps your next one waiting ([c947002](https://github.com/aaldebs99/Uroboros/commit/c9470029a6ad7ae854f6d95fc60eedd15a752dfa))
+* **transcode:** only a waiting session reclaims, and only sessions quiet for 75 s ([4c25ce6](https://github.com/aaldebs99/Uroboros/commit/4c25ce64c32bba86c4aadf26506eec40c6261275))
+* **subscriptions:** a feed answer that isn't Atom lists in full ([c4d6bbf](https://github.com/aaldebs99/Uroboros/commit/c4d6bbfde0ea684db8e73b0069f9cbd8388d8349))
+* **web:** select mode keeps its way out when the list drops to one ([c2c0e8f](https://github.com/aaldebs99/Uroboros/commit/c2c0e8f9b791d47c0c4872496a02c2a6a90c48ae))
+* **streams:** a pull busy storing what came is not stalled ([15423a2](https://github.com/aaldebs99/Uroboros/commit/15423a2cf70dbd060cea242923fb7c89f3a1a368))
+* **web:** a bulk edit keeps its changes when one goes, edits a repeated id once, and Reset keeps focus ([c5c2c3f](https://github.com/aaldebs99/Uroboros/commit/c5c2c3f7d9063a459735a2a0d4f8d4e5a6ecdae9))
+
+
+### Documentation
+
+* one player for videos and streams, and fullscreen on an iPhone ([2e3305c](https://github.com/aaldebs99/Uroboros/commit/2e3305cb00f5cc928f73e1329c05d2ba13b91675))
+* **design:** the settings column is 80rem ([0605e62](https://github.com/aaldebs99/Uroboros/commit/0605e62203b12e1d4ec89a4c161d0ad810b6c0f9))
+
+
+### Tests
+
+* **web:** the skin test in the formatter's shape ([3ff9fd7](https://github.com/aaldebs99/Uroboros/commit/3ff9fd77c5c116eb21e10ed95ef5e4187d1d7c9a))
+* **streams:** wait for a jump to drop the period it left ([4f81bf7](https://github.com/aaldebs99/Uroboros/commit/4f81bf792ff9d688e9d03decf3232b945f7812ca))
+
+
+### Continuous Integration
+
+* lint each app in a run of its own, so ESLint fits CI's 2 GB heap ([110230e](https://github.com/aaldebs99/Uroboros/commit/110230ea604817f0a155d1468b32c5e7b1a59611))
+* lint each app in a run of its own, so ESLint fits CI's 2 GB heap ([65e0178](https://github.com/aaldebs99/Uroboros/commit/65e017892b3ee991654e0b18e8e7bdfee140845f))
+
+
+### Dependencies
+
+* cross-spawn 7.0.6 → 7.1.0, past its Windows command-injection advisory ([4a48b0b](https://github.com/aaldebs99/Uroboros/commit/4a48b0b3e89e6bad92abd7f7b0fbe0b9b32c09c5))
+* cross-spawn 7.0.6 → 7.1.0, past its Windows command-injection advisory ([5bb9990](https://github.com/aaldebs99/Uroboros/commit/5bb99904f7efa943d3f94c5de39a0518c3149a7f))
+* cross-spawn 7.0.6 → 7.1.0, past its Windows command-injection advisory ([dccec6c](https://github.com/aaldebs99/Uroboros/commit/dccec6ce4f81cf2fa9054a72803b4b9dfc6827dc))
+* cross-spawn 7.0.6 → 7.1.0, past its Windows command-injection advisory ([edea973](https://github.com/aaldebs99/Uroboros/commit/edea973d0e62f9a2229273717e85615d923b8491))
 ## [0.1.10](https://github.com/aaldebs99/Uroboros/compare/0.1.9...0.1.10) (2026-12-01)
 
 
