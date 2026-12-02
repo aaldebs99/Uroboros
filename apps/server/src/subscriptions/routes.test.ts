@@ -11,6 +11,14 @@ import { signedIn, type SignedIn } from "../../test/auth.ts";
 import { downloadHarness, post, seededDefault } from "../../test/downloads.ts";
 import { liveJobs } from "../../test/jobs.ts";
 import { storedNextCheck } from "../../test/listings.ts";
+import {
+  download,
+  entry,
+  entrySubscription,
+  item,
+  outcomes,
+  stateOf,
+} from "../../test/subscriptionRows.ts";
 import { TestDb } from "../../test/testDb.ts";
 
 let t: TestDb;
@@ -277,44 +285,27 @@ describe("subscriptions", () => {
 
   it("reconsiders filtered items when filters change", async () => {
     const sub = await created(alice);
-    for (const [videoId, outcome] of [
-      ["a", "filtered"],
-      ["b", "queued"],
-    ] as const) {
-      await t.db
-        .insertInto("subscription_items")
-        .values({
-          subscription_id: sub.id,
-          extractor: "youtube",
-          video_id: videoId,
-          url: "u",
-          outcome,
-        })
-        .execute();
-    }
+    await item(t.db, sub.id, "a", "filtered");
+    await item(t.db, sub.id, "b", "queued");
     await send(alice, "PATCH", `/api/subscriptions/${sub.id}`, { notify: false });
-    expect(await outcomes(sub.id)).toEqual(["filtered", "queued"]);
+    expect(await outcomes(t.db, sub.id)).toEqual(["filtered", "queued"]);
     await send(alice, "PATCH", `/api/subscriptions/${sub.id}`, {
       filters: { minDuration: 60 },
     });
-    expect(await outcomes(sub.id)).toEqual(["waiting", "queued"]);
+    expect(await outcomes(t.db, sub.id)).toEqual(["waiting", "queued"]);
   });
 
   it("unsubscribing cancels undispatched downloads and keeps entries", async () => {
     const sub = await created(alice);
-    const waiting = await download(alice.userId, sub.id, null);
-    const running = await download(alice.userId, sub.id, new Date());
-    const entryId = await entry(alice.userId, sub.id);
+    const of = { userId: alice.userId, subscriptionId: sub.id, profileId };
+    const waiting = await download(t.db, { ...of, dispatchedAt: null });
+    const running = await download(t.db, { ...of, dispatchedAt: new Date() });
+    const entryId = await entry(t.db, of);
     const res = await send(alice, "DELETE", `/api/subscriptions/${sub.id}`);
     expect(res.status).toBe(204);
-    expect(await stateOf(waiting)).toBe("cancelled");
-    expect(await stateOf(running)).toBe("queued");
-    const kept = await t.db
-      .selectFrom("library_entries")
-      .select("subscription_id")
-      .where("id", "=", entryId)
-      .executeTakeFirstOrThrow();
-    expect(kept.subscription_id).toBeNull();
+    expect(await stateOf(t.db, waiting)).toBe("cancelled");
+    expect(await stateOf(t.db, running)).toBe("queued");
+    expect(await entrySubscription(t.db, entryId)).toBeNull();
   });
 
   it("another person's subscription is 404, and lists are one's own", async () => {
@@ -358,73 +349,3 @@ describe("subscriptions", () => {
     expect(page.nextCursor).toBeNull();
   });
 });
-
-async function outcomes(subscriptionId: string): Promise<string[]> {
-  const rows = await t.db
-    .selectFrom("subscription_items")
-    .select("outcome")
-    .where("subscription_id", "=", subscriptionId)
-    .orderBy("video_id")
-    .execute();
-  return rows.map((r) => r.outcome);
-}
-
-async function download(userId: string, subscriptionId: string, dispatchedAt: Date | null) {
-  const v = randomUUID();
-  const row = await t.db
-    .insertInto("downloads")
-    .values({
-      user_id: userId,
-      profile_id: profileId,
-      profile_revision: "rev",
-      args: JSON.stringify({}),
-      extractor: "youtube",
-      video_id: v,
-      url: `https://www.youtube.com/watch?v=${v}`,
-      fetch_key: `fetch|youtube|${v}|p|rev`,
-      subscription_id: subscriptionId,
-      dispatched_at: dispatchedAt,
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  return row.id;
-}
-
-async function stateOf(downloadId: string): Promise<string> {
-  const row = await t.db
-    .selectFrom("downloads")
-    .select("state")
-    .where("id", "=", downloadId)
-    .executeTakeFirstOrThrow();
-  return row.state;
-}
-
-async function entry(userId: string, subscriptionId: string): Promise<string> {
-  const m = await t.db
-    .insertInto("media")
-    .values({ extractor: "youtube", video_id: randomUUID() })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  const r = await t.db
-    .insertInto("renditions")
-    .values({
-      media_id: m.id,
-      profile_id: profileId,
-      profile_revision: "rev",
-      storage_key: `media/${m.id}`,
-      size_bytes: 1,
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  const e = await t.db
-    .insertInto("library_entries")
-    .values({
-      user_id: userId,
-      media_id: m.id,
-      rendition_id: r.id,
-      subscription_id: subscriptionId,
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  return e.id;
-}

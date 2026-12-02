@@ -11,6 +11,8 @@ import {
   type SubscriptionPatch,
 } from "@uroboros/contract";
 
+import type { BulkMarks } from "@/lib/bulkForm";
+
 /** The subscription form's state: number fields stay text until they are sent. */
 export interface FormValues {
   feeds: string[];
@@ -46,11 +48,33 @@ export type EveryUnit = "minutes" | "hours" | "days";
 /** Sets one form value. */
 export type SetValue = <K extends keyof FormValues>(key: K, value: FormValues[K]) => void;
 
+/**
+ * The settings a bulk edit changes one at a time (`bulkSettings.ts`): the schedule's values make
+ * one; the tabs followed (each its own) and the backfill (fixed once made) make none.
+ */
+export type SubscriptionSetting =
+  | "profileId"
+  | "autoDownload"
+  | "schedule"
+  | "delayHours"
+  | "titleInclude"
+  | "titleExclude"
+  | "minMinutes"
+  | "maxMinutes"
+  | "uploadedAfter"
+  | "excludeShorts"
+  | "excludeLive"
+  | "keepLast"
+  | "deleteWatchedAfterDays"
+  | "notify";
+
 /** What each section of the subscription form gets. */
 export interface SectionProps {
   v: FormValues;
   set: SetValue;
   kind: "channel" | "playlist";
+  /** Editing several at once: which settings say "Mixed" or "Will change". None for one. */
+  bulk?: BulkMarks<SubscriptionSetting> | undefined;
 }
 
 /** Minutes in one of each unit an interval is written in. */

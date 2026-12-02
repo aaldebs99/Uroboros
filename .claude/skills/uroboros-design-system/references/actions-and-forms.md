@@ -129,6 +129,40 @@ Radix `DropdownMenu` (`components/ui/dropdown-menu.tsx`):
   data-[state=checked]:translate-x-[18px] data-[state=checked]:bg-white`.
 - Labels make rows of at least 32px (44px on phones). Native keyboard behaviour stays.
 
+## Select mode
+
+A list whose items can be acted on together (Subscriptions; `components/ui/selection-bar.tsx`,
+`selectable-row.tsx`, `lib/useSelection.ts`):
+
+- **Off:** a muted count ("12 subscriptions") with a quiet **Select** (`ListChecks`) at its right,
+  above the list. The page header keeps its one main action.
+- **On:** every row is its checkbox's label (the whole row picks it, filled `bg-accent` while
+  picked), with no link or ⋮ in it. A bar sticks under the top bar (`sticky top-12 md:top-14`,
+  `bg-background`, a hairline under it): a ghost X ("Leave select mode"), the live count ("3 of
+  12 selected"), quiet Select all / Select none, then the actions. From `md` up they sit in the
+  row as compact buttons: the one primary (Edit), secondary ones, the destructive one tonal. On a
+  phone a second row holds the primary at full width beside ⋮ "More actions", a bottom sheet of
+  the others (those that would change nothing left out, the destructive one set apart).
+- An action that would change nothing is `disabled`; nothing picked, or over the limit ("Up to
+  100 at a time"), disables them all. Starting moves focus to Select all; leaving returns it to
+  Select.
+
+## Mixed and Will change
+
+A form over several items at once (`components/ui/bulk-mark.tsx`, `lib/bulkForm.ts`) shows what
+they share as values, and marks each setting under its control:
+
+- **Mixed** while they differ and it is untouched. A text field is empty with the placeholder
+  "Mixed" and a select gets a disabled "Mixed" first choice, their note spoken only; a switch,
+  checkbox, radio group (none checked) or date field, which can't say it, shows "Mixed" under it
+  (12px muted). The mark's wrapper is `content-start`, so a mark under one field of a row never
+  pushes its neighbour's help down.
+- **Will change** once changed: an outlined `text-primary` pill (45% primary border) and a quiet
+  **Reset** (its screen-reader name the setting's), back to Mixed or the shared value, with
+  focus back on the setting's control.
+- Above Save, "Will change: Format, Exclude live streams"; Save names how many ("Save 4
+  subscriptions") and stays disabled until something will change.
+
 ## Search
 
 A pill-shaped input joined on its right to a search button segment, so the two read as one

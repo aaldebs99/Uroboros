@@ -1,12 +1,13 @@
 import { CircleAlert } from "lucide-react";
 
+import { BulkMark, BulkSetting, MixedOption } from "@/components/ui/bulk-mark";
 import { Button } from "@/components/ui/button";
 import { Field, SelectField } from "@/components/ui/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RadioChoice } from "@/components/ui/radio";
 import { SettingsRow } from "@/components/ui/settings-row";
 
-import type { EveryUnit, SectionProps } from "./formValues";
+import type { EveryUnit, FormValues, SectionProps } from "./formValues";
 
 const DELAYS = [0, 6, 12, 24, 48, 72] as const;
 
@@ -97,72 +98,30 @@ function PushFields({ v, set, pushOffered }: SectionProps & { pushOffered: boole
   );
 }
 
-/**
- * How to check: when YouTube pushes a new video (a YouTube channel's, where the server has a public
- * URL), every N minutes, hours or days, on a cron in the browser's timezone, or manually (only Check
- * now, after the one check that takes stock when subscribing).
- */
-function Schedule({
+/** The picked way's own fields: its interval, its cron, or what manual means. */
+function ScheduleDetail({
   v,
   set,
   kind,
   isNew,
   pushOffered,
-}: SectionProps & { isNew: boolean; pushOffered: boolean }) {
-  // A subscription checking by push keeps showing it where push is off now, to say so.
-  const showPush = pushOffered || v.scheduleMode === "websub";
-  return (
-    <fieldset className="grid gap-3">
-      <legend className="mb-1 flex items-center gap-1 text-sm font-medium">
-        Check for new videos <HowChecksWork />
-      </legend>
-      <div className="flex flex-wrap gap-x-6">
-        {showPush ? (
-          <Choice
-            name="schedule"
-            label="Push from YouTube"
-            checked={v.scheduleMode === "websub"}
-            onPick={() => {
-              set("scheduleMode", "websub");
-            }}
-          />
-        ) : null}
-        <Choice
-          name="schedule"
-          label="Every"
-          checked={v.scheduleMode === "interval"}
-          onPick={() => {
-            set("scheduleMode", "interval");
-          }}
-        />
-        <Choice
-          name="schedule"
-          label="On a cron schedule"
-          checked={v.scheduleMode === "cron"}
-          onPick={() => {
-            set("scheduleMode", "cron");
-          }}
-        />
-        <Choice
-          name="schedule"
-          label="Manually"
-          checked={v.scheduleMode === "manual"}
-          onPick={() => {
-            set("scheduleMode", "manual");
-          }}
-        />
-      </div>
-      {v.scheduleMode === "manual" ? (
+  mode,
+}: SectionProps & { isNew: boolean; pushOffered: boolean; mode: FormValues["scheduleMode"] }) {
+  switch (mode) {
+    case "manual":
+      return (
         <p className="text-xs text-muted-foreground">
           {isNew
             ? "Only when you press Check now. It takes stock once when you subscribe."
             : "Only when you press Check now."}
         </p>
-      ) : v.scheduleMode === "websub" ? (
-        <PushFields v={v} set={set} kind={kind} pushOffered={pushOffered} />
-      ) : v.scheduleMode === "interval" ? (
-        <EveryFields v={v} set={set} label="Check every" />
-      ) : (
+      );
+    case "websub":
+      return <PushFields v={v} set={set} kind={kind} pushOffered={pushOffered} />;
+    case "interval":
+      return <EveryFields v={v} set={set} label="Check every" />;
+    case "cron":
+      return (
         <Field
           label="Cron schedule"
           mono
@@ -173,33 +132,96 @@ function Schedule({
             set("cron", e.target.value);
           }}
         />
-      )}
+      );
+  }
+}
+
+/**
+ * How to check: when YouTube pushes a new video (a YouTube channel's, where the server has a public
+ * URL), every N minutes, hours or days, on a cron in the browser's timezone, or manually (only Check
+ * now, after the one check that takes stock when subscribing). Editing several that differ, no way
+ * is picked until one is.
+ */
+function Schedule(props: SectionProps & { isNew: boolean; pushOffered: boolean }) {
+  const { v, set, bulk, pushOffered } = props;
+  const mode = bulk?.mixed("schedule") === true ? null : v.scheduleMode;
+  // A subscription checking by push keeps showing it where push is off now, to say so.
+  const showPush = pushOffered || mode === "websub";
+  return (
+    <fieldset className="grid gap-3">
+      <legend className="mb-1 flex items-center gap-1 text-sm font-medium">
+        Check for new videos <HowChecksWork />
+      </legend>
+      <div className="flex flex-wrap gap-x-6">
+        {showPush ? (
+          <Choice
+            name="schedule"
+            label="Push from YouTube"
+            checked={mode === "websub"}
+            onPick={() => {
+              set("scheduleMode", "websub");
+            }}
+          />
+        ) : null}
+        <Choice
+          name="schedule"
+          label="Every"
+          checked={mode === "interval"}
+          onPick={() => {
+            set("scheduleMode", "interval");
+          }}
+        />
+        <Choice
+          name="schedule"
+          label="On a cron schedule"
+          checked={mode === "cron"}
+          onPick={() => {
+            set("scheduleMode", "cron");
+          }}
+        />
+        <Choice
+          name="schedule"
+          label="Manually"
+          checked={mode === "manual"}
+          onPick={() => {
+            set("scheduleMode", "manual");
+          }}
+        />
+      </div>
+      <BulkMark marks={bulk} unit="schedule" label="Check for new videos" />
+      {mode === null ? null : <ScheduleDetail {...props} mode={mode} />}
     </fieldset>
   );
 }
 
 /** When to check, and (with auto-download) how long to wait before downloading. */
 export function When(props: SectionProps & { isNew: boolean; pushOffered: boolean }) {
-  const { v, set } = props;
+  const { v, set, bulk } = props;
+  const mixedDelay = bulk?.mixed("delayHours") === true;
+  // A video someone picks by hand downloads when they pick it: the wait is auto-download's, and
+  // editing several, shown unless auto-download is off for them all.
+  const waits = v.autoDownload || bulk?.mixed("autoDownload") === true;
   return (
     <SettingsRow label="When" wide>
       <Schedule {...props} />
-      {/* A video someone picks by hand downloads when they pick it: the wait is auto-download's. */}
-      {v.autoDownload ? (
-        <SelectField
-          label="Wait before downloading"
-          help="SponsorBlock segments are submitted in the hours after a video goes up."
-          value={String(v.delayHours)}
-          onChange={(e) => {
-            set("delayHours", Number(e.target.value));
-          }}
-        >
-          {DELAYS.map((h) => (
-            <option key={h} value={h}>
-              {h === 0 ? "Don't wait" : `${String(h)} hours`}
-            </option>
-          ))}
-        </SelectField>
+      {waits ? (
+        <BulkSetting marks={bulk} unit="delayHours" label="Wait before downloading" showsMixed>
+          <SelectField
+            label="Wait before downloading"
+            help="SponsorBlock segments are submitted in the hours after a video goes up."
+            value={mixedDelay ? "" : String(v.delayHours)}
+            onChange={(e) => {
+              set("delayHours", Number(e.target.value));
+            }}
+          >
+            <MixedOption show={mixedDelay} />
+            {DELAYS.map((h) => (
+              <option key={h} value={h}>
+                {h === 0 ? "Don't wait" : `${String(h)} hours`}
+              </option>
+            ))}
+          </SelectField>
+        </BulkSetting>
       ) : null}
     </SettingsRow>
   );

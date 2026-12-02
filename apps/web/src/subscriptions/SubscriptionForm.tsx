@@ -3,44 +3,19 @@ import { LoaderCircle } from "lucide-react";
 import { useState, type SyntheticEvent } from "react";
 
 import { useProfiles } from "@/api/downloads";
+import { BulkSetting, MixedOption } from "@/components/ui/bulk-mark";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Field, SelectField } from "@/components/ui/field";
-import { Notice } from "@/components/ui/notice";
 import { SettingsGroup, SettingsRow } from "@/components/ui/settings-row";
 import { Switch } from "@/components/ui/switch";
 
-import { backfillWarning, type FormValues, type SectionProps, type SetValue } from "./formValues";
+import { Check, Filters } from "./Filters";
+import type { FormValues, SectionProps, SetValue } from "./formValues";
+import { Retention } from "./Retention";
 import { When } from "./When";
 
-const PATTERN_HELP = "Postgres regular expression, case-insensitive. \\b works as a word boundary.";
-
-function Check({
-  label,
-  checked,
-  onChange,
-  disabled = false,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <label className="flex min-h-11 items-center gap-3">
-      <Checkbox
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => {
-          onChange(e.target.checked);
-        }}
-      />
-      {label}
-    </label>
-  );
-}
-
-function What({ v, set, kind, tabs }: SectionProps & { tabs: string[] }) {
+/** Which tabs to follow, in which format; editing several, the format alone (each keeps its tabs). */
+function What({ v, set, kind, tabs, bulk }: SectionProps & { tabs: string[] }) {
   const profiles = useProfiles().data ?? [];
   const toggle = (name: string, on: boolean) => {
     set(
@@ -51,8 +26,16 @@ function What({ v, set, kind, tabs }: SectionProps & { tabs: string[] }) {
     );
   };
   return (
-    <SettingsRow label="What" wide description="Which tabs to follow, in which format.">
-      {kind === "channel" ? (
+    <SettingsRow
+      label="What"
+      wide
+      description={
+        bulk === undefined
+          ? "Which tabs to follow, in which format."
+          : "In which format. Each keeps the tabs it follows."
+      }
+    >
+      {kind === "channel" && bulk === undefined ? (
         <div className="flex flex-wrap gap-x-6" role="group" aria-label="Tabs">
           {tabs.map((t) => (
             <Check
@@ -67,82 +50,22 @@ function What({ v, set, kind, tabs }: SectionProps & { tabs: string[] }) {
           ))}
         </div>
       ) : null}
-      <SelectField
-        label="Format"
-        value={v.profileId}
-        onChange={(e) => {
-          set("profileId", e.target.value);
-        }}
-      >
-        {profiles.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </SelectField>
-    </SettingsRow>
-  );
-}
-
-/** A radio row: the native control, its label beside it, at a full touch-target height. */
-function Filters({ v, set, kind }: SectionProps) {
-  const field = (label: string, key: "titleInclude" | "titleExclude") => (
-    <Field
-      label={label}
-      mono
-      help={PATTERN_HELP}
-      value={v[key]}
-      onChange={(e) => {
-        set(key, e.target.value);
-      }}
-    />
-  );
-  const minutes = (label: string, key: "minMinutes" | "maxMinutes") => (
-    <Field
-      label={label}
-      type="number"
-      min={0}
-      inputMode="decimal"
-      value={v[key]}
-      onChange={(e) => {
-        set(key, e.target.value);
-      }}
-    />
-  );
-  return (
-    <SettingsRow label="Filters" wide description="New videos must pass all of these.">
-      {field("Title must match", "titleInclude")}
-      {field("Title must not match", "titleExclude")}
-      <div className="grid gap-3 sm:grid-cols-2">
-        {minutes("At least (minutes)", "minMinutes")}
-        {minutes("At most (minutes)", "maxMinutes")}
-      </div>
-      <Field
-        label="Uploaded on or after"
-        type="date"
-        value={v.uploadedAfter}
-        onChange={(e) => {
-          set("uploadedAfter", e.target.value);
-        }}
-      />
-      <div className="flex flex-wrap gap-x-6">
-        <Check
-          label="Exclude live streams"
-          checked={v.excludeLive}
-          onChange={(on) => {
-            set("excludeLive", on);
+      <BulkSetting marks={bulk} unit="profileId" label="Format" showsMixed>
+        <SelectField
+          label="Format"
+          value={bulk?.mixed("profileId") === true ? "" : v.profileId}
+          onChange={(e) => {
+            set("profileId", e.target.value);
           }}
-        />
-        {kind === "playlist" ? (
-          <Check
-            label="Exclude Shorts"
-            checked={v.excludeShorts}
-            onChange={(on) => {
-              set("excludeShorts", on);
-            }}
-          />
-        ) : null}
-      </div>
+        >
+          <MixedOption show={bulk?.mixed("profileId") === true} />
+          {profiles.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </SelectField>
+      </BulkSetting>
     </SettingsRow>
   );
 }
@@ -197,34 +120,52 @@ function Backfill({ v, set, kind }: SectionProps) {
   );
 }
 
-function Retention({ v, set }: SectionProps) {
-  const warning = backfillWarning(v);
+/** A switch row's switch: off while "Mixed", with its mark under it. */
+function Toggle({
+  v,
+  set,
+  bulk,
+  unit,
+  label,
+}: SectionProps & { unit: "autoDownload" | "notify"; label: string }) {
   return (
-    <SettingsRow label="Retention" wide description="Kept videos are never removed.">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field
-          label="Keep only the newest"
-          type="number"
-          min={1}
-          help="Empty keeps them all."
-          value={v.keepLast}
-          onChange={(e) => {
-            set("keepLast", e.target.value);
-          }}
-        />
-        <Field
-          label="Remove watched after (days)"
-          type="number"
-          min={1}
-          help="Empty never removes them."
-          value={v.deleteWatchedAfterDays}
-          onChange={(e) => {
-            set("deleteWatchedAfterDays", e.target.value);
-          }}
-        />
-      </div>
-      {warning === null ? null : <Notice tone="warning" title={warning} />}
-    </SettingsRow>
+    <BulkSetting marks={bulk} unit={unit} label={label}>
+      <Switch
+        aria-label={label}
+        checked={bulk?.mixed(unit) !== true && v[unit]}
+        onCheckedChange={(on) => {
+          set(unit, on);
+        }}
+      />
+    </BulkSetting>
+  );
+}
+
+/**
+ * The settings, for a new subscription (with its backfill), an edit, or several at once (`bulk`,
+ * docs/automation.md#editing-several-at-once).
+ */
+export function SubscriptionSettings(
+  props: SectionProps & { tabs: string[]; isNew: boolean; pushOffered: boolean },
+) {
+  const { isNew, pushOffered, tabs } = props;
+  return (
+    <SettingsGroup title="Settings">
+      <What {...props} tabs={tabs} />
+      <SettingsRow
+        label="Auto-download"
+        description="Download new videos that pass the filters as soon as a check finds them. Off, they wait in Recent activity for you to pick."
+      >
+        <Toggle {...props} unit="autoDownload" label="Download new videos automatically" />
+      </SettingsRow>
+      <When {...props} isNew={isNew} pushOffered={pushOffered} />
+      <Filters {...props} />
+      {isNew ? <Backfill {...props} /> : null}
+      <Retention {...props} />
+      <SettingsRow label="Notifications" description="A push when a check finds new videos.">
+        <Toggle {...props} unit="notify" label="Notify me about new videos" />
+      </SettingsRow>
+    </SettingsGroup>
   );
 }
 
@@ -259,37 +200,16 @@ export function SubscriptionForm({
       setBusy(false);
     });
   };
-  const props = { v, set, kind };
   return (
     <form onSubmit={submit} className="grid gap-4">
-      <SettingsGroup title="Settings">
-        <What {...props} tabs={tabs} />
-        <SettingsRow
-          label="Auto-download"
-          description="Download new videos that pass the filters as soon as a check finds them. Off, they wait in Recent activity for you to pick."
-        >
-          <Switch
-            aria-label="Download new videos automatically"
-            checked={v.autoDownload}
-            onCheckedChange={(on) => {
-              set("autoDownload", on);
-            }}
-          />
-        </SettingsRow>
-        <When {...props} isNew={isNew} pushOffered={pushOffered} />
-        <Filters {...props} />
-        {isNew ? <Backfill {...props} /> : null}
-        <Retention {...props} />
-        <SettingsRow label="Notifications" description="A push when a check finds new videos.">
-          <Switch
-            aria-label="Notify me about new videos"
-            checked={v.notify}
-            onCheckedChange={(on) => {
-              set("notify", on);
-            }}
-          />
-        </SettingsRow>
-      </SettingsGroup>
+      <SubscriptionSettings
+        v={v}
+        set={set}
+        kind={kind}
+        tabs={tabs}
+        isNew={isNew}
+        pushOffered={pushOffered}
+      />
       <Button type="submit" className="justify-self-end" disabled={busy}>
         {busy ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
         {submitLabel}

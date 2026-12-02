@@ -4,6 +4,7 @@ import {
   SubscriptionItemsPage,
   type ItemDownloadBody,
   type NewSubscriptionBody,
+  type SubscriptionEdit,
   type SubscriptionPatch,
 } from "@uroboros/contract";
 import {
@@ -91,6 +92,17 @@ export const updateSubscription = (id: string, patch: SubscriptionPatch) =>
 export const deleteSubscription = (id: string) => deleteJson(path(id));
 
 export const checkSubscription = (id: string) => postJson(`${path(id)}/check`, Subscription);
+
+/**
+ * Several at once, all or nothing (docs/automation.md#editing-several-at-once): each subscription's
+ * own patch (edit, pause, resume), an unsubscribe, or a full check now.
+ */
+export const updateSubscriptions = (items: SubscriptionEdit[]) =>
+  postJson("/api/subscriptions/bulk/edit", z.array(Subscription), { items });
+export const deleteSubscriptions = (ids: string[]) =>
+  postNoContent("/api/subscriptions/bulk/delete", { ids });
+export const checkSubscriptions = (ids: string[]) =>
+  postJson("/api/subscriptions/bulk/check", z.array(Subscription), { ids });
 /** Downloads one video from the subscription's activity that it skipped, filtered or holds. */
 export const downloadSubscriptionItem = (id: string, item: ItemDownloadBody) =>
   postJson(`${path(id)}/items/download`, QueueSelectionResult, item);

@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { idsBody, patchesBody } from "./bulk.ts";
 import { DownloadErrorKind, DownloadState } from "./downloads.ts";
 
 const Id = z.uuid();
@@ -152,6 +153,15 @@ export const SubscriptionPatch = z
   })
   .openapi("SubscriptionPatch");
 export type SubscriptionPatch = z.infer<typeof SubscriptionPatch>;
+
+/** Subscriptions to remove or check, all or nothing (`POST /api/subscriptions/bulk/…`). */
+export const SubscriptionIdsBody = idsBody("SubscriptionIdsBody");
+export type SubscriptionIdsBody = z.infer<typeof SubscriptionIdsBody>;
+
+/** Each subscription's own edit, applied all or nothing (`POST /api/subscriptions/bulk/edit`). */
+export const SubscriptionBulkEditBody = patchesBody("SubscriptionBulkEditBody", SubscriptionPatch);
+export type SubscriptionBulkEditBody = z.infer<typeof SubscriptionBulkEditBody>;
+export type SubscriptionEdit = SubscriptionBulkEditBody["items"][number];
 
 export const Subscription = z
   .object({
