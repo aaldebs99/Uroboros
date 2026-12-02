@@ -487,3 +487,71 @@
 .uro-player .media-live-button:not([data-live-edge]):is(:hover, :focus-visible) {
   opacity: 1;
 }
+
+/*
+ * Fullscreen in an iPhone's home-screen app (library/iosFullscreen.ts): the iPhone has no element
+ * fullscreen, so the player fills the screen instead (patches/@videojs__core.patch sets
+ * `data-uro-fill`), its own controls and all, rather than iOS's own player taking the video over
+ * (and pausing it as it closes). `coverScreenWhileFilling` takes the page out to the screen's edges
+ * meanwhile (`viewport-fit=cover`), so the fill reaches past the notch.
+ *
+ * It looks as the skin looks fullscreen, whose rules are `:fullscreen`'s alone and so never match
+ * here: no frame (the skin's `::after` border), square corners (the desktop radius too: an iPhone on
+ * its side is wider than `md`); the picture is contained already (PLAYER_BRAND). The size, ratio
+ * and radius are inline (PLAYER_BRAND), hence the !important. The picture runs to the edges, black around it; the title
+ * and the controls keep clear of the notch, the status bar's strip and the home indicator.
+ */
+.uro-player[data-uro-fill] {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  width: 100% !important;
+  height: 100%;
+  aspect-ratio: auto !important;
+  border-radius: 0;
+  --media-border-radius: 0 !important;
+  --media-video-border-radius: 0;
+}
+
+.uro-player[data-uro-fill]::after {
+  display: none;
+}
+
+/*
+ * Everything pinned to the player's edges: the title, the controls, Jump to highlight, what was
+ * skipped, the stats panel and a clip's label. Each is placed from its own edges, so a margin on
+ * every side moves it in from whichever it keeps to, by what the screen keeps for itself there.
+ */
+.uro-player[data-uro-fill]
+  :is(
+    .media-title,
+    .video-controls-content,
+    .uro-highlight-jump,
+    .uro-skip-notice,
+    .uro-stats,
+    .uro-clip-label
+  ) {
+  margin: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+/*
+ * While it fills, the page under it doesn't scroll, shows black wherever the fill can't reach, and
+ * none of the player's ancestors may be a containing block for it: a container (the pages'
+ * `@container` frames), a transform, a filter or anything else that makes one would hold it to
+ * itself, a box inside the screen with the page around it.
+ */
+html:has(.uro-player[data-uro-fill]) {
+  overflow: hidden;
+  background-color: black;
+}
+
+:has(.uro-player[data-uro-fill]) {
+  container-type: normal !important;
+  contain: none !important;
+  transform: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  perspective: none !important;
+  will-change: auto !important;
+}

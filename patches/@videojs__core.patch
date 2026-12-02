@@ -13,6 +13,114 @@ index d807574dcc916a082d92d24aebc588e80de90713..52e45c7b6ce2e96d129632d37366bf87
  		if (target == null) return;
  		await media.seek(target);
  	}
+diff --git a/dist/default/dom/presentation/fullscreen.js b/dist/default/dom/presentation/fullscreen.js
+index b3766e788a86fd336b4419d752d123a6ca560f80..11cabf16d746811d80f2eb1f0447a9a891b391d3 100644
+--- a/dist/default/dom/presentation/fullscreen.js
++++ b/dist/default/dom/presentation/fullscreen.js
+@@ -1,6 +1,20 @@
+ import { getRegisteredMedia } from "@videojs/media";
+ import { isFunction } from "@videojs/utils/predicate";
+ import { hideOpenPopovers } from "@videojs/utils/dom";
++//#region uroboros: patches/@videojs__core.patch
++/**
++* Fullscreen by filling the screen: a container that opts in (`data-uro-fill-fallback`, which
++* Uroboros' Player sets in an iPhone's home-screen app) gets `data-uro-fill`, which its CSS turns
++* into the whole screen, instead of the video going to the system's own player. An iPhone has no
++* element fullscreen, and its own player shows none of the player's controls and pauses the video
++* as it closes. A `uro-fillchange` event on the container tells the fullscreen feature.
++*/
++const FILL = "data-uro-fill";
++function setFill(container, on) {
++	container.toggleAttribute(FILL, on);
++	container.dispatchEvent(new Event("uro-fillchange"));
++}
++//#endregion
+ //#region src/dom/presentation/fullscreen.ts
+ function isFullscreenEnabled() {
+ 	const doc = document;
+@@ -21,6 +35,7 @@ function matchesFullscreen(element) {
+ 	}
+ }
+ function isFullscreen(container, media) {
++	if (container?.hasAttribute?.(FILL)) return true;
+ 	if (media.webkitPresentationMode === "fullscreen") return true;
+ 	const fullscreenElement = getFullscreenElement();
+ 	if (fullscreenElement && (fullscreenElement === container || fullscreenElement === getRegisteredMedia(media))) return true;
+@@ -35,6 +50,11 @@ async function requestFullscreen(container, media) {
+ 		if (isFunction(el.requestFullscreen)) return el.requestFullscreen();
+ 		if (isFunction(el.webkitRequestFullscreen)) return el.webkitRequestFullscreen();
+ 	}
++	if (container?.hasAttribute?.("data-uro-fill-fallback")) {
++		hideOpenPopovers(container);
++		setFill(container, true);
++		return;
++	}
+ 	const webkitVideo = media;
+ 	if (isFunction(webkitVideo.webkitSetPresentationMode)) {
+ 		webkitVideo.webkitSetPresentationMode("fullscreen");
+@@ -43,7 +63,11 @@ async function requestFullscreen(container, media) {
+ 	const video = media;
+ 	if (isFunction(video.requestFullscreen)) return video.requestFullscreen();
+ }
+-async function exitFullscreen(media) {
++async function exitFullscreen(media, container) {
++	if (container?.hasAttribute?.(FILL)) {
++		setFill(container, false);
++		return;
++	}
+ 	const doc = document;
+ 	const webkitVideo = media;
+ 	if (webkitVideo.webkitPresentationMode === "fullscreen" && isFunction(webkitVideo.webkitSetPresentationMode)) {
+diff --git a/dist/default/dom/store/features/fullscreen.js b/dist/default/dom/store/features/fullscreen.js
+index d91c5e248177b5a2725d1083ed57b3cede5dc421..9336a278bd48d821ea69a7cf404f7aa968e3d4fa 100644
+--- a/dist/default/dom/store/features/fullscreen.js
++++ b/dist/default/dom/store/features/fullscreen.js
+@@ -14,8 +14,8 @@ const fullscreenFeature = definePlayerFeature({
+ 			return requestFullscreen(container, media);
+ 		},
+ 		async exitFullscreen() {
+-			const { media } = target();
+-			return exitFullscreen(media);
++			const { media, container } = target();
++			return exitFullscreen(media, container);
+ 		}
+ 	}),
+ 	attach({ target, signal, set }) {
+@@ -26,6 +26,8 @@ const fullscreenFeature = definePlayerFeature({
+ 		listen(document, "fullscreenchange", sync, { signal });
+ 		listen(document, "webkitfullscreenchange", sync, { signal });
+ 		if ("webkitPresentationMode" in media) listen(media, "webkitpresentationmodechanged", sync, { signal });
++		// uroboros: patches/@videojs__core.patch, a container filling the screen in place of fullscreen.
++		if (container) listen(container, "uro-fillchange", sync, { signal });
+ 	}
+ });
+ //#endregion
+diff --git a/dist/default/dom/store/features/pip.js b/dist/default/dom/store/features/pip.js
+index 3f3a5de33e5c209d87c7625876d4d799fc68990a..727c56ac4530865cb8d399d08503be036ff2cc8a 100644
+--- a/dist/default/dom/store/features/pip.js
++++ b/dist/default/dom/store/features/pip.js
+@@ -13,7 +13,7 @@ const pipFeature = definePlayerFeature({
+ 			const { media, container } = target();
+ 			if (!isPictureInPictureCapable(media)) return;
+ 			if (!isMediaSourceCapable(media) || !hasMetadata(media)) throw new DOMException("The media has no video data yet.", "InvalidStateError");
+-			if (isFullscreen(container, media)) await exitFullscreen(media);
++			if (isFullscreen(container, media)) await exitFullscreen(media, container);
+ 			return requestPictureInPicture(media);
+ 		},
+ 		async exitPictureInPicture() {
+diff --git a/dist/default/dom/store/features/remote-playback.js b/dist/default/dom/store/features/remote-playback.js
+index 1e654006269438a9a6922d78c742be760b9958fe..f838236d6e73cd8d53ef8e80847422ac1dfcbc28 100644
+--- a/dist/default/dom/store/features/remote-playback.js
++++ b/dist/default/dom/store/features/remote-playback.js
+@@ -13,7 +13,7 @@ const remotePlaybackFeature = definePlayerFeature({
+ 		async promptRemotePlayback() {
+ 			const { media, container } = target();
+ 			if (isRemotePlaybackConnected(media)) return requestRemotePlayback(media);
+-			if (isFullscreen(container, media)) await exitFullscreen(media);
++			if (isFullscreen(container, media)) await exitFullscreen(media, container);
+ 			return await requestRemotePlayback(media);
+ 		}
+ 	}),
 diff --git a/dist/dev/core/ui/live-button/core.js b/dist/dev/core/ui/live-button/core.js
 index 7f782d5f150aaf868121b74a56f569339229b222..38b7a6a226e889d41424d8ea405f246a450827a8 100644
 --- a/dist/dev/core/ui/live-button/core.js
@@ -28,41 +136,124 @@ index 7f782d5f150aaf868121b74a56f569339229b222..38b7a6a226e889d41424d8ea405f246a
  		if (target == null) return;
  		await media.seek(target);
  	}
-diff --git a/dist/default/dom/presentation/pip.js b/dist/default/dom/presentation/pip.js
-index 8c78243..6bf818f 100644
---- a/dist/default/dom/presentation/pip.js
-+++ b/dist/default/dom/presentation/pip.js
-@@ -2,11 +2,9 @@ import { getRegisteredMedia, isMediaPictureInPictureCapable } from "@videojs/med
+diff --git a/dist/dev/dom/presentation/fullscreen.d.ts b/dist/dev/dom/presentation/fullscreen.d.ts
+index 4c549dacebc31175862ef7d0e1c13465ee435bcb..f9d5c298fdbbc91ef85a54b1f10f9dff18dc6b84 100644
+--- a/dist/dev/dom/presentation/fullscreen.d.ts
++++ b/dist/dev/dom/presentation/fullscreen.d.ts
+@@ -3,6 +3,6 @@ export declare function isFullscreenEnabled(): boolean;
+ export declare function getFullscreenElement(): Element | null;
+ export declare function isFullscreen(container: HTMLElement | null, media: EventTarget): boolean;
+ export declare function requestFullscreen(container: HTMLElement | null, media: EventTarget): Promise<void>;
+-export declare function exitFullscreen(media: EventTarget): Promise<void>;
++export declare function exitFullscreen(media: EventTarget, container?: HTMLElement | null): Promise<void>;
+ //#endregion
+ //# sourceMappingURL=fullscreen.d.ts.map
+\ No newline at end of file
+diff --git a/dist/dev/dom/presentation/fullscreen.js b/dist/dev/dom/presentation/fullscreen.js
+index 0fcc2161a512797cde37a3912f09480831663173..c32a8239f3f814b711b23ab977ae094d03c34eb7 100644
+--- a/dist/dev/dom/presentation/fullscreen.js
++++ b/dist/dev/dom/presentation/fullscreen.js
+@@ -1,6 +1,20 @@
+ import { getRegisteredMedia } from "@videojs/media";
  import { isFunction } from "@videojs/utils/predicate";
- //#region src/dom/presentation/pip.ts
- function isPictureInPictureEnabled() {
--	if (document.pictureInPictureEnabled) {
--		const isSafari = /.*Version\/.*Safari\/.*/.test(navigator.userAgent);
--		const isPWA = typeof matchMedia === "function" && matchMedia("(display-mode: standalone)").matches;
--		return !isSafari || !isPWA;
--	}
-+	// Uroboros: also in Safari's home-screen app, which this refused. iOS takes an installed app's video
-+	// into picture in picture through WebKit's presentation mode, which requestPictureInPicture tries first.
-+	if (document.pictureInPictureEnabled) return true;
- 	const video = document.createElement("video");
- 	return isFunction(video.webkitSetPresentationMode);
+ import { hideOpenPopovers } from "@videojs/utils/dom";
++//#region uroboros: patches/@videojs__core.patch
++/**
++* Fullscreen by filling the screen: a container that opts in (`data-uro-fill-fallback`, which
++* Uroboros' Player sets in an iPhone's home-screen app) gets `data-uro-fill`, which its CSS turns
++* into the whole screen, instead of the video going to the system's own player. An iPhone has no
++* element fullscreen, and its own player shows none of the player's controls and pauses the video
++* as it closes. A `uro-fillchange` event on the container tells the fullscreen feature.
++*/
++const FILL = "data-uro-fill";
++function setFill(container, on) {
++	container.toggleAttribute(FILL, on);
++	container.dispatchEvent(new Event("uro-fillchange"));
++}
++//#endregion
+ //#region src/dom/presentation/fullscreen.ts
+ function isFullscreenEnabled() {
+ 	const doc = document;
+@@ -21,6 +35,7 @@ function matchesFullscreen(element) {
+ 	}
  }
-diff --git a/dist/dev/dom/presentation/pip.js b/dist/dev/dom/presentation/pip.js
-index 1b4b296..fdba45c 100644
---- a/dist/dev/dom/presentation/pip.js
-+++ b/dist/dev/dom/presentation/pip.js
-@@ -2,11 +2,9 @@ import { getRegisteredMedia, isMediaPictureInPictureCapable } from "@videojs/med
- import { isFunction } from "@videojs/utils/predicate";
- //#region src/dom/presentation/pip.ts
- function isPictureInPictureEnabled() {
--	if (document.pictureInPictureEnabled) {
--		const isSafari = /.*Version\/.*Safari\/.*/.test(navigator.userAgent);
--		const isPWA = typeof matchMedia === "function" && matchMedia("(display-mode: standalone)").matches;
--		return !isSafari || !isPWA;
--	}
-+	// Uroboros: also in Safari's home-screen app, which this refused. iOS takes an installed app's video
-+	// into picture in picture through WebKit's presentation mode, which requestPictureInPicture tries first.
-+	if (document.pictureInPictureEnabled) return true;
- 	const video = document.createElement("video");
- 	return isFunction(video.webkitSetPresentationMode);
+ function isFullscreen(container, media) {
++	if (container?.hasAttribute?.(FILL)) return true;
+ 	if (media.webkitPresentationMode === "fullscreen") return true;
+ 	const fullscreenElement = getFullscreenElement();
+ 	if (fullscreenElement && (fullscreenElement === container || fullscreenElement === getRegisteredMedia(media))) return true;
+@@ -35,6 +50,11 @@ async function requestFullscreen(container, media) {
+ 		if (isFunction(el.requestFullscreen)) return el.requestFullscreen();
+ 		if (isFunction(el.webkitRequestFullscreen)) return el.webkitRequestFullscreen();
+ 	}
++	if (container?.hasAttribute?.("data-uro-fill-fallback")) {
++		hideOpenPopovers(container);
++		setFill(container, true);
++		return;
++	}
+ 	const webkitVideo = media;
+ 	if (isFunction(webkitVideo.webkitSetPresentationMode)) {
+ 		webkitVideo.webkitSetPresentationMode("fullscreen");
+@@ -43,7 +63,11 @@ async function requestFullscreen(container, media) {
+ 	const video = media;
+ 	if (isFunction(video.requestFullscreen)) return video.requestFullscreen();
  }
+-async function exitFullscreen(media) {
++async function exitFullscreen(media, container) {
++	if (container?.hasAttribute?.(FILL)) {
++		setFill(container, false);
++		return;
++	}
+ 	const doc = document;
+ 	const webkitVideo = media;
+ 	if (webkitVideo.webkitPresentationMode === "fullscreen" && isFunction(webkitVideo.webkitSetPresentationMode)) {
+diff --git a/dist/dev/dom/store/features/fullscreen.js b/dist/dev/dom/store/features/fullscreen.js
+index aeb2f8ff8b09dc8caed24f77edc9964450e39b65..9edce73785b2bb5768976b0422440f623e15fdf0 100644
+--- a/dist/dev/dom/store/features/fullscreen.js
++++ b/dist/dev/dom/store/features/fullscreen.js
+@@ -14,8 +14,8 @@ const fullscreenFeature = definePlayerFeature({
+ 			return requestFullscreen(container, media);
+ 		},
+ 		async exitFullscreen() {
+-			const { media } = target();
+-			return exitFullscreen(media);
++			const { media, container } = target();
++			return exitFullscreen(media, container);
+ 		}
+ 	}),
+ 	attach({ target, signal, set }) {
+@@ -26,6 +26,8 @@ const fullscreenFeature = definePlayerFeature({
+ 		listen(document, "fullscreenchange", sync, { signal });
+ 		listen(document, "webkitfullscreenchange", sync, { signal });
+ 		if ("webkitPresentationMode" in media) listen(media, "webkitpresentationmodechanged", sync, { signal });
++		// uroboros: patches/@videojs__core.patch, a container filling the screen in place of fullscreen.
++		if (container) listen(container, "uro-fillchange", sync, { signal });
+ 	}
+ });
+ //#endregion
+diff --git a/dist/dev/dom/store/features/pip.js b/dist/dev/dom/store/features/pip.js
+index e5fdbfb9c99822a08cbb01a91c8a0e1ef041b021..2f46e4fe995413c05a890eb42de323147f3aae15 100644
+--- a/dist/dev/dom/store/features/pip.js
++++ b/dist/dev/dom/store/features/pip.js
+@@ -13,7 +13,7 @@ const pipFeature = definePlayerFeature({
+ 			const { media, container } = target();
+ 			if (!isPictureInPictureCapable(media)) return;
+ 			if (!isMediaSourceCapable(media) || !hasMetadata(media)) throw new DOMException("The media has no video data yet.", "InvalidStateError");
+-			if (isFullscreen(container, media)) await exitFullscreen(media);
++			if (isFullscreen(container, media)) await exitFullscreen(media, container);
+ 			return requestPictureInPicture(media);
+ 		},
+ 		async exitPictureInPicture() {
+diff --git a/dist/dev/dom/store/features/remote-playback.js b/dist/dev/dom/store/features/remote-playback.js
+index ccb08f5a9f64e0d792af00b33e274e0f463f6864..e5cbfd456e09286d94706b3d4e091880b2b5bac2 100644
+--- a/dist/dev/dom/store/features/remote-playback.js
++++ b/dist/dev/dom/store/features/remote-playback.js
+@@ -13,7 +13,7 @@ const remotePlaybackFeature = definePlayerFeature({
+ 		async promptRemotePlayback() {
+ 			const { media, container } = target();
+ 			if (isRemotePlaybackConnected(media)) return requestRemotePlayback(media);
+-			if (isFullscreen(container, media)) await exitFullscreen(media);
++			if (isFullscreen(container, media)) await exitFullscreen(media, container);
+ 			return await requestRemotePlayback(media);
+ 		}
+ 	}),

@@ -3,11 +3,12 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Picture in picture in Safari's home-screen app too (patches/@videojs__core.patch): Video.js
- * reports it unsupported there, which hides the control bar's button and leaves `i` doing nothing,
- * though iOS takes an installed app's video into picture in picture through WebKit's presentation
- * mode. The app says Safari in its user agent like a tab does, so only the display mode tells them
- * apart. Run on both of the package's builds.
+ * No picture in picture in Safari's home-screen app: iOS refuses it there (WebKit bug 303885, which
+ * Apple tracks), the video saying it has none and `requestPictureInPicture` failing, though
+ * `document.pictureInPictureEnabled` says yes. Video.js's own check hides the control bar's button
+ * there, and this guards that no patch takes the check out again: a button that does nothing. The
+ * app says Safari in its user agent like a tab does, so only the display mode tells them apart. If
+ * Apple fixes it, start here. Run on both of the package's builds.
  */
 
 const require = createRequire(import.meta.url);
@@ -51,12 +52,12 @@ afterEach(() => {
 
 describe("Video.js's picture in picture", () => {
   for (const build of ["dev", "default"] as const) {
-    it(`is offered in Safari's home-screen app (${build} build)`, async () => {
+    it(`is not offered in Safari's home-screen app, where iOS refuses it (${build} build)`, async () => {
       iphone({ api: true, installed: true });
-      expect(await enabled(build)).toBe(true);
+      expect(await enabled(build)).toBe(false);
     });
 
-    it(`is offered in a Safari tab, as before (${build} build)`, async () => {
+    it(`is offered in a Safari tab (${build} build)`, async () => {
       iphone({ api: true, installed: false });
       expect(await enabled(build)).toBe(true);
     });

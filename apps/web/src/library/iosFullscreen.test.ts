@@ -1,36 +1,127 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resumeAfterSystemFullscreen, usesIosPlayer } from "./iosFullscreen";
+import {
+  coverScreenWhileFilling,
+  phoneFullscreen,
+  resumeAfterSystemFullscreen,
+} from "./iosFullscreen";
 
 /**
- * Fullscreen on an iPhone, which has no element fullscreen, in a Safari tab and the home-screen app
- * alike: the video goes to iOS's own player, and playback starts again as that player closes.
+ * Fullscreen on an iPhone, which has no element fullscreen: in the home-screen app the player
+ * fills the screen ("fill"), out to its edges; in a Safari tab the video goes to iOS's own player
+ * ("native"), and playback starts again as that player closes.
  */
 
 type Proto = { webkitSetPresentationMode?: unknown };
 const proto = HTMLVideoElement.prototype as unknown as Proto;
 
-const doc = (elementFullscreen: boolean) => ({
-  doc: { fullscreenEnabled: elementFullscreen } as unknown as Document,
-});
+function env(o: { elementFullscreen?: boolean; standalone?: boolean; navStandalone?: boolean }) {
+  return {
+    doc: { fullscreenEnabled: o.elementFullscreen ?? false } as unknown as Document,
+    win: {
+      matchMedia: (q: string) => ({
+        matches: q === "(display-mode: standalone)" && o.standalone === true,
+      }),
+      navigator: { standalone: o.navStandalone },
+    } as unknown as Window,
+  };
+}
 
-describe("usesIosPlayer", () => {
+describe("phoneFullscreen", () => {
   afterEach(() => {
     delete proto.webkitSetPresentationMode;
   });
 
-  it("is false where element fullscreen works: desktop, Android, iPad", () => {
+  it("is nothing where element fullscreen works: desktop, Android, iPad", () => {
     proto.webkitSetPresentationMode = () => undefined;
-    expect(usesIosPlayer(doc(true))).toBe(false);
+    expect(phoneFullscreen(env({ elementFullscreen: true }))).toBeNull();
   });
 
-  it("is false where the video has no presentation mode of its own either", () => {
-    expect(usesIosPlayer(doc(false))).toBe(false);
+  it("is nothing where the video has no presentation mode of its own either", () => {
+    expect(phoneFullscreen(env({}))).toBeNull();
   });
 
-  it("is true on an iPhone, the home-screen app included", () => {
+  it("is iOS's own player in a Safari tab on an iPhone", () => {
     proto.webkitSetPresentationMode = () => undefined;
-    expect(usesIosPlayer(doc(false))).toBe(true);
+    expect(phoneFullscreen(env({}))).toBe("native");
+  });
+
+  it("fills the screen in the home-screen app", () => {
+    proto.webkitSetPresentationMode = () => undefined;
+    expect(phoneFullscreen(env({ standalone: true }))).toBe("fill");
+    expect(phoneFullscreen(env({ navStandalone: true }))).toBe("fill");
+  });
+});
+
+describe("coverScreenWhileFilling", () => {
+  const VIEWPORT = "width=device-width, initial-scale=1.0";
+  const THEME = "#010611";
+
+  afterEach(() => {
+    document.head.innerHTML = "";
+  });
+
+  /** index.html's two tags, and a player container that fills and leaves as the test says. */
+  function page() {
+    const tag = (name: string, content: string) => {
+      const m = document.createElement("meta");
+      m.name = name;
+      m.content = content;
+      document.head.append(m);
+      return m;
+    };
+    const viewport = tag("viewport", VIEWPORT);
+    const theme = tag("theme-color", THEME);
+    const container = document.createElement("div");
+    const fill = (on: boolean) => {
+      container.toggleAttribute("data-uro-fill", on);
+      container.dispatchEvent(new Event("uro-fillchange"));
+    };
+    return { viewport, theme, container, fill };
+  }
+
+  it("reaches past the notch and blacks the status bar while filling, and gives both back", () => {
+    const { viewport, theme, container, fill } = page();
+    const stop = coverScreenWhileFilling(container);
+    expect(viewport.content).toBe(VIEWPORT);
+    fill(true);
+    expect(viewport.content).toBe(`${VIEWPORT}, viewport-fit=cover`);
+    expect(theme.content).toBe("#000000");
+    fill(false);
+    expect(viewport.content).toBe(VIEWPORT);
+    expect(theme.content).toBe(THEME);
+    stop();
+  });
+
+  it("gives them back when the player goes while it fills", () => {
+    const { viewport, theme, container, fill } = page();
+    const stop = coverScreenWhileFilling(container);
+    fill(true);
+    stop();
+    expect(viewport.content).toBe(VIEWPORT);
+    expect(theme.content).toBe(THEME);
+    fill(true);
+    expect(viewport.content).toBe(VIEWPORT);
+  });
+
+  it("covers at once a player already filling as it starts (a stream's reload, still filling)", () => {
+    const { viewport, container, fill } = page();
+    fill(true);
+    const stop = coverScreenWhileFilling(container);
+    expect(viewport.content).toBe(`${VIEWPORT}, viewport-fit=cover`);
+    stop();
+    expect(viewport.content).toBe(VIEWPORT);
+  });
+
+  it("covers once, however often it is told", () => {
+    const { viewport, container, fill } = page();
+    const stop = coverScreenWhileFilling(container);
+    fill(true);
+    fill(true);
+    expect(viewport.content).toBe(`${VIEWPORT}, viewport-fit=cover`);
+    fill(false);
+    expect(viewport.content).toBe(VIEWPORT);
+    stop();
   });
 });
 
