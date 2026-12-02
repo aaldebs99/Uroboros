@@ -27,7 +27,11 @@ import { centerCaptions } from "./captions";
 import { ClipWindowExtension, windowChapters } from "./clipWindow";
 import { type ClipControl, ClipOverlay, ClipSlots } from "./ClipControls";
 import { HighlightJump } from "./HighlightJump";
-import { resumeAfterSystemFullscreen, usesIosPlayer } from "./iosFullscreen";
+import {
+  coverScreenWhileFilling,
+  phoneFullscreen,
+  resumeAfterSystemFullscreen,
+} from "./iosFullscreen";
 import { PlayerErrorWatch } from "./PlayerErrorWatch";
 import { PlayerHotkeys, type SeekPolicy } from "./PlayerHotkeys";
 import { LiveCapablePlayer } from "./playerStore";
@@ -211,16 +215,19 @@ export function Player(p: PlayerProps) {
       onVideo?.(null);
     };
   }, [onVideo, mediaKey]);
-  // An iPhone's fullscreen is iOS's own player, which leaves playback paused as it closes: it
-  // plays on (iosFullscreen.ts).
-  const iosPlayer = useMemo(() => usesIosPlayer(), []);
+  // An iPhone (iosFullscreen.ts): its home-screen app fills the screen for fullscreen, out to the
+  // screen's edges; a Safari tab's iOS player leaves playback paused as it closes, which plays on.
+  const phone = useMemo(() => phoneFullscreen(), []);
   useEffect(() => {
     const v = video.current;
-    if (v === null || !iosPlayer) return;
-    return resumeAfterSystemFullscreen(v, () => {
-      tryPlay(v);
-    });
-  }, [iosPlayer, mediaKey]);
+    if (v === null || phone === null) return;
+    if (phone === "native")
+      return resumeAfterSystemFullscreen(v, () => {
+        tryPlay(v);
+      });
+    const skin = v.closest<HTMLElement>(".uro-player");
+    return skin === null ? undefined : coverScreenWhileFilling(skin);
+  }, [phone, mediaKey]);
   // Captions across the middle, whatever side the file pins them to.
   useEffect(() => {
     const v = video.current;
@@ -289,6 +296,7 @@ export function Player(p: PlayerProps) {
                 style={style}
                 className="uro-player overflow-hidden bg-black md:rounded-[0.75rem]"
                 data-own-swipe=""
+                {...(phone === "fill" ? { "data-uro-fill-fallback": "" } : {})}
               >
                 {p.audio === undefined ? null : <AudioArtwork src={p.audio.thumbnailUrl} />}
                 {p.overlay}

@@ -254,16 +254,23 @@ With `&end=<seconds>` too (a video shared opened at a clip), the player marks th
 timeline and pauses once at its end.
 
 Fullscreen is the skin's (its button, `f`, a double tap), except on an iPhone, which has no element
-fullscreen, not even in the home-screen app: the video goes to iOS's own player, which shows none of
-the player's controls and pauses the video as it closes (`iosFullscreen.ts`). Nothing of ours can
-take its place cleanly (a page can only cover its viewport, which leaves the status bar and, in
-landscape, the notch's sides to the page), so iOS's player stays, in Safari and the app alike, and
+fullscreen, not even in the home-screen app (`iosFullscreen.ts`). Video.js would hand the video to
+iOS's own player, which shows none of the player's controls, and WebKit pauses the video when that
+player is closed with its X (a pinch closing it doesn't), which no page can stop. In the home-screen
+app the player fills the screen instead (`patches/@videojs__core.patch` turns fullscreen into the
+container's `data-uro-fill`, player.css makes it the whole screen), its own controls and all, so
+nothing pauses: as the skin looks fullscreen, with no frame and square corners, the picture out to
+the screen's edges, past the notch (the viewport tag takes `viewport-fit=cover` while it fills, and
+only then, or the app's own bars would run under the notch), the title and controls clear of the
+notch and the home indicator. What a page can't hide stays: the status bar in portrait (black while
+it fills) and the home indicator. In a Safari tab, whose bars would stay, iOS's player stays, and
 playback starts again as it closes, whatever happened inside it, unless the video ended there.
-Picture in picture is the skin's too (its button, `i`), on an iPhone as well, in Safari and the home-screen
-app alike: Video.js turns it off in Safari's home-screen app, which `patches/@videojs__core.patch`
-undoes, and iOS takes the video into picture in picture through WebKit's presentation mode. The
-same player plays streams
-([streams.md](streams.md#one-player)), so all of this holds there too.
+Picture in picture is the skin's too (its button, `i`), on an iPhone as well, in a Safari tab, but
+not in the home-screen app: iOS refuses it there ([WebKit bug
+303885](https://bugs.webkit.org/show_bug.cgi?id=303885): the video says it has none, though
+`document.pictureInPictureEnabled` says yes), and Video.js hides the button there (`pip.test.ts`
+guards that check). The same player plays streams ([streams.md](streams.md#one-player)), so all of
+this holds there too.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/watch-dark.webp">
