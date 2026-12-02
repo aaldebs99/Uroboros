@@ -123,6 +123,8 @@ describe("BulkEditPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Reset Title must not match" }));
     expect(screen.queryByText("Will change")).not.toBeInTheDocument();
     expect(field("Title must not match")).toHaveValue("");
+    // Reset is gone with the change: focus goes back to the setting, not the top of the page.
+    expect(field("Title must not match")).toHaveFocus();
   });
 
   it("saves each subscription with only what changed, then goes back to the list", async () => {
@@ -190,5 +192,46 @@ describe("BulkEditPage", () => {
       "href",
       "/subscriptions",
     );
+  });
+
+  it("edits each subscription once, however often the link names it", async () => {
+    const calls = api({ "POST /api/subscriptions/bulk/edit": () => Response.json([alpha, beta]) });
+    await page([A, A, B]);
+    expect(
+      await screen.findByRole("heading", { name: "Edit 2 subscriptions" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/of them (is|are) gone/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Exclude live streams" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save 2 subscriptions" }));
+    await waitFor(() => {
+      const body = calls.find((c) => c.method === "POST")?.body as { items: { id: string }[] };
+      expect(body.items.map((i) => i.id)).toEqual([A, B]);
+    });
+  });
+
+  it("keeps the changes when one of them went meanwhile, and saves the rest", async () => {
+    let listed = [alpha, beta];
+    const calls = api({
+      "GET /api/subscriptions": () => Response.json(listed),
+      "POST /api/subscriptions/bulk/edit": () => {
+        // Beta was unsubscribed from on another device.
+        listed = [alpha];
+        return Response.json(
+          { code: "not_found", message: "no such subscription" },
+          { status: 404 },
+        );
+      },
+    });
+    await page([A, B]);
+    await userEvent.type(await screen.findByRole("textbox", { name: "Title must not match" }), "x");
+    await userEvent.click(screen.getByRole("button", { name: "Save 2 subscriptions" }));
+    expect(await screen.findByText(/1 of them is gone/)).toBeInTheDocument();
+    expect(field("Title must not match")).toHaveValue("x");
+    calls.length = 0;
+    await userEvent.click(screen.getByRole("button", { name: "Save 1 subscription" }));
+    await waitFor(() => {
+      const body = calls.find((c) => c.method === "POST")?.body as { items: { id: string }[] };
+      expect(body.items.map((i) => i.id)).toEqual([A]);
+    });
   });
 });

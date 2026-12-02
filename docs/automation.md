@@ -351,7 +351,8 @@ its own form would, from its own values with only the changed settings laid over
 (`src/subscriptions/bulkSettings.ts`), so changing "Exclude live streams" keeps each one's title
 patterns, and a setting already as asked sends nothing. The schedule is one setting; Exclude
 Shorts is a playlist's alone; the tabs followed stay each subscription's own. A shortest length
-above a subscription's own longest is refused before saving, naming it. The pieces are generic
+above a subscription's own longest is refused before saving, naming it. One unsubscribed from
+elsewhere meanwhile leaves the form (a save naming it is 404) while the changes stay for the rest. The pieces are generic
 (`lib/useSelection.ts`, `lib/bulkForm.ts`, `components/ui/selection-bar.tsx`, `bulk-mark.tsx`,
 the server's `src/shared/bulk.ts` and the contract's `bulk.ts`), for other lists to use.
 

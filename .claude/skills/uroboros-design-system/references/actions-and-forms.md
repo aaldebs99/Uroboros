@@ -158,7 +158,8 @@ they share as values, and marks each setting under its control:
   (12px muted). The mark's wrapper is `content-start`, so a mark under one field of a row never
   pushes its neighbour's help down.
 - **Will change** once changed: an outlined `text-primary` pill (45% primary border) and a quiet
-  **Reset** (its screen-reader name the setting's), back to Mixed or the shared value.
+  **Reset** (its screen-reader name the setting's), back to Mixed or the shared value, with
+  focus back on the setting's control.
 - Above Save, "Will change: Format, Exclude live streams"; Save names how many ("Save 4
   subscriptions") and stays disabled until something will change.
 

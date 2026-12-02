@@ -51,7 +51,9 @@ export function BulkEditPage({ ids }: { ids: string[] }) {
     );
   }
   const byId = new Map(list.data.map((s) => [s.id, s]));
-  const subs = ids.flatMap((id) => byId.get(id) ?? []);
+  // A link may name one twice (pasted or edited by hand): each is edited once.
+  const asked = [...new Set(ids)];
+  const subs = asked.flatMap((id) => byId.get(id) ?? []);
   if (subs.length === 0) {
     return (
       <Frame>
@@ -66,7 +68,7 @@ export function BulkEditPage({ ids }: { ids: string[] }) {
       </Frame>
     );
   }
-  const gone = ids.length - subs.length;
+  const gone = asked.length - subs.length;
   return (
     <Frame>
       <PageHeader
@@ -80,7 +82,8 @@ export function BulkEditPage({ ids }: { ids: string[] }) {
           title={`${String(gone)} of them ${gone === 1 ? "is" : "are"} gone, so ${gone === 1 ? "it's" : "they're"} left out.`}
         />
       )}
-      <BulkSubscriptionForm key={subs.map((s) => s.id).join()} subs={subs} />
+      {/* Keyed by the link, not by who is still here: one going meanwhile keeps the changes. */}
+      <BulkSubscriptionForm key={asked.join()} subs={subs} />
     </Frame>
   );
 }

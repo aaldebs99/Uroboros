@@ -37,11 +37,14 @@ export function BulkSubscriptionForm({ subs }: { subs: Subscription[] }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
-  const conflicts = durationConflicts(snapshot, form.overlay);
+  // Those still here: one gone meanwhile (unsubscribed elsewhere) leaves the form, not its changes.
+  const present = new Set(subs.map((s) => s.id));
+  const live = snapshot.filter((s) => present.has(s.id));
+  const conflicts = durationConflicts(live, form.overlay);
   // Push only where every one may push (a YouTube channel's, on a server with a public URL).
-  const push = snapshot.every((s) => pushOffered(isYouTubeSource(s), s.kind, websub));
+  const push = live.every((s) => pushOffered(isYouTubeSource(s), s.kind, websub));
   const save = async () => {
-    const edits = form.patches(toPatch);
+    const edits = form.patches(toPatch).filter((e) => present.has(e.id));
     if (edits.length === 0) {
       notify.success("Nothing to change.");
       return;
@@ -89,7 +92,7 @@ export function BulkSubscriptionForm({ subs }: { subs: Subscription[] }) {
         )}
         <Button type="submit" disabled={busy || form.changed.length === 0 || conflicts.length > 0}>
           {busy ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
-          Save {subscriptions(snapshot.length)}
+          Save {subscriptions(live.length)}
         </Button>
       </div>
     </form>

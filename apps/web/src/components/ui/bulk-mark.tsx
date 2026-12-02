@@ -4,6 +4,9 @@ import type { BulkMarks } from "@/lib/bulkForm";
 
 import { Button } from "./button";
 
+/** A setting's control, which takes focus back from Reset. */
+const SETTING_CONTROL = "input, select, textarea, button[role=switch]";
+
 /**
  * A setting's state in a bulk edit (docs/automation.md#editing-several-at-once; the design system's
  * "Mixed and Will change"): "Mixed" while the picked items differ on it and it is untouched, then
@@ -34,8 +37,13 @@ export function BulkMark<U extends string>({
           variant="quiet"
           size="compact"
           className="h-7 px-2 max-md:h-11"
-          onClick={() => {
+          onClick={(e) => {
+            // Reset leaves with the change: focus goes back to the setting's own control.
+            const control = e.currentTarget
+              .closest("[data-bulk-setting], fieldset")
+              ?.querySelector<HTMLElement>(SETTING_CONTROL);
             marks.reset(unit);
+            control?.focus();
           }}
         >
           Reset <span className="sr-only">{label}</span>
@@ -71,7 +79,7 @@ export function BulkSetting<U extends string>({
   if (marks === undefined) return <>{children}</>;
   // Top-aligned, so a mark under one field of a row doesn't push its neighbour's help down.
   return (
-    <div className="grid content-start gap-1">
+    <div data-bulk-setting className="grid content-start gap-1">
       {children}
       <BulkMark marks={marks} unit={unit} label={label} showsMixed={showsMixed} />
     </div>
