@@ -28,3 +28,41 @@ index 7f782d5f150aaf868121b74a56f569339229b222..38b7a6a226e889d41424d8ea405f246a
  		if (target == null) return;
  		await media.seek(target);
  	}
+diff --git a/dist/default/dom/presentation/pip.js b/dist/default/dom/presentation/pip.js
+index 8c78243..6bf818f 100644
+--- a/dist/default/dom/presentation/pip.js
++++ b/dist/default/dom/presentation/pip.js
+@@ -2,11 +2,9 @@ import { getRegisteredMedia, isMediaPictureInPictureCapable } from "@videojs/med
+ import { isFunction } from "@videojs/utils/predicate";
+ //#region src/dom/presentation/pip.ts
+ function isPictureInPictureEnabled() {
+-	if (document.pictureInPictureEnabled) {
+-		const isSafari = /.*Version\/.*Safari\/.*/.test(navigator.userAgent);
+-		const isPWA = typeof matchMedia === "function" && matchMedia("(display-mode: standalone)").matches;
+-		return !isSafari || !isPWA;
+-	}
++	// Uroboros: also in Safari's home-screen app, which this refused. iOS takes an installed app's video
++	// into picture in picture through WebKit's presentation mode, which requestPictureInPicture tries first.
++	if (document.pictureInPictureEnabled) return true;
+ 	const video = document.createElement("video");
+ 	return isFunction(video.webkitSetPresentationMode);
+ }
+diff --git a/dist/dev/dom/presentation/pip.js b/dist/dev/dom/presentation/pip.js
+index 1b4b296..fdba45c 100644
+--- a/dist/dev/dom/presentation/pip.js
++++ b/dist/dev/dom/presentation/pip.js
+@@ -2,11 +2,9 @@ import { getRegisteredMedia, isMediaPictureInPictureCapable } from "@videojs/med
+ import { isFunction } from "@videojs/utils/predicate";
+ //#region src/dom/presentation/pip.ts
+ function isPictureInPictureEnabled() {
+-	if (document.pictureInPictureEnabled) {
+-		const isSafari = /.*Version\/.*Safari\/.*/.test(navigator.userAgent);
+-		const isPWA = typeof matchMedia === "function" && matchMedia("(display-mode: standalone)").matches;
+-		return !isSafari || !isPWA;
+-	}
++	// Uroboros: also in Safari's home-screen app, which this refused. iOS takes an installed app's video
++	// into picture in picture through WebKit's presentation mode, which requestPictureInPicture tries first.
++	if (document.pictureInPictureEnabled) return true;
+ 	const video = document.createElement("video");
+ 	return isFunction(video.webkitSetPresentationMode);
+ }

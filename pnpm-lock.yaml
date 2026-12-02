@@ -163,7 +163,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@videojs/core': 59c0fba72adde033ce7664b7f5445df905581abda3f07854b7068ec551d1f1c3
+  '@videojs/core': 06cc0b9ea8c8ffa1d7d75a3659f59df84af774ce5bb209525cf51c43cff41097
   '@videojs/hlsjs-video': 909208fd4e398ebfb01b7a974952232c9425c2526861593f4d9f746f00bbe32a
   '@videojs/react': 48007ac43a102f9bb4ecd5a3a15f083f5b7f5088d82b3e01c2fd7fc1f25aceaf
 
@@ -8090,7 +8090,7 @@ snapshots:
     dependencies:
       '@typescript/old': typescript@6.0.3
 
-  '@videojs/core@10.7.0(patch_hash=59c0fba72adde033ce7664b7f5445df905581abda3f07854b7068ec551d1f1c3)(react@19.3.1)':
+  '@videojs/core@10.7.0(patch_hash=06cc0b9ea8c8ffa1d7d75a3659f59df84af774ce5bb209525cf51c43cff41097)(react@19.3.1)':
     dependencies:
       '@videojs/media': 10.7.0
       '@videojs/store': 10.7.0(react@19.3.1)
@@ -8120,7 +8120,7 @@ snapshots:
 
   '@videojs/react@10.7.0(patch_hash=48007ac43a102f9bb4ecd5a3a15f083f5b7f5088d82b3e01c2fd7fc1f25aceaf)(@videojs/hlsjs-video@10.7.0(patch_hash=909208fd4e398ebfb01b7a974952232c9425c2526861593f4d9f746f00bbe32a))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@videojs/core': 10.7.0(patch_hash=59c0fba72adde033ce7664b7f5445df905581abda3f07854b7068ec551d1f1c3)(react@19.3.1)
+      '@videojs/core': 10.7.0(patch_hash=06cc0b9ea8c8ffa1d7d75a3659f59df84af774ce5bb209525cf51c43cff41097)(react@19.3.1)
       '@videojs/media': 10.7.0
       '@videojs/native-hls-video': 10.7.0
       '@videojs/spf': 10.7.0
