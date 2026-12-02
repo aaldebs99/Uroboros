@@ -258,7 +258,10 @@ fullscreen, not even in the home-screen app: the video goes to iOS's own player,
 the player's controls and pauses the video as it closes (`iosFullscreen.ts`). Nothing of ours can
 take its place cleanly (a page can only cover its viewport, which leaves the status bar and, in
 landscape, the notch's sides to the page), so iOS's player stays, in Safari and the app alike, and
-playback starts again as it closes, whatever happened inside it, unless the video ended there. The
+playback starts again as it closes, whatever happened inside it, unless the video ended there.
+Picture in picture is the skin's too (its button, `i`), on an iPhone as well, in Safari and the home-screen
+app alike: Video.js turns it off in Safari's home-screen app, which `patches/@videojs__core.patch`
+undoes, and iOS takes the video into picture in picture through WebKit's presentation mode. The
 same player plays streams
 ([streams.md](streams.md#one-player)), so all of this holds there too.
 
