@@ -265,11 +265,12 @@ only then, or the app's own bars would run under the notch), the title and contr
 notch and the home indicator. What a page can't hide stays: the status bar in portrait (black while
 it fills) and the home indicator. In a Safari tab, whose bars would stay, iOS's player stays, and
 playback starts again as it closes, whatever happened inside it, unless the video ended there.
-Picture in picture is the skin's too (its button, `i`), on an iPhone as well, in Safari and the home-screen
-app alike: Video.js turns it off in Safari's home-screen app, which `patches/@videojs__core.patch`
-undoes, and iOS takes the video into picture in picture through WebKit's presentation mode. The
-same player plays streams
-([streams.md](streams.md#one-player)), so all of this holds there too.
+Picture in picture is the skin's too (its button, `i`), on an iPhone as well, in a Safari tab, but
+not in the home-screen app: iOS refuses it there ([WebKit bug
+303885](https://bugs.webkit.org/show_bug.cgi?id=303885): the video says it has none, though
+`document.pictureInPictureEnabled` says yes), and Video.js hides the button there (`pip.test.ts`
+guards that check). The same player plays streams ([streams.md](streams.md#one-player)), so all of
+this holds there too.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/watch-dark.webp">
