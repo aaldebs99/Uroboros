@@ -4,6 +4,7 @@ import { busFor } from "../../test/bus.ts";
 import { eventually } from "../../test/eventually.ts";
 import { fmp4Stream } from "../../test/fmp4.ts";
 import { FAST, fragments, job, OFFLINE, probeJson, pullHarness } from "../../test/streamPulls.ts";
+import type { MediaStore } from "../storage/index.ts";
 import { partialKey } from "../streams/keys.ts";
 import { streamPullProcessor } from "./streamPull.ts";
 
@@ -213,6 +214,28 @@ describe("a live stream's pull", () => {
     await streamPullProcessor(await deps(OFFLINE, { steps: [fragments(6)] }), FAST).process(
       job(streamId),
     );
+    expect(await stream(streamId)).toMatchObject({ state: "ended" });
+  });
+
+  it("stores a live stream's last part however long storing what came takes", async () => {
+    // The watchdog hears the source's silence, not the run's own work: the whole stream comes in
+    // one chunk, whose pieces and parts take far past the watchdog's while to store.
+    const { streamId } = await watched("live");
+    const d = await deps(OFFLINE, { steps: [fragments(20)] });
+    const slow: MediaStore = {
+      ...d.store,
+      async putBytes(key, bytes, type) {
+        await new Promise((resolve) => setTimeout(resolve, FAST.watchdogMs / 2));
+        await d.store.putBytes(key, bytes, type);
+      },
+    };
+    await streamPullProcessor({ ...d, store: slow }, FAST).process(job(streamId));
+    expect((await parts(streamId)).map((part) => [part.start_s, part.duration_s])).toEqual([
+      [0, 6],
+      [6, 6],
+      [12, 6],
+      [18, 3],
+    ]);
     expect(await stream(streamId)).toMatchObject({ state: "ended" });
   });
 
