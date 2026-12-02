@@ -57,12 +57,14 @@ function Chapters({ item, onSeek }: { item: LibraryItem; onSeek: (time: number) 
               onClick={() => {
                 onSeek(c.start);
               }}
-              className="flex w-full items-center gap-3 rounded-[0.625rem] px-2 py-2 text-left hover:bg-raised focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 focus-visible:outline-none"
+              className="flex w-full items-baseline gap-3 rounded-[0.625rem] px-2 py-2 text-left hover:bg-raised focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 focus-visible:outline-none"
             >
-              <span className="w-14 text-xs text-primary tabular-nums">
+              <span className="w-14 shrink-0 text-xs text-primary tabular-nums">
                 {formatDuration(c.start)}
               </span>
-              <span className="truncate">{c.title ?? `Chapter ${String(i + 1)}`}</span>
+              {/* A long title wraps, breaking even a run with no spaces (a link), rather than sizing
+              the page: on one line, it widened the whole column, the player with it. */}
+              <span className="wrap-anywhere">{c.title ?? `Chapter ${String(i + 1)}`}</span>
             </button>
           </li>
         ))}
