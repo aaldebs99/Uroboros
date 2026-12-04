@@ -276,7 +276,7 @@ describe("a stream's pull", () => {
       .where("id", "=", streamId)
       .execute();
     const d = await deps({ steps: [] }, { steps: [fragments(6)] });
-    // A loaded replica (a busy CI run): yt-dlp takes 250 ms to start, under the 400 ms watchdog.
+    // A loaded replica (a busy CI run): yt-dlp takes 250 ms to start.
     const slow = join(await mkdtemp(join(tmpdir(), "uroboros-slow-start-")), "slow.cjs");
     await writeFile(slow, "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);");
     const ytdlp = { ...d.ytdlp, env: { ...d.ytdlp.env, NODE_OPTIONS: `--require ${slow}` } };
@@ -399,9 +399,12 @@ describe("a stream's pull", () => {
 
   it("gives up on a pull that stops sending, once the watchdog has seen it three times", async () => {
     const { streamId } = await watched("live");
-    await streamPullProcessor(await deps({ steps: [] }, { steps: [{ hang: true }] }), FAST).process(
-      job(streamId),
-    );
+    // A short watchdog, to see the stall soon: a run whose start is slow stalls just the same.
+    const stalling = { ...FAST, watchdogMs: 400 };
+    await streamPullProcessor(
+      await deps({ steps: [] }, { steps: [{ hang: true }] }),
+      stalling,
+    ).process(job(streamId));
     expect(await stream(streamId)).toMatchObject({
       state: "failed",
       error_message: "the stream stopped sending",

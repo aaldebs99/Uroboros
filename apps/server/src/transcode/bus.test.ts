@@ -248,7 +248,9 @@ describe("waitForSegment when the database misbehaves", () => {
       bus: counting,
       sid: await newSession(),
       n: 1,
-      timeoutMs: 280,
+      // Room for four looks on a loaded CI runner, where each takes past its 50 ms: in 280 ms, one
+      // fitted only three.
+      timeoutMs: 1000,
       pollMs: 50,
     });
     expect(publish.mock.calls.length).toBeGreaterThanOrEqual(4);

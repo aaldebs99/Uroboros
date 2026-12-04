@@ -15,7 +15,11 @@ import { workerHarness } from "./workerDeps.ts";
 
 export const FAST: StreamTimings = {
   checkMs: 50,
-  watchdogMs: 400,
+  // Past anything starting a run takes. The watchdog counts from the run's start, so its fakes
+  // starting (yt-dlp, then ffmpeg, which reads it to its end first) is silence too: on a loaded CI
+  // runner that took past 400 ms, and runs that were fine stalled three times and failed with
+  // nothing stored. The tests of a stall set a short one of their own.
+  watchdogMs: 5000,
   restartDelaysMs: [50, 50, 50],
   evictGraceMs: 60_000,
   target: 6,

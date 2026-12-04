@@ -219,17 +219,19 @@ describe("a live stream's pull", () => {
 
   it("stores a live stream's last part however long storing what came takes", async () => {
     // The watchdog hears the source's silence, not the run's own work: the whole stream comes in
-    // one chunk, whose pieces and parts take far past the watchdog's while to store.
+    // one chunk, whose pieces and parts (some sixteen writes) take twice the watchdog's while to
+    // store. A watchdog short enough to outlast soon, but past what starting the fakes takes.
+    const timings = { ...FAST, watchdogMs: 2000 };
     const { streamId } = await watched("live");
     const d = await deps(OFFLINE, { steps: [fragments(20)] });
     const slow: MediaStore = {
       ...d.store,
       async putBytes(key, bytes, type) {
-        await new Promise((resolve) => setTimeout(resolve, FAST.watchdogMs / 2));
+        await new Promise((resolve) => setTimeout(resolve, timings.watchdogMs / 8));
         await d.store.putBytes(key, bytes, type);
       },
     };
-    await streamPullProcessor({ ...d, store: slow }, FAST).process(job(streamId));
+    await streamPullProcessor({ ...d, store: slow }, timings).process(job(streamId));
     expect((await parts(streamId)).map((part) => [part.start_s, part.duration_s])).toEqual([
       [0, 6],
       [6, 6],
