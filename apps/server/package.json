@@ -31,7 +31,7 @@
     "@types/node": "24.13.0",
     "@types/pg": "8.23.1",
     "@types/web-push": "3.6.4",
-    "jose": "6.2.18",
+    "jose": "6.2.19",
     "testcontainers": "12.2.2",
     "tsdown": "0.23.7",
     "tsx": "4.23.15",
