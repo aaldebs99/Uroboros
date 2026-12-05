@@ -68,7 +68,7 @@ async function library(store: MediaStore): Promise<string[]> {
     .insertInto("subtitles")
     .values({ media_id: e.mediaId, lang: "en", storage_key: subtitle, size_bytes: 1 })
     .execute();
-  const upload = (state: "receiving" | "processing", thumbnail: string | null) => ({
+  const upload = (state: "receiving" | "processing" | "failed", thumbnail: string | null) => ({
     user_id: userId,
     filename: "home.mp4",
     size_bytes: 16,
@@ -82,11 +82,11 @@ async function library(store: MediaStore): Promise<string[]> {
     state,
   });
   const filing = upload("processing", `media/${randomUUID()}/thumbnail-0a1b2c3d.jpg`);
-  // Still arriving: its file is parts the store hasn't put together, nothing to copy.
-  await t.db
-    .insertInto("uploads")
-    .values([filing, upload("receiving", null)])
-    .execute();
+  // Still arriving, its file is parts the store hasn't put together (and it can't finish across
+  // a move); a failed one's files are dropped. Neither has a file to copy.
+  const arriving = upload("receiving", `media/${randomUUID()}/thumbnail-1a1b2c3d.jpg`);
+  const failed = upload("failed", `media/${randomUUID()}/thumbnail-2a1b2c3d.jpg`);
+  await t.db.insertInto("uploads").values([filing, arriving, failed]).execute();
   const copy = `.exports/${randomUUID()}.mp4`;
   await t.db
     .insertInto("exports")
@@ -134,7 +134,7 @@ async function library(store: MediaStore): Promise<string[]> {
 const sizeOf = (keys: string[]) => keys.reduce((n, k) => n + Buffer.byteLength(k), 0);
 
 describe("referencedKeys", () => {
-  it("lists every file a row points at once, and no upload still arriving", async () => {
+  it("lists every file a row points at once, and no upload still arriving or failed", async () => {
     const keys = await library(createStore(await folder()));
     expect((await referencedKeys(t.db)).sort()).toEqual([...keys].sort());
   });

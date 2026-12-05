@@ -21,7 +21,7 @@ import type { MediaStore } from "./store.ts";
 /**
  * Every key a row points at, once, sorted: renditions, media's sidecars, subtitles, uploads being
  * filed, finished copies and live channels' thumbnails. A stream's parts and a playback session's
- * segments are short-lived and in no row, and an upload still arriving is parts, not yet a file.
+ * segments are short-lived and in no row.
  */
 export async function referencedKeys(db: Kysely<Database>): Promise<string[]> {
   const rows = await db
@@ -49,11 +49,14 @@ export async function referencedKeys(db: Kysely<Database>): Promise<string[]> {
         .$narrowType<{ key: NotNull }>(),
     )
     .union(db.selectFrom("subtitles").select("storage_key as key"))
-    .union(db.selectFrom("uploads").select("storage_key as key").where("state", "!=", "receiving"))
+    // An upload being filed: a filed one's files are its rendition's and media's, a failed one's
+    // are dropped, and one still arriving is parts that can't finish across a move.
+    .union(db.selectFrom("uploads").select("storage_key as key").where("state", "=", "processing"))
     .union(
       db
         .selectFrom("uploads")
         .select("thumbnail_key as key")
+        .where("state", "=", "processing")
         .where("thumbnail_key", "is not", null)
         .$narrowType<{ key: NotNull }>(),
     )
