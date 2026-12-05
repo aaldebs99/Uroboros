@@ -5,7 +5,7 @@ import { type SyntheticEvent, useState } from "react";
 
 import { errorText } from "@/api/client";
 import { checkStream, useStreamCheck } from "@/api/streamChannels";
-import { streamErrorText } from "@/api/streams";
+import { useStreamErrorText } from "@/api/streams";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -65,6 +65,7 @@ export function StreamDialog({
 }
 
 function LinkForm({ onChecked }: { onChecked: (checkId: string) => void }) {
+  const streamError = useStreamErrorText();
   const [url, setUrl] = useState("");
   const [invalid, setInvalid] = useState(false);
   const check = useMutation({
@@ -83,7 +84,7 @@ function LinkForm({ onChecked }: { onChecked: (checkId: string) => void }) {
     ? "Paste a web link."
     : check.error === null
       ? undefined
-      : streamErrorText(check.error);
+      : streamError(check.error);
   return (
     <form onSubmit={onSubmit} className="grid gap-3.5" noValidate>
       <Field

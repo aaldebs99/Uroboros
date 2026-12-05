@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { smoothVideoCodecs } from "@/stream/videoCodecs";
 
-import { ApiError, deleteJson, errorText, getJson, postJson } from "./client";
+import { ApiError, deleteJson, errorText, getJson, postJson, useInfo } from "./client";
 
 /** Streams (docs/streams.md): start one, follow it, jump it, switch its quality, leave it. */
 
@@ -101,10 +101,21 @@ export function leaveStream(id: string): void {
   void deleteJson(`/api/streams/${id}`, { keepalive: true }).catch(() => undefined);
 }
 
-/** What to tell a person when a stream won't start: the three-at-once limit said as such. */
-export function streamErrorText(error: unknown): string {
+/**
+ * What to tell a person when a stream won't start: the limit of streams at once said as such, with
+ * the server's number (`most`, from `GET /api/info`) once it has said it.
+ */
+export function streamErrorText(error: unknown, most: number | undefined): string {
   if (error instanceof ApiError && error.status === 429) {
-    return "You're already watching 3 streams: close one to start another.";
+    return most === undefined
+      ? "You're already watching as many streams as you can at once: close one to start another."
+      : `You're already watching ${String(most)} streams: close one to start another.`;
   }
   return errorText(error);
+}
+
+/** `streamErrorText` with the server's limit of streams at once (`GET /api/info`). */
+export function useStreamErrorText(): (error: unknown) => string {
+  const most = useInfo().data?.maxStreamsPerUser;
+  return (error) => streamErrorText(error, most);
 }

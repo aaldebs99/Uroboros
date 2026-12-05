@@ -23,6 +23,8 @@ export function downloadHarness(db: Kysely<Database>, limit = 3) {
       minCheckIntervalMinutes: 60,
       uploadMaxBytes: 10 * 1024 ** 3,
       largeDownloadBytes: 30 * 1024 ** 3,
+      // Three, as the stream tests start them; streams/limit.test.ts sets its own.
+      maxStreamsPerUser: 3,
     },
     logger,
   };

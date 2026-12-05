@@ -28,7 +28,7 @@ import { registerGroupRoutes } from "../groups/routes.ts";
 import { registerHealthRoutes } from "../health/routes.ts";
 import { registerStatsRoutes } from "../stats/routes.ts";
 import { registerNotificationPrefRoutes } from "../push/prefsRoutes.ts";
-import type { StorageConfig } from "../storage/config.ts";
+import { DEFAULT_MAX_STREAMS_PER_USER, type StorageConfig } from "../storage/config.ts";
 import type { MediaStore } from "../storage/index.ts";
 import { registerUploadRoutes } from "../uploads/routes.ts";
 import { registerClipRoutes } from "../clips/routes.ts";
@@ -262,15 +262,16 @@ function registerAuthRoutes(
 }
 
 /** What `GET /api/info` says, fixed at start. */
-function appInfo(version: string, opts: AppOptions) {
+function appInfo(deps: Deps, opts: AppOptions) {
   const publicBaseUrl = opts.publicBaseUrl ?? null;
   return {
     name: "uroboros" as const,
-    version,
+    version: deps.version,
     publicBaseUrl,
     clips: clipsOn(opts),
     // Google's WebSub hub needs somewhere to call back (docs/automation.md#checks).
     websub: publicBaseUrl !== null,
+    maxStreamsPerUser: deps.downloads?.limits.maxStreamsPerUser ?? DEFAULT_MAX_STREAMS_PER_USER,
   };
 }
 
@@ -333,7 +334,7 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
     if (!attached()) return c.json({ status: "starting" as const, failing: [] }, 503);
     return c.json(await checkHealth(deps.db), 200);
   });
-  const info = appInfo(deps.version, opts);
+  const info = appInfo(deps, opts);
   app.openapi(infoRoute, (c) => c.json(info, 200));
   registerAuthRoutes(app, deps, logger, opts.mcpEnabled);
   registerProfileRoutes(app, deps.db);

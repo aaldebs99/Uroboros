@@ -19,7 +19,7 @@ import type { StreamPlan } from "./plan.ts";
 import { eventPlaylist, livePlaylist, PART_HOLD_BACK } from "./playlist.ts";
 import { startView } from "./start.ts";
 import { jumpTo, settleSwitch, switchQuality } from "./switch.ts";
-import { leaveView, MAX_LIVE_VIEWS, ownView, touchView } from "./views.ts";
+import { leaveView, ownView, touchView } from "./views.ts";
 
 export type { StreamContext } from "./context.ts";
 
@@ -77,7 +77,7 @@ const routes = {
     request: { body: { content: { "application/json": { schema: StreamRequest } } } },
     responses: {
       201: json(StreamView, "The stream, probing"),
-      429: error(`The caller already watches ${String(MAX_LIVE_VIEWS)} streams`),
+      429: error("The caller already watches as many streams as they may at once"),
     },
   }),
   view: createRoute({

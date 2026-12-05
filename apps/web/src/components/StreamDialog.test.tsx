@@ -247,13 +247,20 @@ describe("StreamDialog", () => {
     expect(posted(`/api/stream-checks/${CHECK_ID}/watch`)).toHaveLength(2);
   });
 
-  it("says so at the limit of streams at once", async () => {
+  it("says so at the limit of streams at once, as the server sets it", async () => {
     setup(
       { outcome: "live", channel: CHANNEL },
       {
+        "GET /api/info": () =>
+          Response.json({
+            name: "uroboros",
+            version: "t",
+            publicBaseUrl: null,
+            maxStreamsPerUser: 5,
+          }),
         [`POST /api/stream-checks/${CHECK_ID}/watch`]: () =>
           Response.json(
-            { code: "too_many_requests", message: "you can watch 3 streams at once" },
+            { code: "too_many_requests", message: "you can watch 5 streams at once" },
             { status: 429 },
           ),
       },
@@ -262,7 +269,7 @@ describe("StreamDialog", () => {
     await userEvent.click(await within(dialog).findByRole("button", { name: "Just watch" }));
     expect(
       await within(dialog).findByText(
-        "You're already watching 3 streams: close one to start another.",
+        "You're already watching 5 streams: close one to start another.",
       ),
     ).toBeInTheDocument();
   });

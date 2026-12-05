@@ -59,8 +59,9 @@ gestures, title, volume memory and error handling. What differs is only what a s
 
 `POST /api/streams {url, videoCodecs}` makes a person's **view** of the link and queues
 its probe, a `stream` job on the `probe` queue (`src/worker/streamProbe.ts`) that carries
-`videoCodecs`. A person watches at most three streams at once (429 beyond); a view whose stream
-stopped doesn't count.
+`videoCodecs`. A person watches at most `UROBOROS_MAX_STREAMS_PER_USER` streams at once (5 by
+default; 429 beyond, which `GET /api/info`'s `maxStreamsPerUser` lets the web app say); a view whose
+stream stopped doesn't count.
 
 Video is copied, never encoded, so a stream takes only a codec the viewer's browser plays: H.264,
 which every browser does, and AV1 or VP9 where the browser says it decodes them smoothly. YouTube
@@ -478,8 +479,8 @@ is, with the channel it belongs to:
 A live stream or a video on demand keeps the pull it found and yt-dlp's answer: `POST
 /api/stream-checks/{id}/watch` makes a view linked to that pull at once and queues the pull with the
 answer, so watching asks the site nothing more (about 2 s less on YouTube). A scheduled stream's
-watch makes a probing view, which waits as any does. The limit of three streams at once counts at
-watch, never at check. A check answers only its person (404 for anyone else) and is forgotten after
+watch makes a probing view, which waits as any does. The limit of streams at once counts at watch,
+never at check. A check answers only its person (404 for anyone else) and is forgotten after
 an hour; the streams duty fails one whose probe went missing as `lost`.
 
 Who a channel is (`src/streamChannels/identity.ts`), so saving it once covers every link to it:

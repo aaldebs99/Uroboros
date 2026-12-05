@@ -35,6 +35,7 @@ export function apiConfig(databaseUrl: string, over: Partial<Config> = {}): Conf
       minCheckIntervalMinutes: 60,
       uploadMaxBytes: 10 * 1024 ** 3,
       largeDownloadBytes: 30 * 1024 ** 3,
+      maxStreamsPerUser: 5,
     },
     worker: {
       workDir: "/tmp/uroboros-api-test-work",

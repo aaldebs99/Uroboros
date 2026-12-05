@@ -8,8 +8,6 @@ import { type StreamPlan, videoCodecOf } from "./plan.ts";
 
 /** People's streams (docs/streams.md): views, each watching a pull, alive while asked about. */
 
-/** A person's views alive at once: each holds a pull, which takes bandwidth and storage. */
-export const MAX_LIVE_VIEWS = 3;
 /** After a page leaves, how long its view still counts: a reload finds the same stream. */
 export const LEAVE_GRACE_MS = 15_000;
 

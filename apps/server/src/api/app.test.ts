@@ -128,7 +128,7 @@ describe("pool resilience", () => {
 });
 
 describe("info", () => {
-  it("returns name and version, and no public address when none is set", async () => {
+  it("returns name and version, no public address when none is set, and the default stream limit", async () => {
     const res = await app().request("/api/info");
     expect(await res.json()).toEqual({
       name: "uroboros",
@@ -136,6 +136,7 @@ describe("info", () => {
       publicBaseUrl: null,
       clips: true,
       websub: false,
+      maxStreamsPerUser: 5,
     });
   });
 

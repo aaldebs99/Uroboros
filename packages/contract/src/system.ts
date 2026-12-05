@@ -38,6 +38,12 @@ export const Info = z
      * server answers without it: off.
      */
     websub: z.boolean().default(false),
+    /**
+     * How many streams one person may watch at once (`UROBOROS_MAX_STREAMS_PER_USER`;
+     * docs/streams.md), for the web app to say when it refuses another. An older server answers
+     * without it: its fixed three.
+     */
+    maxStreamsPerUser: z.number().int().positive().default(3),
   })
   .openapi("Info");
 export type Info = z.infer<typeof Info>;

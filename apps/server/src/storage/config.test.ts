@@ -87,14 +87,26 @@ describe("storage settings", () => {
     expect(() => loadConfig({ ...base, UROBOROS_STORAGE: "ftp" })).toThrow(ConfigError);
   });
 
-  it("defaults the download limits to 3 active per user, 1000 preview entries, 10 GiB uploads, and an OK past 30 GiB", () => {
+  it("defaults the download limits to 3 active per user, 1000 preview entries, 10 GiB uploads, an OK past 30 GiB, and 5 streams per person", () => {
     expect(loadConfig({ ...base, ...s3 }).downloads).toEqual({
       maxActivePerUser: 3,
       maxPlaylistEntries: 1000,
       minCheckIntervalMinutes: 60,
       uploadMaxBytes: 10 * 1024 ** 3,
       largeDownloadBytes: 30 * 1024 ** 3,
+      maxStreamsPerUser: 5,
     });
+  });
+
+  it("reads the streams a person may watch at once from UROBOROS_MAX_STREAMS_PER_USER", () => {
+    const streams = (v: string) =>
+      loadConfig({ ...base, ...s3, UROBOROS_MAX_STREAMS_PER_USER: v }).downloads.maxStreamsPerUser;
+    expect(streams("10")).toBe(10);
+    expect(streams("1")).toBe(1);
+    expect(streams("")).toBe(5);
+    for (const bad of ["0", "-1", "ten", "2.5"]) {
+      expect(() => streams(bad)).toThrow(/UROBOROS_MAX_STREAMS_PER_USER/);
+    }
   });
 
   it("asks before downloads past UROBOROS_LARGE_DOWNLOAD_BYTES, or never at 0", () => {

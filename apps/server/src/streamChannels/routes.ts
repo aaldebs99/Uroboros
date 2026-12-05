@@ -16,7 +16,7 @@ import { checkChannel, type CheckRow, ownCheck } from "../streams/checks.ts";
 import { need, present, type StreamContext } from "../streams/context.ts";
 import type { PendingStream } from "../streams/link.ts";
 import { startView } from "../streams/start.ts";
-import { MAX_LIVE_VIEWS, ownView } from "../streams/views.ts";
+import { ownView } from "../streams/views.ts";
 import { checkLiveNow, checkLooked, LOOK_FRESH_MS, liveCheckKey } from "./due.ts";
 import {
   deleteChannel,
@@ -120,7 +120,7 @@ const routes = {
     responses: {
       201: json(StreamView, "The stream, probing"),
       404: error("Not the caller's"),
-      429: error(`The caller already watches ${String(MAX_LIVE_VIEWS)} streams`),
+      429: error("The caller already watches as many streams as they may at once"),
     },
   }),
 };

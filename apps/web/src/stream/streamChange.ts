@@ -2,7 +2,7 @@ import type { StreamView } from "@uroboros/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 
-import { jumpStream, streamErrorText, streamKey, switchStreamQuality } from "@/api/streams";
+import { jumpStream, streamKey, switchStreamQuality, useStreamErrorText } from "@/api/streams";
 import { notify } from "@/components/ui/sonner";
 import { formatDuration } from "@/downloads/format";
 
@@ -43,6 +43,7 @@ const fromOf = (view: StreamView) => ({ period: view.period?.n ?? 0, streamId: v
  * failed, in a toast. Each is asked for against the view as the page last heard it.
  */
 export function useStreamChange(id: string) {
+  const streamError = useStreamErrorText();
   const client = useQueryClient();
   const [change, setChange] = useState<StreamChange | null>(null);
   const send = (c: Omit<StreamChange, "answered">, ask: () => Promise<StreamView>) => {
@@ -54,7 +55,7 @@ export function useStreamChange(id: string) {
       })
       .catch((err: unknown) => {
         setChange(null);
-        notify.error(streamErrorText(err));
+        notify.error(streamError(err));
       });
   };
   const clear = useCallback(() => {
