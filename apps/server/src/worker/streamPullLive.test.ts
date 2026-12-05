@@ -241,6 +241,34 @@ describe("a live stream's pull", () => {
     expect(await stream(streamId)).toMatchObject({ state: "ended" });
   });
 
+  it("rides out a store that refuses connections for a while, in the same run", async () => {
+    // A store that can't be reached (RustFS restarting) refuses a few writes, then takes them: the
+    // run waits for it rather than breaking, starting again and losing a part.
+    const { streamId } = await watched("live");
+    const d = await deps(OFFLINE, { steps: [fragments(20)] });
+    let refusals = 3;
+    const flaky: MediaStore = {
+      ...d.store,
+      async putBytes(key, bytes, type) {
+        if (refusals-- > 0) {
+          throw Object.assign(new Error("connect ECONNREFUSED 10.0.0.1:9000"), {
+            code: "ECONNREFUSED",
+          });
+        }
+        await d.store.putBytes(key, bytes, type);
+      },
+    };
+    await streamPullProcessor({ ...d, store: flaky }, FAST).process(job(streamId));
+    expect((await parts(streamId)).map((part) => [part.start_s, part.duration_s])).toEqual([
+      [0, 6],
+      [6, 6],
+      [12, 6],
+      [18, 3],
+    ]);
+    expect(await periods(streamId)).toHaveLength(1);
+    expect(await stream(streamId)).toMatchObject({ state: "ended" });
+  });
+
   it("ends a live stream whose run broke as its channel went offline, rather than failing it", async () => {
     const { streamId } = await watched("live");
     const broken: Scenario = { steps: [{ stderr: "[hls @ 0x1] HTTP error 404\n" }], exitCode: 1 };

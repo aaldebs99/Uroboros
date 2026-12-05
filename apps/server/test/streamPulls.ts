@@ -22,6 +22,9 @@ export const FAST: StreamTimings = {
   watchdogMs: 5000,
   restartDelaysMs: [50, 50, 50],
   evictGraceMs: 60_000,
+  // A store out of reach is waited for briefly: the tests of it refuse a few writes.
+  storeRetryMs: 2000,
+  storeRetryFirstMs: 10,
   target: 6,
   // No ramp: every part 6 s, as most tests count them; the ramp's own test sets it.
   rampFrom: 6,

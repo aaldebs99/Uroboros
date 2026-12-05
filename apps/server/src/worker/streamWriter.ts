@@ -17,6 +17,7 @@ import { renditionFacts } from "../transcode/facts.ts";
 import type { WorkerDeps } from "./deps.ts";
 import { openScratch } from "./scratch.ts";
 import { FencedError } from "./sessionWriter.ts";
+import { retryStore } from "./storeRetry.ts";
 
 /**
  * How a run of a stream's pull began: its first (`start`), a live pull started again on its
@@ -41,6 +42,18 @@ interface Current {
   initPeriod: number;
 }
 
+/** How a pull's writer keeps its parts (`StreamTimings`, streamPull.ts). */
+export interface WriterOptions {
+  /** How long a dropped part is kept for players still holding a playlist naming it. */
+  graceMs: number;
+  /** How long a write keeps trying against a store out of reach (storeRetry.ts). */
+  storeRetryMs: number;
+  /** Its first wait between tries. */
+  storeRetryFirstMs: number;
+  /** Stops a write's tries: the replica shutting down, or the job lost. */
+  signal: AbortSignal;
+}
+
 /**
  * Stores a stream's parts for one pull (docs/streams.md): each write first checks the pull still
  * holds the stream's token, so one that lost it never writes over the next. A run's first part
@@ -55,7 +68,7 @@ export class StreamWriter {
   readonly #streamId: string;
   readonly #mode: StreamMode;
   readonly #token: string;
-  readonly #graceMs: number;
+  readonly #o: WriterOptions;
   #nextN = 0;
   #nextPeriod = 0;
   #current: Current | null = null;
@@ -73,13 +86,13 @@ export class StreamWriter {
     deps: WorkerDeps,
     stream: { id: string; mode: StreamMode },
     token: string,
-    graceMs: number,
+    o: WriterOptions,
   ) {
     this.#deps = deps;
     this.#streamId = stream.id;
     this.#mode = stream.mode;
     this.#token = token;
-    this.#graceMs = graceMs;
+    this.#o = o;
   }
 
   get hasPeriods(): boolean {
@@ -144,11 +157,7 @@ export class StreamWriter {
     await this.#opened(init, piece.start, piece.bytes);
     // The part it is in takes the next number once finished.
     const n = this.#nextN;
-    await this.#deps.store.putBytes(
-      partialKey(this.#streamId, n, piece.part),
-      piece.bytes,
-      "video/mp4",
-    );
+    await this.#put(partialKey(this.#streamId, n, piece.part), piece.bytes);
     const row = {
       stream_id: this.#streamId,
       n,
@@ -179,7 +188,7 @@ export class StreamWriter {
     await this.#opened(init, seg.start, seg.bytes);
     const current = this.#current as Current;
     const n = this.#nextN++;
-    await this.#deps.store.putBytes(segmentKey(this.#streamId, n), seg.bytes, "video/mp4");
+    await this.#put(segmentKey(this.#streamId, n), seg.bytes);
     await this.#deps.db
       .insertInto("stream_segments")
       .values({
@@ -231,9 +240,27 @@ export class StreamWriter {
   async #evict(): Promise<void> {
     if (this.#mode === "live") {
       await markOverLimit(this.#deps.db, this.#streamId, this.#deps.streams.replayBytes);
-      await sweepPieces(this.#deps.db, this.#deps.store, this.#streamId, this.#graceMs);
+      await sweepPieces(this.#deps.db, this.#deps.store, this.#streamId, this.#o.graceMs);
     }
-    await sweepEvicted(this.#deps.db, this.#deps.store, this.#streamId, this.#graceMs);
+    await sweepEvicted(this.#deps.db, this.#deps.store, this.#streamId, this.#o.graceMs);
+  }
+
+  /**
+   * Stores `bytes` at `key`, riding out a store out of reach for a while (storeRetry.ts): the run
+   * waits, storing, which its watchdog doesn't count, rather than breaking and losing a part.
+   */
+  async #put(key: string, bytes: Buffer): Promise<void> {
+    await retryStore(() => this.#deps.store.putBytes(key, bytes, "video/mp4"), {
+      forMs: this.#o.storeRetryMs,
+      firstWaitMs: this.#o.storeRetryFirstMs,
+      signal: this.#o.signal,
+      onRetry: (err, waitMs) => {
+        this.#deps.logger.warn(
+          { err, streamId: this.#streamId, key, waitMs },
+          "storing a stream's part failed; trying again",
+        );
+      },
+    });
   }
 
   /**
@@ -296,7 +323,7 @@ export class StreamWriter {
     const period = this.#nextPeriod++;
     const initPeriod = same && this.#current !== null ? this.#current.initPeriod : period;
     if (initPeriod === period) {
-      await this.#deps.store.putBytes(initKey(this.#streamId, period), init, "video/mp4");
+      await this.#put(initKey(this.#streamId, period), init);
     }
     await this.#deps.db
       .insertInto("stream_periods")
