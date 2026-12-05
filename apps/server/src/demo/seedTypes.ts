@@ -1,6 +1,5 @@
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
-import type { StorageConfig } from "../storage/config.ts";
 import type { MediaStore } from "../storage/store.ts";
 import type { renditionFacts } from "../transcode/facts.ts";
 
@@ -30,8 +29,6 @@ export interface DemoAssets {
 export interface DemoContext {
   db: Kysely<Database>;
   store: MediaStore;
-  /** Where keys go: opaque on S3, the layout on a filesystem. */
-  storage: StorageConfig;
 }
 
 export interface DemoPerson {

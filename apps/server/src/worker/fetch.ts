@@ -9,7 +9,7 @@ import { noticeSettled } from "./settledNotices.ts";
 import { ytdlpArgsFor } from "../downloads/profiles.ts";
 import type { FetchJob } from "../downloads/queues.ts";
 import { loginsForFetch } from "../siteLogins/forJobs.ts";
-import { renditionKey, sidecarKey, type MediaNames } from "../storage/index.ts";
+import { renditionKey, sidecarKey } from "../storage/index.ts";
 import { contentTypeOf } from "../storage/contentType.ts";
 import { renditionFacts } from "../transcode/facts.ts";
 import { indexKeyframes } from "../transcode/keyframes.ts";
@@ -156,55 +156,23 @@ async function put(deps: WorkerDeps, key: string, file: string, ext: string): Pr
   }
 }
 
-/** Whether `key` is free for this rendition: nobody else's file, and not waiting to be deleted. */
-async function keyIsMine(
-  deps: WorkerDeps,
-  key: string,
-  own: { mediaId: string; profileId: string; revision: string },
-): Promise<boolean> {
-  const holder = await deps.db
-    .selectFrom("renditions")
-    .select(["media_id", "profile_id", "profile_revision"])
-    .where("storage_key", "=", key)
-    .executeTakeFirst();
-  // A key the reaper has yet to delete is taken too, or its pending delete would take the new file.
-  const trashed = await deps.db
-    .selectFrom("storage_trash")
-    .select("key")
-    .where("key", "=", key)
-    .executeTakeFirst();
-  return (
-    trashed === undefined &&
-    (holder === undefined ||
-      (holder.media_id === own.mediaId &&
-        holder.profile_id === own.profileId &&
-        holder.profile_revision === own.revision))
-  );
-}
-
 /**
- * A filesystem layout names files by profile name, not revision, so an edited profile, or two
- * people's profiles of one name, would land on a file other library entries still point at: then
- * the short revision is added before the extension, and if that is taken too (identical profiles
- * of one name), the profile's id as well. (S3 keys already carry both.)
+ * The rendition's key, unless a copy removed within the reaper's grace left that key in the trash:
+ * its pending delete would take the new file, so the file goes to the next of `.2`, `.3` and so on
+ * before the extension that nothing waits on (deterministic, so a rerun takes the same one).
  */
-export async function freeKey(
-  deps: WorkerDeps,
-  key: string,
-  own: { mediaId: string; profileId: string; revision: string },
-): Promise<string> {
+export async function freeKey(deps: Pick<WorkerDeps, "db">, key: string): Promise<string> {
   const ext = extname(key);
   const stem = key.slice(0, key.length - ext.length);
-  const rev = own.revision.slice(0, 8);
-  const candidates = [
-    key,
-    `${stem} [${rev}]${ext}`,
-    `${stem} [${rev} ${own.profileId.slice(0, 8)}]${ext}`,
-  ];
-  for (const candidate of candidates.slice(0, -1)) {
-    if (await keyIsMine(deps, candidate, own)) return candidate;
+  for (let n = 1; ; n++) {
+    const candidate = n === 1 ? key : `${stem}.${String(n)}${ext}`;
+    const trashed = await deps.db
+      .selectFrom("storage_trash")
+      .select("key")
+      .where("key", "=", candidate)
+      .executeTakeFirst();
+    if (trashed === undefined) return candidate;
   }
-  return candidates.at(-1) ?? key;
 }
 
 /** Stores the downloaded file and its sidecars, and records the rendition. */
@@ -219,43 +187,25 @@ async function store(
   });
   const ext = extname(file.path).slice(1).toLowerCase();
   const info = file.info;
-  const names: MediaNames = {
-    extractor: data.extractor,
-    id: data.videoId,
-    title: info.title,
-    channel: info.channel,
-    uploader: info.uploader,
-    uploadDate: info.uploadDate,
-    profile: data.profileName,
-    ext,
-  };
   const mediaId = await upsertMedia(
     deps.db,
     { extractor: data.extractor, videoId: data.videoId },
     info,
   );
-  const key = await freeKey(
-    deps,
-    renditionKey(deps.storage, mediaId, data.profileId, data.revision, names),
-    { mediaId, profileId: data.profileId, revision: data.revision },
-  );
+  const key = await freeKey(deps, renditionKey(mediaId, data.profileId, data.revision, ext));
   const size = await put(deps, key, file.path, ext);
   const thumbnail = file.path.slice(0, -extname(file.path).length) + ".jpg";
-  const thumbnailKey = (await exists(thumbnail))
-    ? sidecarKey(deps.storage, mediaId, names, "thumbnail", "jpg")
-    : null;
+  const thumbnailKey = (await exists(thumbnail)) ? sidecarKey(mediaId, "thumbnail", "jpg") : null;
   const thumbnailBytes =
     thumbnailKey === null ? null : await put(deps, thumbnailKey, thumbnail, "jpg");
   const infoPath = join(file.path, "..", file.infoJsonPath.split("/").at(-1) ?? "");
-  const infoKey = (await exists(infoPath))
-    ? sidecarKey(deps.storage, mediaId, names, "info", "json")
-    : null;
+  const infoKey = (await exists(infoPath)) ? sidecarKey(mediaId, "info", "json") : null;
   const infoBytes = infoKey === null ? null : await put(deps, infoKey, infoPath, "json");
   await upsertMedia(deps.db, { extractor: data.extractor, videoId: data.videoId }, info, {
     thumbnail: { key: thumbnailKey, bytes: thumbnailBytes },
     info: { key: infoKey, bytes: infoBytes },
   });
-  await storeSubtitles(deps, mediaId, key, await findSubtitles(file.path, file.info));
+  await storeSubtitles(deps, mediaId, await findSubtitles(file.path, file.info));
   // Asked before the rendition's insert, outside any transaction: SponsorBlock can be slow.
   const sponsor = await lookUpSegments(deps, data, data.args, probed.duration);
   const facts = renditionFacts(probed);

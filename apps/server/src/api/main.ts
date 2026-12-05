@@ -161,7 +161,6 @@ export async function startApi(
       downloads: downloadContext,
       downloadEvents,
       store,
-      storage: config.storage,
       playbackBus,
       streamBus,
       secretsKey: config.secretsKey,

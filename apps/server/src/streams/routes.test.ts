@@ -14,7 +14,6 @@ import { liveJobs } from "../../test/jobs.ts";
 import { linkView, seedStream, type SeedPart } from "../../test/streams.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
-import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 
 /** The stream routes (docs/streams.md). */
@@ -31,7 +30,6 @@ beforeAll(async () => {
   store = createStore({
     kind: "filesystem",
     root: await mkdtemp(join(tmpdir(), "uroboros-streams-")),
-    layout: DEFAULT_LAYOUT,
   });
 });
 afterAll(async () => {

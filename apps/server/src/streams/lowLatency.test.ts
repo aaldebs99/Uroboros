@@ -10,7 +10,6 @@ import { downloadHarness } from "../../test/downloads.ts";
 import { linkView, seedStream, type SeedPart } from "../../test/streams.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
-import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 import { partialKey } from "./keys.ts";
 
@@ -31,7 +30,6 @@ beforeAll(async () => {
   store = createStore({
     kind: "filesystem",
     root: await mkdtemp(join(tmpdir(), "uroboros-low-latency-")),
-    layout: DEFAULT_LAYOUT,
   });
 });
 afterAll(async () => {

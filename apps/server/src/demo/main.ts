@@ -62,7 +62,7 @@ export async function main(argv: string[]): Promise<number> {
   const dir = await mkdtemp(join(tmpdir(), "uroboros-demo-"));
   try {
     const assets = await generateAssets({ dir, font, ffmpeg: "ffmpeg", ffprobe: "ffprobe" });
-    const ids = await seedDemo({ db, store: createStore(storage), storage }, assets, adminUsername);
+    const ids = await seedDemo({ db, store: createStore(storage) }, assets, adminUsername);
     await writeFile(idsPath, `${JSON.stringify(ids, null, 2)}\n`);
     console.log(`seeded; ids in ${idsPath}`);
     return 0;

@@ -2,22 +2,6 @@ import { isAbsolute } from "node:path";
 import { z } from "zod";
 import { MAX_UPLOAD_PARTS, UPLOAD_PART_BYTES } from "@uroboros/contract";
 
-/** The tokens a filesystem layout may use (docs/downloads.md). */
-export const LAYOUT_TOKENS = [
-  "channel",
-  "uploader",
-  "title",
-  "id",
-  "extractor",
-  "upload_date",
-  "year",
-  "profile",
-  "ext",
-] as const;
-export type LayoutToken = (typeof LAYOUT_TOKENS)[number];
-
-export const DEFAULT_LAYOUT = "{channel}/{upload_date} {title} [{id}]/{title} [{profile}].{ext}";
-
 export type StorageConfig =
   | {
       kind: "s3";
@@ -30,7 +14,7 @@ export type StorageConfig =
       /** The endpoint browsers can reach; set, the file route redirects to presigned URLs. */
       publicUrl: string | null;
     }
-  | { kind: "filesystem"; root: string; layout: string };
+  | { kind: "filesystem"; root: string };
 
 export interface DownloadLimits {
   /** Downloads of one person dispatched to the download queue at once. */
@@ -96,7 +80,6 @@ export const storageEnvSchema = z.object({
     .transform((v) => v === "true"),
   UROBOROS_S3_PUBLIC_URL: optional,
   UROBOROS_STORAGE_ROOT: optional,
-  UROBOROS_STORAGE_LAYOUT: optional,
   UROBOROS_MAX_ACTIVE_DOWNLOADS_PER_USER: positive(
     "UROBOROS_MAX_ACTIVE_DOWNLOADS_PER_USER",
     DEFAULT_MAX_ACTIVE_PER_USER,
@@ -133,22 +116,6 @@ function isHttpUrl(value: string): boolean {
   return URL.canParse(value) && /^https?:$/.test(new URL(value).protocol);
 }
 
-function layoutProblems(layout: string): string[] {
-  const known = new Set<string>(LAYOUT_TOKENS);
-  const unknown = [...layout.matchAll(/\{([^}]*)\}/g)]
-    .map((m) => m[1] ?? "")
-    .filter((t) => !known.has(t));
-  const problems = unknown.map(
-    (t) =>
-      `UROBOROS_STORAGE_LAYOUT has an unknown token {${t}} (known: ${LAYOUT_TOKENS.join(", ")})`,
-  );
-  for (const needed of ["{id}", "{profile}", "{ext}"]) {
-    // Without these, two videos or two profiles could be stored on one path.
-    if (!layout.includes(needed)) problems.push(`UROBOROS_STORAGE_LAYOUT must use ${needed}`);
-  }
-  return problems;
-}
-
 /** Cross-variable rules; each problem is `[variable, message]`. */
 export function storageEnvProblems(env: StorageEnv): [string, string][] {
   const problems: [string, string][] = [];
@@ -177,20 +144,13 @@ export function storageEnvProblems(env: StorageEnv): [string, string][] {
       "UROBOROS_STORAGE_ROOT must be an absolute path for filesystem storage",
     ]);
   }
-  for (const message of layoutProblems(env.UROBOROS_STORAGE_LAYOUT ?? DEFAULT_LAYOUT)) {
-    problems.push(["UROBOROS_STORAGE_LAYOUT", message]);
-  }
   return problems;
 }
 
 /** Builds `StorageConfig` from an env that passed `storageEnvSchema` and `storageEnvProblems`. */
 export function toStorageConfig(env: StorageEnv): StorageConfig {
   if (env.UROBOROS_STORAGE === "filesystem") {
-    return {
-      kind: "filesystem",
-      root: env.UROBOROS_STORAGE_ROOT ?? "",
-      layout: env.UROBOROS_STORAGE_LAYOUT ?? DEFAULT_LAYOUT,
-    };
+    return { kind: "filesystem", root: env.UROBOROS_STORAGE_ROOT ?? "" };
   }
   return {
     kind: "s3",

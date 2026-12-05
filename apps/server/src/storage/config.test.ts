@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { ConfigError, loadConfig } from "../config.ts";
-import { DEFAULT_LAYOUT } from "./config.ts";
 
 // The bootstrap admin a config without OIDC must have (auth/config.test.ts).
 const base = {
@@ -45,11 +44,11 @@ describe("storage settings", () => {
     expect(() => loadConfig(env)).toThrow(new RegExp(name));
   });
 
-  it("reads the filesystem backend with the default layout", () => {
+  it("reads the filesystem backend, a root and nothing more", () => {
     expect(
       loadConfig({ ...base, UROBOROS_STORAGE: "filesystem", UROBOROS_STORAGE_ROOT: "/media" })
         .storage,
-    ).toEqual({ kind: "filesystem", root: "/media", layout: DEFAULT_LAYOUT });
+    ).toEqual({ kind: "filesystem", root: "/media" });
   });
 
   it("needs an absolute filesystem root", () => {
@@ -57,31 +56,6 @@ describe("storage settings", () => {
       loadConfig({ ...base, UROBOROS_STORAGE: "filesystem", UROBOROS_STORAGE_ROOT: "media" }),
     ).toThrow(/UROBOROS_STORAGE_ROOT/);
   });
-
-  it("refuses a layout with an unknown token, naming it", () => {
-    expect(() =>
-      loadConfig({
-        ...base,
-        UROBOROS_STORAGE: "filesystem",
-        UROBOROS_STORAGE_ROOT: "/media",
-        UROBOROS_STORAGE_LAYOUT: "{channel}/{nope}.{ext}",
-      }),
-    ).toThrow(/\{nope\}/);
-  });
-
-  it.each(["{channel}/{title} [{profile}].{ext}", "{channel}/{title} [{id}].{ext}"])(
-    "refuses a layout %s that could put two files on one path",
-    (layout) => {
-      expect(() =>
-        loadConfig({
-          ...base,
-          UROBOROS_STORAGE: "filesystem",
-          UROBOROS_STORAGE_ROOT: "/media",
-          UROBOROS_STORAGE_LAYOUT: layout,
-        }),
-      ).toThrow(/UROBOROS_STORAGE_LAYOUT/);
-    },
-  );
 
   it("refuses an unknown backend", () => {
     expect(() => loadConfig({ ...base, UROBOROS_STORAGE: "ftp" })).toThrow(ConfigError);

@@ -7,7 +7,6 @@ import { testBus } from "../../test/bus.ts";
 import { seedStream } from "../../test/streams.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { notify, type PgBus } from "../db/notifications.ts";
-import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 import { createStreamBus, type StreamBus, waitForStored } from "./bus.ts";
 
@@ -27,7 +26,6 @@ beforeAll(async () => {
   store = createStore({
     kind: "filesystem",
     root: await mkdtemp(join(tmpdir(), "uroboros-stream-bus-")),
-    layout: DEFAULT_LAYOUT,
   });
   pg = testBus(t);
   bus = createStreamBus(pg, logger);

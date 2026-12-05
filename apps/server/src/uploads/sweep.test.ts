@@ -8,7 +8,7 @@ import { liveJobs } from "../../test/jobs.ts";
 import { seedProfileless } from "../../test/library.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { insertUser } from "../../test/users.ts";
-import { DEFAULT_LAYOUT, type StorageConfig } from "../storage/config.ts";
+import type { StorageConfig } from "../storage/config.ts";
 import { createStore } from "../storage/index.ts";
 import {
   completeUpload,
@@ -28,8 +28,8 @@ beforeAll(async () => {
   t = await TestDb.create();
   h = await downloadHarness(t.db);
   root = await mkdtemp(join(tmpdir(), "uroboros-sweep-"));
-  const storage: StorageConfig = { kind: "filesystem", root, layout: DEFAULT_LAYOUT };
-  ctx = { ...h.ctx, store: createStore(storage), storage, partBytes: 4 };
+  const storage: StorageConfig = { kind: "filesystem", root };
+  ctx = { ...h.ctx, store: createStore(storage), partBytes: 4 };
 });
 afterAll(async () => {
   await h.close();

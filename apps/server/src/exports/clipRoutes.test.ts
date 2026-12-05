@@ -11,7 +11,6 @@ import { liveJobs } from "../../test/jobs.ts";
 import { seedEntry } from "../../test/library.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
-import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 import { exportJobKey, exportKey } from "./store.ts";
 
@@ -29,7 +28,6 @@ beforeAll(async () => {
   store = createStore({
     kind: "filesystem",
     root: await mkdtemp(join(tmpdir(), "uroboros-clips-")),
-    layout: DEFAULT_LAYOUT,
   });
 });
 afterAll(async () => {

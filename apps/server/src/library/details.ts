@@ -4,7 +4,6 @@ import type { z } from "zod";
 import { ApiError } from "../api/errors.ts";
 import type { Database } from "../db/schema.ts";
 import { ownEntry } from "../downloads/library.ts";
-import type { StorageConfig } from "../storage/config.ts";
 import { contentTypeOf } from "../storage/contentType.ts";
 import type { MediaStore } from "../storage/store.ts";
 import { imageExt } from "../uploads/images.ts";
@@ -74,7 +73,6 @@ export async function editDetails(
 export async function replaceThumbnail(
   db: Kysely<Database>,
   store: MediaStore,
-  storage: StorageConfig,
   userId: string,
   entryId: string,
   bytes: Uint8Array,
@@ -83,13 +81,7 @@ export async function replaceThumbnail(
   const ext = imageExt(bytes);
   if (ext === null)
     throw new ApiError("bad_request", "a thumbnail must be a JPEG, PNG or WebP image");
-  const key = uploadThumbnailKey(
-    storage,
-    entry.storage_key,
-    entry.media_id,
-    entry.title ?? entry.video_id,
-    ext,
-  );
+  const key = uploadThumbnailKey(entry.media_id, ext);
   await store.putBytes(key, Buffer.from(bytes), contentTypeOf(ext));
   await db.transaction().execute(async (tx) => {
     const media = await tx

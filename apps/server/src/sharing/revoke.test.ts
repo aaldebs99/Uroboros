@@ -10,7 +10,6 @@ import { downloadHarness } from "../../test/downloads.ts";
 import { seedEntry, type SeededEntry } from "../../test/library.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
-import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 
 /**
@@ -30,7 +29,6 @@ beforeAll(async () => {
   store = createStore({
     kind: "filesystem",
     root: await mkdtemp(join(tmpdir(), "uroboros-revoke-")),
-    layout: DEFAULT_LAYOUT,
   });
 });
 afterAll(async () => {

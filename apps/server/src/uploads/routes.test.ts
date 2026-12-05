@@ -10,14 +10,12 @@ import { downloadHarness } from "../../test/downloads.ts";
 import { liveJobs } from "../../test/jobs.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
-import { DEFAULT_LAYOUT, type StorageConfig } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 
 const logger = pino({ level: "silent" });
 let t: TestDb;
 let h: Awaited<ReturnType<typeof downloadHarness>>;
 let root: string;
-let storage: StorageConfig;
 let store: MediaStore;
 
 /** Tiny parts, so a test file is a few bytes (the filesystem takes any part size). */
@@ -28,8 +26,7 @@ beforeAll(async () => {
   t = await TestDb.create();
   h = await downloadHarness(t.db);
   root = await mkdtemp(join(tmpdir(), "uroboros-uploads-"));
-  storage = { kind: "filesystem", root, layout: DEFAULT_LAYOUT };
-  store = createStore(storage);
+  store = createStore({ kind: "filesystem", root });
 });
 afterAll(async () => {
   await h.close();
@@ -44,7 +41,6 @@ function app(s: SignedIn, partBytes = PART, st: MediaStore = store): OpenAPIHono
         version: "t",
         logger,
         store: st,
-        storage,
         downloads: h.ctx,
         uploadPartBytes: partBytes,
       },
@@ -177,10 +173,14 @@ describe("sending parts", () => {
     expect((await put(a, `/api/uploads/${up.id}/thumbnail`, PNG, "image/png")).status).toBe(204);
     const row = await t.db
       .selectFrom("uploads")
-      .select("thumbnail_key")
+      .select(["thumbnail_key", "storage_key", "media_id"])
       .where("id", "=", up.id)
       .executeTakeFirstOrThrow();
-    expect(row.thumbnail_key).toMatch(/\.png$/);
+    // Named by the media's id on a filesystem too, as on S3 (docs/downloads.md "Storage").
+    expect(row.storage_key).toBe(`media/${row.media_id}/upload.mp4`);
+    expect(row.thumbnail_key).toMatch(
+      new RegExp(`^media/${row.media_id}/thumbnail-[0-9a-f]{8}\\.png$`),
+    );
     expect(await store.stat(row.thumbnail_key ?? "")).toEqual({ size: PNG.length });
     const text = await put(
       a,
@@ -210,10 +210,7 @@ describe("sending parts", () => {
   it("sends 8 MiB parts by default", async () => {
     const me = await signedIn(t.db, { username: "updefault" });
     const a = asUser(
-      createApp(
-        { db: t.db, version: "t", logger, store, storage, downloads: h.ctx },
-        { webDist: null },
-      ),
+      createApp({ db: t.db, version: "t", logger, store, downloads: h.ctx }, { webDist: null }),
       me,
     );
     expect((await create(a)).partSize).toBe(UPLOAD_PART_BYTES);

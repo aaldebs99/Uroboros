@@ -326,33 +326,30 @@ writes the selector from them:
 Fetches and files are shared by profile and revision, so people on a built-in share them; a
 personal profile's files are its owner's. Deleting an account removes its profiles with its
 downloads and subscriptions; its files keep no profile (`renditions.profile_id` is set null) and,
-referenced by nobody, go to the reaper. On a filesystem, files are named by profile name: when
-another file holds the path, `freeKey` adds the short revision, and then the profile's id too.
+referenced by nobody, go to the reaper.
 
 ## Storage
 
-`UROBOROS_STORAGE` picks the backend (`src/storage/`); both pass one contract test suite.
+`UROBOROS_STORAGE` picks the backend (`src/storage/`); both pass one contract test suite and
+store every file under the same key, made from its ids alone (`src/storage/keys.ts`,
+`src/uploads/keys.ts`): `media/<mediaId>/<profileId>-<revision>.<ext>`, with `thumbnail.jpg`,
+`info.json` and `subs/<lang>.vtt` beside it, and an upload's `upload.<ext>` and
+`thumbnail-<tag>.<ext>`. A video's title or channel, the site renaming either, or a person's own
+details ([library.md](library.md#your-own-details)) never move a file, and a library copies
+between the backends unchanged. A key the reaper has yet to delete is never given to a new file,
+which its pending delete would take: a rendition fetched again within the reaper's grace goes to
+`<profileId>-<revision>.2.<ext>`, and on (`freeKey`).
 
-- **s3**: any S3-compatible service (RustFS locally and in tests, never MinIO), opaque keys:
-  `media/<mediaId>/<profileId>-<revision>.<ext>`, `media/<mediaId>/thumbnail.jpg`,
-  `media/<mediaId>/info.json`. The bucket must exist (compose's `rustfs-init` creates it).
-- **filesystem**: organized folders on a volume the replicas share, from
-  `UROBOROS_STORAGE_LAYOUT` (default
-  `{channel}/{upload_date} {title} [{id}]/{title} [{profile}].{ext}`), with the thumbnail and
-  `.info.json` beside the media file. Tokens: `channel`, `uploader`, `title`, `id`, `extractor`,
-  `upload_date` (YYYY-MM-DD, or `unknown-date`), `year`, `profile`, `ext`. Every token value, and
-  then every path segment, is sanitized: no separators or control characters, no leading dots, at
-  most 100 bytes on a character boundary, never empty. When a segment would pass 100 bytes, the
-  longest token values are cut, never the literal text, so `[{id}]`, `[{profile}]` and `.{ext}`
-  survive a long title. `{id}` is cut last and from its start, since a generic link's id ends in
-  the hash that keeps two same-named links apart. A custom layout must use `{id}`, `{profile}` and `{ext}`. A file name carries
-  the profile's name, not its revision, so when an edited profile's file would land on another
-  revision's path, the short revision is added before the extension; `renditions.storage_key` is
-  unique. Writes go to a temp file and are renamed
-  into place. The stored key is the relative path, so a new layout affects new files only.
+- **s3**: any S3-compatible service (RustFS locally and in tests, never MinIO). The bucket must
+  exist (compose's `rustfs-init` creates it).
+- **filesystem**: the keys as relative paths under `UROBOROS_STORAGE_ROOT`, on a volume the
+  replicas share. Writes go to a temp file and are renamed into place, and a delete removes the
+  folders it leaves empty. Earlier releases named files from each video's details
+  (`UROBOROS_STORAGE_LAYOUT`); a library from one keeps those files where they are, since every
+  row stores its file's path, and only new files take the keys above.
 
 `GET /api/library/{id}/file` streams the file with range support, named
-`<title>.<ext>` (the stored path keeps the profile; the saved name doesn't); with `UROBOROS_S3_PUBLIC_URL` set it redirects to a URL presigned
+`<title>.<ext>` (not its stored key); with `UROBOROS_S3_PUBLIC_URL` set it redirects to a URL presigned
 against that endpoint for 15 minutes instead. `GET /api/library/{id}/thumbnail` serves the
 thumbnail. Removing a library entry deletes the row only; the reaper deletes a file once no entry
 has referenced it for a day ([automation.md](automation.md#the-reaper)). Every stored file's size

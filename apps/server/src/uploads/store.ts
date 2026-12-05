@@ -13,17 +13,15 @@ import type { Database } from "../db/schema.ts";
 import type { UploadsTable } from "../db/uploadsSchema.ts";
 import type { DownloadContext } from "../downloads/dispatch.ts";
 import { lockKey } from "../shared/lockKeys.ts";
-import type { StorageConfig } from "../storage/config.ts";
 import { contentTypeOf } from "../storage/contentType.ts";
 import type { MediaStore } from "../storage/store.ts";
 import { imageExt } from "./images.ts";
-import { dayOf, uploadKey, uploadThumbnailKey } from "./keys.ts";
+import { uploadKey, uploadThumbnailKey } from "./keys.ts";
 
 /** Uploads in progress (docs/uploads.md): their rows, and their bytes in the media store. */
 
 export interface UploadContext extends DownloadContext {
   store: MediaStore;
-  storage: StorageConfig;
   /** Every part but the last is this many bytes (8 MiB; tests send smaller ones). */
   partBytes: number;
 }
@@ -169,14 +167,7 @@ export async function createUpload(
       .where("id", "=", userId)
       .executeTakeFirstOrThrow();
     const creator = body.creator ?? (user.display_name.trim().slice(0, 100) || "Me");
-    const key = uploadKey(ctx.storage, {
-      uploadId: id,
-      mediaId,
-      creator,
-      title: body.title,
-      ext,
-      day: dayOf(new Date()),
-    });
+    const key = uploadKey(mediaId, ext);
     const storeUploadId = await ctx.store.startUpload(key, contentTypeOf(ext));
     try {
       return await tx
@@ -270,7 +261,7 @@ export async function putUploadThumbnail(
   const ext = imageExt(bytes);
   if (ext === null)
     throw new ApiError("bad_request", "a thumbnail must be a JPEG, PNG or WebP image");
-  const key = uploadThumbnailKey(ctx.storage, row.storage_key, row.media_id, row.title, ext);
+  const key = uploadThumbnailKey(row.media_id, ext);
   await ctx.store.putBytes(key, Buffer.from(bytes), contentTypeOf(ext));
   const old = await ctx.db.transaction().execute(async (tx) => {
     const locked = await tx

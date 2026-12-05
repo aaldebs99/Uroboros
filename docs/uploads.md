@@ -52,10 +52,9 @@ stay named for another try. As a backstop for an upload whose row never committe
 an `AbortIncompleteMultipartUpload` lifecycle rule (a few days) where the S3 server supports one.
 
 Completion refuses parts that are not exactly 1 to N or don't add up to the size, and is harmless
-to repeat. An upload's key is `media/<media id>/upload.<ext>` on S3; on a filesystem it follows
-`UROBOROS_STORAGE_LAYOUT` with the creator as the channel, the upload day as the date and `upload`
-as the profile (every layout holds `{id}`, the upload's, so no two meet). Editing the title later
-does not move the file, as with downloads.
+to repeat. An upload's key is `media/<media id>/upload.<ext>` on either backend
+([downloads.md](downloads.md#storage)), so editing the title later does not move the file, as with
+downloads.
 
 ## Filing it
 

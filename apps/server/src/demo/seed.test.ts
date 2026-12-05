@@ -74,7 +74,7 @@ beforeAll(async () => {
   scratch = await mkdtemp(join(tmpdir(), "uroboros-demo-test-"));
   adminId = await insertUser(testDb.db, { username: "maya", role: "admin" });
   ids = await seedDemo(
-    { db: testDb.db, store: createStore(config), storage: config },
+    { db: testDb.db, store: createStore(config) },
     await fixtureAssets(scratch),
     "maya",
   );

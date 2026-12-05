@@ -408,7 +408,7 @@ The leader runs the reaper every 15 minutes (`src/storage/reaper.ts`), mark and 
 3. Media with no renditions, untouched for 24 hours and with no active download, go the same way;
    their thumbnail, info JSON and subtitle keys go to the trash.
 4. Trashed files are deleted, then their trash rows; a failed delete stays for the next pass. A key
-   some row uses again (folder-layout keys repeat when a video comes back) is only dropped from the
+   some row uses again (a video's keys repeat when it comes back) is only dropped from the
    trash, and a new file never takes a key still in the trash. On the filesystem backend a delete
    also removes the folders it leaves empty, never the root.
 

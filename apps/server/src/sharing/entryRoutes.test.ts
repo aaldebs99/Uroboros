@@ -12,7 +12,6 @@ import { testBus } from "../../test/bus.ts";
 import type { PgBus } from "../db/notifications.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
-import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 import { createPlaybackBus, type PlaybackBus } from "../transcode/bus.ts";
 
@@ -37,7 +36,6 @@ beforeAll(async () => {
   store = createStore({
     kind: "filesystem",
     root: await mkdtemp(join(tmpdir(), "uroboros-share-")),
-    layout: DEFAULT_LAYOUT,
   });
   const src = join(await mkdtemp(join(tmpdir(), "uroboros-share-src-")), "f");
   await writeFile(src, "0123456789");

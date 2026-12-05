@@ -5,7 +5,6 @@ import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TestS3 } from "../../test/testS3.ts";
 import type { StorageConfig } from "./config.ts";
-import { DEFAULT_LAYOUT } from "./config.ts";
 import { createStore, type MediaStore } from "./index.ts";
 
 let scratch: string;
@@ -39,7 +38,6 @@ const backends: [string, () => Promise<StorageConfig>][] = [
     async () => ({
       kind: "filesystem",
       root: await mkdtemp(join(tmpdir(), "uroboros-media-")),
-      layout: DEFAULT_LAYOUT,
     }),
   ],
 ];

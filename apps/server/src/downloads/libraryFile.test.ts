@@ -9,7 +9,6 @@ import { downloadHarness, seededDefault } from "../../test/downloads.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { TestS3 } from "../../test/testS3.ts";
 import { createApp } from "../api/app.ts";
-import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 
 const logger = pino({ level: "silent" });
@@ -29,7 +28,6 @@ beforeAll(async () => {
   store = createStore({
     kind: "filesystem",
     root: await mkdtemp(join(tmpdir(), "uroboros-lib-")),
-    layout: DEFAULT_LAYOUT,
   });
   const src = join(await mkdtemp(join(tmpdir(), "uroboros-src-")), "f");
   await writeFile(src, "0123456789");
