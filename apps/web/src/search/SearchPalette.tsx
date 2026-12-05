@@ -102,7 +102,7 @@ function useMatches(typed: string, link: string | null) {
 
 /**
  * Starts streaming a link (at the best available, as every stream starts) and opens its page
- * (docs/streams.md); a refusal (three streams at once) stays with the palette, said.
+ * (docs/streams.md); a refusal (the limit of streams at once) stays with the palette, said.
  */
 function useStartStream(close: () => void) {
   const streamError = useStreamErrorText();
