@@ -248,6 +248,16 @@ if [ "$(docker run --rm --network "${NETWORK}" -e DATABASE_URL="${DATABASE_URL}"
 else
     fail "manual migrate"
 fi
+# The storage copy (docs/downloads.md "Moving between S3 and a filesystem") is the same image too:
+# a dry run from one folder to another reads its settings file and the database, and copies nothing.
+if docker run --rm --network "${NETWORK}" -e DATABASE_URL="${DATABASE_URL}" \
+    -e UROBOROS_STORAGE=filesystem -e UROBOROS_STORAGE_ROOT=/tmp/from "${IMAGE}" sh -c \
+    'mkdir /tmp/from /tmp/to && printf "UROBOROS_STORAGE=filesystem\nUROBOROS_STORAGE_ROOT=/tmp/to\n" > /tmp/to.env && node /app/storage.mjs copy --to /tmp/to.env --dry-run' \
+    2>/dev/null | grep -q "^would copy 0 files (0 B), 0 already there, 0 missing, 0 failed$"; then
+    pass "the storage copy's dry run found nothing to copy and exited 0"
+else
+    fail "storage copy dry run"
+fi
 check "serves /api/openapi.json" openapi_ok
 check "serves the pinned Swagger UI bundle for /api/docs" docs_bundle_ok
 check "falls back to the SPA's HTML on a deep link" deep_link_is_html

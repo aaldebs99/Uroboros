@@ -13,7 +13,8 @@
 #
 # Every replica serves HTTP and runs the job consumers, and applies pending migrations itself when
 # it starts. `/app/migrate.mjs` in the same image is the manual tool
-# (`CMD ["node", "/app/migrate.mjs"]`), for applying them by hand.
+# (`CMD ["node", "/app/migrate.mjs"]`), for applying them by hand, and `/app/storage.mjs copy`
+# copies a library to another store (docs/downloads.md "Moving between S3 and a filesystem").
 
 # Keep these in lockstep with .mise/config.toml (`mise run ratchet:pins`).
 # renovate: datasource=docker depName=node

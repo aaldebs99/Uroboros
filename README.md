@@ -249,7 +249,8 @@ pick a format profile. A playlist or channel opens a preview (a channel grouped 
 unticked) where you untick what you don't want. Each video is fetched once per profile, however
 many people ask for it, and lands in everyone's Library, where it can be saved. Media is stored in
 an S3-compatible bucket (RustFS locally) or a folder on a shared volume
-(`UROBOROS_STORAGE=filesystem`), under the same names in both. Everyone starts with the
+(`UROBOROS_STORAGE=filesystem`), under the same names in both, so a library moves from one to
+the other with `storage copy` (docs/downloads.md). Everyone starts with the
 built-in format profiles and manages their own under Settings › Profiles: changing a built-in
 changes it for them alone. `docs/downloads.md` has the design.
 
