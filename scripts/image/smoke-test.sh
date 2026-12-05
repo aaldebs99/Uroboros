@@ -253,7 +253,7 @@ fi
 if docker run --rm --network "${NETWORK}" -e DATABASE_URL="${DATABASE_URL}" \
     -e UROBOROS_STORAGE=filesystem -e UROBOROS_STORAGE_ROOT=/tmp/from "${IMAGE}" sh -c \
     'mkdir /tmp/from /tmp/to && printf "UROBOROS_STORAGE=filesystem\nUROBOROS_STORAGE_ROOT=/tmp/to\n" > /tmp/to.env && node /app/storage.mjs copy --to /tmp/to.env --dry-run' \
-    2>/dev/null | grep -q "^would copy 0 files (0 B), 0 already there, 0 missing, 0 failed$"; then
+    2>/dev/null | grep "^would copy 0 files (0 B), 0 already there, 0 missing, 0 failed$" > /dev/null; then
     pass "the storage copy's dry run found nothing to copy and exited 0"
 else
     fail "storage copy dry run"
