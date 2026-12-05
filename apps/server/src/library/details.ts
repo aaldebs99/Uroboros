@@ -68,7 +68,8 @@ export async function editDetails(
 
 /**
  * Replaces the thumbnail (JPEG, PNG or WebP by its bytes) under a fresh key, so its URL changes;
- * the old file goes to the trash. The media row's lock keeps two replacements from losing a file.
+ * a trigger trashes the old file, each replacement's under the row lock its update takes, so two
+ * at once lose none (migrations/20261205035234_trash_replaced_keys.sql).
  */
 export async function replaceThumbnail(
   db: Kysely<Database>,
@@ -83,24 +84,9 @@ export async function replaceThumbnail(
     throw new ApiError("bad_request", "a thumbnail must be a JPEG, PNG or WebP image");
   const key = uploadThumbnailKey(entry.media_id, ext);
   await store.putBytes(key, Buffer.from(bytes), contentTypeOf(ext));
-  await db.transaction().execute(async (tx) => {
-    const media = await tx
-      .selectFrom("media")
-      .select("thumbnail_key")
-      .where("id", "=", entry.media_id)
-      .forUpdate()
-      .executeTakeFirstOrThrow();
-    await tx
-      .updateTable("media")
-      .set({ thumbnail_key: key, thumbnail_bytes: bytes.length, updated_at: new Date() })
-      .where("id", "=", entry.media_id)
-      .execute();
-    if (media.thumbnail_key !== null) {
-      await tx
-        .insertInto("storage_trash")
-        .values({ key: media.thumbnail_key })
-        .onConflict((oc) => oc.column("key").doNothing())
-        .execute();
-    }
-  });
+  await db
+    .updateTable("media")
+    .set({ thumbnail_key: key, thumbnail_bytes: bytes.length, updated_at: new Date() })
+    .where("id", "=", entry.media_id)
+    .execute();
 }

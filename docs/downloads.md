@@ -346,7 +346,9 @@ which its pending delete would take: a rendition fetched again within the reaper
   replicas share. Writes go to a temp file and are renamed into place, and a delete removes the
   folders it leaves empty. Earlier releases named files from each video's details
   (`UROBOROS_STORAGE_LAYOUT`); a library from one keeps those files where they are, since every
-  row stores its file's path, and only new files take the keys above.
+  row stores its file's path, and only new files take the keys above. A video fetched again
+  stores its thumbnail, `.info.json` and subtitles under those keys, and its old ones go to the
+  reaper ([automation.md](automation.md#the-reaper)).
 
 `GET /api/library/{id}/file` streams the file with range support, named
 `<title>.<ext>` (not its stored key); with `UROBOROS_S3_PUBLIC_URL` set it redirects to a URL presigned
