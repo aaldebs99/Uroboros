@@ -191,6 +191,19 @@ How a run ends decides what follows:
   goes back to `queued`. A replica that dies instead leaves its pull's 20 s lease to lapse, and the
   leader puts it back within about 35 s.
 
+### When the store stalls
+
+A run stores its init, pieces and parts in the media store as they come, and every replica serves
+them from there, so a store that stalls stalls the stream: the run waits on the write, what follows
+backs up behind it, and comes in a burst once the write goes through. A store out of reach for a
+while (an S3 server restarting, or one whose disk stalls: refused or reset connections, timeouts, a
+5xx or 429) doesn't break the run. Each write is tried again after 0.5 s, and twice as long each
+time up to 8 s, for up to a minute (`src/worker/storeRetry.ts`, `StreamTimings.storeRetryMs`), each
+try logged ("storing a stream's part failed; trying again"). The watchdog doesn't count the wait (it
+hears the source's silence, not the run's own work), and a shutdown or a lost job stops it. A write
+the store refuses outright (access denied, no such bucket) breaks the run at once, as does one still
+failing after the minute.
+
 ## How fast it starts
 
 What a person waits through, and what cuts it short (each run logs its first bytes and its first

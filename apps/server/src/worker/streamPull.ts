@@ -35,6 +35,10 @@ export interface StreamTimings {
   restartDelaysMs: number[];
   /** How long a dropped part is kept for players still holding a playlist naming it. */
   evictGraceMs: number;
+  /** How long a write keeps trying against a store out of reach, before the run breaks. */
+  storeRetryMs: number;
+  /** Its first wait between tries, each next twice the last up to 8 s. */
+  storeRetryFirstMs: number;
   /** The shortest part, in seconds. */
   target: number;
   /**
@@ -49,6 +53,8 @@ export const DEFAULT_STREAM_TIMINGS: StreamTimings = {
   watchdogMs: 30_000,
   restartDelaysMs: [2000, 5000, 15_000],
   evictGraceMs: 60_000,
+  storeRetryMs: 60_000,
+  storeRetryFirstMs: 500,
   target: 6,
   rampFrom: 1,
 };
@@ -308,7 +314,12 @@ async function pullStream(
   await sql`
     INSERT INTO stream_live (stream_id, run_id) VALUES (${row.id}, ${token})
     ON CONFLICT (stream_id) DO UPDATE SET run_id = excluded.run_id`.execute(deps.db);
-  const writer = new StreamWriter(deps, stream, token, timings.evictGraceMs);
+  const writer = new StreamWriter(deps, stream, token, {
+    graceMs: timings.evictGraceMs,
+    storeRetryMs: timings.storeRetryMs,
+    storeRetryFirstMs: timings.storeRetryFirstMs,
+    signal: AbortSignal.any([job.signal, shutdown]),
+  });
   const ctx: RunContext = {
     deps,
     stream,
