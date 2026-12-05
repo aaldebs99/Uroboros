@@ -3,7 +3,7 @@ import { CircleAlert, CircleStop, LoaderCircle } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { useStreamChannels, watchChannel } from "@/api/streamChannels";
-import { streamErrorText } from "@/api/streams";
+import { useStreamErrorText } from "@/api/streams";
 import { BackLink } from "@/components/ui/back-link";
 import { EmptyState } from "@/components/ui/empty-state";
 
@@ -22,6 +22,7 @@ function Frame({ children }: { children: ReactNode }) {
  * page in its place, which says if it isn't live after all.
  */
 export function WatchChannel({ channelId }: { channelId: string }) {
+  const streamError = useStreamErrorText();
   const channels = useStreamChannels();
   const navigate = useNavigate();
   // Once: React may run the effect twice, and a second start would be a second stream.
@@ -44,7 +45,7 @@ export function WatchChannel({ channelId }: { channelId: string }) {
     return (
       <Frame>
         <EmptyState icon={CircleAlert} title="Couldn't start the stream">
-          {streamErrorText(failed)}
+          {streamError(failed)}
         </EmptyState>
       </Frame>
     );

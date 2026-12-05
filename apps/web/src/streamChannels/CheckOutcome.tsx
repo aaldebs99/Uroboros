@@ -5,7 +5,7 @@ import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { saveChannel, streamChannelsKey, watchCheck } from "@/api/streamChannels";
-import { streamErrorText } from "@/api/streams";
+import { useStreamErrorText } from "@/api/streams";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
@@ -70,8 +70,9 @@ function useSave(checkId: string) {
 }
 
 function Failure({ error }: { error: unknown }) {
+  const streamError = useStreamErrorText();
   if (error === null || error === undefined) return null;
-  return <p className="text-sm text-destructive">{streamErrorText(error)}</p>;
+  return <p className="text-sm text-destructive">{streamError(error)}</p>;
 }
 
 /** The link's broadcast: its state, its channel, and its title. */

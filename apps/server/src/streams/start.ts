@@ -6,7 +6,7 @@ import { twitchAdsOf } from "../library/preferences.ts";
 import type { CheckRow } from "./checks.ts";
 import { probeJobKey, pullJobKey } from "./keys.ts";
 import { linkToStream, type PendingStream, streamFor } from "./link.ts";
-import { createView, liveViewCount, MAX_LIVE_VIEWS } from "./views.ts";
+import { createView, liveViewCount } from "./views.ts";
 
 /**
  * Starting a person's view of a stream (docs/streams.md): from a link, probed first, or from a
@@ -18,13 +18,14 @@ export interface StartRequest {
   videoCodecs: StreamVideoCodec[];
 }
 
-/** 429 once the person watches as many streams as they may at once. */
+/**
+ * 429 once the person watches as many streams as they may at once (`UROBOROS_MAX_STREAMS_PER_USER`):
+ * each holds a pull, which takes bandwidth and storage.
+ */
 async function underLimit(ctx: DownloadContext, userId: string): Promise<void> {
-  if ((await liveViewCount(ctx.db, userId)) >= MAX_LIVE_VIEWS) {
-    throw new ApiError(
-      "too_many_requests",
-      `you can watch ${String(MAX_LIVE_VIEWS)} streams at once`,
-    );
+  const most = ctx.limits.maxStreamsPerUser;
+  if ((await liveViewCount(ctx.db, userId)) >= most) {
+    throw new ApiError("too_many_requests", `you can watch ${String(most)} streams at once`);
   }
 }
 

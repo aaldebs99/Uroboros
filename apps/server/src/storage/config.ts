@@ -46,6 +46,11 @@ export interface DownloadLimits {
    * (docs/downloads.md "Large downloads"); 0 never asks.
    */
   largeDownloadBytes: number;
+  /**
+   * Streams one person may watch at once (docs/streams.md); each holds a pull, which takes
+   * bandwidth and storage.
+   */
+  maxStreamsPerUser: number;
 }
 
 const DEFAULT_MAX_ACTIVE_PER_USER = 3;
@@ -53,6 +58,7 @@ const DEFAULT_MAX_PLAYLIST_ENTRIES = 1000;
 const DEFAULT_MIN_CHECK_INTERVAL_MINUTES = 60;
 const DEFAULT_UPLOAD_MAX_BYTES = 10 * 1024 ** 3;
 const DEFAULT_LARGE_DOWNLOAD_BYTES = 30 * 1024 ** 3;
+export const DEFAULT_MAX_STREAMS_PER_USER = 5;
 
 const optional = z.preprocess((v) => (v === "" ? undefined : v), z.string().optional());
 
@@ -107,6 +113,10 @@ export const storageEnvSchema = z.object({
   UROBOROS_LARGE_DOWNLOAD_BYTES: nonNegative(
     "UROBOROS_LARGE_DOWNLOAD_BYTES",
     DEFAULT_LARGE_DOWNLOAD_BYTES,
+  ),
+  UROBOROS_MAX_STREAMS_PER_USER: positive(
+    "UROBOROS_MAX_STREAMS_PER_USER",
+    DEFAULT_MAX_STREAMS_PER_USER,
   ),
 });
 
@@ -201,5 +211,6 @@ export function toDownloadLimits(env: StorageEnv): DownloadLimits {
     minCheckIntervalMinutes: env.UROBOROS_MIN_CHECK_INTERVAL_MINUTES,
     uploadMaxBytes: env.UROBOROS_UPLOAD_MAX_BYTES,
     largeDownloadBytes: env.UROBOROS_LARGE_DOWNLOAD_BYTES,
+    maxStreamsPerUser: env.UROBOROS_MAX_STREAMS_PER_USER,
   };
 }

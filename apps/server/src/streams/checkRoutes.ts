@@ -12,7 +12,7 @@ import {
 } from "./checks.ts";
 import { need, present, type StreamContext } from "./context.ts";
 import { watchChecked } from "./start.ts";
-import { MAX_LIVE_VIEWS, ownView } from "./views.ts";
+import { ownView } from "./views.ts";
 
 /**
  * Checking a link before watching it (docs/streams.md#checking-a-link): what it is, whose channel,
@@ -53,7 +53,7 @@ const routes = {
       201: json(StreamView, "The stream"),
       404: error("Not the caller's, or gone"),
       409: error("The link has no stream to watch"),
-      429: error(`The caller already watches ${String(MAX_LIVE_VIEWS)} streams`),
+      429: error("The caller already watches as many streams as they may at once"),
     },
   }),
 };

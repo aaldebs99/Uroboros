@@ -5,7 +5,7 @@ import { CircleAlert, CircleStop, Clock } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 
 import { ApiError, errorText } from "@/api/client";
-import { leaveStream, startStream, streamErrorText, useStream } from "@/api/streams";
+import { leaveStream, startStream, useStream, useStreamErrorText } from "@/api/streams";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -64,6 +64,7 @@ function useStartAgain(view: StreamView) {
 }
 
 function StartAgain({ view, label }: { view: StreamView; label: string }) {
+  const streamError = useStreamErrorText();
   const again = useStartAgain(view);
   return (
     <div className="grid justify-items-center gap-2">
@@ -76,7 +77,7 @@ function StartAgain({ view, label }: { view: StreamView; label: string }) {
         {label}
       </Button>
       {again.error === null ? null : (
-        <p className="text-sm text-destructive">{streamErrorText(again.error)}</p>
+        <p className="text-sm text-destructive">{streamError(again.error)}</p>
       )}
     </div>
   );
@@ -102,6 +103,7 @@ function useDecodes(video: StreamView["video"]): boolean | null {
  * smoothly: starting it again here picks a version this browser plays.
  */
 function OtherBrowser({ view, codec }: { view: StreamView; codec: StreamVideoCodec }) {
+  const streamError = useStreamErrorText();
   const again = useStartAgain(view);
   return (
     <Notice
@@ -120,7 +122,7 @@ function OtherBrowser({ view, codec }: { view: StreamView; codec: StreamVideoCod
     >
       {again.error === null
         ? "It was started in a browser that plays it. Start it again to get a version this one plays."
-        : streamErrorText(again.error)}
+        : streamError(again.error)}
     </Notice>
   );
 }

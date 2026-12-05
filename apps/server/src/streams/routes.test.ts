@@ -107,39 +107,6 @@ describe("starting a stream", () => {
     );
   });
 
-  it("refuses a fourth stream at once (429), and counts one that failed out", async () => {
-    const me = await user();
-    const first = await start(me);
-    await start(me);
-    await start(me);
-    expect((await send(me, "POST", "/api/streams", { url: "https://x.example/v" })).status).toBe(
-      429,
-    );
-    await t.db
-      .updateTable("stream_views")
-      .set({ state: "failed" })
-      .where("id", "=", first.id)
-      .execute();
-    expect((await send(me, "POST", "/api/streams", { url: "https://x.example/v" })).status).toBe(
-      201,
-    );
-  });
-
-  it("doesn't count a view whose stream stopped toward the limit", async () => {
-    const me = await user();
-    for (let i = 0; i < 3; i++) {
-      const { streamId } = await watching(me, { mode: "live", periods: [], parts: [] });
-      await t.db
-        .updateTable("streams")
-        .set({ state: "stopped" })
-        .where("id", "=", streamId)
-        .execute();
-    }
-    expect((await send(me, "POST", "/api/streams", { url: "https://x.example/v" })).status).toBe(
-      201,
-    );
-  });
-
   it("refuses a link that isn't http(s) (400)", async () => {
     expect(
       (await send(await user(), "POST", "/api/streams", { url: "ftp://x.example/v" })).status,

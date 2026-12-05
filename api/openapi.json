@@ -1616,6 +1616,12 @@
             "default": false,
             "type": "boolean"
           },
+          "maxStreamsPerUser": {
+            "default": 3,
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "type": "integer"
+          },
           "name": {
             "enum": [
               "uroboros"
@@ -13091,7 +13097,7 @@
                 }
               }
             },
-            "description": "The caller already watches 3 streams"
+            "description": "The caller already watches as many streams as they may at once"
           }
         },
         "summary": "Watch a saved channel at its live link: the stream's page says if it isn't live",
@@ -13222,7 +13228,7 @@
                 }
               }
             },
-            "description": "The caller already watches 3 streams"
+            "description": "The caller already watches as many streams as they may at once"
           }
         },
         "summary": "Watch a checked link: its stream starts without asking the site again",
@@ -13261,7 +13267,7 @@
                 }
               }
             },
-            "description": "The caller already watches 3 streams"
+            "description": "The caller already watches as many streams as they may at once"
           }
         },
         "summary": "Stream a link: probed, then pulled while the caller watches, live or on demand",

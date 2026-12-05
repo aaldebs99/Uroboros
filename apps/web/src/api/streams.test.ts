@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { pollIntervalOf } from "./streams";
+import { ApiError } from "./client";
+import { pollIntervalOf, streamErrorText } from "./streams";
 
 /** How often a stream's page asks about it (docs/streams.md "Watching and stopping"). */
 
@@ -30,5 +31,24 @@ describe("pollIntervalOf", () => {
     expect(pollIntervalOf({ state: "failed", mode: null }, false)).toBe(false);
     expect(pollIntervalOf({ state: "stopped", mode: "live" }, false)).toBe(false);
     expect(pollIntervalOf(undefined, false)).toBe(false);
+  });
+});
+
+describe("streamErrorText", () => {
+  const atLimit = new ApiError(429, "too many", {
+    code: "too_many_requests",
+    message: "you can watch 5 streams at once",
+  });
+
+  it("says the server's limit of streams at once, as GET /api/info gives it", () => {
+    expect(streamErrorText(atLimit, 5)).toBe(
+      "You're already watching 5 streams: close one to start another.",
+    );
+  });
+
+  it("says the limit without a number before the server has said it", () => {
+    expect(streamErrorText(atLimit, undefined)).toBe(
+      "You're already watching as many streams as you can at once: close one to start another.",
+    );
   });
 });

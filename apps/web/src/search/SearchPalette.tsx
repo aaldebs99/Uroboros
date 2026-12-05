@@ -5,7 +5,7 @@ import { LoaderCircle, Search } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { useLibraryLookup } from "@/api/library";
-import { startStream, streamErrorText } from "@/api/streams";
+import { startStream, useStreamErrorText } from "@/api/streams";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useStartDownload } from "@/downloads/useStartDownload";
 import { YtDlpDetails } from "@/downloads/YtDlpDetails";
@@ -102,9 +102,10 @@ function useMatches(typed: string, link: string | null) {
 
 /**
  * Starts streaming a link (at the best available, as every stream starts) and opens its page
- * (docs/streams.md); a refusal (three streams at once) stays with the palette, said.
+ * (docs/streams.md); a refusal (the limit of streams at once) stays with the palette, said.
  */
 function useStartStream(close: () => void) {
+  const streamError = useStreamErrorText();
   const navigate = useNavigate();
   const begin = useMutation({
     mutationFn: (url: string) => startStream({ url }),
@@ -118,7 +119,7 @@ function useStartStream(close: () => void) {
       begin.mutate(url);
     },
     pending: begin.isPending,
-    error: begin.error === null ? null : streamErrorText(begin.error),
+    error: begin.error === null ? null : streamError(begin.error),
     clear: () => {
       begin.reset();
     },

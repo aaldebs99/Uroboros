@@ -40,13 +40,15 @@ describe("getJson success", () => {
   it("returns the body parsed by the schema", async () => {
     respondWith(Response.json({ name: "uroboros", version: "1.2.3", publicBaseUrl: null }));
 
-    // The schema's defaults too: an answer without clips or websub reads as both off.
+    // The schema's defaults too: an answer without clips or websub reads as both off, and one
+    // without a limit of streams as an older server's three.
     await expect(getJson("/api/info", Info)).resolves.toEqual({
       name: "uroboros",
       version: "1.2.3",
       publicBaseUrl: null,
       clips: false,
       websub: false,
+      maxStreamsPerUser: 3,
     });
   });
 
