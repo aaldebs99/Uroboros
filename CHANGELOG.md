@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.2.0](https://github.com/aaldebs99/Uroboros/compare/0.1.11...0.2.0) (2026-12-05)
+
+
+### Features
+
+* **npm:** update package lucide-react (1.82.0 → 1.84.0) ([8b0dcfb](https://github.com/aaldebs99/Uroboros/commit/8b0dcfb17a96aad0eb1a7ebfaf015f8c77dcebf1))
+* **web:** picture in picture on iPhone, in the home-screen app too ([46cb949](https://github.com/aaldebs99/Uroboros/commit/46cb949f725532ae1e68472119f480e78913ee56))
+* **web:** on iPhone, fullscreen fills the screen in the home-screen app, edge to edge ([3434b55](https://github.com/aaldebs99/Uroboros/commit/3434b55d904b92f35ddd4cab60488e6177c09b48))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1179.0 → 3.1180.0) ([d651595](https://github.com/aaldebs99/Uroboros/commit/d65159557c273678fe3102d4f37eefeab4d6d351))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1180.0 → 3.1181.0) ([d2ca558](https://github.com/aaldebs99/Uroboros/commit/d2ca558ad0485ea7b35e97593449762d7a53b456))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1181.0 → 3.1182.0) ([904f0c1](https://github.com/aaldebs99/Uroboros/commit/904f0c1c71ba8b5f5551b18697df744639f20204))
+* **npm:** update package globals (17.14.0 → 17.15.0) ([ed9de43](https://github.com/aaldebs99/Uroboros/commit/ed9de435170df7edb7cf3f4b34ac0a2f3a145a6d))
+* **npm:** update package lucide-react (1.84.0 → 1.85.0) ([ed51b4c](https://github.com/aaldebs99/Uroboros/commit/ed51b4ca676e05126479887b96bcb03e005df610))
+* **streams:** UROBOROS_MAX_STREAMS_PER_USER sets how many streams one person may watch at once ([31b3f52](https://github.com/aaldebs99/Uroboros/commit/31b3f52a2f6f49c67c58e05c8ffa5416d9fbdad1))
+* **BREAKING** **storage:** the filesystem stores files under the same fixed names as S3, not folders from each video's details ([51ead36](https://github.com/aaldebs99/Uroboros/commit/51ead36d516603e4b9dcce00d5798460ed652ebc))
+* **storage:** a command that copies a library's files to another store, for moving between S3 and a filesystem ([e4d18db](https://github.com/aaldebs99/Uroboros/commit/e4d18db2846f401f6136e66a7a64703e67dfdccd))
+
+
+### Bug Fixes
+
+* **web:** long chapter titles wrap instead of widening the watch page ([e0d87b9](https://github.com/aaldebs99/Uroboros/commit/e0d87b962b17ad1e7b2aca8c34bb21978a265ba3))
+* **web:** no picture in picture button in iPhone's home-screen app, where iOS refuses it ([fdde514](https://github.com/aaldebs99/Uroboros/commit/fdde5141032f214cdbe3a492a0a6542ecd493d20))
+* **npm:** update package jose (6.2.18 → 6.2.19) ([02d21f0](https://github.com/aaldebs99/Uroboros/commit/02d21f0e4218f4f60fa79466c36c44a47ce68ce4))
+* **npm:** update package tailwind-merge (3.7.1 → 3.7.2) ([9a3b745](https://github.com/aaldebs99/Uroboros/commit/9a3b745c972d10b49f5c61e36318befe6a730c20))
+* **npm:** update package @videojs/hlsjs-video (10.7.0 → 10.7.1) ([134f83f](https://github.com/aaldebs99/Uroboros/commit/134f83f44453ffff030195951dd7268e295cd959))
+* **npm:** update package @videojs/react (10.7.0 → 10.7.1) ([396f66b](https://github.com/aaldebs99/Uroboros/commit/396f66b6b6b23ae22a52816ac22e32cf40890e81))
+* **streams:** a pull's writes ride out a store out of reach, rather than breaking the run ([2a5ead9](https://github.com/aaldebs99/Uroboros/commit/2a5ead99a427d4d0000988dec214d7a9038fd485))
+* **storage:** storage copy leaves out a failed or still-arriving upload, whose files are gone or never were ([7fde77a](https://github.com/aaldebs99/Uroboros/commit/7fde77ad45633da0217e2b5ae4c5489ac678a899))
+* **storage:** a file whose row comes to point at another goes to the reaper, as an old library's renamed sidecars ([212ee76](https://github.com/aaldebs99/Uroboros/commit/212ee763e7854a6b162ae0687964e4e941793918))
+
+
+### Documentation
+
+* **web:** the search palette's refusal is at the limit of streams at once, no longer three ([1134562](https://github.com/aaldebs99/Uroboros/commit/11345621fb25b38703692e7666cbb597636746b9))
+
+
+### Tests
+
+* **streams:** a watchdog past the fakes' start, so a loaded CI run doesn't stall the pulls ([8134628](https://github.com/aaldebs99/Uroboros/commit/81346288314970265612c28e2dfe6dd9fb2b578b))
+* no more vitest workers than a container's memory holds, so a CI job doesn't run out ([73a81a3](https://github.com/aaldebs99/Uroboros/commit/73a81a329724031afd673cf46d1d34ecac53f90e))
+* the storage copy's smoke check reads all its input, as the script's pipefail asks ([7d98e83](https://github.com/aaldebs99/Uroboros/commit/7d98e83655e2d1fb16e8081b1a772e17faf26455))
+
+
+### Dependencies
+
+* cross-spawn 7.1.0 → 7.1.2, past its Windows command-injection advisory (GHSA-w3gc-668g-rf8f) ([a5c76f9](https://github.com/aaldebs99/Uroboros/commit/a5c76f90b0cc6a086af99ca5171bd30d338e5664))
 ## [0.1.11](https://github.com/aaldebs99/Uroboros/compare/0.1.10...0.1.11) (2026-12-02)
 
 
