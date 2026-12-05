@@ -359,7 +359,7 @@ function parse<S extends z.ZodType>(schema: S, env: NodeJS.ProcessEnv): z.output
 }
 
 /** The scratch folder for downloads in progress (docs/downloads.md "Scratch space"). */
-function workDirOf(set: string | undefined, storage: StorageConfig): string {
+export function workDirOf(set: string | undefined, storage: StorageConfig): string {
   if (set !== undefined) return set;
   // On the library's own disk, a finished file is renamed into place rather than copied.
   return storage.kind === "filesystem"
@@ -426,6 +426,20 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 export function loadMigrationsDir(env: NodeJS.ProcessEnv): string | null {
   const dir = parse(migrationsDirSchema, env).UROBOROS_MIGRATIONS_DIR;
   return dir === undefined ? null : resolve(dir);
+}
+
+const storageSchema = storageEnvSchema.superRefine((env, ctx) => {
+  for (const [path, message] of storageEnvProblems(env)) {
+    ctx.addIssue({ code: "custom", path: [path], message });
+  }
+});
+
+/**
+ * The store's settings alone, for the commands that need no more (the demo seed, `storage copy`);
+ * a bad one is a `ConfigError` naming it.
+ */
+export function loadStorageConfig(env: NodeJS.ProcessEnv): StorageConfig {
+  return toStorageConfig(parse(storageSchema, env));
 }
 
 /** Configuration for the manual migrate command, which needs only the database. */

@@ -60,10 +60,11 @@ describe("fetch", () => {
       .where("rendition_id", "=", r.id)
       .executeTakeFirst();
     expect(keyframes?.times).toEqual([0, 2]);
-    expect(r.storage_key).toMatch(/\[Best available\]\.mp4$/);
-    const stored = await readdir(join(h.root, r.storage_key, ".."));
+    // Named by its ids, not the video's details (docs/downloads.md "Storage").
+    expect(r.storage_key).toBe(`media/${r.media_id}/${data.profileId}-${data.revision}.mp4`);
+    const stored = await readdir(join(h.root, "media", r.media_id));
     expect(stored.sort()).toEqual(
-      expect.arrayContaining([r.storage_key.split("/").at(-1), "clip.jpg", "clip.info.json"]),
+      expect.arrayContaining([r.storage_key.split("/").at(-1), "thumbnail.jpg", "info.json"]),
     );
     const lib = await testDb.db
       .selectFrom("library_entries")

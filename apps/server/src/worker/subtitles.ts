@@ -132,7 +132,7 @@ function localFirst(local: Map<string, string>, fallback: ReadCaptions): ReadCap
 }
 
 /**
- * Stores each subtitle file beside the media and records it (one per language and kind), then
+ * Stores each subtitle file and records it (one per language and kind), then
  * reads the media's captions for search (docs/library.md "Search"). A subtitle that cannot be
  * stored or read is logged and skipped: the video itself is what was asked for, and the leader's
  * catch-up duty reads what waits.
@@ -140,13 +140,12 @@ function localFirst(local: Map<string, string>, fallback: ReadCaptions): ReadCap
 export async function storeSubtitles(
   deps: WorkerDeps,
   mediaId: string,
-  mediaKey: string,
   found: readonly FoundSubtitle[],
 ) {
   const stored = new Map<string, string>();
   for (const sub of found) {
     try {
-      const key = subtitleKey(deps.storage, mediaId, mediaKey, sub.lang);
+      const key = subtitleKey(mediaId, sub.lang);
       const { size } = await deps.store.put(key, sub.path, contentTypeOf("vtt"));
       await deps.db
         .insertInto("subtitles")

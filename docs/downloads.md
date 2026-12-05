@@ -326,33 +326,32 @@ writes the selector from them:
 Fetches and files are shared by profile and revision, so people on a built-in share them; a
 personal profile's files are its owner's. Deleting an account removes its profiles with its
 downloads and subscriptions; its files keep no profile (`renditions.profile_id` is set null) and,
-referenced by nobody, go to the reaper. On a filesystem, files are named by profile name: when
-another file holds the path, `freeKey` adds the short revision, and then the profile's id too.
+referenced by nobody, go to the reaper.
 
 ## Storage
 
-`UROBOROS_STORAGE` picks the backend (`src/storage/`); both pass one contract test suite.
+`UROBOROS_STORAGE` picks the backend (`src/storage/`); both pass one contract test suite and
+store every file under the same key, made from its ids alone (`src/storage/keys.ts`,
+`src/uploads/keys.ts`): `media/<mediaId>/<profileId>-<revision>.<ext>`, with `thumbnail.jpg`,
+`info.json` and `subs/<lang>.vtt` beside it, and an upload's `upload.<ext>` and
+`thumbnail-<tag>.<ext>`. A video's title or channel, the site renaming either, or a person's own
+details ([library.md](library.md#your-own-details)) never move a file, and a library copies
+between the backends unchanged ([below](#moving-between-s3-and-a-filesystem)). A key the reaper has yet to delete is never given to a new file,
+which its pending delete would take: a rendition fetched again within the reaper's grace goes to
+`<profileId>-<revision>.2.<ext>`, and on (`freeKey`).
 
-- **s3**: any S3-compatible service (RustFS locally and in tests, never MinIO), opaque keys:
-  `media/<mediaId>/<profileId>-<revision>.<ext>`, `media/<mediaId>/thumbnail.jpg`,
-  `media/<mediaId>/info.json`. The bucket must exist (compose's `rustfs-init` creates it).
-- **filesystem**: organized folders on a volume the replicas share, from
-  `UROBOROS_STORAGE_LAYOUT` (default
-  `{channel}/{upload_date} {title} [{id}]/{title} [{profile}].{ext}`), with the thumbnail and
-  `.info.json` beside the media file. Tokens: `channel`, `uploader`, `title`, `id`, `extractor`,
-  `upload_date` (YYYY-MM-DD, or `unknown-date`), `year`, `profile`, `ext`. Every token value, and
-  then every path segment, is sanitized: no separators or control characters, no leading dots, at
-  most 100 bytes on a character boundary, never empty. When a segment would pass 100 bytes, the
-  longest token values are cut, never the literal text, so `[{id}]`, `[{profile}]` and `.{ext}`
-  survive a long title. `{id}` is cut last and from its start, since a generic link's id ends in
-  the hash that keeps two same-named links apart. A custom layout must use `{id}`, `{profile}` and `{ext}`. A file name carries
-  the profile's name, not its revision, so when an edited profile's file would land on another
-  revision's path, the short revision is added before the extension; `renditions.storage_key` is
-  unique. Writes go to a temp file and are renamed
-  into place. The stored key is the relative path, so a new layout affects new files only.
+- **s3**: any S3-compatible service (RustFS locally and in tests, never MinIO). The bucket must
+  exist (compose's `rustfs-init` creates it).
+- **filesystem**: the keys as relative paths under `UROBOROS_STORAGE_ROOT`, on a volume the
+  replicas share. Writes go to a temp file and are renamed into place, and a delete removes the
+  folders it leaves empty. Earlier releases named files from each video's details
+  (`UROBOROS_STORAGE_LAYOUT`); a library from one keeps those files where they are, since every
+  row stores its file's path, and only new files take the keys above. A video fetched again
+  stores its thumbnail, `.info.json` and subtitles under those keys, and its old ones go to the
+  reaper ([automation.md](automation.md#the-reaper)).
 
 `GET /api/library/{id}/file` streams the file with range support, named
-`<title>.<ext>` (the stored path keeps the profile; the saved name doesn't); with `UROBOROS_S3_PUBLIC_URL` set it redirects to a URL presigned
+`<title>.<ext>` (not its stored key); with `UROBOROS_S3_PUBLIC_URL` set it redirects to a URL presigned
 against that endpoint for 15 minutes instead. `GET /api/library/{id}/thumbnail` serves the
 thumbnail. Removing a library entry deletes the row only; the reaper deletes a file once no entry
 has referenced it for a day ([automation.md](automation.md#the-reaper)). Every stored file's size
@@ -361,6 +360,50 @@ is recorded beside its key, for Admin › Stats ([library.md](library.md#stats))
 Pasted links and new uploads dispatch before a subscription's backfill (`downloads.priority`), and
 every YouTube download keeps its SponsorBlock segments for each person's player to show or skip by
 their own setting ([automation.md](automation.md#sponsorblock)).
+
+### Moving between S3 and a filesystem
+
+`storage copy` (`src/storage/copyMain.ts`, `/app/storage.mjs` in the image) copies every file a
+row points at from the store this process's settings name to the store a settings file names,
+under the same keys: renditions, thumbnails, `.info.json` files, hover previews, subtitles,
+uploads being filed, saved copies and live channels' thumbnails (`referencedKeys`,
+`src/storage/copy.ts`). A stream's parts and playback segments are left, being short-lived and in
+no row. The settings file holds the target's lines as `.env` would (`UROBOROS_STORAGE=filesystem`
+and `UROBOROS_STORAGE_ROOT`, or `UROBOROS_STORAGE=s3` and the `UROBOROS_S3_…` ones). A file the
+target already holds at the same size is left, so a second run copies only what came since; each
+copy is checked for its size. A file from S3 passes through the target's work dir, so on a
+filesystem it is renamed into place. `--dry-run` only counts what would be copied, and
+`--concurrency N` copies N files at once (4). It never deletes from either store, and refuses a
+target that is the source, or a target folder that isn't there (in a `compose run`, most likely
+one not mounted). A key a row points at that the source doesn't hold is listed, not a failure.
+Exit codes: 0 done, 1 a file failed (each is named) or the database or a store couldn't be
+reached, 2 usage or settings.
+
+To move a library:
+
+1. Write the target's storage settings to a file. With compose, whose `uroboros` always has the
+   bundled RustFS and the `media-data` volume at `/media`, S3 to the volume is
+   `UROBOROS_STORAGE=filesystem` and `UROBOROS_STORAGE_ROOT=/media`; the volume to RustFS is
+   compose's `UROBOROS_S3_*` lines with `UROBOROS_STORAGE=s3`.
+2. Copy while Uroboros runs, from the same image (with compose below; elsewhere a Kubernetes Job,
+   or `kubectl exec` into a replica). A folder target must be mounted where its
+   `UROBOROS_STORAGE_ROOT` says, writable by uid 65532.
+
+   ```sh
+   docker compose run --rm -v ./target.env:/target.env:ro uroboros \
+     node /app/storage.mjs copy --to /target.env
+   ```
+
+3. Let uploads in progress finish (or cancel them), then stop Uroboros
+   (`docker compose stop uroboros`): streams being watched end there.
+4. Run the same command again. It copies only the files stored since the first run.
+5. Put the target's settings in `.env` in place of the old ones, and start Uroboros.
+
+The old store keeps every file until you delete it, so going back before anything new is stored
+is only putting the old settings back; later, it is the same steps the other way. A file the
+reaper deleted from the source during the first run stays in the target with no row pointing at
+it. A file over about 48 GiB can't reach S3, here as for a download: `put` sends 5 MiB parts and
+S3 takes at most 10,000.
 
 ### Saving a file
 

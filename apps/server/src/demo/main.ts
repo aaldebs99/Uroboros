@@ -2,14 +2,9 @@ import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConfigError, loadMigrateConfig } from "../config.ts";
+import { ConfigError, loadMigrateConfig, loadStorageConfig } from "../config.ts";
 import { createDb } from "../db/kysely.ts";
-import {
-  type StorageConfig,
-  storageEnvProblems,
-  storageEnvSchema,
-  toStorageConfig,
-} from "../storage/config.ts";
+import type { StorageConfig } from "../storage/config.ts";
 import { createStore } from "../storage/index.ts";
 import { generateAssets } from "./generate.ts";
 import { seedDemo } from "./seed.ts";
@@ -24,16 +19,7 @@ interface DemoConfig {
 
 /** The database and storage the seed fills; a bad setting is a `ConfigError` naming it. */
 function demoConfig(env: NodeJS.ProcessEnv): DemoConfig {
-  const { databaseUrl } = loadMigrateConfig(env);
-  const parsed = storageEnvSchema.safeParse(env);
-  const problems = parsed.success
-    ? storageEnvProblems(parsed.data)
-    : parsed.error.issues.map((i) => [i.path.join("."), i.message] as const);
-  if (!parsed.success || problems.length > 0) {
-    const lines = problems.map(([name, problem]) => `${name}: ${problem}`);
-    throw new ConfigError(`invalid configuration:\n${lines.join("\n")}`);
-  }
-  return { databaseUrl, storage: toStorageConfig(parsed.data) };
+  return { databaseUrl: loadMigrateConfig(env).databaseUrl, storage: loadStorageConfig(env) };
 }
 
 /**
@@ -62,7 +48,7 @@ export async function main(argv: string[]): Promise<number> {
   const dir = await mkdtemp(join(tmpdir(), "uroboros-demo-"));
   try {
     const assets = await generateAssets({ dir, font, ffmpeg: "ffmpeg", ffprobe: "ffprobe" });
-    const ids = await seedDemo({ db, store: createStore(storage), storage }, assets, adminUsername);
+    const ids = await seedDemo({ db, store: createStore(storage) }, assets, adminUsername);
     await writeFile(idsPath, `${JSON.stringify(ids, null, 2)}\n`);
     console.log(`seeded; ids in ${idsPath}`);
     return 0;

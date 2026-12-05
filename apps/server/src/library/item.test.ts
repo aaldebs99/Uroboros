@@ -11,7 +11,6 @@ import { seededDefault } from "../../test/downloads.ts";
 import { insertSubscription } from "../../test/listings.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
-import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 
 const logger = pino({ level: "silent" });
@@ -28,7 +27,6 @@ beforeAll(async () => {
   store = createStore({
     kind: "filesystem",
     root: await mkdtemp(join(tmpdir(), "uroboros-item-")),
-    layout: DEFAULT_LAYOUT,
   });
   const src = join(await mkdtemp(join(tmpdir(), "uroboros-item-src-")), "f");
   await writeFile(src, "0123456789");

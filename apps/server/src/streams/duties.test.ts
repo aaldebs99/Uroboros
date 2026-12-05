@@ -9,7 +9,6 @@ import { liveJobs } from "../../test/jobs.ts";
 import { linkView, seedStream } from "../../test/streams.ts";
 import { TestDb } from "../../test/testDb.ts";
 import type { StreamRowState } from "../db/streamsSchema.ts";
-import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 import { createCheck } from "./checks.ts";
 import { reconcileStreams } from "./duties.ts";
@@ -29,7 +28,6 @@ beforeAll(async () => {
   store = createStore({
     kind: "filesystem",
     root: await mkdtemp(join(tmpdir(), "uroboros-stream-duty-")),
-    layout: DEFAULT_LAYOUT,
   });
 });
 afterAll(async () => {

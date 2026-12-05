@@ -9,6 +9,7 @@ export default defineConfig({
     server: "src/bin/server.ts",
     migrate: "src/bin/migrate.ts",
     gen: "src/bin/gen.ts",
+    storage: "src/bin/storage.ts",
   },
   format: "esm",
   platform: "node",

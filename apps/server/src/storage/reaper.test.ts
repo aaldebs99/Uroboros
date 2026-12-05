@@ -13,9 +13,8 @@ import { queueDownload } from "../downloads/dispatch.ts";
 import { fetchKey } from "../downloads/fetchKey.ts";
 import type { ProfileRow } from "../downloads/profiles.ts";
 import { freeKey } from "../worker/fetch.ts";
-import type { WorkerDeps } from "../worker/deps.ts";
-import { DEFAULT_LAYOUT } from "./config.ts";
 import { createStore, type MediaStore } from "./index.ts";
+import { renditionKey } from "./keys.ts";
 import { emptyTrash, markOrphans, reapOnce, sweepMedia, sweepRenditions } from "./reaper.ts";
 
 const logger = pino({ level: "silent" });
@@ -28,7 +27,7 @@ let src: string;
 beforeAll(async () => {
   t = await TestDb.create();
   const root = await mkdtemp(join(tmpdir(), "uroboros-reaper-"));
-  store = createStore({ kind: "filesystem", root, layout: DEFAULT_LAYOUT });
+  store = createStore({ kind: "filesystem", root });
   profile = await seededDefault(t.db);
   src = join(await mkdtemp(join(tmpdir(), "uroboros-reaper-src-")), "f");
   await writeFile(src, "bytes");
@@ -261,24 +260,22 @@ describe("the reaper", () => {
   });
 
   it("never gives a new file a key still waiting in the trash", async () => {
-    const key = `Channel/2026-01-01 T [x]/T [${randomUUID()}].mp4`;
+    const mediaId = randomUUID();
+    const key = renditionKey(mediaId, profile.id, profile.revision, "mp4");
+    const deps = { db: t.db };
+    expect(await freeKey(deps, key)).toBe(key);
     await t.db.insertInto("storage_trash").values({ key }).execute();
-    const deps = { db: t.db } as WorkerDeps;
-    const own = { mediaId: randomUUID(), profileId: profile.id, revision: profile.revision };
-    expect(await freeKey(deps, key, own)).not.toBe(key);
+    expect(await freeKey(deps, key)).toBe(
+      `media/${mediaId}/${profile.id}-${profile.revision}.2.mp4`,
+    );
   });
 
-  it("adds the profile's id when the revision alone is taken too (identical profiles of one name)", async () => {
-    const stem = `Channel/2026-01-01 T [x]/T [${randomUUID()}]`;
-    const rev = profile.revision.slice(0, 8);
+  it("takes the next number while that one waits in the trash too", async () => {
+    const stem = `media/${randomUUID()}/${profile.id}-${profile.revision}`;
     await t.db
       .insertInto("storage_trash")
-      .values([{ key: `${stem}.mp4` }, { key: `${stem} [${rev}].mp4` }])
+      .values([{ key: `${stem}.mp4` }, { key: `${stem}.2.mp4` }])
       .execute();
-    const deps = { db: t.db } as WorkerDeps;
-    const own = { mediaId: randomUUID(), profileId: profile.id, revision: profile.revision };
-    expect(await freeKey(deps, `${stem}.mp4`, own)).toBe(
-      `${stem} [${rev} ${profile.id.slice(0, 8)}].mp4`,
-    );
+    expect(await freeKey({ db: t.db }, `${stem}.mp4`)).toBe(`${stem}.3.mp4`);
   });
 });

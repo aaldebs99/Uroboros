@@ -14,7 +14,6 @@ import { liveJobs } from "../../test/jobs.ts";
 import type { PgBus } from "../db/notifications.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
-import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 import {
   ALIVE_MS,
@@ -42,7 +41,6 @@ beforeAll(async () => {
   store = createStore({
     kind: "filesystem",
     root: await mkdtemp(join(tmpdir(), "uroboros-sessions-")),
-    layout: DEFAULT_LAYOUT,
   });
   pg = testBus(t);
   bus = createPlaybackBus(pg, t.db, logger);

@@ -128,8 +128,8 @@ provider (needs `openssl` on PATH).
 `probe` queue; each video is a `downloads` row waiting on a shared **fetch key** (the
 key of its job on the `download` queue, `|`-separated). `dispatchFor`
 dispatches at most `UROBOROS_MAX_ACTIVE_DOWNLOADS_PER_USER` per person under a per-user advisory
-lock (`lockKey("DOWN", userId)`); the fetch stores the file through `MediaStore` (`s3` or organized
-`filesystem` folders, one contract suite for both) and settles every waiting download in one
+lock (`lockKey("DOWN", userId)`); the fetch stores the file through `MediaStore` (`s3` or `filesystem`,
+one contract suite for both, under the same fixed keys, `media/<id>/…`) and settles every waiting download in one
 transaction. Progress and state go over one Postgres LISTEN/NOTIFY channel to `GET /api/downloads/events` (SSE) on
 every replica; every replica also consumes the queues. The library (`docs/library.md`)
 searches by substring through `pg_trgm` trigram indexes (`src/library/search.ts`), pages with keyset

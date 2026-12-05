@@ -5,7 +5,6 @@ import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { seedStream, type SeedPart } from "../../test/streams.ts";
 import { TestDb } from "../../test/testDb.ts";
-import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 import { dropPeriodsBefore, markOverLimit, sweepEvicted, sweepPieces } from "./evict.ts";
 import { initKey, partialKey, segmentKey } from "./keys.ts";
@@ -20,7 +19,6 @@ beforeAll(async () => {
   store = createStore({
     kind: "filesystem",
     root: await mkdtemp(join(tmpdir(), "uroboros-evict-")),
-    layout: DEFAULT_LAYOUT,
   });
 });
 afterAll(async () => {

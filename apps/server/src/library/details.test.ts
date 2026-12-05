@@ -9,7 +9,7 @@ import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
 import { seedEntry, seedProfileless } from "../../test/library.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
-import { DEFAULT_LAYOUT, type StorageConfig } from "../storage/config.ts";
+import type { StorageConfig } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 
 /** Editing an uploaded video's details and thumbnail (docs/uploads.md#editing). */
@@ -27,7 +27,6 @@ beforeAll(async () => {
   storage = {
     kind: "filesystem",
     root: await mkdtemp(join(tmpdir(), "uroboros-details-")),
-    layout: DEFAULT_LAYOUT,
   };
   store = createStore(storage);
   alice = await signedIn(t.db, { username: "detalice" });
@@ -38,7 +37,7 @@ afterAll(async () => {
 });
 
 const app = (s: SignedIn): OpenAPIHono =>
-  asUser(createApp({ db: t.db, version: "t", logger, store, storage }, { webDist: null }), s);
+  asUser(createApp({ db: t.db, version: "t", logger, store }, { webDist: null }), s);
 
 const patch = (s: SignedIn, id: string, json: unknown) =>
   app(s).request(`/api/library/${id}/details`, {
@@ -181,7 +180,7 @@ describe("replacing an upload's thumbnail", () => {
       .select("key")
       .where("key", "like", "%.png")
       .execute();
-    const ours = all.filter((r) => r.key.startsWith((now.thumbnail_key ?? "").split("[")[0] ?? ""));
+    const ours = all.filter((r) => r.key.startsWith(`media/${e.mediaId}/thumbnail-`));
     expect(ours).toHaveLength(1);
   });
 });

@@ -11,7 +11,6 @@ import { downloadHarness } from "../../test/downloads.ts";
 import { liveJobs } from "../../test/jobs.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
-import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 import { type CheckFound, recordCheck } from "../streams/checks.ts";
 import type { PendingStream } from "../streams/link.ts";
@@ -31,7 +30,6 @@ beforeAll(async () => {
   store = createStore({
     kind: "filesystem",
     root: await mkdtemp(join(tmpdir(), "uroboros-channels-")),
-    layout: DEFAULT_LAYOUT,
   });
 });
 afterAll(async () => {

@@ -32,7 +32,6 @@ export function workerDeps(shared: SharedResources, config: Config, logger: Logg
     limits: config.downloads,
     logger,
     store: shared.store,
-    storage: config.storage,
     workDir: config.worker.workDir,
     // The process's own Node solves sites' JavaScript challenges (yt-dlp-ejs).
     ytdlp: {

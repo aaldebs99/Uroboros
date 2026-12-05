@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Kysely, Selectable } from "kysely";
 import type { Database, FormatProfilesTable } from "../db/schema.ts";
 import { dayOf, uploadKey } from "../uploads/keys.ts";
-import { type MediaNames, renditionKey, sidecarKey, subtitleKey } from "../storage/layout.ts";
+import { renditionKey, sidecarKey, subtitleKey } from "../storage/keys.ts";
 import { contentTypeOf } from "../storage/contentType.ts";
 import {
   type DemoVideo,
@@ -107,24 +107,14 @@ async function storeVideo(
 ): Promise<{ mediaId: string; renditionId: string }> {
   const { file, thumbnail } = assetsOf(assets, v.id);
   const mediaId = await insertMedia(ctx, v);
-  const names: MediaNames = {
-    extractor: "youtube",
-    id: v.id,
-    title: v.title,
-    channel: channelOf(v.channelId).name,
-    uploader: channelOf(v.channelId).name,
-    uploadDate: dayOf(daysBefore(v.uploadedDaysAgo)),
-    profile: profile.name,
-    ext: file.ext,
-  };
-  const thumbKey = sidecarKey(ctx.storage, mediaId, names, "thumbnail", "jpg");
+  const thumbKey = sidecarKey(mediaId, "thumbnail", "jpg");
   const thumbBytes = await put(ctx, thumbKey, thumbnail, "jpg");
   await ctx.db
     .updateTable("media")
     .set({ thumbnail_key: thumbKey, thumbnail_bytes: thumbBytes })
     .where("id", "=", mediaId)
     .execute();
-  const key = renditionKey(ctx.storage, mediaId, profile.id, profile.revision, names);
+  const key = renditionKey(mediaId, profile.id, profile.revision, file.ext);
   await put(ctx, key, file.path, file.ext);
   const rendition = await ctx.db
     .insertInto("renditions")
@@ -143,7 +133,7 @@ async function storeVideo(
     })
     .returning("id")
     .executeTakeFirstOrThrow();
-  if (v.id === WATCH_VIDEO_ID) await storeSubtitles(ctx, assets, mediaId, key);
+  if (v.id === WATCH_VIDEO_ID) await storeSubtitles(ctx, assets, mediaId);
   return { mediaId, renditionId: rendition.id };
 }
 
@@ -151,9 +141,8 @@ async function storeSubtitles(
   ctx: DemoContext,
   assets: DemoAssets,
   mediaId: string,
-  mediaKey: string,
 ): Promise<void> {
-  const key = subtitleKey(ctx.storage, mediaId, mediaKey, "en");
+  const key = subtitleKey(mediaId, "en");
   await ctx.db
     .insertInto("subtitles")
     .values({
@@ -191,9 +180,8 @@ async function storeUpload(
     })
     .returning("id")
     .executeTakeFirstOrThrow();
-  const naming = { uploadId, mediaId: media.id, creator, title: UPLOAD.title, ext: file.ext };
-  const key = uploadKey(ctx.storage, { ...naming, day: dayOf(added) });
-  const thumbKey = `media/${media.id}/thumbnail.jpg`;
+  const key = uploadKey(media.id, file.ext);
+  const thumbKey = sidecarKey(media.id, "thumbnail", "jpg");
   await ctx.db
     .updateTable("media")
     .set({ thumbnail_key: thumbKey, thumbnail_bytes: await put(ctx, thumbKey, thumbnail, "jpg") })

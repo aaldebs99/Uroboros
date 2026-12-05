@@ -170,8 +170,7 @@ Every minute the leader (`src/transcode/sessionDuties.ts`) looks after sessions:
 - A trigger on the table trashes a session's folder whenever its row goes, so nothing is left
   behind. That includes a row deleted with its entry, rendition or link.
 
-The folders are `.transcodes/<id>/` at the store's root, a dot folder out of the organized folders
-that media servers read.
+The folders are `.transcodes/<id>/` at the store's root, a dot folder apart from `media/`.
 
 ## CPU or GPU
 

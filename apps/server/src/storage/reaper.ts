@@ -158,7 +158,7 @@ export async function sweepMedia(db: Kysely<Database>, graceMs: number): Promise
   return swept;
 }
 
-/** Whether any row still points at `key` (folder-layout keys repeat when a video comes back). */
+/** Whether any row still points at `key` (a video's keys repeat when it comes back). */
 async function inUse(db: Kysely<Database>, key: string): Promise<boolean> {
   const { rows } = await sql<{ used: boolean }>`
     SELECT EXISTS (SELECT 1 FROM renditions WHERE storage_key = ${key})

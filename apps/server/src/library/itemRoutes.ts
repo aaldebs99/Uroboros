@@ -22,7 +22,6 @@ import { needStore, serve } from "../downloads/libraryRoutes.ts";
 import { visibleEntry } from "../sharing/access.ts";
 import { addToLibrary } from "../sharing/add.ts";
 import { contentTypeOf } from "../storage/contentType.ts";
-import type { StorageConfig } from "../storage/config.ts";
 import type { MediaStore } from "../storage/index.ts";
 import { extname } from "node:path";
 import { editDetails, replaceThumbnail } from "./details.ts";
@@ -219,7 +218,6 @@ export function registerItemRoutes(
   app: OpenAPIHono,
   db: Kysely<Database>,
   store: MediaStore | undefined,
-  storage: StorageConfig | undefined,
   probe: DownloadQueues["probe"] | undefined,
   maxShort: number,
 ): void {
@@ -314,11 +312,10 @@ export function registerItemRoutes(
 
   app.openapi(thumbnailPutRoute, async (c) => {
     const s = needStore(store);
-    if (storage === undefined) throw new ApiError("unavailable", "storage is not available");
     const { userId } = currentPrincipal(c);
     const { id: entryId } = c.req.valid("param");
     const bytes = new Uint8Array(await c.req.raw.arrayBuffer());
-    await replaceThumbnail(db, s, storage, userId, entryId, bytes);
+    await replaceThumbnail(db, s, userId, entryId, bytes);
     return c.json(await getItem(db, userId, entryId, maxShort), 200);
   });
 

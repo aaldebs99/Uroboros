@@ -78,7 +78,6 @@ export function subtitlesProcessor(deps: WorkerDeps) {
       await storeSubtitles(
         deps,
         mediaId,
-        rendition.storage_key,
         subtitlesNamed(dirname(got.infoJsonPath), base, names, got.info),
       );
       await clearRateLimit(deps.db, site, "subtitles");

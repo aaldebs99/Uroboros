@@ -222,7 +222,7 @@ async function frame(
       atSeconds: FRAME_AT(duration),
       formats: UPLOAD_FORMATS,
     });
-    const key = uploadThumbnailKey(deps.storage, row.storage_key, row.media_id, row.title, "jpg");
+    const key = uploadThumbnailKey(row.media_id, "jpg");
     await deps.store.putBytes(key, bytes, contentTypeOf("jpg"));
     return key;
   } catch (err) {

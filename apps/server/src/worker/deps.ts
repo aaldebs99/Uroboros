@@ -3,7 +3,6 @@ import type { FetchFeed } from "../subscriptions/watch/feed.ts";
 import type { PushService } from "../push/service.ts";
 import type { SponsorBlockClient } from "../sponsorblock/client.ts";
 import type { OpenedLogin } from "../siteLogins/forJobs.ts";
-import type { StorageConfig } from "../storage/config.ts";
 import type { MediaStore } from "../storage/index.ts";
 import type { PlaybackBus } from "../transcode/bus.ts";
 import type { HwAccel, PipelineMemo } from "../transcode/hwaccel.ts";
@@ -12,7 +11,6 @@ import type { SubtitleSettings } from "./subtitles.ts";
 /** What the probe and fetch processors need. */
 export interface WorkerDeps extends DownloadContext {
   store: MediaStore;
-  storage: StorageConfig;
   /** Per-job scratch directories go under here. */
   workDir: string;
   ytdlp: {

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { FakeRun, fixture, type Scenario } from "@uroboros/ytdlp/testing";
 import type { Kysely } from "kysely";
 import type { Database } from "../src/db/schema.ts";
-import { DEFAULT_LAYOUT, type StorageConfig } from "../src/storage/config.ts";
+import type { StorageConfig } from "../src/storage/config.ts";
 import { createStore } from "../src/storage/index.ts";
 import { disabledPush } from "../src/push/service.ts";
 import { createPlaybackBus } from "../src/transcode/bus.ts";
@@ -23,7 +23,7 @@ export async function workerHarness(db: Kysely<Database>, limit = 3) {
   const h = await downloadHarness(db, limit);
   const root = await mkdtemp(join(tmpdir(), "uroboros-media-"));
   const workDir = await mkdtemp(join(tmpdir(), "uroboros-work-"));
-  const storage: StorageConfig = { kind: "filesystem", root, layout: DEFAULT_LAYOUT };
+  const storage: StorageConfig = { kind: "filesystem", root };
   const runs: FakeRun[] = [];
   const ffprobeRun = await FakeRun.create({
     steps: [{ stdout: await fixture("ffprobe-clip.json") }],
@@ -55,7 +55,6 @@ export async function workerHarness(db: Kysely<Database>, limit = 3) {
       return {
         ...h.ctx,
         store: createStore(storage),
-        storage,
         workDir,
         ytdlp: {
           binary: run.options.binary,

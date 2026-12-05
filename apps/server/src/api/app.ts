@@ -28,7 +28,7 @@ import { registerGroupRoutes } from "../groups/routes.ts";
 import { registerHealthRoutes } from "../health/routes.ts";
 import { registerStatsRoutes } from "../stats/routes.ts";
 import { registerNotificationPrefRoutes } from "../push/prefsRoutes.ts";
-import { DEFAULT_MAX_STREAMS_PER_USER, type StorageConfig } from "../storage/config.ts";
+import { DEFAULT_MAX_STREAMS_PER_USER } from "../storage/config.ts";
 import type { MediaStore } from "../storage/index.ts";
 import { registerUploadRoutes } from "../uploads/routes.ts";
 import { registerClipRoutes } from "../clips/routes.ts";
@@ -97,8 +97,6 @@ export interface Deps {
   streamHoldMs?: number;
   /** `UROBOROS_SECRETS_KEY`, for saved site logins; without it none can be saved. */
   secretsKey?: Buffer | null;
-  /** The store's settings (upload keys follow its layout); without them uploads answer 503. */
-  storage?: StorageConfig;
   /** An upload's part size; 8 MiB unless a test sends smaller parts. */
   uploadPartBytes?: number;
   /** Whether videos get hover previews (`UROBOROS_GENERATE_PREVIEWS`); on unless said. */
@@ -174,15 +172,12 @@ export interface AppOptions {
 /** Whether clips are on (`AppOptions.clipsEnabled`, default on). */
 export const clipsOn = (opts: AppOptions): boolean => opts.clipsEnabled ?? true;
 
-/** What uploads need; without downloads, a store or its settings they answer 503. */
+/** What uploads need; without downloads or a store they answer 503. */
 function uploadContext(deps: Deps): UploadContext | undefined {
-  if (deps.downloads === undefined || deps.store === undefined || deps.storage === undefined) {
-    return undefined;
-  }
+  if (deps.downloads === undefined || deps.store === undefined) return undefined;
   return {
     ...deps.downloads,
     store: deps.store,
-    storage: deps.storage,
     partBytes: deps.uploadPartBytes ?? UPLOAD_PART_BYTES,
   };
 }
@@ -343,14 +338,7 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   registerLibraryRoutes(app, deps.db, deps.store);
   // Before the item routes: `/api/library/clips` is the clips, not an entry.
   registerSavedClipRoutes(app, deps.db, clipsOn(opts));
-  registerItemRoutes(
-    app,
-    deps.db,
-    deps.store,
-    deps.storage,
-    deps.downloads?.queues.probe,
-    maxShortOf(deps),
-  );
+  registerItemRoutes(app, deps.db, deps.store, deps.downloads?.queues.probe, maxShortOf(deps));
   registerPlaylistRoutes(app, deps.db);
   registerSharingRoutes(app, deps.db, deps.downloads?.queues.notify, clipsOn(opts));
   registerGroupRoutes(app, deps.db, deps.downloads?.queues.notify, clipsOn(opts));

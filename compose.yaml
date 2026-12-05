@@ -18,8 +18,8 @@ x-server-build: &server-build
     VERSION: 0.0.0-compose
 
 # Media storage (docs/downloads.md), shared by the replicas. RustFS by default, with
-# the bucket the rustfs-init one-shot creates; UROBOROS_STORAGE=filesystem stores organized
-# folders on the media-data volume instead (mounted at /media in each).
+# the bucket the rustfs-init one-shot creates; UROBOROS_STORAGE=filesystem stores the same files
+# on the media-data volume instead (mounted at /media in each).
 x-storage-env: &storage-env
   UROBOROS_STORAGE: ${UROBOROS_STORAGE:-s3}
   UROBOROS_S3_ENDPOINT: http://rustfs:9000
@@ -30,7 +30,6 @@ x-storage-env: &storage-env
   UROBOROS_S3_FORCE_PATH_STYLE: "true"
   UROBOROS_S3_PUBLIC_URL: ${UROBOROS_S3_PUBLIC_URL:-}
   UROBOROS_STORAGE_ROOT: /media
-  UROBOROS_STORAGE_LAYOUT: ${UROBOROS_STORAGE_LAYOUT:-}
   UROBOROS_MAX_ACTIVE_DOWNLOADS_PER_USER: ${UROBOROS_MAX_ACTIVE_DOWNLOADS_PER_USER:-}
   UROBOROS_MAX_PLAYLIST_ENTRIES: ${UROBOROS_MAX_PLAYLIST_ENTRIES:-}
   UROBOROS_MIN_CHECK_INTERVAL_MINUTES: ${UROBOROS_MIN_CHECK_INTERVAL_MINUTES:-}

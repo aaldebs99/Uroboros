@@ -29,7 +29,7 @@ async function pruneEmpty(base: string, dir: string): Promise<void> {
   }
 }
 
-/** Organized folders under `root`; keys are relative paths, written atomically (temp + rename). */
+/** Files under `root`; keys are relative paths, written atomically (temp + rename). */
 export function createFilesystemStore(root: string): MediaStore {
   const base = resolve(root);
   const pathOf = (key: string) => {
@@ -153,7 +153,7 @@ export function createFilesystemStore(root: string): MediaStore {
     async delete(key) {
       const path = pathOf(key);
       await rm(path, { force: true });
-      // A layout folder (`<channel>/<date> <title> [<id>]`) emptied by the delete goes too.
+      // A folder emptied by the delete goes too (`media/<id>/`, or an earlier release's folders).
       await pruneEmpty(base, dirname(path));
     },
     downloadUrl() {

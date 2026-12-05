@@ -10,7 +10,6 @@ import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
 import { seedEntry } from "../../test/library.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
-import { DEFAULT_LAYOUT } from "../storage/config.ts";
 import { createStore, type MediaStore } from "../storage/index.ts";
 import { sweepExpiredSaveLinks } from "./saveLinks.ts";
 
@@ -36,7 +35,6 @@ beforeAll(async () => {
   store = createStore({
     kind: "filesystem",
     root: await mkdtemp(join(tmpdir(), "uroboros-save-")),
-    layout: DEFAULT_LAYOUT,
   });
   const src = join(await mkdtemp(join(tmpdir(), "uroboros-save-src-")), "f");
   await writeFile(src, "0123456789");

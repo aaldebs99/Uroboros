@@ -406,9 +406,13 @@ The leader runs the reaper every 15 minutes (`src/storage/reaper.ts`), mark and 
    wait for the reaper and then see the rendition gone and fetch anew, or hold it until their
    entry is committed.
 3. Media with no renditions, untouched for 24 hours and with no active download, go the same way;
-   their thumbnail, info JSON and subtitle keys go to the trash.
+   their thumbnail, info JSON and subtitle keys go to the trash. A media's thumbnail, info JSON or
+   preview, or a subtitle, stored anew under another key (a video fetched again after its files
+   were renamed, [downloads.md](downloads.md#storage); a replaced upload thumbnail) trashes the
+   old key as well, by trigger (`trash_replaced_media_keys`, `trash_replaced_subtitle_key`). A key
+   kept or cleared is left, so a fixed key never waits in the trash for a later fetch to write.
 4. Trashed files are deleted, then their trash rows; a failed delete stays for the next pass. A key
-   some row uses again (folder-layout keys repeat when a video comes back) is only dropped from the
+   some row uses again (a video's keys repeat when it comes back) is only dropped from the
    trash, and a new file never takes a key still in the trash. On the filesystem backend a delete
    also removes the folders it leaves empty, never the root.
 
