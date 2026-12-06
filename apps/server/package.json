@@ -35,6 +35,6 @@
     "testcontainers": "12.2.2",
     "tsdown": "0.23.8",
     "tsx": "4.23.15",
-    "vitest": "5.0.3"
+    "vitest": "5.1.2"
   }
 }
