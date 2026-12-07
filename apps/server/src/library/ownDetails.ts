@@ -3,6 +3,7 @@ import { sql, type Kysely } from "kysely";
 import type { z } from "zod";
 import { ApiError } from "../api/errors.ts";
 import type { Database } from "../db/schema.ts";
+import { inTransaction } from "../shared/bulk.ts";
 import { listChannels } from "./channels.ts";
 import { parseChannelKey } from "./channelKey.ts";
 import { platformName, UPLOAD_EXTRACTOR } from "./platform.ts";
@@ -203,7 +204,7 @@ export async function saveOwnDetails(
   entryId: string,
   body: Body,
 ): Promise<void> {
-  await db.transaction().execute(async (tx) => {
+  await inTransaction(db, async (tx) => {
     const mediaId = await lockedEntry(tx, userId, entryId);
     const site = await siteDetails(tx, mediaId);
     const had = await tx

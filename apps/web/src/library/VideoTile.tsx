@@ -7,6 +7,7 @@ import { Avatar } from "@/components/Avatar";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { type MenuAction, ResponsiveMenu } from "@/components/ui/responsive-menu";
+import { SelectableRow } from "@/components/ui/selectable-row";
 import { formatBytes, formatDuration } from "@/downloads/format";
 
 import { useEntryActions } from "./entryMenu";
@@ -77,23 +78,63 @@ export function VideoThumbnail({
   );
 }
 
+/** The meta line: profile, size and when it was added (an upload has no profile to show). */
+const metaLine = (entry: LibraryPageEntry) =>
+  [entry.profileName, formatBytes(entry.sizeBytes), addedAgo(entry.addedAt)]
+    .filter((part) => part !== null)
+    .join(" · ");
+
+/**
+ * A tile in select mode (docs/library.md#editing-several-at-once): the whole tile is its checkbox's
+ * label, the box on the thumbnail's corner, filled while picked; no link, ⋮ or hover preview.
+ */
+function SelectableTile({
+  entry,
+  select,
+}: {
+  entry: LibraryPageEntry;
+  select: { checked: boolean; onChange: (on: boolean) => void };
+}) {
+  return (
+    <SelectableRow
+      select={{ ...select, label: `Select ${entry.title}` }}
+      className="relative -m-1.5 grid gap-3 rounded-[0.75rem] p-1.5 hover:bg-raised max-md:gap-2.5"
+      checkboxClassName="absolute top-3.5 left-3.5 z-10 size-7 rounded-[0.5rem] bg-overlay"
+    >
+      <VideoThumbnail entry={entry} className="rounded-[0.75rem]" />
+      <div className="flex gap-3">
+        <Avatar name={entry.channel} />
+        <div className="min-w-0 flex-1">
+          <p className={tileTitle}>{entry.title}</p>
+          {entry.channel === null ? null : <p className={tileMeta}>{entry.channel}</p>}
+          <p className={tileMeta}>{metaLine(entry)}</p>
+        </div>
+      </div>
+    </SelectableRow>
+  );
+}
+
 /**
  * A bare tile: the thumbnail, then the avatar, a two-line title, the meta line (and, with a search,
  * where it matched) and ⋮. Its ⋮ has Save and Save to playlist, then every row the watch page's ⋮
- * has (`useEntryActions`): it is the person's own entry, so Edit details and Remove too.
+ * has (`useEntryActions`): it is the person's own entry, so Edit details and Remove too. In select
+ * mode (`select`) it is a checkbox instead (`SelectableTile`).
  */
 export function EntryTile({
   entry,
   onRemove,
   onEdit,
   onSaveToPlaylist,
+  select,
 }: {
   entry: LibraryPageEntry;
   onRemove: () => void;
   onEdit: () => void;
   onSaveToPlaylist: () => void;
+  select?: { checked: boolean; onChange: (on: boolean) => void } | undefined;
 }) {
   const [first, ...rest] = useEntryActions({ ...entry, sharedBy: null }, { onEdit, onRemove });
+  if (select !== undefined) return <SelectableTile entry={entry} select={select} />;
   const actions: MenuAction[] = [
     saveAction("Save", Download, `/api/library/${entry.id}/file`, (token) =>
       entrySaveLink(entry.id, token),
@@ -139,12 +180,7 @@ export function EntryTile({
               {entry.channel}
             </Link>
           )}
-          <p className={tileMeta}>
-            {/* An upload has no profile to show (nor has a download whose profile is gone). */}
-            {[entry.profileName, formatBytes(entry.sizeBytes), addedAgo(entry.addedAt)]
-              .filter((part) => part !== null)
-              .join(" · ")}
-          </p>
+          <p className={tileMeta}>{metaLine(entry)}</p>
           {/* With a search, where it matched (none when its title or channel did). */}
           {entry.match == null ? null : (
             <MatchLine entryId={entry.id} match={entry.match} className={cn("mt-1", tileMeta)} />

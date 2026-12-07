@@ -275,7 +275,13 @@ function OwnActions(props: ActionsProps) {
         <ItemMenu item={item} onStartOver={onStartOver} onEdit={edit} onRemove={removal.ask} />
       </div>
       {saving ? (
-        <AddToPlaylist entryId={item.id} title={item.title} open onOpenChange={setSaving} />
+        <AddToPlaylist
+          entryIds={[item.id]}
+          holding={[item.playlists.map((p) => p.id)]}
+          title={item.title}
+          open
+          onOpenChange={setSaving}
+        />
       ) : null}
       {editing ? <EditDetailsDialog item={item} open onOpenChange={setEditing} /> : null}
       {removal.dialog}

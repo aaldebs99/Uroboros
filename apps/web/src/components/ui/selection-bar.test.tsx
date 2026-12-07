@@ -25,10 +25,12 @@ function List({
   ids,
   actions,
   limit,
+  more,
 }: {
   ids: string[];
   actions: SelectionAction[];
   limit?: number;
+  more?: boolean;
 }) {
   const selection = useSelection(ids);
   return (
@@ -38,6 +40,7 @@ function List({
         noun={["item", "items"]}
         actions={actions}
         {...(limit === undefined ? {} : { limit })}
+        {...(more === undefined ? {} : { more })}
       />
       {selection.active
         ? ids.map((id) => (
@@ -65,6 +68,18 @@ const act = (label: string, over: Partial<SelectionAction> = {}): SelectionActio
 });
 
 describe("SelectionBar", () => {
+  it("over a list with more than it has loaded, counts only the picks and selects all shown", async () => {
+    windowIs(true);
+    render(<List ids={["a", "b"]} actions={[act("Edit", { primary: true })]} more />);
+    expect(screen.queryByText("2 items")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    const bar = screen.getByRole("group", { name: "Selected items" });
+    expect(within(bar).getByText("0 selected")).toBeInTheDocument();
+    await userEvent.click(within(bar).getByRole("button", { name: "Select all shown" }));
+    expect(within(bar).getByText("2 selected")).toBeInTheDocument();
+    expect(within(bar).getByRole("button", { name: "Select none" })).toBeInTheDocument();
+  });
+
   it("starts select mode, counts the picks, and leaves it", async () => {
     windowIs(true);
     render(<List ids={["a", "b", "c"]} actions={[act("Edit", { primary: true })]} />);

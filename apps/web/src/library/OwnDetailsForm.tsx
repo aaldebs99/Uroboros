@@ -74,7 +74,7 @@ function beside(item: LibraryItem, mine: string | null, theirs: string | null | 
 }
 
 /** The person's channel names, once each, to suggest. */
-function useChannelNames(): string[] {
+export function useChannelNames(): string[] {
   const channels = useChannels();
   return [...new Set((channels.data ?? []).map((c) => c.name))];
 }

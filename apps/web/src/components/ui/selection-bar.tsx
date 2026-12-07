@@ -25,12 +25,14 @@ export interface SelectionAction {
 const variantOf = (a: SelectionAction) =>
   a.primary === true ? "primary" : a.destructive === true ? "destructive" : "secondary";
 
-/** "Select all", or once all are picked "Select none". */
+/** "Select all" ("Select all shown" when more are still to load), or once all are picked "Select none". */
 function AllOrNone({
   selection,
+  more,
   ref,
 }: {
   selection: Selection;
+  more: boolean;
   ref: React.Ref<HTMLButtonElement>;
 }) {
   return (
@@ -41,7 +43,7 @@ function AllOrNone({
       className="max-md:h-11"
       onClick={selection.allSelected ? selection.selectNone : selection.selectAll}
     >
-      {selection.allSelected ? "Select none" : "Select all"}
+      {selection.allSelected ? "Select none" : more ? "Select all shown" : "Select all"}
     </Button>
   );
 }
@@ -88,19 +90,23 @@ function PhoneActions({
  * mode"). Off, a muted count and a quiet Select. On, a bar that stays under the top bar: leave,
  * how many are picked, Select all or none, and the actions on them all, from `md` up in one row
  * and on a phone the main one wide beside More actions. Nothing picked, or more than `limit`, and
- * no action runs.
+ * no action runs. Over a paged list (`more`) it counts only the picks, and Select all picks what
+ * is shown.
  */
 export function SelectionBar({
   selection,
   noun: [one, many],
   actions,
   limit = BULK_MAX,
+  more = false,
 }: {
   selection: Selection;
   /** What the list holds: ["subscription", "subscriptions"]. */
   noun: readonly [string, string];
   actions: readonly SelectionAction[];
   limit?: number;
+  /** The list has more than it has loaded, so its length counts nothing. */
+  more?: boolean;
 }) {
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const selectButton = useRef<HTMLButtonElement>(null);
@@ -116,7 +122,7 @@ export function SelectionBar({
     return (
       <div className="flex min-h-11 items-center gap-3">
         <p className="mr-auto text-sm text-muted-foreground">
-          {selection.total} {selection.total === 1 ? one : many}
+          {more ? null : `${String(selection.total)} ${selection.total === 1 ? one : many}`}
         </p>
         <Button
           ref={selectButton}
@@ -149,9 +155,11 @@ export function SelectionBar({
           <X aria-hidden />
         </Button>
         <p aria-live="polite" className="mr-auto min-w-0 truncate text-sm font-medium">
-          {selection.count} of {selection.total} selected
+          {more
+            ? `${String(selection.count)} selected`
+            : `${String(selection.count)} of ${String(selection.total)} selected`}
         </p>
-        <AllOrNone selection={selection} ref={allButton} />
+        <AllOrNone selection={selection} more={more} ref={allButton} />
         {desktop
           ? actions.map((a) => (
               <Button

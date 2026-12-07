@@ -127,6 +127,13 @@ export {
 } from "./subscriptions.ts";
 export { BULK_MAX } from "./bulk.ts";
 export {
+  EntryPatch,
+  LibraryBulkEditBody,
+  LibraryIdsBody,
+  PlaylistItemIdsBody,
+  type EntryEdit,
+} from "./libraryBulk.ts";
+export {
   NewPlaylistBody,
   PLAYLIST_MAX_ITEMS,
   PlaylistDetail,

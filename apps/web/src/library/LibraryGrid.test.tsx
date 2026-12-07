@@ -57,6 +57,7 @@ const tile = (over: Partial<LibraryPageEntry> = {}): LibraryPageEntry => ({
   channelKey: "a2V5",
   webpageUrl: null,
   sponsorSegmentsRefetchable: false,
+  playlistIds: [],
   ...over,
 });
 

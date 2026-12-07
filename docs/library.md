@@ -434,6 +434,49 @@ its last entry goes.
 Per entry and person: lower-cased, trimmed, 1–32 characters, at most 20 (`PUT
 /api/library/{id}/tags` replaces them). The library filters by tag.
 
+## Editing several at once
+
+Several of a person's entries change or go together through two bulk routes, all or nothing like
+Subscriptions' ([automation.md](automation.md#editing-several-at-once)): every id is checked to be
+the caller's first (any other is 404), then all are written in one transaction, each the way its
+own routes write it (`src/library/bulk.ts`), so one refused entry refuses the request and nothing
+changes. At most 100 go in one request (`BULK_MAX`), each id once.
+
+- `POST /api/library/bulk/edit` takes each entry's own patch (`{ items: [{ id, patch }] }`): its
+  `details` (the `PATCH …/details` body, so a channel named moves it, or on the caller's own upload
+  renames its creator for everyone), its `tags` in full, `kept` and `watched` (unwatching starts it
+  over), each only when given. A refusal names the entry it is about.
+- `POST /api/library/bulk/delete` (`{ ids }`) removes each, as `DELETE /api/library/{id}` does.
+
+A library page's entries say which of the caller's playlists hold each (`playlistIds`, none in a
+shared view), so Save to playlist over several videos knows which hold all, some or none of them;
+`POST /api/playlists/{id}/items` adds several, and `POST …/items/remove` takes several out
+([sharing.md](sharing.md)).
+
+In the web app every grid of videos (Library › Videos and Audio, a search, a channel's page, a
+playlist's outside Edit order; `LibraryGrid.tsx`) has **Select** once it shows two or more, the
+same select mode as Subscriptions': each tile becomes its checkbox, with no link, ⋮ or hover
+preview, and the live channels' tiles step aside. A grid that has more to load counts only what is
+picked ("3 selected"), and Select all picks the videos shown. The bar's actions
+(`useEntryBulkActions.ts`):
+
+- **Edit** opens a dialog over the picked videos as they were when it opened
+  (`BulkEditDialog.tsx`, `bulkEntrySettings.ts`): the **Channel** they share, or Mixed (naming one
+  moves them all to it, sent only to those not in it already); every **tag** any of them has as a
+  checkbox, ticked when all have it and dashed (Mixed) when some do, so ticking adds it to those
+  without it and unticking takes it from all, each keeping its other tags; a field that adds a new
+  tag to all (one they have already is ticked instead); and **Keep**, offered only where a
+  subscription's retention could remove one, and sent there alone. Each video is sent its own
+  patch with only what changes for it; more than 20 tags on one is refused before saving, naming
+  it. One removed elsewhere meanwhile leaves the form (a save naming it is 404, and the list is
+  fetched again) while the changes stay for the rest. Saving leaves select mode.
+- **Save to playlist** is the tile's dialog over all of them: a playlist holding some of them is
+  dashed, a tick adds those not in it at the end in the grid's order, an untick takes them all out.
+- **Mark as watched** sends only those not watched, **Mark as unwatched** only those started
+  (each off when none would change).
+- **Remove** asks first, saying what goes (an upload's file, unless shared and added), then
+  leaves select mode.
+
 ## Subtitles and chapters
 
 Every download saves subtitles: `--write-subs --sub-langs <UROBOROS_SUBTITLE_LANGS>

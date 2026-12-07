@@ -330,7 +330,7 @@ export async function listLibraryPage(
     terms === null ? await pageOf(db) : await underSearchTimeout(db, pageOf);
   const last = pageRows.at(-1);
   const own = as === undefined;
-  const menuFacts = await menuFactsFor(db, pageRows, own);
+  const menuFacts = await menuFactsFor(db, userId, pageRows, own);
   return {
     entries: pageRows.map((r) => {
       const entry = { ...toEntry(r, own), ...menuFacts(r) };
