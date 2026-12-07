@@ -179,6 +179,36 @@ describe("selecting videos in a library grid", () => {
     expect(await screen.findByText("Saved 2 videos.")).toBeInTheDocument();
   });
 
+  it("keeps the changes for the rest when one video went meanwhile, its save refused", async () => {
+    let gone = false;
+    const calls = await grid({
+      "GET /api/library": () =>
+        Response.json({ entries: gone ? [beta] : [alpha, beta], nextCursor: null }),
+      "POST /api/library/bulk/edit": () => {
+        if (gone) return new Response(null, { status: 204 });
+        // Alpha was removed in another tab: the save names it, so it is refused whole.
+        gone = true;
+        return Response.json(
+          { code: "not_found", message: "no such library entry" },
+          { status: 404 },
+        );
+      },
+    });
+    await pick("Alpha", "Beta");
+    await userEvent.click(within(bar()).getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit 2 videos" });
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Add a tag" }), "kept{Enter}");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save 2 videos" }));
+    expect(await screen.findByText("no such library entry")).toBeInTheDocument();
+    const save = await within(dialog).findByRole("button", { name: "Save 1 video" });
+    await userEvent.click(save);
+    await waitFor(() => {
+      expect(posted(calls, "/api/library/bulk/edit")[1]).toEqual({
+        items: [{ id: B, patch: { tags: ["kept", "music"] } }],
+      });
+    });
+  });
+
   it("saves to a playlist holding some of them, and takes all out of one holding all", async () => {
     const calls = await grid({
       [`POST /api/playlists/${P1}/items`]: () => new Response(null, { status: 204 }),

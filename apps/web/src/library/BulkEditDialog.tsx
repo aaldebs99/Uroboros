@@ -155,9 +155,13 @@ function BulkEditForm({
   const client = useQueryClient();
   const [channelError, setChannelError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const overflow = tagOverflow(snapshot, form.overlay);
+  // Those still here: one removed meanwhile (a save naming it is 404, and the list is fetched
+  // again) leaves the form, while the changes stay for the rest.
+  const present = new Set(entries.map((e) => e.id));
+  const live = snapshot.filter((e) => present.has(e.id));
+  const overflow = tagOverflow(live, form.overlay);
   const keepMixed = form.mixed("kept");
-  const one = snapshot.length === 1;
+  const one = live.length === 1;
 
   // A video's channel shows on its pages, in lists, shares and copies.
   const refresh = () =>
@@ -168,7 +172,7 @@ function BulkEditForm({
     );
 
   const save = async () => {
-    const edits = form.patches(toEntryPatch);
+    const edits = form.patches(toEntryPatch).filter((e) => present.has(e.id));
     if (edits.length === 0) {
       notify.success("Nothing to change.");
       onSaved();
@@ -264,7 +268,7 @@ function BulkEditForm({
         </DialogClose>
         <Button type="submit" disabled={busy || form.changed.length === 0 || overflow.length > 0}>
           {busy ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
-          Save {videos(snapshot.length)}
+          Save {videos(live.length)}
         </Button>
       </DialogFooter>
     </form>

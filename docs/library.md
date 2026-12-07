@@ -468,7 +468,8 @@ picked ("3 selected"), and Select all picks the videos shown. The bar's actions
   tag to all (one they have already is ticked instead); and **Keep**, offered only where a
   subscription's retention could remove one, and sent there alone. Each video is sent its own
   patch with only what changes for it; more than 20 tags on one is refused before saving, naming
-  it. Saving leaves select mode.
+  it. One removed elsewhere meanwhile leaves the form (a save naming it is 404, and the list is
+  fetched again) while the changes stay for the rest. Saving leaves select mode.
 - **Save to playlist** is the tile's dialog over all of them: a playlist holding some of them is
   dashed, a tick adds those not in it at the end in the grid's order, an untick takes them all out.
 - **Mark as watched** sends only those not watched, **Mark as unwatched** only those started

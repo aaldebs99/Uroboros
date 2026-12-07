@@ -28,6 +28,7 @@ export function useGridDialogs(
   /** The entries being saved to playlists, from a tile's ⋮ or the selection. */
   const [saving, setSaving] = useState<string[] | null>(null);
   const saved = saving === null ? [] : entries.filter((e) => saving.includes(e.id));
+  const picked = entries.filter((e) => selection.has(e.id));
   const [first] = saved;
   return {
     edit: setEditing,
@@ -45,9 +46,10 @@ export function useGridDialogs(
             }}
           />
         )}
-        {editingPicked ? (
+        {/* Gone with the last of them, removed meanwhile. */}
+        {editingPicked && picked.length > 0 ? (
           <BulkEditDialog
-            entries={entries.filter((e) => selection.has(e.id))}
+            entries={picked}
             onOpenChange={setEditingPicked}
             onSaved={() => {
               setEditingPicked(false);
