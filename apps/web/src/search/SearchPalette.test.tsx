@@ -36,6 +36,7 @@ const entry = (n: number, title: string): LibraryPageEntry => ({
   channelKey: null,
   webpageUrl: null,
   sponsorSegmentsRefetchable: false,
+  playlistIds: [],
 });
 
 const result = (id: string, title: string): PreviewEntry => ({

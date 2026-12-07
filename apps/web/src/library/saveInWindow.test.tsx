@@ -249,7 +249,7 @@ describe("Save in the installed iPhone app", () => {
     await renderInRouter(
       <ul>
         <EntryTile
-          entry={itemFixture}
+          entry={{ ...itemFixture, playlistIds: [] }}
           onRemove={nothing}
           onSaveToPlaylist={nothing}
           onEdit={nothing}

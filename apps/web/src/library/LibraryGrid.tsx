@@ -1,17 +1,19 @@
 import type { LibraryEntry } from "@uroboros/contract";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import { errorText } from "@/api/client";
 import { useLibraryPages, useRemoveEntry, type LibraryFilters } from "@/api/library";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
+import { SelectionBar } from "@/components/ui/selection-bar";
 import { TileSkeleton } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/sonner";
+import { useSelection } from "@/lib/useSelection";
 
-import { AddToPlaylist } from "./AddToPlaylist";
-import { EditEntryDetails } from "./EditDetailsDialog";
 import { removeDescription } from "./removeText";
+import { useEntryBulkActions } from "./useEntryBulkActions";
+import { useGridDialogs } from "./useGridDialogs";
 import { EntryTile, tileGrid } from "./VideoTile";
 
 /** Loads the next page when the sentinel scrolls into view (where IntersectionObserver exists). */
@@ -34,7 +36,9 @@ function useLoadMore(onVisible: () => void, enabled: boolean) {
 /**
  * The library's tiles for `filters`, paged; `empty` shows when nothing matches. Until `enabled`,
  * it asks for nothing and shows its placeholders. `lead` (tiles: saved channels live now) comes
- * first in the grid, and stays above `empty` when nothing matches.
+ * first in the grid, and stays above `empty` when nothing matches. With two or more videos, Select
+ * picks some to edit, save to playlists, mark watched or remove at once
+ * (docs/library.md#editing-several-at-once); the live tiles step aside meanwhile.
  */
 export function LibraryGrid({
   filters,
@@ -51,9 +55,15 @@ export function LibraryGrid({
   const client = useQueryClient();
   const remove = useRemoveEntry();
   const confirm = useConfirm();
-  const [saving, setSaving] = useState<LibraryEntry | null>(null);
-  /** The entry whose details are being edited, from its tile's ⋮. */
-  const [editing, setEditing] = useState<string | null>(null);
+  const entries = pages.data?.pages.flatMap((p) => p.entries) ?? [];
+  const selection = useSelection(entries.map((e) => e.id));
+  const dialogs = useGridDialogs(entries, selection);
+  const bulk = useEntryBulkActions(selection, entries, {
+    onEdit: dialogs.editPicked,
+    onSaveToPlaylist: () => {
+      dialogs.save(selection.ids);
+    },
+  });
   const more = () => {
     if (pages.hasNextPage && !pages.isFetchingNextPage) void pages.fetchNextPage();
   };
@@ -86,7 +96,6 @@ export function LibraryGrid({
       </div>
     );
   }
-  const entries = pages.data.pages.flatMap((p) => p.entries);
   if (entries.length === 0) {
     return (
       <>
@@ -95,10 +104,20 @@ export function LibraryGrid({
       </>
     );
   }
+  const selecting = selection.active;
   return (
     <>
+      {/* Kept while selecting, so a grid that drops to one still has the way out. */}
+      {entries.length > 1 || selecting ? (
+        <SelectionBar
+          selection={selection}
+          noun={["video", "videos"]}
+          more={pages.hasNextPage}
+          actions={bulk.actions}
+        />
+      ) : null}
       <ul className={tileGrid}>
-        {lead}
+        {selecting ? null : lead}
         {entries.map((e) => (
           <EntryTile
             key={e.id}
@@ -107,11 +126,21 @@ export function LibraryGrid({
               onRemove(e);
             }}
             onSaveToPlaylist={() => {
-              setSaving(e);
+              dialogs.save([e.id]);
             }}
             onEdit={() => {
-              setEditing(e.id);
+              dialogs.edit(e.id);
             }}
+            select={
+              selecting
+                ? {
+                    checked: selection.has(e.id),
+                    onChange: (on) => {
+                      selection.toggle(e.id, on);
+                    },
+                  }
+                : undefined
+            }
           />
         ))}
       </ul>
@@ -123,24 +152,8 @@ export function LibraryGrid({
         </div>
       ) : null}
       {confirm.dialog}
-      {editing === null ? null : (
-        <EditEntryDetails
-          entryId={editing}
-          onOpenChange={(open) => {
-            if (!open) setEditing(null);
-          }}
-        />
-      )}
-      {saving === null ? null : (
-        <AddToPlaylist
-          entryId={saving.id}
-          title={saving.title}
-          open
-          onOpenChange={(open) => {
-            if (!open) setSaving(null);
-          }}
-        />
-      )}
+      {bulk.dialog}
+      {dialogs.dialogs}
     </>
   );
 }

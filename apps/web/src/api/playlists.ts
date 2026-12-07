@@ -60,6 +60,9 @@ export const appendToPlaylist = ({ id, entryIds }: { id: string; entryIds: strin
   postNoContent(`${path(id)}/items`, { entryIds });
 export const removeFromPlaylist = ({ id, entryId }: { id: string; entryId: string }) =>
   deleteJson(`${path(id)}/items/${encodeURIComponent(entryId)}`);
+/** Takes several entries out of a playlist, skipping any not in it. */
+export const removeManyFromPlaylist = ({ id, entryIds }: { id: string; entryIds: string[] }) =>
+  postNoContent(`${path(id)}/items/remove`, { ids: entryIds });
 export const movePlaylistItem = ({
   id,
   entryId,

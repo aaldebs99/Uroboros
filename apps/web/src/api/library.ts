@@ -6,6 +6,7 @@ import {
   LibraryPage,
   SaveLink,
   type EntryDetailsBody,
+  type EntryEdit,
   type FormatProfilePatch,
   type LibraryKind,
   type LibrarySort,
@@ -259,3 +260,14 @@ export const replaceThumbnail = (id: string, image: Blob) =>
 
 export const setTags = (id: string, tags: string[]) =>
   putJson(`/api/library/${encodeURIComponent(id)}/tags`, TagsBody, { tags });
+
+/**
+ * Each entry's own patch, all or nothing (docs/library.md#editing-several-at-once): one refused
+ * entry, or one no longer the person's, changes none of them.
+ */
+export const bulkEditEntries = (items: EntryEdit[]) =>
+  postNoContent("/api/library/bulk/edit", { items });
+
+/** Removes each entry from the person's library, all or nothing. */
+export const bulkRemoveEntries = (ids: string[]) =>
+  postNoContent("/api/library/bulk/delete", { ids });

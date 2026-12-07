@@ -131,8 +131,8 @@ Radix `DropdownMenu` (`components/ui/dropdown-menu.tsx`):
 
 ## Select mode
 
-A list whose items can be acted on together (Subscriptions; `components/ui/selection-bar.tsx`,
-`selectable-row.tsx`, `lib/useSelection.ts`):
+A list whose items can be acted on together (Subscriptions, and every library grid of videos;
+`components/ui/selection-bar.tsx`, `selectable-row.tsx`, `lib/useSelection.ts`):
 
 - **Off:** a muted count ("12 subscriptions") with a quiet **Select** (`ListChecks`) at its right,
   above the list. The page header keeps its one main action.
@@ -143,6 +143,12 @@ A list whose items can be acted on together (Subscriptions; `components/ui/selec
   row as compact buttons: the one primary (Edit), secondary ones, the destructive one tonal. On a
   phone a second row holds the primary at full width beside ⋮ "More actions", a bottom sheet of
   the others (those that would change nothing left out, the destructive one set apart).
+- **A tile** (a video grid's) is its checkbox's label too: the box sits on the thumbnail's top
+  left corner on a `bg-overlay` chip (`size-7`, `rounded-[0.5rem]`), the tile keeps the same
+  padding picked or not (`-m-1.5 p-1.5`, so the grid doesn't jump), fills `bg-accent` while
+  picked, and leaves its link, ⋮ and hover preview out.
+- **A paged list** (more still to load, `more`) has no count while off; on, it says "3
+  selected" and **Select all shown**.
 - An action that would change nothing is `disabled`; nothing picked, or over the limit ("Up to
   100 at a time"), disables them all. Starting moves focus to Select all; leaving returns it to
   Select.
@@ -152,7 +158,8 @@ A list whose items can be acted on together (Subscriptions; `components/ui/selec
 A form over several items at once (`components/ui/bulk-mark.tsx`, `lib/bulkForm.ts`) shows what
 they share as values, and marks each setting under its control:
 
-- **Mixed** while they differ and it is untouched. A text field is empty with the placeholder
+- **Mixed** while they differ and it is untouched. A checkbox of several (a tag some of them
+  have, a playlist holding some) is `indeterminate`, drawn as a dash, with "Mixed" beside it. A text field is empty with the placeholder
   "Mixed" and a select gets a disabled "Mixed" first choice, their note spoken only; a switch,
   checkbox, radio group (none checked) or date field, which can't say it, shows "Mixed" under it
   (12px muted). The mark's wrapper is `content-start`, so a mark under one field of a row never

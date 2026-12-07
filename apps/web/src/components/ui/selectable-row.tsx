@@ -12,6 +12,7 @@ import { Checkbox } from "./checkbox";
 export function SelectableRow({
   select,
   className,
+  checkboxClassName,
   children,
 }: {
   select?:
@@ -23,6 +24,8 @@ export function SelectableRow({
       }
     | undefined;
   className?: string;
+  /** Where the checkbox sits (a tile's, over its thumbnail). */
+  checkboxClassName?: string;
   children: ReactNode;
 }) {
   // `min-w-0`: in a grid list, a row's truncated text mustn't set the list's width.
@@ -33,6 +36,7 @@ export function SelectableRow({
         className={cn(className, "cursor-pointer", select.checked && "bg-accent hover:bg-accent")}
       >
         <Checkbox
+          {...(checkboxClassName === undefined ? {} : { className: checkboxClassName })}
           aria-label={select.label}
           checked={select.checked}
           onChange={(e) => {
