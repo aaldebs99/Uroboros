@@ -4,6 +4,7 @@ import {
   NewPlaylistBody,
   PlaylistDetail,
   PlaylistHiddenBody,
+  PlaylistItemIdsBody,
   PlaylistItemsBody,
   PlaylistMoveBody,
   PlaylistPatch,
@@ -20,6 +21,7 @@ import {
   deletePlaylist,
   moveItem,
   removeItem,
+  removeItems,
   replaceItems,
   setPlaylistHidden,
   updatePlaylist,
@@ -146,6 +148,20 @@ const removeRoute = createRoute({
   responses: { 204: done, 404: error("No such playlist or entry in it"), 409: youtube },
 });
 
+const removeManyRoute = createRoute({
+  method: "post",
+  path: "/api/playlists/{id}/items/remove",
+  tags: ["playlists"],
+  summary: "Take several entries out of a manual playlist, skipping any not in it",
+  request: { params: z.object({ id }), ...body(PlaylistItemIdsBody) },
+  responses: {
+    204: done,
+    400: error("A bad body, or an entry not theirs"),
+    404: error("No such playlist"),
+    409: youtube,
+  },
+});
+
 const copyRoute = createRoute({
   method: "post",
   path: "/api/playlists/{id}/copy",
@@ -193,6 +209,10 @@ export function registerPlaylistRoutes(app: OpenAPIHono, db: Kysely<Database>): 
   app.openapi(removeRoute, async (c) => {
     const p = c.req.valid("param");
     await removeItem(db, me(c), p.id, p.entryId);
+    return c.body(null, 204);
+  });
+  app.openapi(removeManyRoute, async (c) => {
+    await removeItems(db, me(c), c.req.valid("param").id, c.req.valid("json").ids);
     return c.body(null, 204);
   });
   app.openapi(copyRoute, async (c) => {

@@ -69,6 +69,11 @@ export const LibraryPageEntry = LibraryEntry.extend({
    * doesn't say.
    */
   sponsorSegmentsRefetchable: z.boolean().default(false),
+  /**
+   * The caller's own playlists holding it, for Save to playlist over several videos; none on
+   * someone else's library and from a replica that doesn't say.
+   */
+  playlistIds: z.array(z.uuid()).default([]),
 }).openapi("LibraryPageEntry");
 export type LibraryPageEntry = z.infer<typeof LibraryPageEntry>;
 

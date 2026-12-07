@@ -23,7 +23,8 @@ order.
   `DELETE` (the videos stay in the library). `POST …/items` adds videos at the end (skipping ones
   already in it), `PUT …/items` sets the whole order (anything left out leaves), `POST
   …/items/{entryId}/move` moves one (the web app's Move up and Move down, since a full order of a
-  long playlist would not fit in a request body), `DELETE …/items/{entryId}` takes one out. A
+  long playlist would not fit in a request body), `DELETE …/items/{entryId}` takes one out, and `POST …/items/remove` (`{ ids }`, up to 100)
+  takes several, skipping any not in it. A
   playlist holds at most 5000 videos, each once, and only its owner's: composite keys make an item
   of someone else's entry impossible. Removing a video from the library takes it out of every
   playlist.

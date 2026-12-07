@@ -235,6 +235,28 @@ export async function removeItem(
   });
 }
 
+/**
+ * Takes several entries out, keeping the others in order; one not in it is skipped (a selection's
+ * Save to playlist takes all of them out of one holding some).
+ */
+export async function removeItems(
+  db: Kysely<Database>,
+  userId: string,
+  id: string,
+  entryIds: readonly string[],
+): Promise<void> {
+  await db.transaction().execute(async (tx) => {
+    await lockManual(tx, userId, id);
+    await checkEntries(tx, userId, entryIds);
+    const current = await currentIds(tx, id);
+    const leaving = new Set(entryIds);
+    const kept = current.filter((e) => !leaving.has(e));
+    if (kept.length === current.length) return;
+    await writeItems(tx, userId, id, kept);
+    await touch(tx, id);
+  });
+}
+
 /** A new manual playlist of the caller's entries in this order (Save as my playlist). */
 export async function copyEntries(
   db: Kysely<Database>,

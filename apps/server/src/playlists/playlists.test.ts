@@ -7,6 +7,7 @@ import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
 import { seedEntry } from "../../test/library.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
+import { listLibraryPage } from "../library/query.ts";
 
 const logger = pino({ level: "silent" });
 let testDb: TestDb;
@@ -132,6 +133,30 @@ describe("manual playlists", () => {
     const p = await create(alice, "Remove", [a, b]);
     expect((await send(alice, "DELETE", `/api/playlists/${p.id}/items/${a}`)).status).toBe(204);
     expect(await order(alice, p.id)).toEqual([b]);
+  });
+
+  it("takes several items out at once, keeping the rest in order and skipping any not in it", async () => {
+    const [a, b, c] = await entries(alice);
+    const [outside] = await entries(alice);
+    const p = await create(alice, "Remove many", [a, b, c]);
+    const res = await send(alice, "POST", `/api/playlists/${p.id}/items/remove`, {
+      ids: [c, a, outside],
+    });
+    expect(res.status).toBe(204);
+    expect(await order(alice, p.id)).toEqual([b]);
+  });
+
+  it("taking several out refuses another person's playlist or entry, and a YouTube playlist", async () => {
+    const [a] = await entries(alice);
+    const [theirs] = await entries(bob);
+    const p = await create(alice, "Guarded", [a]);
+    const remove = (s: SignedIn, id: string, ids: string[]) =>
+      send(s, "POST", `/api/playlists/${id}/items/remove`, { ids });
+    expect((await remove(bob, p.id, [theirs])).status).toBe(404);
+    expect((await remove(alice, p.id, [a, theirs])).status).toBe(400);
+    expect(await order(alice, p.id)).toEqual([a]);
+    const yt = await youtubePlaylist(alice.userId, ["v-yt-remove"]);
+    expect((await remove(alice, yt, [a])).status).toBe(409);
   });
 
   it("a duplicate in the body is 400", async () => {
@@ -261,6 +286,24 @@ describe("manual playlists", () => {
     expect(await order(alice, p.id)).toEqual([b, a]);
     const both = await send(alice, "GET", `/api/library?playlist=${p.id}&source=${p.id}`);
     expect(both.status).toBe(400);
+  });
+
+  it("a library page says which of the caller's playlists hold each entry; a shared view, none", async () => {
+    const [a, b] = await entries(alice);
+    const one = await create(alice, "Holds one", [a]);
+    const both = await create(alice, "Holds both", [a, b]);
+    const res = await send(alice, "GET", `/api/library?playlist=${both.id}`);
+    const page = LibraryPage.parse(await res.json());
+    const ids = new Map(page.entries.map((e) => [e.id, [...e.playlistIds].sort()]));
+    expect(ids.get(a)).toEqual([one.id, both.id].sort());
+    expect(ids.get(b)).toEqual([both.id]);
+    const shared = await listLibraryPage(
+      testDb.db,
+      bob.userId,
+      { playlist: both.id },
+      { ownerId: alice.userId },
+    );
+    expect(shared.entries.map((e) => e.playlistIds)).toEqual([[], []]);
   });
 
   it("an item lists the caller's manual playlists holding it", async () => {

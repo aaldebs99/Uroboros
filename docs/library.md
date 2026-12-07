@@ -434,6 +434,25 @@ its last entry goes.
 Per entry and person: lower-cased, trimmed, 1–32 characters, at most 20 (`PUT
 /api/library/{id}/tags` replaces them). The library filters by tag.
 
+## Editing several at once
+
+Several of a person's entries change or go together through two bulk routes, all or nothing like
+Subscriptions' ([automation.md](automation.md#editing-several-at-once)): every id is checked to be
+the caller's first (any other is 404), then all are written in one transaction, each the way its
+own routes write it (`src/library/bulk.ts`), so one refused entry refuses the request and nothing
+changes. At most 100 go in one request (`BULK_MAX`), each id once.
+
+- `POST /api/library/bulk/edit` takes each entry's own patch (`{ items: [{ id, patch }] }`): its
+  `details` (the `PATCH …/details` body, so a channel named moves it, or on the caller's own upload
+  renames its creator for everyone), its `tags` in full, `kept` and `watched` (unwatching starts it
+  over), each only when given. A refusal names the entry it is about.
+- `POST /api/library/bulk/delete` (`{ ids }`) removes each, as `DELETE /api/library/{id}` does.
+
+A library page's entries say which of the caller's playlists hold each (`playlistIds`, none in a
+shared view), so Save to playlist over several videos knows which hold all, some or none of them;
+`POST /api/playlists/{id}/items` adds several, and `POST …/items/remove` takes several out
+([sharing.md](sharing.md)).
+
 ## Subtitles and chapters
 
 Every download saves subtitles: `--write-subs --sub-langs <UROBOROS_SUBTITLE_LANGS>

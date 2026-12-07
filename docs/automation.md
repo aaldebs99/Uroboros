@@ -354,7 +354,8 @@ Shorts is a playlist's alone; the tabs followed stay each subscription's own. A 
 above a subscription's own longest is refused before saving, naming it. One unsubscribed from
 elsewhere meanwhile leaves the form (a save naming it is 404) while the changes stay for the rest. The pieces are generic
 (`lib/useSelection.ts`, `lib/bulkForm.ts`, `components/ui/selection-bar.tsx`, `bulk-mark.tsx`,
-the server's `src/shared/bulk.ts` and the contract's `bulk.ts`), for other lists to use.
+the server's `src/shared/bulk.ts` and the contract's `bulk.ts`), which the library's videos use
+too ([library.md](library.md#editing-several-at-once)).
 
 ## Notifications
 

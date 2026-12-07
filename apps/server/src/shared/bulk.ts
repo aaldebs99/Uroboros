@@ -47,6 +47,17 @@ export async function inOneTransaction<T, R>(
 }
 
 /**
+ * Runs `work` in a transaction of its own, or inside the one `db` already is: so a one-item write
+ * that must be atomic (`replaceTags`, `saveOwnDetails`) also runs as one step of a bulk's.
+ */
+export function inTransaction<R>(
+  db: Kysely<Database>,
+  work: (tx: Kysely<Database>) => Promise<R>,
+): Promise<R> {
+  return db.isTransaction ? work(db) : db.transaction().execute(work);
+}
+
+/**
  * Runs each distinct check once per request (one pattern, profile or schedule on many items); a
  * check that failed fails again, as its first caller is refused anyway.
  */

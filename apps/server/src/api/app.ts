@@ -15,6 +15,7 @@ import { registerSavedClipRoutes } from "../library/savedClipRoutes.ts";
 import { registerProfileRoutes } from "../downloads/profileRoutes.ts";
 import { registerDownloadRoutes } from "../downloads/routes.ts";
 import { registerEventRoutes, type EventHub } from "../downloads/sse.ts";
+import { registerLibraryBulkRoutes } from "../library/bulkRoutes.ts";
 import { registerItemRoutes } from "../library/itemRoutes.ts";
 import { registerSaveLinkRoutes } from "../library/saveLinkRoutes.ts";
 import { MAX_SHORT } from "../transcode/ladder.ts";
@@ -336,6 +337,7 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   registerDownloadRoutes(app, deps.downloads);
   registerEventRoutes(app, deps.downloads, deps.downloadEvents);
   registerLibraryRoutes(app, deps.db, deps.store);
+  registerLibraryBulkRoutes(app, deps.db);
   // Before the item routes: `/api/library/clips` is the clips, not an entry.
   registerSavedClipRoutes(app, deps.db, clipsOn(opts));
   registerItemRoutes(app, deps.db, deps.store, deps.downloads?.queues.probe, maxShortOf(deps));

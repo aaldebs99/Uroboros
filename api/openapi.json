@@ -1231,6 +1231,27 @@
         ],
         "type": "string"
       },
+      "EntryPatch": {
+        "properties": {
+          "details": {
+            "$ref": "#/components/schemas/EntryDetailsBody"
+          },
+          "kept": {
+            "type": "boolean"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "watched": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "EntryRef": {
         "properties": {
           "id": {
@@ -1690,6 +1711,35 @@
         ],
         "type": "object"
       },
+      "LibraryBulkEditBody": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "patch": {
+                  "$ref": "#/components/schemas/EntryPatch"
+                }
+              },
+              "required": [
+                "id",
+                "patch"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "LibraryEntry": {
         "properties": {
           "addedAt": {
@@ -1803,6 +1853,23 @@
           "kept",
           "subscription",
           "channelKey"
+        ],
+        "type": "object"
+      },
+      "LibraryIdsBody": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
         ],
         "type": "object"
       },
@@ -2010,6 +2077,14 @@
             "properties": {
               "match": {
                 "$ref": "#/components/schemas/SearchMatch"
+              },
+              "playlistIds": {
+                "default": [],
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
               },
               "sponsorSegmentsRefetchable": {
                 "default": false,
@@ -2907,6 +2982,23 @@
         },
         "required": [
           "hidden"
+        ],
+        "type": "object"
+      },
+      "PlaylistItemIdsBody": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
         ],
         "type": "object"
       },
@@ -8353,6 +8445,92 @@
         ]
       }
     },
+    "/api/library/bulk/delete": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryIdsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "A bad body"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "An id that is no entry of the caller's; nothing changed"
+          }
+        },
+        "summary": "Remove several entries from the caller's library (the shared files stay), all or nothing",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/api/library/bulk/edit": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryBulkEditBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Edited"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "A bad body, or one entry's refused change (its title first); nothing changed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "An id that is no entry of the caller's; nothing changed"
+          }
+        },
+        "summary": "Edit several library entries, each with its own patch, all or nothing",
+        "tags": [
+          "library"
+        ]
+      }
+    },
     "/api/library/channels": {
       "get": {
         "responses": {
@@ -11193,6 +11371,70 @@
           }
         },
         "summary": "Set the whole order; entries left out leave the playlist",
+        "tags": [
+          "playlists"
+        ]
+      }
+    },
+    "/api/playlists/{id}/items/remove": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaylistItemIdsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "A bad body, or an entry not theirs"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such playlist"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "A YouTube playlist, which cannot be changed"
+          }
+        },
+        "summary": "Take several entries out of a manual playlist, skipping any not in it",
         "tags": [
           "playlists"
         ]
