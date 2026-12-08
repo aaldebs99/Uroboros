@@ -32,7 +32,7 @@ interface SiteDetails {
 }
 
 /** Where a person moved a video: the channel's name, whose channels, and its id when keyed by one. */
-interface MovedTo {
+export interface MovedTo {
   channel: string;
   channel_extractor: string;
   channel_id: string | null;
@@ -78,24 +78,33 @@ function byRank(a: readonly number[], b: readonly number[]): number {
 }
 
 /**
- * Of the person's channels named `typed` in any case, the one a video of `extractor` joins: one
- * named exactly so, then one of the video's own site, then one keyed by the site's id, then the
- * biggest, then by key.
+ * Of the person's channels named `typed` in any case, the one a video joins: one named exactly so,
+ * then one of the sites it prefers (`prefers`: a video its own site's, an upload any site's), then
+ * one keyed by the site's id, then the biggest, then by key.
  */
 export function pickChannel(
   typed: string,
-  extractor: string,
+  prefers: (extractor: string) => boolean,
   channels: readonly ChannelSummary[],
 ): ChannelSummary | null {
   const rank = (c: ChannelSummary) => [
     c.name === typed ? 0 : 1,
-    c.extractor === extractor ? 0 : 1,
+    prefers(c.extractor) ? 0 : 1,
     parseChannelKey(c.key)?.kind === "id" ? 0 : 1,
     -c.count,
   ];
   const named = channels.filter((c) => sameName(c.name, typed));
   named.sort((x, y) => byRank(rank(x), rank(y)) || x.key.localeCompare(y.key));
   return named[0] ?? null;
+}
+
+/** Joining the channel `c`: under its own name and key. */
+function joining(c: ChannelSummary | null): MovedTo | null {
+  const key = c === null ? null : parseChannelKey(c.key);
+  if (c === null || key === null) return null;
+  return key.kind === "id"
+    ? { channel: c.name, channel_extractor: key.extractor, channel_id: key.value }
+    : { channel: key.value, channel_extractor: key.extractor, channel_id: null };
 }
 
 /**
@@ -110,20 +119,37 @@ async function resolveChannel(
   typed: string,
 ): Promise<MovedTo | null> {
   if (sameName(typed, site.channel)) return null;
-  const c = pickChannel(typed, site.extractor, await listChannels(db, userId));
-  const key = c === null ? null : parseChannelKey(c.key);
-  const to: MovedTo =
-    c === null || key === null
-      ? { channel: typed, channel_extractor: site.extractor, channel_id: null }
-      : key.kind === "id"
-        ? { channel: c.name, channel_extractor: key.extractor, channel_id: key.value }
-        : { channel: key.value, channel_extractor: key.extractor, channel_id: null };
+  const c = pickChannel(typed, (x) => x === site.extractor, await listChannels(db, userId));
+  const to: MovedTo = joining(c) ?? {
+    channel: typed,
+    channel_extractor: site.extractor,
+    channel_id: null,
+  };
   const sites =
     to.channel_extractor === site.extractor &&
     (site.channelId === null
       ? to.channel_id === null && to.channel === site.channelName
       : to.channel_id === site.channelId);
   return sites ? null : to;
+}
+
+/**
+ * Where an upload its uploader credits to `typed` goes (docs/uploads.md): their channel of that name
+ * in any case, a site's before one of uploads, so it joins the channel it is about. Its credit for
+ * everyone (`name`) is that channel's own name, else `typed`; for them it moves there (`move`),
+ * unless that is the upload's own channel of uploads.
+ */
+export async function uploadChannel(
+  db: Db,
+  userId: string,
+  typed: string,
+): Promise<{ name: string; move: MovedTo | null }> {
+  const to = joining(
+    pickChannel(typed, (x) => x !== UPLOAD_EXTRACTOR, await listChannels(db, userId)),
+  );
+  if (to === null) return { name: typed, move: null };
+  const own = to.channel_extractor === UPLOAD_EXTRACTOR && to.channel_id === null;
+  return { name: to.channel, move: own ? null : to };
 }
 
 /** A person's edits of one video: each null where it is the site's. */
@@ -192,6 +218,27 @@ async function writeEdits(db: Db, userId: string, mediaId: string, next: Edits):
       oc.columns(["user_id", "media_id"]).doUpdateSet({ ...next, updated_at: new Date() }),
     )
     .execute();
+}
+
+/** Moves an upload into the channel `move` for its uploader, or back to its own (null). */
+export async function moveUpload(
+  db: Db,
+  userId: string,
+  mediaId: string,
+  move: MovedTo | null,
+): Promise<void> {
+  const had = await db
+    .selectFrom("media_edits")
+    .select(["title", "description"])
+    .where("user_id", "=", userId)
+    .where("media_id", "=", mediaId)
+    .forUpdate()
+    .executeTakeFirst();
+  await writeEdits(db, userId, mediaId, {
+    title: had?.title ?? null,
+    description: had?.description ?? null,
+    ...(move ?? NOT_MOVED),
+  });
 }
 
 /**

@@ -3,7 +3,8 @@ import { BULK_MAX, LibraryItem } from "@uroboros/contract";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
-import { seedEntry } from "../../test/library.ts";
+import { seedEntry, seedProfileless } from "../../test/library.ts";
+import { channelKey } from "./channelKey.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
 
@@ -66,6 +67,27 @@ describe("POST /api/library/bulk/edit", () => {
     });
     expect(await item(alice, b)).toMatchObject({ tags: [], kept: false });
     expect((await item(alice, b)).progress?.watched).toBe(true);
+  });
+
+  it("puts the caller's own uploads in their channel of the name given, together", async () => {
+    const there = await seedEntry(t.db, alice.userId, {
+      videoId: "lb-chan",
+      media: { channel: "Blender" },
+    });
+    const ups = [
+      await seedProfileless(t.db, alice.userId, { channel: "A", uploadedBy: alice.userId }),
+      await seedProfileless(t.db, alice.userId, { channel: "B", uploadedBy: alice.userId }),
+    ];
+    const res = await edit(
+      alice,
+      ups.map((u) => ({ id: u.entryId, patch: { details: { creator: "blender" } } })),
+    );
+    expect(res.status).toBe(204);
+    const key = (await item(alice, there.entryId)).channelKey;
+    expect(key).toBe(channelKey("youtube", null, "Blender"));
+    for (const u of ups) {
+      expect(await item(alice, u.entryId)).toMatchObject({ channel: "Blender", channelKey: key });
+    }
   });
 
   it("marks unwatched, starting each over, and clears tags and Keep", async () => {

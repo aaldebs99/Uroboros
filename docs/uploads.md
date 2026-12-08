@@ -1,10 +1,20 @@
 # Uploads
 
 People add their own videos to their library from the **Add** menu's **Upload**: a file, a title,
-a description, a creator (their display name unless they name someone), tags, and a thumbnail if
-they have one (without one, a frame of the video stands in). The uploader can change the title,
-description, creator and thumbnail later, from the video's page (Edit details, in its ⋮ menu). The file is
-stored exactly as it was sent, metadata included.
+a description, a channel (their display name unless they name another; the field suggests their
+channels), tags, and a thumbnail if they have one (without one, a frame of the video stands in).
+The uploader can change the title, description, channel and thumbnail later, from the video's page
+(Edit details, in its ⋮ menu). The file is stored exactly as it was sent, metadata included.
+
+The channel is a name everyone who holds the video sees (the API's `creator`). Naming one of the
+uploader's own channels, in any case and on any site, puts the video in it for them, as naming a
+downloaded video's channel does ([library.md](library.md#your-own-details)): the video is credited
+by that channel's own name, and for the uploader it joins that channel (a move in their
+`media_edits`), while everyone else sees it in a channel of uploads of that name (except someone
+who adds it from the uploader's share, who gets the uploader's version as theirs, as with any shared
+video: [library.md](library.md#your-own-details)). A site's channel wins over one of uploads of the
+same name, so an upload joins the channel it is about. Naming no channel of theirs, or the upload's
+own, starts or keeps a channel of uploads of that name.
 
 ## Sending the file
 
@@ -71,9 +81,10 @@ The `upload` job (lease 60 s, two stalls, three tries 10 s and 20 s apart, two a
 3. grabs a frame (a tenth of the way in, no later than a minute) with the image's own ffmpeg when
    the person sent no thumbnail; a frame that can't be taken leaves the video without one;
 4. in one transaction under the upload's row lock, while it is still `processing`: a media row of
-   its own (extractor `upload`, which no site's is, the upload's id as its video id, the creator as
-   its channel and uploader, `uploaded_by`), a rendition with no format profile (revision
-   `upload`, its codecs from ffprobe), the person's entry and their tags; the upload is `done`.
+   its own (extractor `upload`, which no site's is, the upload's id as its video id, the channel's
+   name as its channel and uploader, `uploaded_by`), a rendition with no format profile (revision
+   `upload`, its codecs from ffprobe), the person's entry, its move into their channel of that name
+   when it joins one, and their tags; the upload is `done`.
 
 On its last try (or at once for a file with no video) the upload is `failed` and its bytes go, but
 only while it is still processing with no entry, under the same lock: a run that lost its job
@@ -101,14 +112,16 @@ The leader's upload duty runs every minute:
 ## Editing
 
 The video's ⋮ menu offers **Edit details** when the item's `editable` is true: the caller uploaded
-it and holds it in their own library. The dialog shows the title, description, creator and the
+it and holds it in their own library. The dialog shows the title, description, channel and the
 current thumbnail, and previews a picked image from a data: URL (the page's image policy allows
 those; blob: it does not).
 
-`PATCH /api/library/{id}/details` (title, description, creator, each only when given) and `PUT
-/api/library/{id}/thumbnail` (an image, as above) change an uploaded video for everyone who holds
-it. Only its uploader may, on their own entry. Anyone else's PATCH, on a downloaded video or on
-someone's upload in their library, gives it details of their own, for them alone
-([library.md](library.md#your-own-details)); the thumbnail stays the uploader's (403). A replaced
-thumbnail gets a new storage key, so its versioned URL changes and browsers show it at once; the
-old file goes to the trash.
+`PATCH /api/library/{id}/details` (title, description, `creator` for the channel, each only when
+given) and `PUT /api/library/{id}/thumbnail` (an image, as above) change an uploaded video for
+everyone who holds it, a channel named joining the uploader's of that name for them as above (and
+naming another moves it out again). Only its uploader may, on their own entry. An upload filed
+before uploads joined channels joins one once its details are saved again. Anyone else's PATCH,
+on a downloaded video or on someone's upload in their library, gives it details of their own, for
+them alone ([library.md](library.md#your-own-details)); the thumbnail stays the uploader's (403). A
+replaced thumbnail gets a new storage key, so its versioned URL changes and browsers show it at
+once; the old file goes to the trash.

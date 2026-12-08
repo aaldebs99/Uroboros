@@ -27,6 +27,15 @@ const upload = {
   createdAt: "2026-11-24T10:00:00.000Z",
 };
 const video = () => new File(["abcdefghij"], "Holiday trip.mp4", { type: "video/mp4" });
+const channel = (name: string) => ({
+  key: `key-${name}`,
+  name,
+  extractor: "youtube",
+  count: 1,
+  latestUpload: null,
+  coverThumbnailUrl: null,
+  hideFromLibrary: false,
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -48,6 +57,7 @@ async function open(onOpenChange = vi.fn()) {
 function serverFlow() {
   let polls = 0;
   return fakeApi({
+    "GET /api/library/channels": () => Response.json([channel("Blender"), channel("Fishing")]),
     "POST /api/uploads": () => Response.json(upload, { status: 201 }),
     [`POST /api/uploads/${UID}/complete`]: () =>
       Response.json({ ...upload, state: "processing", receivedParts: [1, 2, 3] }),
@@ -137,7 +147,7 @@ describe("UploadDialog", () => {
     const { dialog, onOpenChange } = await open();
     await userEvent.upload(within(dialog).getByLabelText("Choose a video"), video());
     expect(within(dialog).getByLabelText("Title")).toHaveValue("Holiday trip");
-    expect(within(dialog).getByLabelText("Creator")).toHaveValue("Alice");
+    expect(within(dialog).getByRole("combobox", { name: "Channel" })).toHaveValue("Alice");
     await userEvent.type(within(dialog).getByLabelText("Description"), "Day one");
     await userEvent.type(within(dialog).getByLabelText("Tags"), "Beach, sea, beach");
     await userEvent.click(within(dialog).getByRole("button", { name: "Upload" }));
@@ -160,6 +170,28 @@ describe("UploadDialog", () => {
     await waitFor(() => {
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
+  });
+
+  it("suggests the person's channels, and sends the one picked as its channel", async () => {
+    const calls = serverFlow();
+    fakeXhr();
+    const { dialog } = await open();
+    await userEvent.upload(within(dialog).getByLabelText("Choose a video"), video());
+    const field = within(dialog).getByRole("combobox", { name: "Channel" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "fi");
+    const listbox = screen.getByRole("listbox", { name: "Channel" });
+    expect(
+      within(listbox)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Fishing"]);
+    await userEvent.click(within(listbox).getByRole("option", { name: "Fishing" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Upload" }));
+    expect(await screen.findByText("Uploaded: Holiday trip")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "POST" && c.path === "/api/uploads")?.body).toMatchObject(
+      { creator: "Fishing" },
+    );
   });
 
   it("shows keyboard focus on its file and thumbnail buttons", async () => {

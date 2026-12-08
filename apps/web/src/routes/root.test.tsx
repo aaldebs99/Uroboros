@@ -289,7 +289,7 @@ describe("app shell", () => {
     ).toEqual(["Download", "Stream", "Upload"]);
     await userEvent.click(within(sheet).getByRole("button", { name: "Upload" }));
     expect(await screen.findByRole("dialog", { name: "Upload a video" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Creator")).toHaveValue("Alice");
+    expect(screen.getByRole("combobox", { name: "Channel" })).toHaveValue("Alice");
   });
 
   it("adds from the top bar's menu on wide screens", async () => {
