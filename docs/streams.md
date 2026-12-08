@@ -136,7 +136,9 @@ network, so they neither starve downloads nor take transcoding slots.
 
 The fMP4 is cut into parts as it comes (`src/streams/growingSegmenter.ts`): a part starts at a
 keyframe and ends at the first one at least 6 s in (2 s keyframes make 6 s parts, YouTube live's
-5 s ones 10 s), finished as soon as that keyframe's fragment comes. None lasts more than ten
+5 s ones 10 s), finished as soon as that keyframe's fragment comes. A live stream's part also ends
+at the first keyframe after a short piece (**Pieces** in "Low latency" below), so Twitch's 2 s
+keyframes make 2 s parts there. None lasts more than ten
 targets: past that a part ends without a keyframe, so none is held in memory for good, and the next
 goes on from there. Which fragments start on a keyframe their first sample's flags say
 (`isKeyframe`). In H.264, YouTube flags its scene cuts' I-frames as sync samples too, with a
@@ -219,7 +221,7 @@ part, the probe how long it took):
   that loaded it and broke drops it and goes on at once from the link, failing nothing. The
   stream's row still keeps no signed URL.
 - **A live stream starts five segments behind its edge** (ffmpeg's `-live_start_index -5`, 10 s
-  on Twitch and Kick), which arrive at once: its first 6 s part and the keyframe that ends it are
+  on Twitch and Kick), which arrive at once: its first parts and the keyframe that ends them are
   there without waiting on the broadcast, and the player starts as far behind live as before.
 - **A video on demand's first parts are short**, and its fragments come every second, so its first
   part shows a second of video after its keyframe rather than one keyframe interval later
@@ -277,7 +279,13 @@ gets one of its own (`player=native`, **Apple's player** below), which it plays 
 over HTTP/2 or HTTP/3.
 
 **Pieces.** Each live fragment kept in a part (under 0.9 s, or shorter where a keyframe cuts it) is
-stored as it comes, a piece (`GrowingSegmenter`'s `lastPiece`): `.streams/<id>/part-<n>.<p>.m4s`
+stored as it comes, a piece (`GrowingSegmenter`'s `lastPiece`). HLS (and Apple's player, which
+refuses the playlist otherwise) allows a piece under 85% of the part target only where it starts on
+a keyframe or is the last of its part (draft-pantos-hls-rfc8216bis 4.4.4.9), and a keyframe
+interval that doesn't split into whole pieces ends on a short one (Twitch's 2 s come as 0.917,
+0.917 and 0.166 s). So a live part ends at the first keyframe after a short piece
+(`pieceTarget`), however short the part: Twitch's parts are 2 s, while 0.9 s pieces of 1.8 s
+keyframes keep parts of 6 s and more. Each piece is stored as `.streams/<id>/part-<n>.<p>.m4s`
 and a `stream_partials` row (unlogged), announced on `uroboros_streams` (`{stored, n, p}`), as each
 finished part is (`{stored, n}`). Its part's number is the next a finished part takes. A run's
 first piece opens its period, as its first part does without them. A run that follows one broken
@@ -318,9 +326,18 @@ About 1.4 playlists and 1.4 pieces a second for each viewer, against 0.17 of eac
   the part being filled or the next, is held like a playlist's (`waitForStored`, at most 3 s) and
   then served whole; one that never came (its part finished with fewer pieces) is 404, as HLS
   allows, and any other missing piece is 404 at once.
-- **At least 3 s behind** for `player=native` (the master's `?latency=low&player=native` names
-  `index.m3u8?latency=low&player=native`): Apple's minimum is three part targets, where others keep
-  the two HLS asks.
+- **At least 3 s behind** for `player=native`: Apple's minimum is three part targets, where others
+  keep the two HLS asks.
+- **One hold-back for a playback.** Apple's player stops for good on a playlist whose
+  PART-HOLD-BACK changes between reloads (CoreMedia -12642), and `holdBackFor` moves with the bursts
+  (3 and 3.25 s on Twitch). So the master's `?latency=low&player=native` works it out once
+  (`holdBackOf`) and names `index.m3u8?latency=low&player=native&holdBack=<s>`, which keeps it; a
+  new playback gets the bursts' latest. Until two burst spacings are known it is 6 s, enough for a
+  source of 5 s segments, as Apple's player has no refill (below) to wait with: a playback begun in
+  a stream's first seconds sits about 7 s behind on Twitch, a later one about 4 to 5 s.
+- **Pieces in time.** A held request answers with the playlist as it stands after 3 s, the piece or
+  not; Twitch's bursts come every 2 s, but a source of longer segments can leave Apple's player
+  waiting on a playlist without the piece it asked for.
 
 It needs no rendition reports, having one variant. Apple's player plays at low latency only when
 the playlists and pieces come over HTTP/2 or HTTP/3, so from whatever terminates TLS in front of

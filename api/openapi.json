@@ -13630,6 +13630,18 @@
             }
           },
           {
+            "description": "Apple's player: the hold-back (PART-HOLD-BACK, seconds) its master fixed for this playback",
+            "in": "query",
+            "name": "holdBack",
+            "required": false,
+            "schema": {
+              "description": "Apple's player: the hold-back (PART-HOLD-BACK, seconds) its master fixed for this playback",
+              "maximum": 12,
+              "minimum": 3,
+              "type": "number"
+            }
+          },
+          {
             "description": "At low latency: hold the request until this part is stored",
             "in": "query",
             "name": "_HLS_msn",

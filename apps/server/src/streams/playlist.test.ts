@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   APPLE_MIN_HOLD_BACK,
+  APPLE_UNKNOWN_HOLD_BACK,
   eventPlaylist,
   holdBackFor,
   livePlaylist,
@@ -174,6 +175,13 @@ describe("holdBackFor", () => {
     expect(holdBackFor(bursts(1, 20), apple)).toBe(3);
     expect(holdBackFor(bursts(2, 10), apple)).toBe(3);
     expect(holdBackFor(bursts(5, 6), apple)).toBe(6);
+  });
+
+  it("gives what `unknown` says until bursts are known: Apple's 6 s, which a 5 s source needs", () => {
+    const apple = { minimum: APPLE_MIN_HOLD_BACK, unknown: APPLE_UNKNOWN_HOLD_BACK };
+    expect(holdBackFor([], apple)).toBe(6);
+    expect(holdBackFor(bursts(2, 2), apple)).toBe(6);
+    expect(holdBackFor(bursts(2, 3), apple)).toBe(3);
   });
 });
 

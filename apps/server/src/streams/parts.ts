@@ -4,6 +4,7 @@ import type { StreamMode } from "../db/streamsSchema.ts";
 import { PIECE_PARTS } from "./evict.ts";
 import {
   APPLE_MIN_HOLD_BACK,
+  APPLE_UNKNOWN_HOLD_BACK,
   holdBackFor,
   type ListedPiece,
   type ListedSegment,
@@ -109,22 +110,15 @@ export async function playlistParts(
 const HOLD_BACK_PIECES = 30;
 
 /**
- * The pieces a live stream's low-latency playlist lists: those of its last `PIECE_PARTS` parts and
- * of the part being filled after them, unless that part opened a period under another init (a
- * restart whose bytes changed), which this playlist can't name; how far behind them it is
- * played, from when its newest pieces were stored (at least three part targets for Apple's player,
- * `apple`); and the piece expected next, which it hints.
+ * How far behind its newest piece a live stream is played at low latency, from when its newest
+ * pieces were stored (`holdBackFor`): for Apple's player (`apple`) at least three part targets,
+ * and 6 s until the bursts say.
  */
-export async function playlistPieces(
+export async function holdBackOf(
   db: Kysely<Database>,
   streamId: string,
-  parts: PlaylistParts,
   { apple = false }: { apple?: boolean } = {},
-): Promise<{
-  pieces: ListedPiece[];
-  holdBack: number;
-  preloadHint: { n: number; p: number } | null;
-}> {
+): Promise<number> {
   const newest = await db
     .selectFrom("stream_partials")
     .select("stored_at")
@@ -133,13 +127,33 @@ export async function playlistPieces(
     .orderBy("p", "desc")
     .limit(HOLD_BACK_PIECES)
     .execute();
+  return holdBackFor(
+    newest.map((r) => r.stored_at),
+    apple ? { minimum: APPLE_MIN_HOLD_BACK, unknown: APPLE_UNKNOWN_HOLD_BACK } : {},
+  );
+}
+
+/**
+ * The pieces a live stream's low-latency playlist lists: those of its last `PIECE_PARTS` parts and
+ * of the part being filled after them, unless that part opened a period under another init (a
+ * restart whose bytes changed), which this playlist can't name; how far behind them it is
+ * played (`holdBack` when its playback fixed one, else `holdBackOf`); and the piece expected
+ * next, which it hints.
+ */
+export async function playlistPieces(
+  db: Kysely<Database>,
+  streamId: string,
+  parts: PlaylistParts,
+  { apple = false, holdBack }: { apple?: boolean; holdBack?: number | undefined } = {},
+): Promise<{
+  pieces: ListedPiece[];
+  holdBack: number;
+  preloadHint: { n: number; p: number } | null;
+}> {
   const { pieces, filling } = await listedPieces(db, streamId, parts);
   return {
     pieces,
-    holdBack: holdBackFor(
-      newest.map((r) => r.stored_at),
-      apple ? { minimum: APPLE_MIN_HOLD_BACK } : {},
-    ),
+    holdBack: holdBack ?? (await holdBackOf(db, streamId, { apple })),
     preloadHint: filling,
   };
 }
