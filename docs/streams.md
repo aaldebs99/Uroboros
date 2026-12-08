@@ -273,7 +273,8 @@ part: it aims for 3 s on Twitch, and stalls (below) leave it about 5 s behind on
 behind the broadcast, instead of 18 s; about 3 s on YouTube live, instead of 30. The player's
 settings menu has a Low latency row, on unless the viewer turns it off (remembered on this browser,
 `@/lib/playerPrefs`), which loads the other playlist at once. Apple's own player (Safari, iPhones)
-keeps the normal one: it is untried at low latency, which it wants over HTTP/2.
+gets one of its own (`player=native`, **Apple's player** below), which it plays at low latency only
+over HTTP/2 or HTTP/3.
 
 **Pieces.** Each live fragment kept in a part (under 0.9 s, or shorter where a keyframe cuts it) is
 stored as it comes, a piece (`GrowingSegmenter`'s `lastPiece`): `.streams/<id>/part-<n>.<p>.m4s`
@@ -664,8 +665,9 @@ saved stream is its init and parts joined with `ffmpeg -c copy`, filed as a medi
 - blocking playlist reloads for a video on demand (a live stream's low-latency playlist has them),
   so the player hears of a new part the moment it is stored rather than at its next reload: a seek
   past the player's copy reloads the player today;
-- low latency on Safari and iPhones (Apple's own player), and finding why Chrome sometimes pauses
-  just before a low-latency piece arrives;
+- finding why Chrome sometimes pauses just before a low-latency piece arrives;
+- delta updates for the low-latency playlist (`CAN-SKIP-UNTIL`), which Apple recommends for a
+  replay window over two minutes: each held reload lists the whole window today;
 - a stream's probe on a queue of its own: it shares the `probe` queue with downloads' probes,
   SponsorBlock refreshes and subtitles, so a busy library makes it wait;
 - one check of a channel several people saved: each person's is asked about apart, with their

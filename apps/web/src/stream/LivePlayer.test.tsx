@@ -6,6 +6,8 @@ import { storeLowLatency } from "@/lib/playerPrefs";
 import { streamView } from "@/test/streams";
 
 import { LivePlayer } from "./LivePlayer";
+import { streamStats } from "./StreamStats";
+import type * as StatsModule from "./StreamStats";
 
 /**
  * A live stream's player reloads (a stall it doesn't get out of, a Quality switch) without leaving
@@ -26,6 +28,12 @@ vi.mock("@videojs/react/media/hlsjs-video", () => ({
   ),
 }));
 
+// The settings menu's rows, as the player is given them.
+vi.mock("./StreamStats", async (original) => {
+  const real = await original<typeof StatsModule>();
+  return { ...real, streamStats: vi.fn(real.streamStats) };
+});
+
 const stats = { on: false, set: () => undefined };
 
 beforeEach(() => {
@@ -37,6 +45,17 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
+});
+
+describe("LivePlayer on Apple's own player", () => {
+  it("loads its low-latency playlist and offers the Low latency row, as hls.js's does", () => {
+    const view = streamView();
+    render(<LivePlayer view={view} native stats={stats} quality={null} />);
+    expect(document.querySelector("video")?.getAttribute("src")).toBe(
+      `${view.masterUrl ?? ""}?latency=low&player=native`,
+    );
+    expect(vi.mocked(streamStats).mock.lastCall?.[2]).toMatchObject({ on: true });
+  });
 });
 
 describe("LivePlayer", () => {

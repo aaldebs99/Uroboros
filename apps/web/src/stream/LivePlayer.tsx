@@ -21,13 +21,16 @@ const ERROR_RELOAD_MAX_MS = 30_000;
 /**
  * What a live stream's player loads (docs/streams.md "Low latency"): its low-latency playlist
  * (`?latency=low`, its pieces listed as they come and a request held until the next) while the
- * viewer keeps it on, else the normal one. Apple's own player (Safari, iOS) keeps the normal one:
- * it is untried at low latency, which it wants over HTTP/2. hls.js doesn't speed up to catch up
- * (its default): it takes a playlist's age for the edge moving on, though a source's segments
- * come whole, so it would speed up just before the next arrives, when the least is buffered.
+ * viewer keeps it on, else the normal one. Apple's own player (Safari, iOS) gets its own
+ * (`&player=native`), at least three part targets behind as Apple asks, which it plays at low
+ * latency only over HTTP/2 or HTTP/3 (plain HTTP falls back to normal latency). hls.js doesn't
+ * speed up to catch up (its default): it takes a playlist's age for the edge moving on, though a
+ * source's segments come whole, so it would speed up just before the next arrives, when the least
+ * is buffered.
  */
 export function liveSource(masterUrl: string, o: { native: boolean; low: boolean }): string {
-  return o.low && !o.native ? `${masterUrl}?latency=low` : masterUrl;
+  if (!o.low) return masterUrl;
+  return o.native ? `${masterUrl}?latency=low&player=native` : `${masterUrl}?latency=low`;
 }
 
 /**
@@ -40,9 +43,9 @@ export function liveSource(masterUrl: string, o: { native: boolean; low: boolean
  * it: the play button and the keys (Space, `k`) do. The keys seek within the replay window, a seek
  * within a second of live going live (`liveSeeks`). Its settings menu has a Stats row, whose panel
  * shows over the picture (`streamStats`), and a Low latency row (on unless turned off, remembered
- * on this browser), which loads the other playlist at that delay; at low latency a stream that runs
- * dry waits for a few seconds to be buffered, and one making no progress is reloaded
- * (`LiveRefill`), as is one whose player failed (after 2 s, doubling up to 30 s while it keeps
+ * on this browser), which loads the other playlist at that delay; at low latency in hls.js a stream
+ * that runs dry waits for a few seconds to be buffered, and one making no progress is reloaded
+ * (`LiveRefill`; Apple's player paces its own), as is one whose player failed (after 2 s, doubling up to 30 s while it keeps
  * failing). Its Quality submenu, where the source offers more
  * than one, moves the view to the pull at another height: the player loads again on that pull
  * (`streamId`) once it has a part, at its live edge. Either reload swaps the video element alone
@@ -94,15 +97,13 @@ export function LivePlayer(p: {
       reload();
     }, wait);
   }, [reload]);
-  const lowLatency = p.native
-    ? null
-    : {
-        on: low,
-        onToggle: () => {
-          storeLowLatency(!low);
-          setLow(!low);
-        },
-      };
+  const lowLatency = {
+    on: low,
+    onToggle: () => {
+      storeLowLatency(!low);
+      setLow(!low);
+    },
+  };
   const { settings, overlay } = streamStats(p.view, p.stats, lowLatency, qualityRows(p.quality));
   return (
     <Player
