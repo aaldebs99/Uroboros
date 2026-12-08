@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.2.1](https://github.com/aaldebs99/Uroboros/compare/0.2.0...0.2.1) (2026-12-08)
+
+
+### Features
+
+* **npm:** update package lucide-react (1.85.0 → 1.86.0) ([4e082c0](https://github.com/aaldebs99/Uroboros/commit/4e082c0f9392b9a91a618a8437aa1d7855f1e7b2))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1182.0 → 3.1184.0) ([860fbed](https://github.com/aaldebs99/Uroboros/commit/860fbeda4cd53a1a30b2d02826b02ebe40136cdf))
+* **npm:** update vitest monorepo (5.0.3 → 5.1.2) ([efc9c80](https://github.com/aaldebs99/Uroboros/commit/efc9c800870ff819d80a6d3eea2853b6be315c37))
+* **npm:** update package lucide-react (1.86.0 → 1.87.0) ([05216c1](https://github.com/aaldebs99/Uroboros/commit/05216c1be50c26f66544f6b06a908db17af34929))
+* **library:** edit or remove several library entries at once, all or nothing, and take several videos out of a playlist ([dea6f24](https://github.com/aaldebs99/Uroboros/commit/dea6f24feb67735d91a789d5013c5b07b4b24c71))
+* **web:** select several videos in any library grid to edit, save to playlists, mark watched or remove at once ([f65c3b6](https://github.com/aaldebs99/Uroboros/commit/f65c3b6185fbad41e2054eaca4d1d18ba6dafaa8))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1184.0 → 3.1185.0) ([8f0b8ba](https://github.com/aaldebs99/Uroboros/commit/8f0b8ba35105f36e2e33ccbae6a7c1189342cf54))
+* **npm:** update package @videojs/hlsjs-video (10.7.1 → 10.8.0) ([f0f8a08](https://github.com/aaldebs99/Uroboros/commit/f0f8a08e6f6310d9d400dd1424b10c339e0b1024))
+* **npm:** update package @videojs/react (10.7.1 → 10.8.0) ([b54bbff](https://github.com/aaldebs99/Uroboros/commit/b54bbff7131030740d670abf1d5b90866aa75102))
+* **streams:** low-latency playlists meet Apple's low-latency server profile ([7ccb539](https://github.com/aaldebs99/Uroboros/commit/7ccb539d2c817976e996ba4fa58535ec6c36fd0f))
+* **web:** Safari and iPhones play live streams at low latency too ([999d89f](https://github.com/aaldebs99/Uroboros/commit/999d89f12f9f6e57ce724ed5a5e45223aba95563))
+* **npm:** update package jose (6.2.19 → 6.3.0) ([9102fe7](https://github.com/aaldebs99/Uroboros/commit/9102fe7468ed5a756fb3f18cdf85f4674da90e1f))
+* **npm:** update package lucide-react (1.87.0 → 1.88.0) ([e61f879](https://github.com/aaldebs99/Uroboros/commit/e61f879ccfd58281d72795d03a8bf0c4a12adb1f))
+* **library:** an upload credited to one of your channels goes into it ([36915c0](https://github.com/aaldebs99/Uroboros/commit/36915c0d011fd290fb55e6a8e5d20ada0c44cf1c))
+* **web:** uploads name their channel from your channels ([208e02c](https://github.com/aaldebs99/Uroboros/commit/208e02c001a434a13d4056b751f6a1806ed8a78b))
+
+
+### Bug Fixes
+
+* **npm:** update package @testing-library/user-event (14.6.13 → 14.6.14) ([f5abdd6](https://github.com/aaldebs99/Uroboros/commit/f5abdd6a5f2d9c92072887bdb33aed716f14438f))
+* **npm:** update package vite (8.4.0 → 8.4.1) ([9f9ee88](https://github.com/aaldebs99/Uroboros/commit/9f9ee88e75bbbfe6c515a1b671237f86909f2e18))
+* **npm:** update package tsdown (0.23.7 → 0.23.8) ([77bc53a](https://github.com/aaldebs99/Uroboros/commit/77bc53aedf17e5b4cc90e48b0ab6251129f128fc))
+* **npm:** update package @vitejs/plugin-react (6.3.0 → 6.3.1) ([ecdc2d9](https://github.com/aaldebs99/Uroboros/commit/ecdc2d9f9290cdf11f9e7ff9c205ef61bf491b4e))
+* **web:** a mixed checkbox stays dashed after a click whose change failed or hasn't come back ([09ef542](https://github.com/aaldebs99/Uroboros/commit/09ef5423a6772d2d86838e29dc846c0d8dc76ddf))
+* **web:** a video removed while the bulk Edit is open leaves its form, the changes staying for the rest ([d6ab1bd](https://github.com/aaldebs99/Uroboros/commit/d6ab1bd0d7045ff9e5c0b285a9300833178bec30))
+* **npm:** update package @hono/zod-openapi (1.6.3 → 1.6.4) ([68e294d](https://github.com/aaldebs99/Uroboros/commit/68e294de6fc2c86a7b836b13a29502ad7633a912))
+* **npm:** update package radix-ui (1.8.1 → 1.8.2) ([de3fc14](https://github.com/aaldebs99/Uroboros/commit/de3fc14ddd2c03f4567fe612bd5e863d89996d8a))
+* **npm:** update package @tanstack/react-query (5.108.4 → 5.108.5) ([753496e](https://github.com/aaldebs99/Uroboros/commit/753496e73406972e3921b36685bb7f16d6d949f0))
+
+
+### Documentation
+
+* the low-latency playlist's preload hint, and Apple's hold-back floor, where the playlist is first described ([ee5c5a0](https://github.com/aaldebs99/Uroboros/commit/ee5c5a012c7a1afd93ec10e94c83cd53c5471a4c))
+* **uploads:** someone who adds an upload from its uploader's share gets the uploader's channel ([63be26e](https://github.com/aaldebs99/Uroboros/commit/63be26e6894adc2a4a3ffc883a5b76d491727b75))
 ## [0.2.0](https://github.com/aaldebs99/Uroboros/compare/0.1.11...0.2.0) (2026-12-05)
 
 
