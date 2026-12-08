@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, TextareaField } from "@/components/ui/field";
 import { formatBytes } from "@/downloads/format";
+import { UploadChannelField } from "@/library/UploadChannelField";
 
 import { useUploads } from "./UploadProvider";
 
@@ -56,7 +57,8 @@ function refusal(err: unknown): string {
 
 /**
  * "Upload a video", from the Add menu (docs/uploads.md): a file, its title (the file's name to
- * start with), description, creator (the person, unless they name someone), tags and a thumbnail.
+ * start with), description, channel (the person's name, unless they name another), tags and a
+ * thumbnail.
  * Once sent it shows the upload's progress; Hide keeps it going (the Downloads page lists it).
  */
 export function UploadDialog({
@@ -209,7 +211,7 @@ function UploadForm({
     event.preventDefault();
     setFileError(file === null ? "Choose a video." : null);
     setTitleError(title.trim() === "" ? "Give it a title." : null);
-    setCreatorError(creator.trim() === "" ? "Say who it is by." : null);
+    setCreatorError(creator.trim() === "" ? "Name its channel." : null);
     if (file === null) return;
     const body = NewUploadBody.safeParse({
       filename: file.name,
@@ -254,14 +256,11 @@ function UploadForm({
           setDescription(event.target.value);
         }}
       />
-      <Field
-        label="Creator"
+      <UploadChannelField
         value={creator}
-        maxLength={UPLOAD_CREATOR_CHARS}
-        help="Who the video is by; your uploads are grouped under it."
         error={creatorError}
-        onChange={(event) => {
-          setCreator(event.target.value);
+        onChange={(value) => {
+          setCreator(value);
           setCreatorError(null);
         }}
       />

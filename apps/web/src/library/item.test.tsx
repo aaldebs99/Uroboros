@@ -307,7 +307,7 @@ describe("ItemPage editing an upload", () => {
     await userEvent.clear(title);
     await userEvent.type(title, "Snorkelling");
     await userEvent.clear(within(dialog).getByLabelText("Description"));
-    const creator = within(dialog).getByLabelText("Creator");
+    const creator = within(dialog).getByRole("combobox", { name: "Channel" });
     await userEvent.clear(creator);
     await userEvent.type(creator, "Nan");
     const image = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "cover.png", {

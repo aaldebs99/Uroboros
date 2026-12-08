@@ -1,6 +1,5 @@
 import {
   EntryDetailsBody,
-  UPLOAD_CREATOR_CHARS,
   UPLOAD_DESCRIPTION_CHARS,
   UPLOAD_TITLE_CHARS,
   type LibraryItem,
@@ -25,6 +24,7 @@ import { Field, TextareaField } from "@/components/ui/field";
 import { notify } from "@/components/ui/sonner";
 
 import { OwnDetailsForm } from "./OwnDetailsForm";
+import { UploadChannelField } from "./UploadChannelField";
 
 /**
  * "Edit details" from a library tile's ⋮ (docs/library.md): the dialog opens at once and fills in
@@ -50,7 +50,7 @@ export function EditEntryDetails({
 
 /**
  * "Edit details" on a video's page: on an upload, its uploader changes the title, description,
- * creator and thumbnail for everyone who holds it (docs/uploads.md); on any other video of theirs,
+ * channel and thumbnail for everyone who holds it (docs/uploads.md); on any other video of theirs,
  * a person gives it a title, description and channel of their own (`OwnDetailsForm`,
  * docs/library.md#your-own-details). Until `item` is there, a spinner stands in for the form.
  */
@@ -85,7 +85,7 @@ export function EditDetailsDialog({
         ) : item.editable ? (
           <>
             <DialogDescription className="sr-only">
-              Change this video&apos;s title, description, creator and thumbnail.
+              Change this video&apos;s title, description, channel and thumbnail.
             </DialogDescription>
             <DetailsForm item={item} onDone={done} />
           </>
@@ -123,7 +123,7 @@ function DetailsForm({ item, onDone }: { item: LibraryItem; onDone: () => void }
   const onSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     setTitleError(title.trim() === "" ? "Give it a title." : null);
-    setCreatorError(creator.trim() === "" ? "Say who it is by." : null);
+    setCreatorError(creator.trim() === "" ? "Name its channel." : null);
     const body = EntryDetailsBody.safeParse({ title, description, creator });
     if (!body.success) return;
     setBusy(true);
@@ -162,14 +162,11 @@ function DetailsForm({ item, onDone }: { item: LibraryItem; onDone: () => void }
           setDescription(event.target.value);
         }}
       />
-      <Field
-        label="Creator"
+      <UploadChannelField
         value={creator}
-        maxLength={UPLOAD_CREATOR_CHARS}
-        help="Who the video is by; your uploads are grouped under it."
         error={creatorError}
-        onChange={(event) => {
-          setCreator(event.target.value);
+        onChange={(value) => {
+          setCreator(value);
           setCreatorError(null);
         }}
       />
