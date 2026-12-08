@@ -273,7 +273,8 @@ part: it aims for 3 s on Twitch, and stalls (below) leave it about 5 s behind on
 behind the broadcast, instead of 18 s; about 3 s on YouTube live, instead of 30. The player's
 settings menu has a Low latency row, on unless the viewer turns it off (remembered on this browser,
 `@/lib/playerPrefs`), which loads the other playlist at once. Apple's own player (Safari, iPhones)
-keeps the normal one: it is untried at low latency, which it wants over HTTP/2.
+gets one of its own (`player=native`, **Apple's player** below), which it plays at low latency only
+over HTTP/2 or HTTP/3.
 
 **Pieces.** Each live fragment kept in a part (under 0.9 s, or shorter where a keyframe cuts it) is
 stored as it comes, a piece (`GrowingSegmenter`'s `lastPiece`): `.streams/<id>/part-<n>.<p>.m4s`
@@ -287,12 +288,13 @@ on demand stores none.
 **The playlist.** `index.m3u8?latency=low` (the master playlist `?latency=low` names it) lists each
 of the last three parts' pieces before the part (`EXT-X-PART`, `INDEPENDENT=YES` where one starts on
 a keyframe) and the pieces of the part being filled after the last, with
-`EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=…` and `EXT-X-PART-INF:PART-TARGET=1`. No
-preload hint (hls.js never asks for one) and no delta updates. **The hold-back** comes from when the
-newest 30 pieces were stored (`holdBackFor`): a source's segments come whole (Twitch's every 2 s,
-about three pieces at once), so a player closer than the spacing of those bursts runs dry before the
-next. That spacing (its 80th percentile, so one late burst doesn't move it) and a part target: 3 s
-on Twitch, 2 s for a source of 1 s segments, never under the two part targets HLS requires, and 3 s
+`EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=…` and `EXT-X-PART-INF:PART-TARGET=1`,
+then a preload hint for the next piece, which only Apple's player asks for (**Apple's player**
+below); no delta updates. **The hold-back** comes from when the newest 30 pieces were stored
+(`holdBackFor`): a source's segments come whole (Twitch's every 2 s, about three pieces at once), so
+a player closer than the spacing of those bursts runs dry before the next. That spacing (its 80th
+percentile, so one late burst doesn't move it) and a part target: 3 s on Twitch, 2 s for a source of
+1 s segments, never under the two part targets HLS requires (three for Apple's player), and 3 s
 until there are bursts to say. hls.js doesn't speed up to catch up (its default): it takes a
 playlist's age for the edge moving on, so it would speed up just before a burst, when the least is
 buffered.
@@ -303,6 +305,28 @@ until that piece (or anything after it) is stored on any replica (`waitForStored
 message be lost; no database connection held), at most 3 s (inside hls.js's own cut-off), then
 answers with the playlist as it stands. One more than two parts past the newest is refused (400).
 About 1.4 playlists and 1.4 pieces a second for each viewer, against 0.17 of each normally.
+
+**Apple's player.** Apple holds a low-latency stream to the HLS draft's low-latency server profile
+(its Appendix B.1), so the playlist also carries what that asks:
+
+- **When each part began** (`EXT-X-PROGRAM-DATE-TIME`, normal live playlists too): when the first
+  period under its init opened, plus how far into the timeline the part starts
+  (`playlistParts`). Restarts under one init carry the timeline on, so a part's date stays the same
+  across reloads and as older parts leave.
+- **The next piece** (`EXT-X-PRELOAD-HINT`) of the part being filled: none once the stream has
+  ended, nor where that part opened under another init. A request for a piece not stored yet, of
+  the part being filled or the next, is held like a playlist's (`waitForStored`, at most 3 s) and
+  then served whole; one that never came (its part finished with fewer pieces) is 404, as HLS
+  allows, and any other missing piece is 404 at once.
+- **At least 3 s behind** for `player=native` (the master's `?latency=low&player=native` names
+  `index.m3u8?latency=low&player=native`): Apple's minimum is three part targets, where others keep
+  the two HLS asks.
+
+It needs no rendition reports, having one variant. Apple's player plays at low latency only when
+the playlists and pieces come over HTTP/2 or HTTP/3, so from whatever terminates TLS in front of
+Uroboros; over plain HTTP (the dev and compose stacks) it falls back to normal latency on the same
+playlist. Delta updates (`CAN-SKIP-UNTIL`), which Apple recommends for a window over two minutes,
+are not offered yet.
 
 **Running dry.** A late burst runs a player that close dry, and going on the moment the next arrives
 would leave it as dry before the one after, stalling every burst: the page holds it instead (at rate
@@ -642,8 +666,9 @@ saved stream is its init and parts joined with `ffmpeg -c copy`, filed as a medi
 - blocking playlist reloads for a video on demand (a live stream's low-latency playlist has them),
   so the player hears of a new part the moment it is stored rather than at its next reload: a seek
   past the player's copy reloads the player today;
-- low latency on Safari and iPhones (Apple's own player), and finding why Chrome sometimes pauses
-  just before a low-latency piece arrives;
+- finding why Chrome sometimes pauses just before a low-latency piece arrives;
+- delta updates for the low-latency playlist (`CAN-SKIP-UNTIL`), which Apple recommends for a
+  replay window over two minutes: each held reload lists the whole window today;
 - a stream's probe on a queue of its own: it shares the `probe` queue with downloads' probes,
   SponsorBlock refreshes and subtitles, so a busy library makes it wait;
 - one check of a channel several people saved: each person's is asked about apart, with their

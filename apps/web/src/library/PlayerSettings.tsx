@@ -23,7 +23,7 @@ export function PlayerSettings({
   } | null;
   stats: boolean;
   onStats: () => void;
-  /** A live stream's low latency, where it applies (hls.js plays the stream). */
+  /** A live stream's low latency: every player of one, hls.js and Apple's own alike. */
   lowLatency?: { on: boolean; onToggle: () => void } | null;
 }) {
   return (

@@ -7,6 +7,11 @@
 export const PART_TARGET = 1;
 /** How long a held low-latency playlist request waits for the piece it asks for: three targets. */
 export const PART_HOLD_BACK = 3 * PART_TARGET;
+/**
+ * The least hold-back Apple's player takes (its HLS authoring spec, 14.3): three part targets. Others
+ * take the two HLS requires.
+ */
+export const APPLE_MIN_HOLD_BACK = 3 * PART_TARGET;
 /** How far behind its newest piece a player plays before the pieces' bursts say, and at most. */
 const DEFAULT_HOLD_BACK = 3;
 const MAX_HOLD_BACK = 12;
@@ -20,16 +25,20 @@ const BURST_GAP = 0.25;
  * next. That spacing (the 80th percentile, so one late burst doesn't move it) and a part target:
  * 3 s on Twitch, 2 s for a source of 1 s segments. A late burst can still run a player dry; the
  * page then waits for a few seconds to be buffered before it goes on (`LiveRefill`). In quarter
- * seconds; never under the two part targets HLS requires, and 3 s until there are bursts to say.
+ * seconds; never under `minimum` (the two part targets HLS requires, or Apple's three), and 3 s
+ * until there are bursts to say.
  */
-export function holdBackFor(storedAt: readonly Date[]): number {
+export function holdBackFor(
+  storedAt: readonly Date[],
+  { minimum = 2 * PART_TARGET }: { minimum?: number } = {},
+): number {
   const times = storedAt.map((d) => d.getTime() / 1000).sort((a, b) => a - b);
   const starts = times.filter((t, i) => i === 0 || t - (times[i - 1] ?? t) > BURST_GAP);
   const spacings = starts.slice(1).map((t, i) => t - (starts[i] ?? t));
-  if (spacings.length < 2) return DEFAULT_HOLD_BACK;
+  if (spacings.length < 2) return Math.max(minimum, DEFAULT_HOLD_BACK);
   const sorted = [...spacings].sort((a, b) => a - b);
   const typical = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.8))] ?? 0;
-  const raw = Math.max(2 * PART_TARGET, typical + PART_TARGET);
+  const raw = Math.max(minimum, typical + PART_TARGET);
   return Math.min(MAX_HOLD_BACK, Math.round(raw * 4) / 4);
 }
 
@@ -54,6 +63,11 @@ export interface LowLatency {
   pieceUrl: (n: number, p: number) => string;
   /** How far behind its newest piece it is played, in seconds (`holdBackFor`). */
   holdBack: number;
+  /**
+   * The piece expected next (EXT-X-PRELOAD-HINT), which Apple's player asks for ahead and the
+   * server holds until it is stored; none where this playlist can't name it.
+   */
+  preloadHint?: { n: number; p: number } | null;
 }
 
 export interface StreamPlaylistOptions {
@@ -65,6 +79,8 @@ export interface StreamPlaylistOptions {
   ended: boolean;
   initUrl: string;
   segmentUrl: (n: number) => string;
+  /** When each part began on the wall clock (EXT-X-PROGRAM-DATE-TIME), for a live stream. */
+  programDateTime?: ((n: number) => Date) | undefined;
 }
 
 function playlist(o: StreamPlaylistOptions, type: readonly string[], low?: LowLatency): string {
@@ -78,6 +94,16 @@ function playlist(o: StreamPlaylistOptions, type: readonly string[], low?: LowLa
           `#EXT-X-PART:DURATION=${x.duration.toFixed(6)},URI="${low?.pieceUrl(x.n, x.p) ?? ""}"${x.independent ? ",INDEPENDENT=YES" : ""}`,
       );
   const filling = (o.segments.at(-1)?.n ?? -1) + 1;
+  const dated = (n: number) =>
+    o.programDateTime === undefined
+      ? []
+      : [`#EXT-X-PROGRAM-DATE-TIME:${o.programDateTime(n).toISOString()}`];
+  const hint =
+    low?.preloadHint == null
+      ? []
+      : [
+          `#EXT-X-PRELOAD-HINT:TYPE=PART,URI="${low.pieceUrl(low.preloadHint.n, low.preloadHint.p)}"`,
+        ];
   return [
     "#EXTM3U",
     "#EXT-X-VERSION:7",
@@ -93,11 +119,12 @@ function playlist(o: StreamPlaylistOptions, type: readonly string[], low?: LowLa
     "#EXT-X-INDEPENDENT-SEGMENTS",
     `#EXT-X-MAP:URI="${o.initUrl}"`,
     ...o.segments.flatMap((s) => [
+      ...dated(s.n),
       ...pieces(s.n),
       `#EXTINF:${s.duration.toFixed(6)},`,
       o.segmentUrl(s.n),
     ]),
-    ...(o.ended ? ["#EXT-X-ENDLIST"] : pieces(filling)),
+    ...(o.ended ? ["#EXT-X-ENDLIST"] : [...pieces(filling), ...hint]),
     "",
   ].join("\n");
 }

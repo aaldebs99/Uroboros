@@ -53,6 +53,15 @@ const latency = z
     param: { name: "latency", in: "query" },
     description: "low: a live stream's low-latency playlist, its pieces listed as they come",
   });
+/** Apple's own player (Safari, iPhones): its low-latency playlist plays at least 3 s behind. */
+const player = z
+  .enum(["native"])
+  .optional()
+  .openapi({
+    param: { name: "player", in: "query" },
+    description:
+      "native: Apple's own player, whose low-latency playlist plays at least three part targets behind",
+  });
 const hls = (name: string, description: string) =>
   z.coerce
     .number()
@@ -61,9 +70,10 @@ const hls = (name: string, description: string) =>
     .max(10_000_000)
     .optional()
     .openapi({ param: { name, in: "query" }, description });
-const masterQuery = z.object({ latency });
+const masterQuery = z.object({ latency, player });
 const mediaQuery = z.object({
   latency,
+  player,
   _HLS_msn: hls("_HLS_msn", "At low latency: hold the request until this part is stored"),
   _HLS_part: hls("_HLS_part", "At low latency: hold it until this piece of that part is"),
 });
@@ -163,7 +173,10 @@ const routes = {
         file: z.string().openapi({ param: { name: "file", in: "path" } }),
       }),
     },
-    responses: { 200: text("The file", "video/mp4"), 404: error("No such file") },
+    responses: {
+      200: text("The file", "video/mp4"),
+      404: error("No such file, or a hinted piece not stored in time"),
+    },
   }),
 };
 
@@ -180,16 +193,72 @@ async function watching(ctx: StreamContext, c: Context) {
 const playlistBody = (c: Context, body: string) =>
   c.body(body, 200, { "content-type": M3U8, "cache-control": "no-store" });
 
-async function serveFile(ctx: StreamContext, c: Context, streamId: string, plan: StreamPlan) {
+/** The newest part a piece is stored of, and the newest part finished; null for none. */
+async function newestParts(ctx: StreamContext, streamId: string) {
+  const piece = await ctx.db
+    .selectFrom("stream_partials")
+    .select(sql<number | null>`max(n)`.as("n"))
+    .where("stream_id", "=", streamId)
+    .executeTakeFirstOrThrow();
+  const finished = await ctx.db
+    .selectFrom("stream_segments")
+    .select(sql<number | null>`max(n)`.as("n"))
+    .where("stream_id", "=", streamId)
+    .executeTakeFirstOrThrow();
+  return { piece: piece.n, finished: finished.n };
+}
+
+/**
+ * A live stream's piece not stored yet (docs/streams.md "Low latency"): one of the part being
+ * filled, or of the next, may be one a playlist hinted (EXT-X-PRELOAD-HINT), which Apple's player
+ * asks for ahead. Its request is held until the piece is stored, at most as long as a held
+ * playlist's; true if it came. Any other piece is missing at once.
+ */
+async function awaitPiece(
+  ctx: StreamContext,
+  c: Context,
+  streamId: string,
+  at: { n: number; p: number },
+): Promise<boolean> {
+  const newest = await newestParts(ctx, streamId);
+  const filling = (newest.finished ?? -1) + 1;
+  if (at.n < filling || at.n > filling + 1) return false;
+  return waitForStored({
+    db: ctx.db,
+    bus: ctx.bus,
+    streamId,
+    msn: at.n,
+    part: at.p,
+    timeoutMs: ctx.holdMs ?? PART_HOLD_BACK * 1000,
+    signal: c.req.raw.signal,
+  });
+}
+
+/** The stored key of a file the playlist names: an init, a part or a piece. */
+function fileKey(
+  streamId: string,
+  m: RegExpExecArray,
+  piece: { n: number; p: number } | null,
+): string {
+  if (m[1] !== undefined) return initKey(streamId, Number(m[1]));
+  if (m[2] !== undefined) return segmentKey(streamId, Number(m[2]));
+  return partialKey(streamId, piece?.n ?? 0, piece?.p ?? 0);
+}
+
+async function serveFile(
+  ctx: StreamContext,
+  c: Context,
+  watched: { streamId: string; plan: StreamPlan; live: boolean },
+) {
+  const { streamId, plan } = watched;
   const m = FILE.exec(c.req.param("file") ?? "");
   if (m === null) throw new ApiError("not_found", "no such file");
-  const key =
-    m[1] !== undefined
-      ? initKey(streamId, Number(m[1]))
-      : m[2] !== undefined
-        ? segmentKey(streamId, Number(m[2]))
-        : partialKey(streamId, Number(m[3]), Number(m[4]));
-  const stat = await ctx.store.stat(key);
+  const piece = m[3] === undefined ? null : { n: Number(m[3]), p: Number(m[4]) };
+  const key = fileKey(streamId, m, piece);
+  let stat = await ctx.store.stat(key);
+  if (stat === null && piece !== null && watched.live) {
+    if (await awaitPiece(ctx, c, streamId, piece)) stat = await ctx.store.stat(key);
+  }
   if (stat === null) throw new ApiError("not_found", "no such file");
   const opened = await ctx.store.open(key);
   return c.body(opened.body, 200, {
@@ -210,17 +279,8 @@ async function holdFor(
   streamId: string,
   asked: { msn: number; part: number | null },
 ): Promise<void> {
-  const newest = await ctx.db
-    .selectFrom("stream_partials")
-    .select(sql<number | null>`max(n)`.as("n"))
-    .where("stream_id", "=", streamId)
-    .executeTakeFirstOrThrow();
-  const finished = await ctx.db
-    .selectFrom("stream_segments")
-    .select(sql<number | null>`max(n)`.as("n"))
-    .where("stream_id", "=", streamId)
-    .executeTakeFirstOrThrow();
-  if (asked.msn > Math.max(newest.n ?? -1, finished.n ?? -1) + 2) {
+  const newest = await newestParts(ctx, streamId);
+  if (asked.msn > Math.max(newest.piece ?? -1, newest.finished ?? -1) + 2) {
     throw new ApiError("bad_request", "that part is too far ahead");
   }
   await waitForStored({
@@ -234,17 +294,26 @@ async function holdFor(
   });
 }
 
-/** The live playlist, at low latency with its pieces. */
+/**
+ * The media playlist the master names: at low latency the low-latency one, Apple's own for its
+ * player (`player=native`).
+ */
+function mediaUrl(q: { latency?: "low" | undefined; player?: "native" | undefined }): string {
+  if (q.latency !== "low") return "index.m3u8";
+  return q.player === "native" ? "index.m3u8?latency=low&player=native" : "index.m3u8?latency=low";
+}
+
+/** The live playlist, at low latency with its pieces (for Apple's player, `apple`, its own). */
 async function liveBody(
   ctx: StreamContext,
   streamId: string,
   parts: PlaylistParts,
   options: Parameters<typeof livePlaylist>[0],
-  low: boolean,
+  { low, apple }: { low: boolean; apple: boolean },
 ): Promise<string> {
   if (!low) return livePlaylist(options);
   return livePlaylist(options, {
-    ...(await playlistPieces(ctx.db, streamId, parts)),
+    ...(await playlistPieces(ctx.db, streamId, parts, { apple })),
     pieceUrl: (n, p) => `part-${String(n)}.${String(p)}.m4s`,
   });
 }
@@ -311,7 +380,7 @@ export function registerStreamRoutes(app: OpenAPIHono, context: StreamContext | 
           plan.width === null || plan.height === null
             ? null
             : { width: plan.width, height: plan.height },
-        media: c.req.valid("query").latency === "low" ? "index.m3u8?latency=low" : "index.m3u8",
+        media: mediaUrl(c.req.valid("query")),
       }),
     );
   });
@@ -321,6 +390,7 @@ export function registerStreamRoutes(app: OpenAPIHono, context: StreamContext | 
     const { row, streamId, mode } = await watching(ctx, c);
     const query = c.req.valid("query");
     const low = mode === "live" && query.latency === "low";
+    const apple = query.player === "native";
     if (low && query._HLS_msn !== undefined) {
       await holdFor(ctx, c, streamId, { msn: query._HLS_msn, part: query._HLS_part ?? null });
     }
@@ -337,18 +407,23 @@ export function registerStreamRoutes(app: OpenAPIHono, context: StreamContext | 
       ended: row.stream_state === "ended",
       initUrl: `init-${String(parts.initPeriod)}.mp4`,
       segmentUrl: (n: number) => `seg-${String(n)}.m4s`,
+      programDateTime: mode === "live" ? parts.programDateTime : undefined,
     };
     return playlistBody(
       c,
       mode === "live"
-        ? await liveBody(ctx, streamId, parts, options, low)
+        ? await liveBody(ctx, streamId, parts, options, { low, apple })
         : eventPlaylist(options, parts.startS),
     );
   });
 
   app.openapi(routes.file, async (c) => {
     const ctx = need(context);
-    const { row, streamId } = await watching(ctx, c);
-    return serveFile(ctx, c, streamId, row.plan as StreamPlan);
+    const { row, streamId, mode } = await watching(ctx, c);
+    return serveFile(ctx, c, {
+      streamId,
+      plan: row.plan as StreamPlan,
+      live: mode === "live" && row.stream_state !== "ended",
+    });
   });
 }
