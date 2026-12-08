@@ -14,9 +14,10 @@ import { masterPlaylist } from "../transcode/hls.ts";
 import { need, present, type StreamContext } from "./context.ts";
 import { waitForStored } from "./bus.ts";
 import { initKey, partialKey, segmentKey } from "./keys.ts";
-import { type PlaylistParts, playlistParts, playlistPieces } from "./parts.ts";
+import { holdBackOf, type PlaylistParts, playlistParts, playlistPieces } from "./parts.ts";
 import type { StreamPlan } from "./plan.ts";
 import { eventPlaylist, livePlaylist, PART_HOLD_BACK } from "./playlist.ts";
+import { masterQuery, mediaQuery, mediaUrl } from "./playlistQuery.ts";
 import { startView } from "./start.ts";
 import { jumpTo, settleSwitch, switchQuality } from "./switch.ts";
 import { leaveView, ownView, touchView } from "./views.ts";
@@ -44,39 +45,6 @@ const IMMUTABLE = "private, max-age=31536000, immutable";
 const FILE = /^(?:init-(\d{1,6})\.mp4|seg-(\d{1,7})\.m4s|part-(\d{1,7})\.(\d{1,4})\.m4s)$/;
 /** States whose stream can still be watched (and jumped, on demand). */
 const WATCHABLE = new Set(["queued", "starting", "running", "ended"]);
-
-/** A live stream's low latency, asked for: its pieces listed, a held request until the next. */
-const latency = z
-  .enum(["low"])
-  .optional()
-  .openapi({
-    param: { name: "latency", in: "query" },
-    description: "low: a live stream's low-latency playlist, its pieces listed as they come",
-  });
-/** Apple's own player (Safari, iPhones): its low-latency playlist plays at least 3 s behind. */
-const player = z
-  .enum(["native"])
-  .optional()
-  .openapi({
-    param: { name: "player", in: "query" },
-    description:
-      "native: Apple's own player, whose low-latency playlist plays at least three part targets behind",
-  });
-const hls = (name: string, description: string) =>
-  z.coerce
-    .number()
-    .int()
-    .min(0)
-    .max(10_000_000)
-    .optional()
-    .openapi({ param: { name, in: "query" }, description });
-const masterQuery = z.object({ latency, player });
-const mediaQuery = z.object({
-  latency,
-  player,
-  _HLS_msn: hls("_HLS_msn", "At low latency: hold the request until this part is stored"),
-  _HLS_part: hls("_HLS_part", "At low latency: hold it until this piece of that part is"),
-});
 
 const routes = {
   create: createRoute({
@@ -294,26 +262,17 @@ async function holdFor(
   });
 }
 
-/**
- * The media playlist the master names: at low latency the low-latency one, Apple's own for its
- * player (`player=native`).
- */
-function mediaUrl(q: { latency?: "low" | undefined; player?: "native" | undefined }): string {
-  if (q.latency !== "low") return "index.m3u8";
-  return q.player === "native" ? "index.m3u8?latency=low&player=native" : "index.m3u8?latency=low";
-}
-
 /** The live playlist, at low latency with its pieces (for Apple's player, `apple`, its own). */
 async function liveBody(
   ctx: StreamContext,
   streamId: string,
   parts: PlaylistParts,
   options: Parameters<typeof livePlaylist>[0],
-  { low, apple }: { low: boolean; apple: boolean },
+  { low, apple, holdBack }: { low: boolean; apple: boolean; holdBack: number | undefined },
 ): Promise<string> {
   if (!low) return livePlaylist(options);
   return livePlaylist(options, {
-    ...(await playlistPieces(ctx.db, streamId, parts, { apple })),
+    ...(await playlistPieces(ctx.db, streamId, parts, { apple, holdBack })),
     pieceUrl: (n, p) => `part-${String(n)}.${String(p)}.m4s`,
   });
 }
@@ -371,6 +330,11 @@ export function registerStreamRoutes(app: OpenAPIHono, context: StreamContext | 
       throw new ApiError("conflict", "the stream has no part yet");
     }
     const plan = row.plan as StreamPlan;
+    const query = c.req.valid("query");
+    const fixed =
+      mode === "live" && query.latency === "low" && query.player === "native"
+        ? await holdBackOf(ctx.db, streamId, { apple: true })
+        : null;
     return playlistBody(
       c,
       masterPlaylist({
@@ -380,7 +344,7 @@ export function registerStreamRoutes(app: OpenAPIHono, context: StreamContext | 
           plan.width === null || plan.height === null
             ? null
             : { width: plan.width, height: plan.height },
-        media: mediaUrl(c.req.valid("query")),
+        media: mediaUrl(query, fixed),
       }),
     );
   });
@@ -412,7 +376,7 @@ export function registerStreamRoutes(app: OpenAPIHono, context: StreamContext | 
     return playlistBody(
       c,
       mode === "live"
-        ? await liveBody(ctx, streamId, parts, options, { low, apple })
+        ? await liveBody(ctx, streamId, parts, options, { low, apple, holdBack: query.holdBack })
         : eventPlaylist(options, parts.startS),
     );
   });

@@ -261,13 +261,75 @@ describe("a live stream at low latency", () => {
     const master = await lines(
       await send(me, "GET", `/api/streams/${viewId}/master.m3u8?latency=low&player=native`),
     );
-    expect(master).toContain("index.m3u8?latency=low&player=native");
+    expect(master).toContain("index.m3u8?latency=low&player=native&holdBack=3.000");
     const holdBack = async (query: string) =>
       (await lines(await send(me, "GET", `/api/streams/${viewId}/index.m3u8?${query}`))).find((l) =>
         l.startsWith("#EXT-X-SERVER-CONTROL"),
       );
     expect(await holdBack("latency=low")).toContain("PART-HOLD-BACK=2.000");
     expect(await holdBack("latency=low&player=native")).toContain("PART-HOLD-BACK=3.000");
+  });
+
+  it("fixes Apple's hold-back for a playback in the URL its master names, whatever comes later", async () => {
+    // Apple's player stops for good on a playlist whose PART-HOLD-BACK changes (CoreMedia -12642).
+    const me = await user();
+    const { viewId, streamId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(3),
+    });
+    const master = async () =>
+      (
+        await lines(
+          await send(me, "GET", `/api/streams/${viewId}/master.m3u8?latency=low&player=native`),
+        )
+      ).find((l) => l.startsWith("index.m3u8"));
+    // No bursts yet: 6 s, which a source of 5 s segments needs.
+    expect(await master()).toBe("index.m3u8?latency=low&player=native&holdBack=6.000");
+    // A source of 3 s segments: a burst every 3 s.
+    await t.db
+      .insertInto("stream_partials")
+      .values(
+        Array.from({ length: 6 }, (_, i) => ({
+          stream_id: streamId,
+          n: 3,
+          p: i,
+          duration_s: 0.9,
+          independent: i === 0,
+          size_bytes: 9,
+          stored_at: new Date(1_000_000 + i * 3000),
+        })),
+      )
+      .execute();
+    const named = await master();
+    expect(named).toBe("index.m3u8?latency=low&player=native&holdBack=4.000");
+    // Bursts every second from then on would play it 3 s behind, but not this playback.
+    await t.db
+      .insertInto("stream_partials")
+      .values(
+        Array.from({ length: 30 }, (_, i) => ({
+          stream_id: streamId,
+          n: 4,
+          p: i,
+          duration_s: 0.9,
+          independent: i === 0,
+          size_bytes: 9,
+          stored_at: new Date(1_020_000 + i * 1000),
+        })),
+      )
+      .execute();
+    const serverControl = async (url: string) =>
+      (await lines(await send(me, "GET", `/api/streams/${viewId}/${url}`))).find((l) =>
+        l.startsWith("#EXT-X-SERVER-CONTROL"),
+      );
+    expect(await serverControl(named ?? "")).toContain("PART-HOLD-BACK=4.000");
+    expect(await master()).toBe("index.m3u8?latency=low&player=native&holdBack=3.000");
+    const under = await send(
+      me,
+      "GET",
+      `/api/streams/${viewId}/index.m3u8?latency=low&player=native&holdBack=2`,
+    );
+    expect(under.status).toBe(400);
   });
 
   it("dates each part from its period's start, the same however many parts have left", async () => {

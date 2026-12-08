@@ -14,7 +14,13 @@ export const PART_HOLD_BACK = 3 * PART_TARGET;
 export const APPLE_MIN_HOLD_BACK = 3 * PART_TARGET;
 /** How far behind its newest piece a player plays before the pieces' bursts say, and at most. */
 const DEFAULT_HOLD_BACK = 3;
-const MAX_HOLD_BACK = 12;
+export const MAX_HOLD_BACK = 12;
+/**
+ * Apple's player's hold-back before the bursts say: it keeps the one its playback began with
+ * (`holdBack` in the master's media URL) and has no refill to wait with, so enough for a source of
+ * 5 s segments (YouTube's at normal latency).
+ */
+export const APPLE_UNKNOWN_HOLD_BACK = 6;
 /** Pieces stored this close together came at once: one of the source's segments. */
 const BURST_GAP = 0.25;
 
@@ -25,17 +31,20 @@ const BURST_GAP = 0.25;
  * next. That spacing (the 80th percentile, so one late burst doesn't move it) and a part target:
  * 3 s on Twitch, 2 s for a source of 1 s segments. A late burst can still run a player dry; the
  * page then waits for a few seconds to be buffered before it goes on (`LiveRefill`). In quarter
- * seconds; never under `minimum` (the two part targets HLS requires, or Apple's three), and 3 s
- * until there are bursts to say.
+ * seconds; never under `minimum` (the two part targets HLS requires, or Apple's three), and
+ * `unknown` (3 s) until there are bursts to say.
  */
 export function holdBackFor(
   storedAt: readonly Date[],
-  { minimum = 2 * PART_TARGET }: { minimum?: number } = {},
+  {
+    minimum = 2 * PART_TARGET,
+    unknown = DEFAULT_HOLD_BACK,
+  }: { minimum?: number; unknown?: number } = {},
 ): number {
   const times = storedAt.map((d) => d.getTime() / 1000).sort((a, b) => a - b);
   const starts = times.filter((t, i) => i === 0 || t - (times[i - 1] ?? t) > BURST_GAP);
   const spacings = starts.slice(1).map((t, i) => t - (starts[i] ?? t));
-  if (spacings.length < 2) return Math.max(minimum, DEFAULT_HOLD_BACK);
+  if (spacings.length < 2) return Math.max(minimum, unknown);
   const sorted = [...spacings].sort((a, b) => a - b);
   const typical = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.8))] ?? 0;
   const raw = Math.max(minimum, typical + PART_TARGET);
