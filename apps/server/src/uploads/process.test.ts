@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { testBus } from "../../test/bus.ts";
 import { eventually } from "../../test/eventually.ts";
 import { insertUser } from "../../test/users.ts";
+import { seedEntry } from "../../test/library.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { publishDownloadEvent } from "../downloads/events.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
@@ -12,6 +13,8 @@ import type { Job } from "../jobs/queues.ts";
 import type { PreviewJob, UploadJob } from "../downloads/queues.ts";
 import { queuedData } from "../../test/jobs.ts";
 import { upsertMedia } from "../worker/media.ts";
+import { channelKey } from "../library/channelKey.ts";
+import { listChannels } from "../library/channels.ts";
 import type { WorkerDeps } from "../worker/deps.ts";
 import { uploadProcessor } from "./process.ts";
 import {
@@ -170,6 +173,28 @@ describe("the upload job", () => {
     expect(await queuedData<PreviewJob>(t.db, "preview")).toContainEqual({
       mediaId: up.media_id,
     });
+  });
+
+  it("files an upload credited to one of its person's channels into it, by that channel's name", async () => {
+    const id = await received("uppjob-ch");
+    const userId = (await uploadRow(id)).user_id ?? "";
+    await seedEntry(t.db, userId, { videoId: "uppjob-ch-v", media: { channel: "GRANDPA" } });
+    await t.db
+      .updateTable("media")
+      .set({ channel_id: "UC-grandpa" })
+      .where("video_id", "=", "uppjob-ch-v")
+      .execute();
+    await uploadProcessor(deps).process(job(id));
+    const up = await uploadRow(id);
+    const media = await t.db
+      .selectFrom("media")
+      .select(["channel", "uploader"])
+      .where("id", "=", up.media_id)
+      .executeTakeFirstOrThrow();
+    expect(media).toEqual({ channel: "GRANDPA", uploader: "GRANDPA" });
+    expect((await listChannels(t.db, userId)).map((c) => [c.key, c.count])).toEqual([
+      [channelKey("youtube", "UC-grandpa", null), 2],
+    ]);
   });
 
   it("tells its person's open pages that their library changed, and nothing of an upload that fails", async () => {

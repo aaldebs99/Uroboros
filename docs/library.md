@@ -132,9 +132,10 @@ no channel: their `channel` is the site's name instead (`src/library/platform.ts
 and other well-known sites by name, any other site, a direct link included, by its page's host),
 with a null `channelKey`, so the web shows the site where the channel would be and links nowhere.
 `GET /api/library/channels` lists the caller's channels, most entries first. An uploaded video's
-channel is its creator, under the `upload` extractor ([uploads.md](uploads.md)). A video someone
-moved to another channel ([Your own details](#your-own-details)) is in that one, for them: on the
-channels page, its channel's page and its own link.
+channel is the name it is credited to, under the `upload` extractor, or for its uploader the
+channel of theirs it joined by that name ([uploads.md](uploads.md)). A video someone moved to
+another channel ([Your own details](#your-own-details)) is in that one, for them: on the channels
+page, its channel's page and its own link.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/channel-dark.webp">
@@ -297,7 +298,7 @@ Every entry says where it came from (`origin`: `download`, or `upload` for a vid
 and its format profile's name (`profileName`, null for an upload, or once a download's profile went
 with its owner's account; the queries left-join the profile). Thumbnail URLs end in `?v=` and a hash
 of the thumbnail's storage key, so a replaced thumbnail shows at once although browsers cache them
-for a day. An item the caller uploaded is `editable`: its title, description, creator and thumbnail
+for a day. An item the caller uploaded is `editable`: its title, description, channel and thumbnail
 can be changed for everyone ([uploads.md](uploads.md#editing)). Any other video of their own is
 `personalEditable`: they may give it details of their own (below).
 
@@ -444,8 +445,9 @@ changes. At most 100 go in one request (`BULK_MAX`), each id once.
 
 - `POST /api/library/bulk/edit` takes each entry's own patch (`{ items: [{ id, patch }] }`): its
   `details` (the `PATCH …/details` body, so a channel named moves it, or on the caller's own upload
-  renames its creator for everyone), its `tags` in full, `kept` and `watched` (unwatching starts it
-  over), each only when given. A refusal names the entry it is about.
+  credits it to that name for everyone and moves it into their channel of that name), its `tags`
+  in full, `kept` and `watched` (unwatching starts it over), each only when given. A refusal names
+  the entry it is about.
 - `POST /api/library/bulk/delete` (`{ ids }`) removes each, as `DELETE /api/library/{id}` does.
 
 A library page's entries say which of the caller's playlists hold each (`playlistIds`, none in a

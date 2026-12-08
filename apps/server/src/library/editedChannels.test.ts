@@ -126,3 +126,59 @@ describe("moving a video to another channel", () => {
     expect((await channels(other)).map((c) => c.name)).toEqual(["Site"]);
   });
 });
+
+describe("an upload's channel", () => {
+  /** An upload of `who`'s, credited to `creator`. */
+  const upload = (who: SignedIn, creator: string) =>
+    seedProfileless(t.db, who.userId, { channel: creator, uploadedBy: who.userId });
+
+  it("joins its uploader's channel of that name on a site, credited by its name for everyone", async () => {
+    const me = await person();
+    const other = await person();
+    const there = await video(me, "Blender", "UC-blender");
+    const up = await upload(me, "Me");
+    await t.db
+      .insertInto("library_entries")
+      .values({ user_id: other.userId, media_id: up.mediaId, rendition_id: up.renditionId })
+      .execute();
+    const moved = await name(me, up.entryId, "blender");
+    expect(moved).toMatchObject({
+      channel: "Blender",
+      channelKey: channelKey("youtube", "UC-blender", null),
+      editable: true,
+    });
+    expect(await inChannel(me, moved.channelKey)).toEqual([there, up.entryId].sort());
+    // Anyone else holding it sees its credit, in a channel of uploads.
+    expect((await channels(other)).map((c) => [c.name, c.key])).toEqual([
+      ["Blender", channelKey("upload", null, "Blender")],
+    ]);
+  });
+
+  it("goes back to a channel of its own under a new name, out of the one it joined", async () => {
+    const me = await person();
+    await video(me, "Blender", "UC-blender");
+    const up = await upload(me, "Me");
+    await name(me, up.entryId, "Blender");
+    expect(await name(me, up.entryId, "Holidays")).toMatchObject({
+      channel: "Holidays",
+      channelKey: channelKey("upload", null, "Holidays"),
+      edited: false,
+    });
+    expect((await channels(me)).map((c) => [c.name, c.count]).sort()).toEqual([
+      ["Blender", 1],
+      ["Holidays", 1],
+    ]);
+  });
+
+  it("joins a site's channel before a channel of uploads of the same name", async () => {
+    const me = await person();
+    const earlier = await upload(me, "Blender");
+    const there = await video(me, "Blender", "UC-blender");
+    const up = await upload(me, "Me");
+    const site = channelKey("youtube", "UC-blender", null);
+    expect((await name(me, up.entryId, "Blender")).channelKey).toBe(site);
+    // An earlier upload of that name joins it once named again.
+    expect((await name(me, earlier.entryId, "Blender")).channelKey).toBe(site);
+    expect(await inChannel(me, site)).toEqual([there, up.entryId, earlier.entryId].sort());
+  });
+});

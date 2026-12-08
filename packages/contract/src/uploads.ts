@@ -41,7 +41,10 @@ export const NewUploadBody = z
     size: z.number().int().positive(),
     title: Title,
     description: Description.nullable().optional(),
-    /** Who the video is by; the uploader's display name when left out. */
+    /**
+     * Its channel's name; the uploader's display name when left out. One of the uploader's own
+     * channels by that name (any case, any site) takes it in for them (docs/uploads.md).
+     */
     creator: Creator.optional(),
     tags: z
       .array(Tag)
@@ -80,7 +83,9 @@ export type Upload = z.infer<typeof Upload>;
 /**
  * A video's details to change, each only when given: for everyone on the caller's own upload, for
  * the caller alone on any other video of theirs (docs/library.md#your-own-details). `creator` is the
- * channel. A site's title may be longer than an upload's, so a client sends only what changed.
+ * channel; naming one of the caller's channels moves the video into it (on their own upload, for
+ * them, credited by that channel's name). A site's title may be longer than an upload's, so a
+ * client sends only what changed.
  */
 export const EntryDetailsBody = z
   .object({

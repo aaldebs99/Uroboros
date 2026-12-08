@@ -4,6 +4,7 @@ import { publishDownloadEvent } from "../downloads/events.ts";
 import type { UploadJob } from "../downloads/queues.ts";
 import { RequeueError, UnrecoverableError } from "../jobs/errors.ts";
 import type { Processor } from "../jobs/queues.ts";
+import { moveUpload, uploadChannel } from "../library/ownDetails.ts";
 import { UPLOAD_EXTRACTOR } from "../library/platform.ts";
 import { contentTypeOf } from "../storage/contentType.ts";
 import { renditionFacts } from "../transcode/facts.ts";
@@ -15,7 +16,8 @@ import { queuePreview } from "../previews/queue.ts";
 /**
  * The `upload` job (docs/uploads.md): puts a finished upload's parts together in the store, checks
  * there is a video in it, grabs a frame when its person sent no thumbnail, and files it as a media
- * row of its own with a profile-less rendition and the person's entry, in one transaction.
+ * row of its own with a profile-less rendition and the person's entry, in their channel of the name
+ * it is credited to, in one transaction.
  */
 
 /** A cut for shutdown goes back to the queue this soon, on any replica. */
@@ -133,6 +135,7 @@ async function fileUpload(deps: WorkerDeps, id: string, signal: AbortSignal): Pr
       .forUpdate()
       .executeTakeFirst();
     if (up?.state !== "processing" || up.user_id === null) return false;
+    const credit = await uploadChannel(tx, up.user_id, up.creator);
     await tx
       .insertInto("media")
       .values({
@@ -141,8 +144,8 @@ async function fileUpload(deps: WorkerDeps, id: string, signal: AbortSignal): Pr
         video_id: up.id,
         title: up.title,
         description: up.description,
-        channel: up.creator,
-        uploader: up.creator,
+        channel: credit.name,
+        uploader: credit.name,
         upload_date: dayOf(up.created_at),
         duration: info.duration,
         thumbnail_key: thumbnail.key,
@@ -168,6 +171,7 @@ async function fileUpload(deps: WorkerDeps, id: string, signal: AbortSignal): Pr
       .values({ user_id: up.user_id, media_id: up.media_id, rendition_id: rendition.id })
       .returning("id")
       .executeTakeFirstOrThrow();
+    if (credit.move !== null) await moveUpload(tx, up.user_id, up.media_id, credit.move);
     if (up.tags.length > 0) {
       await tx
         .insertInto("entry_tags")
