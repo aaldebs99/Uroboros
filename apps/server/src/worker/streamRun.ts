@@ -3,6 +3,7 @@ import type { StreamQuality } from "@uroboros/contract";
 import type { StreamMode } from "../db/streamsSchema.ts";
 import { type GrowingSegment, GrowingSegmenter } from "../streams/growingSegmenter.ts";
 import { LiveTimeline } from "../streams/liveTimeline.ts";
+import { PART_TARGET } from "../streams/playlist.ts";
 import { type StreamPlan, videoCodecOf } from "../streams/plan.ts";
 import { type TrueKeyframes, trueKeyframes } from "../streams/trueKeyframes.ts";
 import { streamWatched } from "../streams/views.ts";
@@ -181,11 +182,14 @@ function cuttingFor(ctx: RunContext, start: RunStart, box: Init): Cutting {
           })
         : null,
     // A live stream's first parts come from the segments it starts behind its edge; a video on
-    // demand's from a pull that only just began, so they start short.
+    // demand's from a pull that only just began, so they start short. A live stream's pieces are
+    // its low-latency playlist's, which end a part where one is short (docs/streams.md).
     segmenter: new GrowingSegmenter({
       trackId,
       target: ctx.timings.target,
-      ...(ctx.stream.mode === "on_demand" ? { rampFrom: ctx.timings.rampFrom } : {}),
+      ...(ctx.stream.mode === "on_demand"
+        ? { rampFrom: ctx.timings.rampFrom }
+        : { pieceTarget: PART_TARGET }),
     }),
   };
 }

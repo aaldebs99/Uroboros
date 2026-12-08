@@ -55,6 +55,57 @@ function fragmentsBetween(keyframes: number[], step: number, until: number): Fra
   });
 }
 
+/**
+ * Fragments starting at `starts` (seconds, in order), each lasting until the next and the last
+ * until `until`, on a keyframe where `keyframe` says.
+ */
+function fragmentsAt(starts: { t: number; keyframe: boolean }[], until: number): Fragment[] {
+  const reader = new Fmp4Reader();
+  reader.push(initSegment([{ id: VIDEO, kind: "vide", timescale: 1000 }]));
+  return starts.flatMap(({ t, keyframe }, i) => {
+    const next = starts[i + 1]?.t ?? until;
+    const bytes = fragment(i + 1, [
+      {
+        trackId: VIDEO,
+        decodeTime: BigInt(Math.round(t * 1000)),
+        durations: [Math.round((next - t) * 1000)],
+        keyframe,
+      },
+    ]);
+    return reader.push(bytes) as Fragment[];
+  });
+}
+
+/**
+ * A live pull of keyframes every `gop` seconds for `seconds`, cut where ffmpeg cuts them: at each
+ * keyframe and at most every `max` seconds between (`pullFfmpegArgs`'s 0.9 s, which 60 fps makes
+ * 0.917 s), so a keyframe interval of 2 s comes as 0.917, 0.917 and 0.166 s.
+ */
+function pulled(gop: number, seconds: number, max = 0.917): Fragment[] {
+  const starts: { t: number; keyframe: boolean }[] = [];
+  for (let k = 0; k + 0.0001 < seconds; k += gop) {
+    for (let t = k; t + 0.0001 < Math.min(k + gop, seconds); t += max) {
+      starts.push({ t: Math.round(t * 1000) / 1000, keyframe: t === k });
+    }
+  }
+  return fragmentsAt(starts, seconds);
+}
+
+/** The pieces a segmenter keeps of `frags`, grouped by the part each is in. */
+function piecesOf(frags: Fragment[], segmenter: GrowingSegmenter) {
+  const parts: { duration: number; independent: boolean }[][] = [];
+  for (const f of frags) {
+    segmenter.push(f);
+    const piece = segmenter.lastPiece;
+    if (piece === null) continue;
+    (parts[piece.segment] ??= []).push({
+      duration: piece.duration,
+      independent: piece.independent,
+    });
+  }
+  return parts;
+}
+
 /** Every part the segmenter gives for `frags`, the one in progress included. */
 function cut(frags: Fragment[], segmenter = new GrowingSegmenter({ trackId: VIDEO, target: 6 })) {
   const parts: GrowingSegment[] = frags.flatMap((f) => segmenter.push(f));
@@ -233,5 +284,50 @@ describe("GrowingSegmenter", () => {
 
   it("has nothing to end before any part began", () => {
     expect(new GrowingSegmenter({ trackId: VIDEO, target: 6 }).end()).toBeNull();
+  });
+});
+
+describe("GrowingSegmenter for a low-latency playlist (`pieceTarget`)", () => {
+  const live = () => new GrowingSegmenter({ trackId: VIDEO, target: 6, pieceTarget: 1 });
+
+  it("ends a part on a short piece, its last: Twitch's 2 s keyframes make 2 s parts", () => {
+    expect(spans(cut(pulled(2, 12), live()))).toEqual([
+      [0, 2],
+      [2, 2],
+      [4, 2],
+      [6, 2],
+      [8, 2],
+      [10, 2],
+    ]);
+  });
+
+  it("leaves no piece under 85% of the target but on a keyframe or last in its part (Apple's rule)", () => {
+    for (const gop of [1, 1.5, 2, 2.5, 4]) {
+      const short = piecesOf(pulled(gop, 24), live()).flatMap((part) =>
+        part.slice(0, -1).filter((x) => !x.independent && x.duration < 0.85),
+      );
+      expect(short, `keyframes every ${String(gop)} s`).toEqual([]);
+    }
+  });
+
+  it("keeps parts of 6 s and more where the pieces come whole: keyframes every 1.8 s, in 0.9 s", () => {
+    expect(spans(cut(pulled(1.8, 14.4, 0.9), live()))).toEqual([
+      [0, 7.2],
+      [7.2, 7.2],
+    ]);
+  });
+
+  it("takes a short piece on a keyframe as no reason to cut: keyframes every 0.5 s", () => {
+    expect(spans(cut(pulled(0.5, 12), live()))).toEqual([
+      [0, 6],
+      [6, 6],
+    ]);
+  });
+
+  it("cuts as before without a piece target (a video on demand's)", () => {
+    expect(spans(cut(pulled(2, 12)))).toEqual([
+      [0, 6],
+      [6, 6],
+    ]);
   });
 });

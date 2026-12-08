@@ -2,7 +2,7 @@ import type { Scenario } from "@uroboros/ytdlp/testing";
 import { describe, expect, it } from "vitest";
 import { busFor } from "../../test/bus.ts";
 import { eventually } from "../../test/eventually.ts";
-import { fmp4Stream } from "../../test/fmp4.ts";
+import { fmp4Stream, fragment, initSegment } from "../../test/fmp4.ts";
 import { FAST, fragments, job, OFFLINE, probeJson, pullHarness } from "../../test/streamPulls.ts";
 import type { MediaStore } from "../storage/index.ts";
 import { partialKey } from "../streams/keys.ts";
@@ -61,6 +61,49 @@ describe("a live stream's pull", () => {
     await unwatch(viewId);
     await run;
     await bus.close();
+  });
+
+  it("ends a part on a short piece: Twitch's 2 s keyframes, cut every 0.917 s, make 2 s parts", async () => {
+    // Apple's player refuses a piece under 85% of the part target but last in its part.
+    const { streamId, viewId } = await watched("live");
+    const ytdlp: Scenario = {
+      steps: [],
+      variants: [
+        { whenArg: "--dump-single-json", steps: [{ stdout: await probeJson("is_live") }] },
+      ],
+    };
+    const cuts = [0, 2, 4, 6].flatMap((k) => [
+      { t: k, ms: 917, keyframe: true },
+      { t: k + 0.917, ms: 917, keyframe: false },
+      { t: k + 1.834, ms: 166, keyframe: false },
+    ]);
+    const stdout = Buffer.concat([
+      initSegment([{ id: 1, kind: "vide", timescale: 1000 }]),
+      ...cuts.map((c, i) =>
+        fragment(i + 1, [
+          {
+            trackId: 1,
+            decodeTime: BigInt(Math.round(c.t * 1000)),
+            durations: [c.ms],
+            keyframe: c.keyframe,
+          },
+        ]),
+      ),
+    ]).toString("base64");
+    const d = await deps(ytdlp, { steps: [{ stdoutBase64: stdout }, { sleepMs: 10_000 }] });
+    const run = streamPullProcessor(d, FAST).process(job(streamId));
+    await eventually(async () => {
+      expect((await parts(streamId)).map((g) => [g.n, g.start_s, g.duration_s])).toEqual([
+        [0, 0, 2],
+        [1, 2, 2],
+        [2, 4, 2],
+      ]);
+    });
+    expect((await pieces(streamId)).filter((x) => x.n === 0).map((x) => x.duration_s)).toEqual([
+      0.917, 0.917, 0.166,
+    ]);
+    await unwatch(viewId);
+    await run;
   });
 
   it("takes a part's number again for a run that follows one broken mid-part", async () => {

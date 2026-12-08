@@ -14,6 +14,12 @@ const MAX_PART_TARGETS = 10;
 /** A keyframe this close before the target still cuts there (timestamp rounding). */
 const EPSILON = 0.001;
 
+/**
+ * The least share of the part target a piece may last but on a keyframe or last in its part
+ * (draft-pantos-hls-rfc8216bis 4.4.4.9), which Apple's player holds a playlist to.
+ */
+const SHORTEST_PIECE = 0.85;
+
 /** Seconds kept to the microsecond, as a playlist writes them. */
 const micro = (s: number): number => Math.round(s * 1e6) / 1e6;
 
@@ -52,14 +58,22 @@ export interface GrowingSegmenterOptions {
    * part `target`.
    */
   rampFrom?: number;
+  /**
+   * A live stream's part target (EXT-X-PART-INF): a piece shorter than 85% of it that starts on no
+   * keyframe (the end of a keyframe interval that doesn't split into whole pieces, Twitch's 2 s in
+   * 0.917, 0.917 and 0.166 s) ends its part at the next keyframe, so it is its part's last, as HLS
+   * asks. Unset (a video on demand's): parts end only `target` seconds in.
+   */
+  pieceTarget?: number;
 }
 
 /**
  * Cuts a stream's fragmented MP4 into parts as it comes (docs/streams.md). Unlike a playback
  * session's segmenter it knows no boundaries in advance: ffmpeg starts a fragment at every
  * keyframe (and, for a video on demand, every second between them too), so a part starts at a
- * keyframe and ends at the first that is `target` seconds or more in, finished as soon as that
- * keyframe's fragment comes. `end()` finishes the last.
+ * keyframe and ends at the first that is `target` seconds or more in (or, with `pieceTarget`, the
+ * first after a short piece), finished as soon as that keyframe's fragment comes. `end()` finishes
+ * the last.
  */
 export class GrowingSegmenter {
   readonly #o: GrowingSegmenterOptions;
@@ -75,6 +89,8 @@ export class GrowingSegmenter {
   #pieces = 0;
   /** Another track's fragments since the last piece, which go out with the next. */
   #between: Buffer[] = [];
+  /** The last piece was too short to be anything but its part's last (`pieceTarget`). */
+  #endsPart = false;
   /** The fragment the last `push` kept, as a piece; null when it kept none. */
   lastPiece: Piece | null = null;
 
@@ -119,6 +135,9 @@ export class GrowingSegmenter {
       bytes: this.#between.length === 0 ? f.bytes : Buffer.concat([...this.#between, f.bytes]),
     };
     this.#between = [];
+    const pieceTarget = this.#o.pieceTarget;
+    this.#endsPart =
+      pieceTarget !== undefined && !keyframe && duration < SHORTEST_PIECE * pieceTarget;
     return finished === null ? [] : [finished];
   }
 
@@ -132,7 +151,9 @@ export class GrowingSegmenter {
     const start = this.#start;
     if (start === null) return null;
     if (t + EPSILON < this.#lastT) return { at: Math.max(this.#end, start), full: false };
-    if (keyframe && t + EPSILON >= start + this.#partTarget) return { at: t, full: false };
+    if (keyframe && (this.#endsPart || t + EPSILON >= start + this.#partTarget)) {
+      return { at: t, full: false };
+    }
     if (t + EPSILON >= start + MAX_PART_TARGETS * this.#o.target) return { at: t, full: true };
     return null;
   }
@@ -154,6 +175,7 @@ export class GrowingSegmenter {
     this.#start = null;
     this.#parts = [];
     this.#between = [];
+    this.#endsPart = false;
     this.#partTarget = Math.min(this.#partTarget * 2, this.#o.target);
     return segment;
   }
