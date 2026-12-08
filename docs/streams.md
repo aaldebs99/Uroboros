@@ -288,12 +288,13 @@ on demand stores none.
 **The playlist.** `index.m3u8?latency=low` (the master playlist `?latency=low` names it) lists each
 of the last three parts' pieces before the part (`EXT-X-PART`, `INDEPENDENT=YES` where one starts on
 a keyframe) and the pieces of the part being filled after the last, with
-`EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=…` and `EXT-X-PART-INF:PART-TARGET=1`. No
-preload hint (hls.js never asks for one) and no delta updates. **The hold-back** comes from when the
-newest 30 pieces were stored (`holdBackFor`): a source's segments come whole (Twitch's every 2 s,
-about three pieces at once), so a player closer than the spacing of those bursts runs dry before the
-next. That spacing (its 80th percentile, so one late burst doesn't move it) and a part target: 3 s
-on Twitch, 2 s for a source of 1 s segments, never under the two part targets HLS requires, and 3 s
+`EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=…` and `EXT-X-PART-INF:PART-TARGET=1`,
+then a preload hint for the next piece, which only Apple's player asks for (**Apple's player**
+below); no delta updates. **The hold-back** comes from when the newest 30 pieces were stored
+(`holdBackFor`): a source's segments come whole (Twitch's every 2 s, about three pieces at once), so
+a player closer than the spacing of those bursts runs dry before the next. That spacing (its 80th
+percentile, so one late burst doesn't move it) and a part target: 3 s on Twitch, 2 s for a source of
+1 s segments, never under the two part targets HLS requires (three for Apple's player), and 3 s
 until there are bursts to say. hls.js doesn't speed up to catch up (its default): it takes a
 playlist's age for the edge moving on, so it would speed up just before a burst, when the least is
 buffered.
