@@ -10,9 +10,11 @@ The channel is a name everyone who holds the video sees (the API's `creator`). N
 uploader's own channels, in any case and on any site, puts the video in it for them, as naming a
 downloaded video's channel does ([library.md](library.md#your-own-details)): the video is credited
 by that channel's own name, and for the uploader it joins that channel (a move in their
-`media_edits`), while everyone else sees it in a channel of uploads of that name. A site's channel
-wins over one of uploads of the same name, so an upload joins the channel it is about. Naming no
-channel of theirs, or the upload's own, starts or keeps a channel of uploads of that name.
+`media_edits`), while everyone else sees it in a channel of uploads of that name (except someone
+who adds it from the uploader's share, who gets the uploader's version as theirs, as with any shared
+video: [library.md](library.md#your-own-details)). A site's channel wins over one of uploads of the
+same name, so an upload joins the channel it is about. Naming no channel of theirs, or the upload's
+own, starts or keeps a channel of uploads of that name.
 
 ## Sending the file
 
