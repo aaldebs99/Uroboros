@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  APPLE_MIN_HOLD_BACK,
   eventPlaylist,
   holdBackFor,
   livePlaylist,
@@ -103,6 +104,31 @@ describe("livePlaylist at low latency", () => {
     );
   });
 
+  it("hints the next piece of the part being filled, for Apple's player to ask for ahead", () => {
+    const lines = livePlaylist(base, { ...low, preloadHint: { n: 45, p: 2 } }).split("\n");
+    expect(lines.slice(-3)).toEqual([
+      '#EXT-X-PART:DURATION=0.900000,URI="part-45.1.m4s"',
+      '#EXT-X-PRELOAD-HINT:TYPE=PART,URI="part-45.2.m4s"',
+      "",
+    ]);
+    const ended = livePlaylist({ ...base, ended: true }, { ...low, preloadHint: { n: 45, p: 2 } });
+    expect(ended).not.toContain("PRELOAD-HINT");
+  });
+
+  it("says when each part began on the wall clock, before its pieces", () => {
+    const at = (n: number) => new Date(Date.UTC(2026, 11, 7, 0, 0, n));
+    const lines = livePlaylist({ ...base, programDateTime: at }, low).split("\n");
+    const dated = (n: number) => lines.indexOf(`#EXT-X-PROGRAM-DATE-TIME:${at(n).toISOString()}`);
+    expect([dated(42), dated(43), dated(44)].every((i) => i > 0)).toBe(true);
+    expect(lines[dated(43) + 1]).toBe(
+      '#EXT-X-PART:DURATION=0.900000,URI="part-43.0.m4s",INDEPENDENT=YES',
+    );
+    expect(lines[dated(42) + 1]).toBe("#EXTINF:6.000000,");
+    // The part being filled has no date of its own yet.
+    expect(lines.filter((l) => l.startsWith("#EXT-X-PROGRAM-DATE-TIME"))).toHaveLength(3);
+    expect(livePlaylist(base, low)).not.toContain("PROGRAM-DATE-TIME");
+  });
+
   it("lists no part being filled once the broadcast has ended, nor pieces of parts it doesn't list", () => {
     const lines = livePlaylist(
       { ...base, ended: true },
@@ -140,6 +166,14 @@ describe("holdBackFor", () => {
     expect(holdBackFor(bursts(1, 20))).toBe(2);
     expect(holdBackFor(bursts(2, 1))).toBe(3);
     expect(holdBackFor([])).toBe(3);
+  });
+
+  it("stays at least the three part targets Apple's player asks", () => {
+    const apple = { minimum: APPLE_MIN_HOLD_BACK };
+    expect(holdBackFor(bursts(0.5, 20), apple)).toBe(3);
+    expect(holdBackFor(bursts(1, 20), apple)).toBe(3);
+    expect(holdBackFor(bursts(2, 10), apple)).toBe(3);
+    expect(holdBackFor(bursts(5, 6), apple)).toBe(6);
   });
 });
 

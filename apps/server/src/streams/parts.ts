@@ -2,7 +2,12 @@ import { sql, type Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import type { StreamMode } from "../db/streamsSchema.ts";
 import { PIECE_PARTS } from "./evict.ts";
-import { holdBackFor, type ListedPiece, type ListedSegment } from "./playlist.ts";
+import {
+  APPLE_MIN_HOLD_BACK,
+  holdBackFor,
+  type ListedPiece,
+  type ListedSegment,
+} from "./playlist.ts";
 
 /**
  * A stream's stored parts (docs/streams.md), read back for its playlists and its page: a live
@@ -43,6 +48,24 @@ export interface PlaylistParts {
   /** Where its playback starts, in seconds past its first part (a video on demand's period). */
   startS: number;
   segments: ListedSegment[];
+  /**
+   * When each listed part began on the wall clock (EXT-X-PROGRAM-DATE-TIME): when the first period
+   * under this init opened, plus how far into the timeline the part starts. Restarts under one init
+   * carry the timeline on, so it moves on with the parts and stays the same across reloads.
+   */
+  programDateTime: (n: number) => Date;
+}
+
+/** When the first period under `initPeriod` opened, and where on the timeline it starts. */
+async function initAnchor(db: Kysely<Database>, streamId: string, initPeriod: number) {
+  return db
+    .selectFrom("stream_periods")
+    .select(["created_at", "start_s"])
+    .where("stream_id", "=", streamId)
+    .where("init_period", "=", initPeriod)
+    .orderBy("period")
+    .limit(1)
+    .executeTakeFirstOrThrow();
 }
 
 /**
@@ -61,17 +84,24 @@ export async function playlistParts(
     .innerJoin("stream_periods as p", (j) =>
       j.onRef("p.stream_id", "=", "g.stream_id").onRef("p.period", "=", "g.period"),
     )
-    .select(["g.n", "g.duration_s"])
+    .select(["g.n", "g.duration_s", "g.start_s"])
     .where("g.stream_id", "=", streamId)
     .where("g.evicted_at", "is", null)
     .$if(mode === "on_demand", (q) => q.where("g.period", "=", newest.period))
     .$if(mode === "live", (q) => q.where("p.init_period", "=", newest.init_period))
     .orderBy("g.n")
     .execute();
+  const anchor = await initAnchor(db, streamId, newest.init_period);
+  const starts = new Map(rows.map((r) => [r.n, r.start_s]));
   return {
     initPeriod: newest.init_period,
     startS: micro(playsFrom(newest) - newest.start_s),
     segments: rows.map((r) => ({ n: r.n, duration: r.duration_s })),
+    programDateTime: (n) =>
+      new Date(
+        anchor.created_at.getTime() +
+          Math.round(((starts.get(n) ?? anchor.start_s) - anchor.start_s) * 1000),
+      ),
   };
 }
 
@@ -81,14 +111,20 @@ const HOLD_BACK_PIECES = 30;
 /**
  * The pieces a live stream's low-latency playlist lists: those of its last `PIECE_PARTS` parts and
  * of the part being filled after them, unless that part opened a period under another init (a
- * restart whose bytes changed), which this playlist can't name; and how far behind them it is
- * played, from when its newest pieces were stored.
+ * restart whose bytes changed), which this playlist can't name; how far behind them it is
+ * played, from when its newest pieces were stored (at least three part targets for Apple's player,
+ * `apple`); and the piece expected next, which it hints.
  */
 export async function playlistPieces(
   db: Kysely<Database>,
   streamId: string,
   parts: PlaylistParts,
-): Promise<{ pieces: ListedPiece[]; holdBack: number }> {
+  { apple = false }: { apple?: boolean } = {},
+): Promise<{
+  pieces: ListedPiece[];
+  holdBack: number;
+  preloadHint: { n: number; p: number } | null;
+}> {
   const newest = await db
     .selectFrom("stream_partials")
     .select("stored_at")
@@ -97,19 +133,28 @@ export async function playlistPieces(
     .orderBy("p", "desc")
     .limit(HOLD_BACK_PIECES)
     .execute();
+  const { pieces, filling } = await listedPieces(db, streamId, parts);
   return {
-    pieces: await listedPieces(db, streamId, parts),
-    holdBack: holdBackFor(newest.map((r) => r.stored_at)),
+    pieces,
+    holdBack: holdBackFor(
+      newest.map((r) => r.stored_at),
+      apple ? { minimum: APPLE_MIN_HOLD_BACK } : {},
+    ),
+    preloadHint: filling,
   };
 }
 
+/**
+ * The pieces to list, and the next of the part being filled: none where that part opened under
+ * another init, whose init this playlist can't name.
+ */
 async function listedPieces(
   db: Kysely<Database>,
   streamId: string,
   parts: PlaylistParts,
-): Promise<ListedPiece[]> {
+): Promise<{ pieces: ListedPiece[]; filling: { n: number; p: number } | null }> {
   const last = parts.segments.at(-1);
-  if (last === undefined) return [];
+  if (last === undefined) return { pieces: [], filling: null };
   const from = parts.segments[Math.max(0, parts.segments.length - PIECE_PARTS)]?.n ?? last.n;
   const latest = await db
     .selectFrom("stream_periods")
@@ -129,7 +174,18 @@ async function listedPieces(
     .orderBy("n")
     .orderBy("p")
     .execute();
-  return rows.map((r) => ({ n: r.n, p: r.p, duration: r.duration_s, independent: r.independent }));
+  const pieces = rows.map((r) => ({
+    n: r.n,
+    p: r.p,
+    duration: r.duration_s,
+    independent: r.independent,
+  }));
+  const next = last.n + 1;
+  const filled = pieces.filter((x) => x.n === next).map((x) => x.p);
+  return {
+    pieces,
+    filling: otherInit ? null : { n: next, p: filled.length === 0 ? 0 : Math.max(...filled) + 1 },
+  };
 }
 
 /**

@@ -13617,6 +13617,19 @@
             }
           },
           {
+            "description": "native: Apple's own player, whose low-latency playlist plays at least three part targets behind",
+            "in": "query",
+            "name": "player",
+            "required": false,
+            "schema": {
+              "description": "native: Apple's own player, whose low-latency playlist plays at least three part targets behind",
+              "enum": [
+                "native"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "At low latency: hold the request until this part is stored",
             "in": "query",
             "name": "_HLS_msn",
@@ -13775,6 +13788,19 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "native: Apple's own player, whose low-latency playlist plays at least three part targets behind",
+            "in": "query",
+            "name": "player",
+            "required": false,
+            "schema": {
+              "description": "native: Apple's own player, whose low-latency playlist plays at least three part targets behind",
+              "enum": [
+                "native"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -13925,7 +13951,7 @@
                 }
               }
             },
-            "description": "No such file"
+            "description": "No such file, or a hinted piece not stored in time"
           }
         },
         "summary": "init-P.mp4, seg-N.m4s or part-N.P.m4s, as the playlist names them",

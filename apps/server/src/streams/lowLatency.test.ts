@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import { StreamView } from "@uroboros/contract";
+import { sql } from "kysely";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
@@ -107,8 +108,12 @@ describe("a live stream at low latency", () => {
     expect(
       low.filter((l) => l.startsWith("#EXT-X-PART:")).map((l) => /part-[\d.]+m4s/.exec(l)?.[0]),
     ).toEqual(["part-2.0.m4s", "part-2.1.m4s", "part-3.0.m4s", "part-3.1.m4s"]);
-    // The part being filled comes last, after the last finished one.
-    expect(low.at(-2)).toBe('#EXT-X-PART:DURATION=0.900000,URI="part-3.1.m4s"');
+    // The part being filled comes last, after the last finished one, and its next piece is hinted.
+    expect(low.slice(-3)).toEqual([
+      '#EXT-X-PART:DURATION=0.900000,URI="part-3.1.m4s"',
+      '#EXT-X-PRELOAD-HINT:TYPE=PART,URI="part-3.2.m4s"',
+      "",
+    ]);
     const normal = await lines(await send(me, "GET", `/api/streams/${viewId}/index.m3u8`));
     expect(normal.some((l) => l.startsWith("#EXT-X-PART"))).toBe(false);
     expect(await lines(await send(me, "GET", `/api/streams/${viewId}/master.m3u8`))).toContain(
@@ -152,9 +157,10 @@ describe("a live stream at low latency", () => {
     );
     expect(res.status).toBe(200);
     expect(Date.now() - began).toBeGreaterThanOrEqual(500);
-    expect((await lines(res)).at(-2)).toBe(
+    expect((await lines(res)).slice(-3, -1)).toEqual([
       '#EXT-X-PART:DURATION=0.900000,URI="part-3.0.m4s",INDEPENDENT=YES',
-    );
+      '#EXT-X-PRELOAD-HINT:TYPE=PART,URI="part-3.1.m4s"',
+    ]);
   });
 
   it("refuses a held request for a part more than two past the newest (400)", async () => {
@@ -185,5 +191,112 @@ describe("a live stream at low latency", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("immutable");
     expect(await res.text()).toBe("piece-3-0");
+  });
+
+  it("holds a request for the hinted piece until it is stored, then serves it", async () => {
+    const me = await user();
+    const { viewId, streamId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(3),
+    });
+    await pieces(streamId, [[3, 0]]);
+    const asked = send(me, "GET", `/api/streams/${viewId}/part-3.1.m4s`);
+    await new Promise((r) => setTimeout(r, 100));
+    await store.putBytes(partialKey(streamId, 3, 1), Buffer.from("piece-3-1"), "video/mp4");
+    await pieces(streamId, [[3, 1]]);
+    const res = await asked;
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("piece-3-1");
+  });
+
+  it("answers 404 for a hinted piece that never came, once its time is up", async () => {
+    const me = await user();
+    const { viewId, streamId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(3),
+    });
+    await pieces(streamId, [[3, 0]]);
+    const from = Date.now();
+    expect((await send(me, "GET", `/api/streams/${viewId}/part-3.1.m4s`)).status).toBe(404);
+    expect(Date.now() - from).toBeGreaterThanOrEqual(500);
+  });
+
+  it("answers 404 at once for a piece no playlist could hint", async () => {
+    const me = await user();
+    const { viewId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(3),
+    });
+    const from = Date.now();
+    expect((await send(me, "GET", `/api/streams/${viewId}/part-9.0.m4s`)).status).toBe(404);
+    expect((await send(me, "GET", `/api/streams/${viewId}/part-1.0.m4s`)).status).toBe(404);
+    expect(Date.now() - from).toBeLessThan(400);
+  });
+
+  it("gives Apple's player its own playlist, played at least three part targets behind", async () => {
+    const me = await user();
+    const { viewId, streamId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(3),
+    });
+    // A source of 1 s segments: a piece a second, a burst each.
+    await t.db
+      .insertInto("stream_partials")
+      .values(
+        Array.from({ length: 12 }, (_, i) => ({
+          stream_id: streamId,
+          n: 3 + Math.floor(i / 4),
+          p: i % 4,
+          duration_s: 0.9,
+          independent: i % 4 === 0,
+          size_bytes: 9,
+          stored_at: new Date(1_000_000 + i * 1000),
+        })),
+      )
+      .execute();
+    const master = await lines(
+      await send(me, "GET", `/api/streams/${viewId}/master.m3u8?latency=low&player=native`),
+    );
+    expect(master).toContain("index.m3u8?latency=low&player=native");
+    const holdBack = async (query: string) =>
+      (await lines(await send(me, "GET", `/api/streams/${viewId}/index.m3u8?${query}`))).find((l) =>
+        l.startsWith("#EXT-X-SERVER-CONTROL"),
+      );
+    expect(await holdBack("latency=low")).toContain("PART-HOLD-BACK=2.000");
+    expect(await holdBack("latency=low&player=native")).toContain("PART-HOLD-BACK=3.000");
+  });
+
+  it("dates each part from its period's start, the same however many parts have left", async () => {
+    const me = await user();
+    const { viewId, streamId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(3),
+    });
+    const began = new Date("2026-12-07T10:00:00.000Z");
+    // When the pull opened it: a column no write but the pull's own may set.
+    await sql`update stream_periods set created_at = ${began} where stream_id = ${streamId}`.execute(
+      t.db,
+    );
+    const dates = async () =>
+      (await lines(await send(me, "GET", `/api/streams/${viewId}/index.m3u8`)))
+        .filter((l) => l.startsWith("#EXT-X-PROGRAM-DATE-TIME:"))
+        .map((l) => l.slice("#EXT-X-PROGRAM-DATE-TIME:".length));
+    expect(await dates()).toEqual([
+      "2026-12-07T10:00:00.000Z",
+      "2026-12-07T10:00:06.000Z",
+      "2026-12-07T10:00:12.000Z",
+    ]);
+    // The oldest part leaves the window, and later its row.
+    await t.db
+      .deleteFrom("stream_segments")
+      .where("stream_id", "=", streamId)
+      .where("n", "=", 0)
+      .execute();
+    expect(await dates()).toEqual(["2026-12-07T10:00:06.000Z", "2026-12-07T10:00:12.000Z"]);
   });
 });

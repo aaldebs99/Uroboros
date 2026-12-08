@@ -304,6 +304,28 @@ message be lost; no database connection held), at most 3 s (inside hls.js's own 
 answers with the playlist as it stands. One more than two parts past the newest is refused (400).
 About 1.4 playlists and 1.4 pieces a second for each viewer, against 0.17 of each normally.
 
+**Apple's player.** Apple holds a low-latency stream to the HLS draft's low-latency server profile
+(its Appendix B.1), so the playlist also carries what that asks:
+
+- **When each part began** (`EXT-X-PROGRAM-DATE-TIME`, normal live playlists too): when the first
+  period under its init opened, plus how far into the timeline the part starts
+  (`playlistParts`). Restarts under one init carry the timeline on, so a part's date stays the same
+  across reloads and as older parts leave.
+- **The next piece** (`EXT-X-PRELOAD-HINT`) of the part being filled: none once the stream has
+  ended, nor where that part opened under another init. A request for a piece not stored yet, of
+  the part being filled or the next, is held like a playlist's (`waitForStored`, at most 3 s) and
+  then served whole; one that never came (its part finished with fewer pieces) is 404, as HLS
+  allows, and any other missing piece is 404 at once.
+- **At least 3 s behind** for `player=native` (the master's `?latency=low&player=native` names
+  `index.m3u8?latency=low&player=native`): Apple's minimum is three part targets, where others keep
+  the two HLS asks.
+
+It needs no rendition reports, having one variant. Apple's player plays at low latency only when
+the playlists and pieces come over HTTP/2 or HTTP/3, so from whatever terminates TLS in front of
+Uroboros; over plain HTTP (the dev and compose stacks) it falls back to normal latency on the same
+playlist. Delta updates (`CAN-SKIP-UNTIL`), which Apple recommends for a window over two minutes,
+are not offered yet.
+
 **Running dry.** A late burst runs a player that close dry, and going on the moment the next arrives
 would leave it as dry before the one after, stalling every burst: the page holds it instead (at rate
 0, so the controls still say it plays) until 3 s are buffered (`LiveRefill`,
