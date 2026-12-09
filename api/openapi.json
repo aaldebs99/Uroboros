@@ -711,6 +711,11 @@
             "format": "date-time",
             "type": "string"
           },
+          "endWaitSince": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
           "errorKind": {
             "$ref": "#/components/schemas/DownloadErrorKind"
           },
@@ -819,6 +824,7 @@
           "attempts",
           "retryAt",
           "sizeHold",
+          "endWaitSince",
           "createdAt",
           "startedAt",
           "finishedAt"
@@ -1086,6 +1092,7 @@
           "phase": {
             "enum": [
               "downloading",
+              "recording",
               "merging",
               "postprocessing",
               "storing"
@@ -3893,7 +3900,8 @@
           "probing",
           "choosing",
           "queued",
-          "failed"
+          "failed",
+          "waiting"
         ],
         "type": "string"
       },
@@ -5174,6 +5182,15 @@
           },
           "viewers": {
             "type": "integer"
+          },
+          "vod": {
+            "enum": [
+              "downloading",
+              "waiting",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
@@ -5196,7 +5213,8 @@
           "offers",
           "switching",
           "switchError",
-          "error"
+          "error",
+          "vod"
         ],
         "type": "object"
       },
@@ -6802,6 +6820,29 @@
         ]
       }
     },
+    "/api/downloads/broadcasts": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DownloadRequest"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Live links waiting"
+          }
+        },
+        "summary": "The caller's live links that can't be fetched from their start, waiting for their broadcasts to end to download their VODs, newest first",
+        "tags": [
+          "downloads"
+        ]
+      }
+    },
     "/api/downloads/events": {
       "get": {
         "parameters": [
@@ -6906,10 +6947,10 @@
                 }
               }
             },
-            "description": "The request is not waiting for its pick"
+            "description": "The request is waiting for neither"
           }
         },
-        "summary": "Discard a pasted playlist or channel still waiting for its pick, queueing nothing",
+        "summary": "Discard a pasted playlist or channel still waiting for its pick, or a live link waiting for its broadcast to end, queueing nothing",
         "tags": [
           "downloads"
         ]
@@ -7307,6 +7348,50 @@
           }
         },
         "summary": "Queue a failed or cancelled download again",
+        "tags": [
+          "downloads"
+        ]
+      }
+    },
+    "/api/downloads/{id}/stop": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Stopping; the download finishes with what it has"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such download"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not recording a live broadcast"
+          }
+        },
+        "summary": "Stop a live broadcast's recording early, keeping what it has: filed as if the broadcast had ended, for everyone waiting on it",
         "tags": [
           "downloads"
         ]

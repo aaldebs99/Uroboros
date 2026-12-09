@@ -23,6 +23,12 @@ export interface ProbeOptions extends YtDlpOptions {
    * takes of these video codecs, and a scheduled stream's JSON though it has no formats yet.
    */
   stream?: { quality: StreamQuality; videoCodecs: readonly StreamVideoCodec[] };
+  /**
+   * Ask for a live broadcast from its start (a pasted link to download; docs/downloads.md "Live
+   * links"): Twitch answers with the broadcast's VOD, YouTube with its rewind; a site that keeps
+   * neither fails it (`notFromStart`).
+   */
+  liveFromStart?: boolean;
   /** Hears yt-dlp's answer as it came, before it is checked (a stream keeps it for its pull). */
   onAnswer?: (raw: unknown) => void;
   /**
@@ -68,6 +74,7 @@ export async function probe(url: string, options: ProbeOptions = {}): Promise<Pr
     ...runtimeArgs(options.jsRuntime),
   ];
   if (options.flat === true) own.push("--flat-playlist");
+  if (options.liveFromStart === true) own.push("--live-from-start");
   if (options.stream !== undefined) {
     const { quality, videoCodecs } = options.stream;
     own.push(

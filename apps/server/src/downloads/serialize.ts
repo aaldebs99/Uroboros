@@ -58,6 +58,7 @@ export async function toDownloads(ctx: DownloadContext, rows: DownloadRow[]): Pr
         r.state === "queued" && r.size_held_bytes !== null
           ? { expectedBytes: Number(r.size_held_bytes), limitBytes: ctx.limits.largeDownloadBytes }
           : null,
+      endWaitSince: r.state === "queued" ? iso(r.end_wait_since) : null,
       createdAt: r.created_at.toISOString(),
       startedAt: iso(r.started_at),
       finishedAt: iso(r.finished_at),

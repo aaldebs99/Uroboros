@@ -218,6 +218,8 @@ export async function dispatchFor(ctx: DownloadContext, userId: string): Promise
       .where("d.dispatched_at", "is", null)
       // Held for its owner's OK (docs/downloads.md "Large downloads"): never until they confirm.
       .where("d.size_held_at", "is", null)
+      // Held for its broadcast to end (docs/downloads.md "Live links"): its end check releases it.
+      .where("d.end_wait_since", "is", null)
       .orderBy("d.priority")
       .orderBy("d.created_at")
       .orderBy("d.id")
@@ -316,6 +318,8 @@ export async function retryDownload(
         // A hold is asked again by the next fetch, unless its owner already said yes.
         size_held_bytes: null,
         size_held_at: null,
+        // A broadcast's end is waited for again only if its new recording fails too.
+        end_wait_since: null,
       })
       .where("id", "=", id)
       .execute();

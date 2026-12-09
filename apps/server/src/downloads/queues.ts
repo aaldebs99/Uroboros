@@ -50,6 +50,15 @@ export interface FetchJob {
   args: ProfileArgs;
 }
 
+/**
+ * See whether a held recording's broadcast has ended (the probe queue's `end-check` jobs;
+ * docs/downloads.md "Live links"): `url` is the fetch's link.
+ */
+export interface EndCheckJob {
+  fetchKey: string;
+  url: string;
+}
+
 /** File a finished upload in its person's library (docs/uploads.md). */
 export interface UploadJob {
   uploadId: string;
@@ -98,10 +107,12 @@ export interface NotifyJob {
 export interface DownloadQueues {
   /**
    * Pasted links' probes, (`skips`) SponsorBlock refetches, (`subtitles`) subtitles a rate limit
-   * held back, (`stream`) stream links' probes and (`stream-check`) links checked before they are
-   * watched: each one quick yt-dlp run.
+   * held back, (`stream`) stream links' probes, (`stream-check`) links checked before they are
+   * watched and (`end-check`) held recordings' broadcasts: each one quick yt-dlp run.
    */
-  probe: JobQueue<ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob | StreamCheckJob>;
+  probe: JobQueue<
+    ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob | StreamCheckJob | EndCheckJob
+  >;
   download: JobQueue<FetchJob>;
   /** Subscription checks and "latest" downloads (docs/automation.md). */
   automation: JobQueue<CheckJob>;
@@ -123,10 +134,9 @@ export interface DownloadQueues {
 /** The producer side of every queue (docs/jobs.md). */
 export function createDownloadQueues(db: Kysely<Database>): DownloadQueues {
   return {
-    probe: new JobQueue<ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob | StreamCheckJob>(
-      db,
-      "probe",
-    ),
+    probe: new JobQueue<
+      ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob | StreamCheckJob | EndCheckJob
+    >(db, "probe"),
     download: new JobQueue<FetchJob>(db, "download"),
     automation: new JobQueue<CheckJob>(db, "automation"),
     notify: new JobQueue<NotifyJob>(db, "notify"),

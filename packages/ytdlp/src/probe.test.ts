@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { baseArgs } from "./args.ts";
-import { YtDlpError } from "./errors.ts";
+import { notFromStart, YtDlpError } from "./errors.ts";
 import { ffprobe } from "./ffprobe.ts";
 import { probe } from "./probe.ts";
 import { FakeRun, fixture, type Scenario } from "./testFake.ts";
@@ -111,6 +111,36 @@ describe("probe", () => {
       },
     });
     expect(answer).toEqual(JSON.parse(json));
+  });
+
+  it("asks for a live broadcast from its start when told to (a pasted link to download)", async () => {
+    const run = await fake({ steps: [{ stdout: await fixture("probe-video.json") }] });
+    await probe(URL, { ...run.options, liveFromStart: true });
+    expect(await run.argv()).toContain("--live-from-start");
+    await probe(URL, run.options);
+    expect(await run.argv()).not.toContain("--live-from-start");
+  });
+
+  it("says when a broadcast can't be fetched from its start (no VOD or rewind of it)", async () => {
+    const run = await fake({
+      steps: [
+        {
+          stderr:
+            "ERROR: [kick:live] 142717934: --live-from-start is passed, but there are no formats that can be downloaded from the start. If you want to download from the current time, use --no-live-from-start\n",
+        },
+      ],
+      exitCode: 1,
+    });
+    const error = await failure(
+      probe("https://kick.com/xqc", { ...run.options, liveFromStart: true }),
+    );
+    expect(notFromStart(error)).toBe(true);
+    const offline = await fake({
+      steps: [{ stderr: "ERROR: [kick:live] xqc: The channel is not currently live\n" }],
+      exitCode: 1,
+    });
+    expect(notFromStart(await failure(probe("https://kick.com/xqc", offline.options)))).toBe(false);
+    expect(notFromStart(new Error("--live-from-start is passed"))).toBe(false);
   });
 
   it("classifies a recorded unavailable video and keeps its stderr", async () => {

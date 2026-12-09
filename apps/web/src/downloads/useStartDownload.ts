@@ -14,6 +14,13 @@ export function requestHref(request: DownloadRequest): string {
   return `/downloads?request=${encodeURIComponent(request.id)}`;
 }
 
+/** What the toast says of a link that was added, by where its check has got to. */
+const TOASTS = {
+  probing: "Added, checking the link",
+  queued: "Queued",
+  waiting: "Waiting for the broadcast to end",
+} as const;
+
 /**
  * Starts downloading a link, from the Download a link dialog or the Ctrl+K palette, and follows
  * what it came to: a failure stays with the caller (`error`, and yt-dlp's own lines in `ytdlp`);
@@ -48,8 +55,9 @@ export function useStartDownload(onDone: () => void) {
           return;
         case "probing":
         case "queued":
+        case "waiting":
           onDone();
-          notify.success(request.state === "queued" ? "Queued" : "Added, checking the link", {
+          notify.success(TOASTS[request.state], {
             detail: request.title ?? request.url,
             action: {
               label: "View",

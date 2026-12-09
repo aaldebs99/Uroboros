@@ -20,6 +20,7 @@ export const downloadFixture = (over: Partial<Download> = {}): Download => ({
   stderrTail: [],
   retryAt: null,
   sizeHold: null,
+  endWaitSince: null,
   attempts: 1,
   createdAt: T,
   startedAt: T,

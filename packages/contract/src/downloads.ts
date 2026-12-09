@@ -33,8 +33,12 @@ export const DownloadState = z
   .openapi("DownloadState");
 export type DownloadState = z.infer<typeof DownloadState>;
 
+/**
+ * `waiting`: a live link that can't be fetched from its start, waiting for its broadcast to end to
+ * download its VOD (docs/downloads.md "Live links").
+ */
 export const RequestState = z
-  .enum(["probing", "choosing", "queued", "failed"])
+  .enum(["probing", "choosing", "queued", "failed", "waiting"])
   .openapi("RequestState");
 export type RequestState = z.infer<typeof RequestState>;
 
@@ -269,7 +273,8 @@ export type QueueSelectionResult = z.infer<typeof QueueSelectionResult>;
 
 export const DownloadProgress = z
   .object({
-    phase: z.enum(["downloading", "merging", "postprocessing", "storing"]),
+    /** `recording`: a live broadcast, of which only what is written so far is known. */
+    phase: z.enum(["downloading", "recording", "merging", "postprocessing", "storing"]),
     percent: z.number().nullable(),
     downloadedBytes: z.number().nullable(),
     totalBytes: z.number().nullable(),
@@ -311,6 +316,12 @@ export const Download = z
     sizeHold: z
       .object({ expectedBytes: z.number().int(), limitBytes: z.number().int() })
       .nullable(),
+    /**
+     * While the download waits, queued, for its broadcast to end, its recording having failed
+     * (docs/downloads.md "Live links"): since when. It fetches the broadcast's VOD then. Null
+     * otherwise.
+     */
+    endWaitSince: z.iso.datetime().nullable(),
     createdAt: z.iso.datetime(),
     startedAt: z.iso.datetime().nullable(),
     finishedAt: z.iso.datetime().nullable(),

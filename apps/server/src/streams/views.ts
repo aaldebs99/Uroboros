@@ -98,6 +98,7 @@ export async function ownView(db: Kysely<Database>, userId: string, viewId: stri
     .leftJoin("streams as next", "next.id", "v.next_stream_id")
     .select([
       "v.id",
+      "v.user_id",
       "v.url",
       "v.quality",
       "v.state",
@@ -171,8 +172,15 @@ function videoOf(row: ViewRow): StreamView["video"] {
   return { codec: videoCodecOf(plan.codecs) ?? "h264", height: plan.height };
 }
 
-/** A view as the contract has it; `progress` is its stream's, when linked. */
-export function toStreamView(row: ViewRow, progress: StreamProgress): StreamView {
+/**
+ * A view as the contract has it; `progress` is its stream's, when linked, and `vod` its person's
+ * download of the broadcast (`vodUnderWay`).
+ */
+export function toStreamView(
+  row: ViewRow,
+  progress: StreamProgress,
+  vod: StreamView["vod"] = null,
+): StreamView {
   const state = viewState(row);
   const linked = row.state === "linked";
   return {
@@ -196,5 +204,6 @@ export function toStreamView(row: ViewRow, progress: StreamProgress): StreamView
     switching: row.next_quality,
     switchError: row.switch_error,
     error: errorOf(row),
+    vod,
   };
 }

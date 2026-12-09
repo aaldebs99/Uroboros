@@ -1,19 +1,21 @@
 import type { StreamVideoCodec, StreamView } from "@uroboros/contract";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { CircleAlert, CircleStop, Clock } from "lucide-react";
+import { CircleAlert, CircleStop, Clock, Download } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 
 import { ApiError, errorText } from "@/api/client";
-import { leaveStream, startStream, useStream, useStreamErrorText } from "@/api/streams";
+import { leaveStream, startStream, streamKey, useStream, useStreamErrorText } from "@/api/streams";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
+import { IconAction } from "@/library/ItemActions";
 import { hasNativeHls } from "@/library/playable";
 import { PLAYER_BLEED, PlayerPlaceholder } from "@/library/playerFrame";
 import { Suggestions } from "@/library/Suggestions";
 import { WatchBack } from "@/library/WatchBack";
+import { useStartDownload } from "@/downloads/useStartDownload";
 
 import { type StreamChange, useSettled, useStreamChange } from "./streamChange";
 import {
@@ -124,6 +126,42 @@ function OtherBrowser({ view, codec }: { view: StreamView; codec: StreamVideoCod
         ? "It was started in a browser that plays it. Start it again to get a version this one plays."
         : streamError(again.error)}
     </Notice>
+  );
+}
+
+/** Why Download VOD is grayed out: the person's download of the broadcast is under way. */
+const VOD_UNDER_WAY = {
+  downloading: "Already downloading this broadcast's VOD",
+  waiting: "Waiting for the broadcast to end to download its VOD",
+} as const satisfies Record<NonNullable<StreamView["vod"]>, string>;
+
+/**
+ * Download VOD on a live broadcast (docs/downloads.md "Live links"): the whole broadcast, from its
+ * start though nobody watched it, until it ends, into the Library; where its site keeps nothing to
+ * fetch the start from, its VOD once it ends.
+ */
+function DownloadVod({ view }: { view: StreamView }) {
+  const client = useQueryClient();
+  // Asked: the view says so at once, rather than at its next poll.
+  const download = useStartDownload(() => {
+    void client.invalidateQueries({ queryKey: streamKey(view.id) });
+  });
+  if (view.mode !== "live" || view.state !== "running") return null;
+  return (
+    <div className="grid justify-items-end gap-1">
+      <IconAction
+        label="Download VOD"
+        icon={Download}
+        disabled={download.pending || view.vod !== null}
+        why={view.vod === null ? undefined : VOD_UNDER_WAY[view.vod]}
+        onClick={() => {
+          download.start({ url: view.url });
+        }}
+      />
+      {download.error === null ? null : (
+        <p className="text-sm text-destructive">{download.error}</p>
+      )}
+    </div>
   );
 }
 
@@ -302,9 +340,13 @@ export function StreamPage({ viewId }: { viewId: string }) {
               <h1 className="text-xl font-bold">{view.title ?? view.url}</h1>
               <Badges view={view} />
             </div>
-            {view.channel === null ? null : (
-              <p className="text-sm text-muted-foreground">{view.channel}</p>
-            )}
+            {/* As a watch page's row under its title: the channel, its actions on the right. */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              <p className="min-w-0 grow basis-56 truncate text-sm text-muted-foreground">
+                {view.channel}
+              </p>
+              <DownloadVod view={view} />
+            </div>
           </div>
         </article>
         <aside aria-label="Suggestions" className="min-w-0">

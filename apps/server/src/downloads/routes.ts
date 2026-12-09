@@ -29,6 +29,7 @@ import {
   toRequest,
   youtubeSearchUrl,
 } from "./requests.ts";
+import { listWaiting, stopRecording } from "./live.ts";
 import { listReady, saveSelection } from "./ready.ts";
 import { downloadRows, toDownloads } from "./serialize.ts";
 
@@ -85,13 +86,23 @@ const discardRoute = createRoute({
   method: "delete",
   path: "/api/downloads/requests/{id}",
   tags: ["downloads"],
-  summary: "Discard a pasted playlist or channel still waiting for its pick, queueing nothing",
+  summary:
+    "Discard a pasted playlist or channel still waiting for its pick, or a live link waiting for its broadcast to end, queueing nothing",
   request: { params: idParams },
   responses: {
     204: { description: "Discarded" },
     404: error("No such request"),
-    409: error("The request is not waiting for its pick"),
+    409: error("The request is waiting for neither"),
   },
+});
+
+const waitingRoute = createRoute({
+  method: "get",
+  path: "/api/downloads/broadcasts",
+  tags: ["downloads"],
+  summary:
+    "The caller's live links that can't be fetched from their start, waiting for their broadcasts to end to download their VODs, newest first",
+  responses: { 200: json(z.array(DownloadRequest), "Live links waiting") },
 });
 
 const batchesRoute = createRoute({
@@ -183,6 +194,20 @@ const cancelRoute = createRoute({
   },
 });
 
+const stopRoute = createRoute({
+  method: "post",
+  path: "/api/downloads/{id}/stop",
+  tags: ["downloads"],
+  summary:
+    "Stop a live broadcast's recording early, keeping what it has: filed as if the broadcast had ended, for everyone waiting on it",
+  request: { params: idParams },
+  responses: {
+    204: { description: "Stopping; the download finishes with what it has" },
+    404: error("No such download"),
+    409: error("Not recording a live broadcast"),
+  },
+});
+
 const retryRoute = createRoute({
   method: "post",
   path: "/api/downloads/{id}/retry",
@@ -256,6 +281,10 @@ export function registerDownloadRoutes(app: OpenAPIHono, ctx: DownloadContext | 
     return c.json(await listReady(need(ctx).db, currentPrincipal(c).userId), 200);
   });
 
+  app.openapi(waitingRoute, async (c) => {
+    return c.json(await listWaiting(need(ctx).db, currentPrincipal(c).userId), 200);
+  });
+
   app.openapi(selectionRoute, async (c) => {
     await saveSelection(
       need(ctx).db,
@@ -291,6 +320,11 @@ export function registerDownloadRoutes(app: OpenAPIHono, ctx: DownloadContext | 
 
   app.openapi(cancelRoute, async (c) => {
     await cancelDownload(need(ctx), currentPrincipal(c), c.req.valid("param").id);
+    return c.body(null, 204);
+  });
+
+  app.openapi(stopRoute, async (c) => {
+    await stopRecording(need(ctx), currentPrincipal(c), c.req.valid("param").id);
     return c.body(null, 204);
   });
 

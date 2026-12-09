@@ -2,7 +2,7 @@ import type { ClipRange, LibraryItem } from "@uroboros/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { BookmarkPlus, Film, LibraryBig, ListPlus, Scissors, type LucideIcon } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { errorText } from "@/api/client";
 import { useRemoveEntry } from "@/api/library";
@@ -54,34 +54,57 @@ function ChannelLine({ item }: { item: LibraryItem }) {
   );
 }
 
-/** One of the watch page's actions: an icon button named by its tooltip and its label. */
-function IconAction({
+/**
+ * One of the watch page's actions (and a stream page's): an icon button named by its tooltip and
+ * its label; disabled with a `why`, the tooltip says that instead.
+ */
+export function IconAction({
   label,
   icon: Icon,
   disabled = false,
+  why,
   pressed,
   onClick,
 }: {
   label: string;
   icon: LucideIcon;
   disabled?: boolean;
+  /** Why it is disabled: its tooltip and its description while it is. */
+  why?: string | undefined;
   /** A toggle's state (aria-pressed), in the accent while on. */
   pressed?: boolean;
   onClick: () => void;
 }) {
+  const whyId = useId();
+  const explained = disabled && why !== undefined;
+  const button = (
+    <Button
+      variant="icon"
+      size="icon"
+      aria-label={label}
+      aria-pressed={pressed}
+      aria-describedby={explained ? whyId : undefined}
+      className={pressed === true ? "bg-accent text-primary" : undefined}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <Icon aria-hidden />
+    </Button>
+  );
+  if (!explained) return <Tooltip label={label}>{button}</Tooltip>;
+  // A disabled button takes neither the pointer nor focus: the tooltip saying why hangs on a
+  // wrapper that does.
   return (
-    <Tooltip label={label}>
-      <Button
-        variant="icon"
-        size="icon"
-        aria-label={label}
-        aria-pressed={pressed}
-        className={pressed === true ? "bg-accent text-primary" : undefined}
-        disabled={disabled}
-        onClick={onClick}
+    <Tooltip label={why}>
+      <span
+        tabIndex={0}
+        className="inline-flex rounded-[0.625rem] focus-visible:outline-none focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45"
       >
-        <Icon aria-hidden />
-      </Button>
+        {button}
+        <span id={whyId} className="sr-only">
+          {why}
+        </span>
+      </span>
     </Tooltip>
   );
 }

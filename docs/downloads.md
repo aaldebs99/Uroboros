@@ -178,6 +178,7 @@ the profile's formats and before it downloads a byte of them. It is `filesize` f
 otherwise `filesize_approx`, which for a merged pick (`bv+ba`) is the parts' sum. A link's probe
 can't say it: it runs without the profile's `--format`, and a preview's or a subscription's
 entries carry no formats at all. A video yt-dlp can't size (a live stream, some HLS) goes ahead.
+A download held for its broadcast's end ([Live links](#live-links)) is held the same way.
 
 When the size is over the limit and nobody waiting on the fetch has said yes, the run is stopped
 there (as a cancel stops one: the process group killed, the partial files removed) and every
@@ -198,6 +199,65 @@ asks again, unless it was confirmed before. Raising the limit, or setting it to 
 holds it no longer makes: the leader's reconcile (`releaseHolds` in
 `src/downloads/reconcile.ts`, at once when it starts and then every minute) dispatches them, and
 their fetch asks yt-dlp the size anew.
+
+## Live links
+
+A link to a live broadcast is saved whole: from the broadcast's start, though nobody watched it,
+until it ends. The stream page's **Download VOD** ([streams.md](streams.md#download-vod)) pastes
+the stream's link; a live link pasted on Downloads, by MCP or anywhere else goes the same way.
+
+**From its start.** A pasted link's probe passes yt-dlp `--live-from-start`, and so does every
+fetch (yt-dlp ignores it for a video that isn't live). Twitch answers with the broadcast's VOD,
+which it records while live (the channel's newest video published since the broadcast began; its
+link, `twitch.tv/videos/…`, is what is queued, under its own id), and ffmpeg reads it from its
+first segment as it grows; YouTube answers with the broadcast's rewind (at most its last 120
+hours: a 24/7 stream reaches that far back). The fetch follows the broadcast until it ends, then
+files it as any download. Its title loses the time yt-dlp adds to a live one
+(`broadcastTitle`).
+
+**Recording.** yt-dlp says a pick is live on its `size` line (`live_status`), and then nothing
+until the end, so `@uroboros/ytdlp` reports what the run's folder holds every 5 s as `recording`
+progress; the Downloads page shows "Recording" and "2.4 GB so far". A recording's time limit is 48
+hours (`LIVE_TIMEOUT_MS` in `src/worker/fetchLive.ts`), not a download's 6; reached, it stops as
+**Stop** does. Stop (`POST /api/downloads/{id}/stop`; 409 unless the download's progress says
+`recording`) asks the replica running the fetch, over `uroboros_cancel` with `keep`, to stop it:
+yt-dlp alone is sent SIGINT (as Ctrl+C; its process group would make ffmpeg fail the run), finishes
+the file, and the fetch stores and files it as if the broadcast had ended, for everyone waiting on
+it. Cancel still throws a recording away. A recording stopped early (by Stop or its limit) is a
+part of its broadcast, not its VOD, so its rendition is kept under a revision of its own
+(`stoppedRevision` in `src/worker/fetchLive.ts`), which no download's fetch key names: a later
+download of the broadcast (Download VOD again, someone else's, a retry) records it anew instead of
+taking the part for the whole, and once that copy is stored it takes the place of each person's
+entry for the stopped one (`supersedeStopped`: their tags and progress carried over, one entry
+left). A stopped one nobody keeps is reaped as any rendition without entries. A recording counts
+against its owner's active downloads while it runs. A shutdown cuts it as any fetch (back to the
+queue, no attempt spent), and the next run records again from the start, fetching the past anew.
+
+**When it can't be fetched from its start.** A site that keeps no VOD or rewind of the broadcast
+(Kick never does; a Twitch channel whose VODs are off, or whose VOD isn't made yet) fails the
+probe (`notFromStart`); and yt-dlp sometimes answers a live Twitch channel with another, finished
+video of it, a highlight published since the broadcast began (`wrongVod`). Either way the request
+**waits** for the broadcast to end (`src/worker/liveRequest.ts`): `waiting`, with the broadcast's
+own link (`watch?v=…` rather than a channel's `/live`) and when it began (`live_since`), its probe
+job back in the queue every 5 minutes without spending an attempt. Each look asks for the start
+again (a VOD that has appeared since is recorded from the start after all); once the link says the
+broadcast is over, a video's own link is downloaded as it is, and a channel's (Twitch, Kick) finds
+the broadcast's VOD as the newest of its channel's (Twitch's past broadcasts, Kick's videos),
+dated at most a minute before the broadcast began. With none, or still live after two days, the
+request fails ("the broadcast left no VOD") and its person is told. Downloads lists the waiting
+links under "Waiting for broadcasts to end" (`GET /api/downloads/broadcasts`); Discard
+(`DELETE /api/downloads/requests/{id}`) stops waiting.
+
+**When a recording fails.** A live fetch's last failed attempt doesn't fail its downloads: they are
+held for the broadcast's end (`holdForEnd`), as a large download is held: `queued`, undispatched,
+with `end_wait_since`, their slots freed and each owner told ("Recording stopped"). An `end-check`
+job on the probe queue asks every 5 minutes whether the broadcast is still on; once it is over (or
+after two days) it lets them go, and their next dispatch fetches the VOD as a new fetch, with every
+attempt. Dispatch passes held downloads by.
+
+**Storage.** A recording's file grows in the fetch's scratch folder until the end, so under S3 it
+sits on a tmpfs in compose ([Scratch space](#scratch-space)) and a file over about 48 GiB can't
+reach S3 at all (5 MiB parts, 10,000 of them); a filesystem library holds it on its own disk.
 
 ## Cancel and retry
 

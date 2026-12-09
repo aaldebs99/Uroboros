@@ -1,6 +1,7 @@
 import type { StreamView } from "@uroboros/contract";
 import { ApiError } from "../api/errors.ts";
 import type { DownloadContext } from "../downloads/dispatch.ts";
+import { vodUnderWay } from "../downloads/live.ts";
 import type { MediaStore } from "../storage/index.ts";
 import type { StreamBus } from "./bus.ts";
 import { streamProgress } from "./parts.ts";
@@ -21,11 +22,16 @@ export function need(ctx: StreamContext | undefined): StreamContext {
   return ctx;
 }
 
-/** A view as the contract has it, with its stream's progress and viewers once linked. */
+/**
+ * A view as the contract has it, with its stream's progress and viewers once linked; a live
+ * broadcast's, with whether its person's download of it is under way (Download VOD).
+ */
 export async function present(ctx: StreamContext, row: ViewRow): Promise<StreamView> {
   if (row.stream_id === null || row.mode === null) {
     return toStreamView(row, { viewers: 0, period: null, pulled: null });
   }
   const progress = await streamProgress(ctx.db, row.stream_id, row.mode);
-  return toStreamView(row, { ...progress, viewers: await viewersOf(ctx.db, row.stream_id) });
+  const vod = row.mode === "live" ? await vodUnderWay(ctx.db, row.user_id, row.url) : null;
+  const viewers = await viewersOf(ctx.db, row.stream_id);
+  return toStreamView(row, { ...progress, viewers }, vod);
 }

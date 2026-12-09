@@ -1,5 +1,5 @@
 import type { Download, DownloadProgress } from "@uroboros/contract";
-import { Film, RotateCcw, X } from "lucide-react";
+import { Film, RotateCcw, Square, X } from "lucide-react";
 
 import { DownloadBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,7 @@ function StateLine({
           state={download.state}
           progress={running}
           held={download.sizeHold !== null}
+          ending={download.endWaitSince !== null}
         />
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground tabular-nums">
           {detail}
@@ -78,25 +79,88 @@ function SizeHold({
   );
 }
 
-/** One download in the queue: a thumbnail, the title, its state line and one action. */
+/** What a download's state says beyond its line: why it failed, or what it waits for. */
+function Notes({ download, onConfirm }: { download: Download; onConfirm: () => void }) {
+  const queued = download.state === "queued";
+  const active = queued || download.state === "running";
+  return (
+    <>
+      {download.state === "failed" ? <Failure download={download} /> : null}
+      {queued && download.sizeHold !== null ? (
+        <SizeHold hold={download.sizeHold} onConfirm={onConfirm} />
+      ) : null}
+      {active && download.errorKind === "rate_limited" && download.retryAt !== null ? (
+        <p className="text-sm text-muted-foreground">{rateLimitWait(download.retryAt)}</p>
+      ) : null}
+      {queued && download.endWaitSince !== null ? (
+        <p className="text-sm text-muted-foreground">
+          The recording stopped. It downloads from the VOD once the broadcast ends.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+interface RowActions {
+  onCancel: () => void;
+  onRetry: () => void;
+  onConfirm: () => void;
+  onStop: () => void;
+}
+
+/** Stop (a live recording, keeping it), Cancel (an active one) or Retry (a finished one). */
+function Actions({
+  download,
+  recording,
+  onCancel,
+  onRetry,
+  onStop,
+}: { download: Download; recording: boolean } & Omit<RowActions, "onConfirm">) {
+  const active = download.state === "queued" || download.state === "running";
+  const retryable = download.state === "failed" || download.state === "cancelled";
+  return (
+    <>
+      {recording ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Stop recording, keeping it"
+          onClick={onStop}
+        >
+          <Square className="size-5" />
+        </Button>
+      ) : null}
+      {active ? (
+        <Button variant="ghostDestructive" size="icon" aria-label="Cancel" onClick={onCancel}>
+          <X className="size-5" />
+        </Button>
+      ) : null}
+      {retryable ? (
+        <Button variant="ghost" size="icon" aria-label="Retry" onClick={onRetry}>
+          <RotateCcw className="size-5" />
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * One download in the queue: a thumbnail, the title, its state line and one action; a live
+ * recording also Stop, which keeps what it has (Cancel throws it away).
+ */
 export function QueueRow({
   download,
   progress,
   showOwner,
-  onCancel,
-  onRetry,
   onConfirm,
+  ...actions
 }: {
   download: Download;
   progress: DownloadProgress | null;
   showOwner: boolean;
-  onCancel: () => void;
-  onRetry: () => void;
-  onConfirm: () => void;
-}) {
-  const active = download.state === "queued" || download.state === "running";
-  const retryable = download.state === "failed" || download.state === "cancelled";
+} & RowActions) {
   const live = progress ?? download.progress;
+  const recording = download.state === "running" && live?.phase === "recording";
   const title = download.title ?? download.url;
   const meta = `${showOwner ? `${download.owner.displayName} · ` : ""}${download.extractor}`;
   return (
@@ -109,24 +173,9 @@ export function QueueRow({
       <div className="grid min-w-0 flex-1 grid-cols-1 content-start gap-1.5">
         <p className="truncate font-medium">{title}</p>
         <StateLine download={download} progress={live} meta={meta} />
-        {download.state === "failed" ? <Failure download={download} /> : null}
-        {download.state === "queued" && download.sizeHold !== null ? (
-          <SizeHold hold={download.sizeHold} onConfirm={onConfirm} />
-        ) : null}
-        {active && download.errorKind === "rate_limited" && download.retryAt !== null ? (
-          <p className="text-sm text-muted-foreground">{rateLimitWait(download.retryAt)}</p>
-        ) : null}
+        <Notes download={download} onConfirm={onConfirm} />
       </div>
-      {active ? (
-        <Button variant="ghostDestructive" size="icon" aria-label="Cancel" onClick={onCancel}>
-          <X className="size-5" />
-        </Button>
-      ) : null}
-      {retryable ? (
-        <Button variant="ghost" size="icon" aria-label="Retry" onClick={onRetry}>
-          <RotateCcw className="size-5" />
-        </Button>
-      ) : null}
+      <Actions download={download} recording={recording} {...actions} />
     </li>
   );
 }

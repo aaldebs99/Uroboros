@@ -21,6 +21,13 @@ import { openScratch, type Scratch } from "./scratch.ts";
 import { holdForSize, sizeGate, TooLarge } from "./sizeHold.ts";
 import { LeaseLost, ShutdownAbort, type CancelRegistry } from "./fetchStops.ts";
 import { afterAnswered, runWithSubtitles, waitForSite, waitIfLimited } from "./fetchWait.ts";
+import {
+  finalFailure,
+  holdForEnd,
+  LIVE_TIMEOUT_MS,
+  stoppedRevision,
+  supersedeStopped,
+} from "./fetchLive.ts";
 import { findSubtitles, storeSubtitles } from "./subtitles.ts";
 import { queuePreview } from "../previews/queue.ts";
 
@@ -67,8 +74,11 @@ async function dispatchUsers(deps: WorkerDeps, rows: { user_id: string }[]): Pro
   for (const userId of new Set(rows.map((r) => r.user_id))) await dispatchFor(deps, userId);
 }
 
-/** The stored rendition for this fetch, if any (a retry, or someone else's fetch finished). */
-async function existingRendition(deps: WorkerDeps, data: FetchJob) {
+/**
+ * The stored rendition for this fetch, if any (a retry, or someone else's fetch finished); or, by
+ * `revision`, one it stored under a revision of its own (a recording stopped early).
+ */
+async function existingRendition(deps: WorkerDeps, data: FetchJob, revision = data.revision) {
   return deps.db
     .selectFrom("renditions as r")
     .innerJoin("media as m", "m.id", "r.media_id")
@@ -76,7 +86,7 @@ async function existingRendition(deps: WorkerDeps, data: FetchJob) {
     .where("m.extractor", "=", data.extractor)
     .where("m.video_id", "=", data.videoId)
     .where("r.profile_id", "=", data.profileId)
-    .where("r.profile_revision", "=", data.revision)
+    .where("r.profile_revision", "=", revision)
     .executeTakeFirst();
 }
 
@@ -114,6 +124,7 @@ export async function settleDone(
       .execute();
     // One active download per person and fetch key, so one entry each, carrying its subscription.
     for (const r of rows) {
+      await supersedeStopped(tx, data, rendition, r.user_id);
       await tx
         .insertInto("library_entries")
         .values({
@@ -175,11 +186,12 @@ export async function freeKey(deps: Pick<WorkerDeps, "db">, key: string): Promis
   }
 }
 
-/** Stores the downloaded file and its sidecars, and records the rendition. */
+/** Stores the downloaded file and its sidecars, and records the rendition under `revision`. */
 async function store(
   deps: WorkerDeps,
   data: FetchJob,
   file: DownloadedFile,
+  revision: string,
 ): Promise<{ id: string; media_id: string }> {
   const probed = await ffprobe(file.path, {
     binary: deps.ffprobe.binary,
@@ -192,7 +204,7 @@ async function store(
     { extractor: data.extractor, videoId: data.videoId },
     info,
   );
-  const key = await freeKey(deps, renditionKey(mediaId, data.profileId, data.revision, ext));
+  const key = await freeKey(deps, renditionKey(mediaId, data.profileId, revision, ext));
   const size = await put(deps, key, file.path, ext);
   const thumbnail = file.path.slice(0, -extname(file.path).length) + ".jpg";
   const thumbnailKey = (await exists(thumbnail)) ? sidecarKey(mediaId, "thumbnail", "jpg") : null;
@@ -214,7 +226,7 @@ async function store(
     .values({
       media_id: mediaId,
       profile_id: data.profileId,
-      profile_revision: data.revision,
+      profile_revision: revision,
       storage_key: key,
       size_bytes: size,
       container: ext,
@@ -224,7 +236,7 @@ async function store(
     })
     .onConflict((oc) => oc.columns(["media_id", "profile_id", "profile_revision"]).doNothing())
     .execute();
-  const rendition = await existingRendition(deps, data);
+  const rendition = await existingRendition(deps, data, revision);
   if (rendition === undefined) throw new StorageError("the rendition was not recorded");
   // Read where the file is now: in the library on the filesystem, still in scratch with S3.
   await indexKeyframes(deps, rendition.id, deps.store.localPath(key) ?? file.path, probed);
@@ -237,7 +249,7 @@ async function recordFailure(
   job: FetchJobLike,
   failure: DownloadFailure,
 ): Promise<boolean> {
-  const final = !failure.retry || job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+  const final = finalFailure(job, failure);
   const rows = await deps.db
     .updateTable("downloads")
     .set({
@@ -278,12 +290,19 @@ async function markRunning(deps: WorkerDeps, job: FetchJobLike): Promise<void> {
   await publishAll(deps, rows);
 }
 
+/** A run's live recording: what stops it early, and whether yt-dlp said its pick is live. */
+interface LiveRun {
+  stop: AbortSignal | undefined;
+  live: boolean;
+}
+
 /** Runs yt-dlp into `scratch`, stores the file and settles everyone waiting on the fetch. */
 async function downloadAndSettle(
   deps: WorkerDeps,
   data: FetchJob,
   scratch: string,
   controller: AbortController,
+  run: LiveRun,
 ): Promise<void> {
   const { signal } = controller;
   // Before a byte is fetched: too large, and nobody waiting said yes, stops the run (sizeHold.ts).
@@ -292,7 +311,7 @@ async function downloadAndSettle(
   const { format, extraArgs: profileArgs } = ytdlpArgsFor(data.args);
   // Whoever waits on this fetch now: per site, the earliest waiter's saved login.
   const logins = await loginsForFetch(deps.db, deps.ytdlp.secretsKey, data.fetchKey, deps.logger);
-  const run = (extraArgs: string[]) =>
+  const attempt = (extraArgs: string[]) =>
     download(data.url, {
       binary: deps.ytdlp.binary,
       ...(deps.ytdlp.env === undefined ? {} : { env: deps.ytdlp.env }),
@@ -303,20 +322,51 @@ async function downloadAndSettle(
       extraArgs,
       signal,
       timeoutMs: DOWNLOAD_TIMEOUT_MS,
+      liveTimeoutMs: LIVE_TIMEOUT_MS,
+      ...(run.stop === undefined ? {} : { stop: run.stop }),
       onProgress: progress,
-      onSize,
+      onSize: (size) => {
+        if (size.live) run.live = true;
+        onSize(size);
+      },
     });
-  const outcome = await runWithSubtitles(deps, data, run, profileArgs, signal);
+  const outcome = await runWithSubtitles(deps, data, attempt, profileArgs, signal);
   // Held for its size even when yt-dlp got to the end before the stop reached it.
   if (signal.reason instanceof TooLarge) throw signal.reason;
   const file = outcome.result.files[0];
   if (file === undefined) throw new StorageError("yt-dlp finished without a file");
   progress({ phase: "storing" });
-  const rendition = await store(deps, data, file);
+  // A recording stopped early is a part of its broadcast, kept apart from its VOD (fetchLive.ts).
+  const { stoppedEarly } = outcome.result;
+  const rendition = await store(
+    deps,
+    data,
+    file,
+    stoppedEarly ? stoppedRevision(data.revision) : data.revision,
+  );
   if (!(await settleDone(deps, data, rendition))) {
     throw new StorageError("the rendition was not recorded");
   }
   await afterAnswered(deps, data, rendition, outcome);
+}
+
+/**
+ * A run that failed: a rate limit is waited out, never spent as an attempt; a live recording's
+ * last failure waits for the broadcast to end, then fetches its VOD; any other is recorded. Throws
+ * unless the fetch is held.
+ */
+async function settleFailure(
+  deps: WorkerDeps,
+  job: FetchJobLike,
+  run: LiveRun,
+  err: unknown,
+): Promise<void> {
+  await waitIfLimited(deps, job, err);
+  const failure = toDownloadError(err);
+  deps.logger.warn({ err, fetchKey: job.data.fetchKey, kind: failure.kind }, "fetch failed");
+  if (run.live && (await holdForEnd(deps, job, failure))) return;
+  if (await recordFailure(deps, job, failure)) throw new UnrecoverableError(failure.message);
+  throw err instanceof Error ? err : new Error(String(err));
 }
 
 /** Downloads one video in one profile revision and settles everyone waiting on it. */
@@ -337,11 +387,12 @@ export function fetchProcessor(deps: WorkerDeps, cancels: CancelRegistry) {
       { once: true },
     );
     let scratch: Scratch | undefined;
+    const run: LiveRun = { stop: cancels.stopSignal(data.fetchKey), live: false };
     try {
       await markRunning(deps, job);
       // A folder of this run's own: a run that lost the job may still be writing in its folder.
       scratch = await openScratch(deps.workDir, encodeURIComponent(data.fetchKey));
-      await downloadAndSettle(deps, data, scratch.dir, controller);
+      await downloadAndSettle(deps, data, scratch.dir, controller, run);
     } catch (err) {
       if (controller.signal.reason instanceof ShutdownAbort) {
         // Back to the queue as it was: no failure, no cancel, and no attempt spent.
@@ -364,12 +415,7 @@ export function fetchProcessor(deps: WorkerDeps, cancels: CancelRegistry) {
         if ((await waitingUsers(deps, data.fetchKey)).length === 0) return;
         throw new Error("cancelled while someone still waits; retrying", { cause: err });
       }
-      // A rate limit is waited out, never spent as an attempt (throws).
-      await waitIfLimited(deps, job, err);
-      const failure = toDownloadError(err);
-      deps.logger.warn({ err, fetchKey: data.fetchKey, kind: failure.kind }, "fetch failed");
-      if (await recordFailure(deps, job, failure)) throw new UnrecoverableError(failure.message);
-      throw err instanceof Error ? err : new Error(String(err));
+      await settleFailure(deps, job, run, err);
     } finally {
       cancels.end(data.fetchKey);
       await scratch?.dispose();

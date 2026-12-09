@@ -63,6 +63,14 @@ export async function publishCancel(db: Kysely<Database>, key: string): Promise<
   await notify(db, "uroboros_cancel", JSON.stringify({ fetchKey: key }));
 }
 
+/**
+ * Asks whichever replica runs the fetch with `key` to stop its live recording, keeping what it has
+ * (docs/downloads.md "Live links").
+ */
+export async function publishStop(db: Kysely<Database>, key: string): Promise<void> {
+  await notify(db, "uroboros_cancel", JSON.stringify({ fetchKey: key, keep: true }));
+}
+
 /** Keeps a fetch's latest progress for a minute and tells every replica, in one statement. */
 export async function saveProgress(
   db: Kysely<Database>,

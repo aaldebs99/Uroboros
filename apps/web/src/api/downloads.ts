@@ -26,6 +26,8 @@ export const downloadKeys = {
   ready: ["api", "downloads", "requests"] as const,
   /** The caller's queued playlists and channels with videos still waiting, to cancel together. */
   batches: ["api", "downloads", "batches"] as const,
+  /** The caller's live links waiting for their broadcasts to end (docs/downloads.md "Live links"). */
+  broadcasts: ["api", "downloads", "broadcasts"] as const,
 };
 
 /** The format profiles anyone signed in may pick from; the default is flagged. */
@@ -73,7 +75,22 @@ export function useReadyPreviews() {
   });
 }
 
-/** Throws away a playlist or channel still waiting for its pick; nothing of it is queued. */
+/**
+ * The caller's live links that can't be fetched from their start, waiting for their broadcasts to
+ * end; the stream's `requests` nudge says when they change.
+ */
+export function useWaitingBroadcasts() {
+  return useQuery({
+    queryKey: downloadKeys.broadcasts,
+    queryFn: ({ signal }) =>
+      getJson("/api/downloads/broadcasts", z.array(DownloadRequest), { signal }),
+  });
+}
+
+/**
+ * Throws away a playlist or channel still waiting for its pick, or a live link waiting for its
+ * broadcast to end; nothing of either is queued.
+ */
 export const discardRequest = (id: string) =>
   deleteJson(`/api/downloads/requests/${encodeURIComponent(id)}`);
 
@@ -150,6 +167,9 @@ export const cancelDownload = (id: string) =>
   postNoContent(`/api/downloads/${encodeURIComponent(id)}/cancel`);
 export const retryDownload = (id: string) =>
   postNoContent(`/api/downloads/${encodeURIComponent(id)}/retry`);
+/** Stops a live recording early, keeping what it has (docs/downloads.md "Live links"). */
+export const stopDownload = (id: string) =>
+  postNoContent(`/api/downloads/${encodeURIComponent(id)}/stop`);
 /** Lets a download held for its size go ahead (docs/downloads.md "Large downloads"). */
 export const confirmDownload = (id: string) =>
   postNoContent(`/api/downloads/${encodeURIComponent(id)}/confirm`);

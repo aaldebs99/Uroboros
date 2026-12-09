@@ -263,7 +263,7 @@ export interface StorageTrashTable {
   added_at: Created;
 }
 
-export type RequestStateValue = "probing" | "choosing" | "queued" | "failed";
+export type RequestStateValue = "probing" | "choosing" | "queued" | "failed" | "waiting";
 export type DownloadStateValue = "queued" | "running" | "done" | "failed" | "cancelled";
 
 /** `download_requests`: a pasted link, probed, then previewed when it is a playlist or channel. */
@@ -289,6 +289,8 @@ export interface DownloadRequestsTable {
   created_at: Created;
   expires_at: Defaulted<Date | string>;
   noticed_at: Timestamp | null;
+  /** A live link waiting for its broadcast to end (docs/downloads.md "Live links"): when it began. */
+  live_since: Timestamp | null;
 }
 
 /** `downloads`: one video a user asked for, waiting on a shared fetch. */
@@ -324,6 +326,8 @@ export interface DownloadsTable {
   size_ok_at: Timestamp | null;
   /** A subscription's new video whose "New from" notice is still to go out once it settles. */
   announce: Defaulted<boolean>;
+  /** Held since then for its broadcast to end, its recording having failed (docs/downloads.md "Live links"). */
+  end_wait_since: Timestamp | null;
 }
 
 /** `sources`: a playlist someone queued from a preview. */

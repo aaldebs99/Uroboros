@@ -9,6 +9,7 @@ import { notifyProcessor } from "./notify.ts";
 import { probeProcessor } from "./probe.ts";
 import { uploadProcessor } from "../uploads/process.ts";
 import { exportProcessor } from "./exportRun.ts";
+import { endCheckProcessor } from "./fetchLive.ts";
 import { previewProcessor } from "./previewRun.ts";
 import { refetchSkipsProcessor } from "./refetchSkips.ts";
 import { SCRATCH_SWEEP_EVERY_MS, sweepScratch } from "./scratch.ts";
@@ -17,6 +18,7 @@ import { streamProbeProcessor } from "./streamProbe.ts";
 import { streamPullProcessor } from "./streamPull.ts";
 import { subtitlesProcessor } from "./subtitlesJob.ts";
 import type {
+  EndCheckJob,
   ProbeJob,
   SkipsJob,
   StreamCheckJob,
@@ -78,8 +80,10 @@ export async function startDownloadWorkers(
   const cancels = createCancelRegistry();
   const offCancels = opts.bus.on("uroboros_cancel", (message) => {
     try {
-      const { fetchKey } = JSON.parse(message) as { fetchKey?: unknown };
-      if (typeof fetchKey === "string") cancels.cancel(fetchKey);
+      const { fetchKey, keep } = JSON.parse(message) as { fetchKey?: unknown; keep?: unknown };
+      // `keep`: a live recording stopped early, which keeps what it has.
+      if (typeof fetchKey === "string" && keep === true) cancels.stop(fetchKey);
+      else if (typeof fetchKey === "string") cancels.cancel(fetchKey);
     } catch (err) {
       deps.logger.warn({ err }, "ignoring a malformed cancel message");
     }
@@ -103,6 +107,7 @@ export async function startDownloadWorkers(
   const subtitles = subtitlesProcessor(deps);
   const streamProbes = streamProbeProcessor(deps);
   const streamChecks = streamCheckProcessor(deps);
+  const endChecks = endCheckProcessor(deps);
   const pulls = streamPullProcessor(deps);
   // A jump the api announced: the stream's running pull, if it runs here, looks at once.
   const offStreams = opts.bus.on("uroboros_streams", (message) => {
@@ -113,17 +118,18 @@ export async function startDownloadWorkers(
       deps.logger.warn({ err }, "ignoring a malformed stream message");
     }
   });
-  // One queue, five kinds of job: a pasted link's probe, a SponsorBlock refetch (`skips`), the
-  // subtitles a rate limit held back (`subtitles`), a stream link's probe (`stream`), or a link
-  // checked before it is watched (`stream-check`).
+  // One queue, six kinds of job: a pasted link's probe, a SponsorBlock refetch (`skips`), the
+  // subtitles a rate limit held back (`subtitles`), a stream link's probe (`stream`), a link
+  // checked before it is watched (`stream-check`), or a held recording's broadcast (`end-check`).
   const probeQueue = (job: {
     name: string;
-    data: ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob | StreamCheckJob;
+    data: ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob | StreamCheckJob | EndCheckJob;
   }) => {
     if (job.name === "skips") return skips(job as { data: SkipsJob });
     if (job.name === "subtitles") return subtitles(job as { data: SubtitlesJob });
     if (job.name === "stream") return streamProbes(job as { data: StreamProbeJob });
     if (job.name === "stream-check") return streamChecks(job as { data: StreamCheckJob });
+    if (job.name === "end-check") return endChecks(job as { data: EndCheckJob });
     return probes(job as { data: ProbeJob });
   };
   const consumers: Consumer[] = [

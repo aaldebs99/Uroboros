@@ -118,6 +118,23 @@ describe("following a stream", () => {
     expect((await send(await user(), "GET", `/api/streams/${view.id}`)).status).toBe(404);
   });
 
+  it("says whether its person's download of the live broadcast is under way", async () => {
+    const me = await user();
+    const { viewId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(3),
+    });
+    const vod = async () =>
+      StreamView.parse(await (await send(me, "GET", `/api/streams/${viewId}`)).json()).vod;
+    expect(await vod()).toBeNull();
+    // Download VOD: the stream's own link, pasted to download.
+    expect(
+      (await send(me, "POST", "/api/downloads", { url: "https://www.twitch.tv/somebody" })).status,
+    ).toBe(202);
+    expect(await vod()).toBe("downloading");
+  });
+
   it("keeps a view watched while asked about, and lets it go a few seconds after leaving", async () => {
     const me = await user();
     const view = await start(me);

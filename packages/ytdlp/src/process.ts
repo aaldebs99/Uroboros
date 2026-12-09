@@ -25,6 +25,22 @@ export interface RunOptions {
   onStderrLine?: (line: string) => void;
   /** The cap on collected stdout, in UTF-16 code units. Defaults to 128 Mi. */
   maxStdout?: number;
+  /** Given, once the process is spawned, the means to interrupt it or change its time limit. */
+  onControl?: (control: RunControl) => void;
+  /** How long an interrupted process has to finish before it is stopped as timed out. */
+  interruptGraceMs?: number | undefined;
+}
+
+/** A running process's levers beyond its signal and time limit. */
+export interface RunControl {
+  /**
+   * Asks the process alone (not its group) to finish, as Ctrl+C would: yt-dlp ends a live
+   * recording cleanly, its ffmpeg closing the file. Stopped as timed out when it hasn't exited
+   * within `interruptGraceMs`.
+   */
+  interrupt(): void;
+  /** Replaces the time limit: `ms` from now, the process is stopped as timed out, or `then` runs. */
+  retime(ms: number, then: "stop" | (() => void)): void;
 }
 
 export interface RunResult {
@@ -36,6 +52,8 @@ export interface RunResult {
 }
 
 const DEFAULT_MAX_STDOUT = 128 * 1024 * 1024;
+/** An interrupted recording's remux of hours of video can take minutes. */
+const DEFAULT_INTERRUPT_GRACE_MS = 15 * 60 * 1000;
 
 /** Signals the whole process group, so yt-dlp's ffmpeg children go with it. */
 function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
@@ -58,6 +76,8 @@ class Run {
   private stopped: StopReason | null = null;
   private graceTimer: NodeJS.Timeout | undefined;
   private timeoutTimer: NodeJS.Timeout | undefined;
+  private interruptTimer: NodeJS.Timeout | undefined;
+  private interrupted = false;
   private readonly onAbort = (): void => {
     this.stop("cancelled");
   };
@@ -82,6 +102,18 @@ class Run {
         this.stop("timed_out");
       }, options.timeoutMs);
     }
+    options.onControl?.({
+      interrupt: () => {
+        this.interrupt();
+      },
+      retime: (ms, then) => {
+        clearTimeout(this.timeoutTimer);
+        this.timeoutTimer = setTimeout(() => {
+          if (then === "stop") this.stop("timed_out");
+          else then();
+        }, ms);
+      },
+    });
     child.once("exit", () => {
       // Whatever the stopped process left running in its group goes too.
       if (this.stopped !== null) killGroup(child, "SIGKILL");
@@ -143,9 +175,23 @@ class Run {
     }, this.options.killGraceMs);
   }
 
+  private interrupt(): void {
+    if (this.stopped !== null || this.interrupted || this.child.pid === undefined) return;
+    this.interrupted = true;
+    try {
+      process.kill(this.child.pid, "SIGINT");
+    } catch {
+      // ESRCH: it has just exited.
+    }
+    this.interruptTimer = setTimeout(() => {
+      this.stop("timed_out");
+    }, this.options.interruptGraceMs ?? DEFAULT_INTERRUPT_GRACE_MS);
+  }
+
   private cleanup(): void {
     clearTimeout(this.graceTimer);
     clearTimeout(this.timeoutTimer);
+    clearTimeout(this.interruptTimer);
     this.options.signal?.removeEventListener("abort", this.onAbort);
   }
 }

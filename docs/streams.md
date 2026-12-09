@@ -675,15 +675,32 @@ The same as a download ([downloads.md](downloads.md#what-a-download-can-reach)):
 the link from the server's own network. Our ffmpeg reads only MPEG-TS, or Matroska for AV1 and VP9,
 from its pipe.
 
+## Download VOD
+
+A live broadcast's page has **Download VOD**, which saves the whole broadcast into the Library:
+from its start, though nobody watched it, until it ends ([downloads.md](downloads.md#live-links)).
+It pastes the stream's link as a download, not the stream's own parts: a live pull starts a few
+segments behind live, keeps only the replay window and is deleted once nobody watches, and a
+restart skips or repeats what it missed. yt-dlp instead fetches the broadcast from its site's own
+copy (Twitch's VOD of it, YouTube's rewind) and follows it to its end; where the site keeps none
+(Kick), the download waits for the broadcast to end and fetches its VOD then. It is an icon on the
+right of the channel's row, as a watch page's actions are, and is grayed out while the person's
+download of the broadcast is under way, its tooltip saying why: the view's `vod` (`vodUnderWay` in
+`src/downloads/live.ts`, their requests for the stream's link) is `downloading` while one is looked
+at, queued or recording, and `waiting` while one waits for the broadcast to end. Once it is done,
+stopped or cancelled, it can be asked for again.
+
 ## Saving later
 
 Not yet, but kept for it: a stream's row has the probe's video info (without the formats' signed
 URLs) and its facts, and `stream_segments` with `stream_periods` are its ordered, timed parts, so a
-saved stream is its init and parts joined with `ffmpeg -c copy`, filed as a media and rendition.
+saved stream (a video on demand as it was watched, say) is its init and parts joined with
+`ffmpeg -c copy`, filed as a media and rendition.
 
 ## Not yet
 
-- saving a stream into the library;
+- saving a stream's own parts into the library (a live broadcast is saved from its site instead:
+  [Download VOD](#download-vod));
 - Admin › Stats counting streams' storage;
 - an on-demand pull pausing when it is far ahead of its viewer: it runs at the network's speed, so a
   video on demand is stored whole while it is watched (about 1.1 GB an hour of 1080p H.264, 4.9 GB

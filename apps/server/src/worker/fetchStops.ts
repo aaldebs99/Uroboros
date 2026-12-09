@@ -19,20 +19,33 @@ export class LeaseLost extends Error {
   override readonly name = "LeaseLost";
 }
 
-/** Aborts running fetches: one by key (a cancel), or all of them (shutdown). */
+/**
+ * Aborts running fetches: one by key (a cancel), or all of them (shutdown); and stops a running
+ * live recording, which keeps what it has (docs/downloads.md "Live links").
+ */
 export function createCancelRegistry() {
   const running = new Map<string, AbortController>();
+  const stops = new Map<string, AbortController>();
   return {
     start(key: string): AbortController {
       const controller = new AbortController();
       running.set(key, controller);
+      stops.set(key, new AbortController());
       return controller;
+    },
+    /** What ends the fetch's live recording early, keeping what it has. */
+    stopSignal(key: string): AbortSignal | undefined {
+      return stops.get(key)?.signal;
     },
     end(key: string): void {
       running.delete(key);
+      stops.delete(key);
     },
     cancel(key: string): void {
       running.get(key)?.abort(new Error("cancelled"));
+    },
+    stop(key: string): void {
+      stops.get(key)?.abort();
     },
     /** Aborts every running fetch with a `ShutdownAbort`; they go back to the queue. */
     abortAll(): void {
