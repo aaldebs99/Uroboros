@@ -6,14 +6,13 @@ import {
   StreamSwitch,
   StreamView,
 } from "@uroboros/contract";
-import { sql } from "kysely";
 import type { Context } from "hono";
 import { ApiError } from "../api/errors.ts";
 import { currentPrincipal } from "../api/principal.ts";
 import { masterPlaylist } from "../transcode/hls.ts";
 import { need, present, type StreamContext } from "./context.ts";
+import { newestParts, serveFile } from "./files.ts";
 import { waitForStored } from "./bus.ts";
-import { initKey, partialKey, segmentKey } from "./keys.ts";
 import { holdBackOf, type PlaylistParts, playlistParts, playlistPieces } from "./parts.ts";
 import type { StreamPlan } from "./plan.ts";
 import { eventPlaylist, livePlaylist, PART_HOLD_BACK } from "./playlist.ts";
@@ -40,9 +39,6 @@ const text = (description: string, type: string) => ({
 const error = (description: string) => json(ApiErrorBody, description);
 const idParams = z.object({ id: z.uuid().openapi({ param: { name: "id", in: "path" } }) });
 const M3U8 = "application/vnd.apple.mpegurl";
-/** A stream's id is in every URL and a part is never written twice, so its files never change. */
-const IMMUTABLE = "private, max-age=31536000, immutable";
-const FILE = /^(?:init-(\d{1,6})\.mp4|seg-(\d{1,7})\.m4s|part-(\d{1,7})\.(\d{1,4})\.m4s)$/;
 /** States whose stream can still be watched (and jumped, on demand). */
 const WATCHABLE = new Set(["queued", "starting", "running", "ended"]);
 
@@ -160,81 +156,6 @@ async function watching(ctx: StreamContext, c: Context) {
 
 const playlistBody = (c: Context, body: string) =>
   c.body(body, 200, { "content-type": M3U8, "cache-control": "no-store" });
-
-/** The newest part a piece is stored of, and the newest part finished; null for none. */
-async function newestParts(ctx: StreamContext, streamId: string) {
-  const piece = await ctx.db
-    .selectFrom("stream_partials")
-    .select(sql<number | null>`max(n)`.as("n"))
-    .where("stream_id", "=", streamId)
-    .executeTakeFirstOrThrow();
-  const finished = await ctx.db
-    .selectFrom("stream_segments")
-    .select(sql<number | null>`max(n)`.as("n"))
-    .where("stream_id", "=", streamId)
-    .executeTakeFirstOrThrow();
-  return { piece: piece.n, finished: finished.n };
-}
-
-/**
- * A live stream's piece not stored yet (docs/streams.md "Low latency"): one of the part being
- * filled, or of the next, may be one a playlist hinted (EXT-X-PRELOAD-HINT), which Apple's player
- * asks for ahead. Its request is held until the piece is stored, at most as long as a held
- * playlist's; true if it came. Any other piece is missing at once.
- */
-async function awaitPiece(
-  ctx: StreamContext,
-  c: Context,
-  streamId: string,
-  at: { n: number; p: number },
-): Promise<boolean> {
-  const newest = await newestParts(ctx, streamId);
-  const filling = (newest.finished ?? -1) + 1;
-  if (at.n < filling || at.n > filling + 1) return false;
-  return waitForStored({
-    db: ctx.db,
-    bus: ctx.bus,
-    streamId,
-    msn: at.n,
-    part: at.p,
-    timeoutMs: ctx.holdMs ?? PART_HOLD_BACK * 1000,
-    signal: c.req.raw.signal,
-  });
-}
-
-/** The stored key of a file the playlist names: an init, a part or a piece. */
-function fileKey(
-  streamId: string,
-  m: RegExpExecArray,
-  piece: { n: number; p: number } | null,
-): string {
-  if (m[1] !== undefined) return initKey(streamId, Number(m[1]));
-  if (m[2] !== undefined) return segmentKey(streamId, Number(m[2]));
-  return partialKey(streamId, piece?.n ?? 0, piece?.p ?? 0);
-}
-
-async function serveFile(
-  ctx: StreamContext,
-  c: Context,
-  watched: { streamId: string; plan: StreamPlan; live: boolean },
-) {
-  const { streamId, plan } = watched;
-  const m = FILE.exec(c.req.param("file") ?? "");
-  if (m === null) throw new ApiError("not_found", "no such file");
-  const piece = m[3] === undefined ? null : { n: Number(m[3]), p: Number(m[4]) };
-  const key = fileKey(streamId, m, piece);
-  let stat = await ctx.store.stat(key);
-  if (stat === null && piece !== null && watched.live) {
-    if (await awaitPiece(ctx, c, streamId, piece)) stat = await ctx.store.stat(key);
-  }
-  if (stat === null) throw new ApiError("not_found", "no such file");
-  const opened = await ctx.store.open(key);
-  return c.body(opened.body, 200, {
-    "content-type": plan.hasVideo ? "video/mp4" : "audio/mp4",
-    "content-length": String(stat.size),
-    "cache-control": IMMUTABLE,
-  });
-}
 
 /**
  * A held low-latency request (`_HLS_msn`, `_HLS_part`): answered once the part or piece it asks
