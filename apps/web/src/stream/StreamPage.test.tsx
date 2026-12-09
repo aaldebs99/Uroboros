@@ -152,10 +152,15 @@ describe("StreamPage", () => {
         ),
     });
     const button = await screen.findByRole("button", { name: "Download VOD" });
+    // An icon, as a watch page's actions are, its name in a tooltip.
+    expect(button).toHaveTextContent("");
+    await userEvent.hover(button);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Download VOD");
     // On the right of the channel's row, where a watch page has its actions: the channel grows.
     const channel = screen.getByText("somebody");
     expect(channel).toHaveClass("grow");
     expect(channel.parentElement).toContainElement(button);
+    await userEvent.unhover(button);
     expect(channel.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(button);
     await waitFor(() => {

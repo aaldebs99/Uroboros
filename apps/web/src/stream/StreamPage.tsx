@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
+import { IconAction } from "@/library/ItemActions";
 import { hasNativeHls } from "@/library/playable";
 import { PLAYER_BLEED, PlayerPlaceholder } from "@/library/playerFrame";
 import { Suggestions } from "@/library/Suggestions";
@@ -141,15 +142,14 @@ function DownloadVod({ view }: { view: StreamView }) {
   if (view.mode !== "live" || view.state !== "running") return null;
   return (
     <div className="grid justify-items-end gap-1">
-      <Button
-        variant="secondary"
+      <IconAction
+        label={asked ? "Downloading the VOD" : "Download VOD"}
+        icon={Download}
         disabled={asked || download.pending}
         onClick={() => {
           download.start({ url: view.url });
         }}
-      >
-        <Download aria-hidden /> {asked ? "Downloading the VOD" : "Download VOD"}
-      </Button>
+      />
       {download.error === null ? null : (
         <p className="text-sm text-destructive">{download.error}</p>
       )}

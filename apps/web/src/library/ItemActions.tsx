@@ -54,8 +54,11 @@ function ChannelLine({ item }: { item: LibraryItem }) {
   );
 }
 
-/** One of the watch page's actions: an icon button named by its tooltip and its label. */
-function IconAction({
+/**
+ * One of the watch page's actions (and a stream page's): an icon button named by its tooltip and
+ * its label.
+ */
+export function IconAction({
   label,
   icon: Icon,
   disabled = false,
