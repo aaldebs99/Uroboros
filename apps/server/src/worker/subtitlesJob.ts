@@ -1,5 +1,4 @@
-import { basename, dirname } from "node:path";
-import { downloadSubtitles, YtDlpError } from "@uroboros/ytdlp";
+import type { YtDlpError } from "@uroboros/ytdlp";
 import type { SubtitlesJob } from "../downloads/queues.ts";
 import {
   activeCooldown,
@@ -12,9 +11,9 @@ import { mediaTitle } from "../downloads/rateLimitLog.ts";
 import { RequeueError } from "../jobs/errors.ts";
 import type { WorkerDeps } from "./deps.ts";
 import { withLoginsOf } from "./logins.ts";
-import { ytdlpOptions } from "./probe.ts";
 import { openScratch } from "./scratch.ts";
-import { storeSubtitles, SUBTITLE_FAILED, subtitleArgs, subtitlesNamed } from "./subtitles.ts";
+import { DEFAULT_SUBTITLE_CHOICE, fetchPicked, limitScope, storedLangs } from "./subtitleStep.ts";
+import { storeSubtitles } from "./subtitles.ts";
 
 /** One subtitles job per media: a second ask while one waits adds none. */
 export const subtitlesJobKey = (mediaId: string): string => `subtitles:${mediaId}`;
@@ -46,10 +45,30 @@ async function cooling(deps: WorkerDeps, site: string): Promise<Date | null> {
 }
 
 /**
+ * A rate limit waits out its cooldown, the subtitles' or (the video's page refused) the site's,
+ * however long it takes (throws `RequeueError`); any other failure is the job's, tried again.
+ */
+async function waitOrFail(deps: WorkerDeps, data: SubtitlesJob, err: YtDlpError): Promise<never> {
+  if (err.kind !== "rate_limited") {
+    deps.logger.warn({ err, mediaId: data.mediaId }, "fetching held-back subtitles failed");
+    throw err;
+  }
+  const next = await noteRateLimit(deps.db, siteOf(data.url), limitScope(err), err.retryAfterMs, {
+    source: "subtitles",
+    message: err.message,
+    url: data.url,
+    title: await mediaTitle(deps.db, data.mediaId),
+    mediaId: data.mediaId,
+  });
+  throw new RequeueError(requeueDelay(next), { cause: err });
+}
+
+/**
  * The probe queue's `subtitles` jobs (docs/downloads.md "Rate limits"): fetches the subtitles a
- * site's rate limit kept from a video's fetch, alone, once the cooldown is over, and stores them
- * beside the file as the fetch would have (searchable too). While the site still limits them the
- * job waits again, as long as it takes; a video gone meanwhile drops them.
+ * site's rate limit kept from a video's fetch, once the cooldown is over: the video's details
+ * anew, then the tracks of the fetch's choice it still lacks, picked from them (`fetchPicked`),
+ * stored beside the file as the fetch would have (searchable too). While the site still limits
+ * them the job waits again, as long as it takes; a video gone meanwhile drops them.
  */
 export function subtitlesProcessor(deps: WorkerDeps) {
   return async (job: { data: SubtitlesJob }): Promise<void> => {
@@ -60,44 +79,27 @@ export function subtitlesProcessor(deps: WorkerDeps) {
       .where("id", "=", renditionId)
       .where("media_id", "=", mediaId)
       .executeTakeFirst();
-    const args = subtitleArgs(deps.subtitles);
-    if (rendition === undefined || args.length === 0) return;
+    if (rendition === undefined) return;
     const site = siteOf(url);
     const until = await cooling(deps, site);
     if (until !== null) throw new RequeueError(requeueDelay(until));
     // A folder of this run's own: a run that lost the job may still be writing in its folder.
     const scratch = await openScratch(deps.workDir, `subtitles-${mediaId}`);
     try {
-      const got = await downloadSubtitles(url, {
-        ...ytdlpOptions(await withLoginsOf(deps, userId)),
-        workDir: scratch.dir,
-        extraArgs: args,
+      const got = await fetchPicked(deps, {
+        url,
+        info: null,
+        infoJsonPath: null,
+        choice: job.data.subtitles ?? DEFAULT_SUBTITLE_CHOICE,
+        have: await storedLangs(deps.db, { mediaId }),
+        dir: scratch.dir,
+        logins: (await withLoginsOf(deps, userId)).ytdlp.logins ?? [],
+        pacing: job.data.pacing ?? [],
       });
-      const base = basename(got.infoJsonPath, ".info.json");
-      const names = got.files.map((f) => basename(f));
-      await storeSubtitles(
-        deps,
-        mediaId,
-        subtitlesNamed(dirname(got.infoJsonPath), base, names, got.info),
-      );
-      await clearRateLimit(deps.db, site, "subtitles");
-    } catch (err) {
-      if (err instanceof YtDlpError && err.kind === "rate_limited") {
-        // The subtitle itself, or the video's page before it: whichever the site limited waits.
-        const scope = err.stderrTail.some((l) => l.includes(SUBTITLE_FAILED))
-          ? "subtitles"
-          : "site";
-        const next = await noteRateLimit(deps.db, site, scope, err.retryAfterMs, {
-          source: "subtitles",
-          message: err.message,
-          url,
-          title: await mediaTitle(deps.db, mediaId),
-          mediaId,
-        });
-        throw new RequeueError(requeueDelay(next), { cause: err });
-      }
-      deps.logger.warn({ err, mediaId }, "fetching held-back subtitles failed");
-      throw err;
+      await storeSubtitles(deps, mediaId, got.found);
+      if (got.failure !== null) await waitOrFail(deps, job.data, got.failure);
+      // Asked and answered: the site's subtitle limits in a row are over.
+      if (got.picks.length > 0) await clearRateLimit(deps.db, site, "subtitles");
     } finally {
       await scratch.dispose();
     }

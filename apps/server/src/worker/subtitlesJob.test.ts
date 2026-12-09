@@ -42,20 +42,29 @@ async function held(site: string): Promise<SubtitlesJob> {
   };
 }
 
-/** yt-dlp writing the clip's info and an English subtitle. */
-async function subtitlesScenario(): Promise<Scenario> {
+const HELD_BACK = "WEBVTT\n\n00:00:02.000 --> 00:00:04.000\nheld back until now\n";
+
+/**
+ * yt-dlp writing the clip's details, listing `subtitles` (English, unless given), when asked for
+ * them; and the run that loads them answering with `answer` (an English subtitle, unless given).
+ */
+async function subtitlesScenario(
+  edit: (info: Record<string, unknown>) => void = (info) => {
+    info.subtitles = { en: [{ ext: "vtt", url: "https://x.example/en.vtt" }] };
+  },
+  answer: Scenario["steps"] = [{ writeFile: "clip.en.vtt", content: HELD_BACK }],
+): Promise<Scenario> {
   const info = JSON.parse(await fixture("info-clip.json")) as Record<string, unknown>;
-  info["subtitles"] = { en: [{ ext: "vtt", url: "https://x.example/en.vtt" }] };
+  edit(info);
   return {
-    steps: [
-      { writeFile: "clip.info.json", content: JSON.stringify(info) },
-      {
-        writeFile: "clip.en.vtt",
-        content: "WEBVTT\n\n00:00:02.000 --> 00:00:04.000\nheld back until now\n",
-      },
-    ],
+    steps: [{ writeFile: "clip.info.json", content: JSON.stringify(info) }],
+    variants: [{ whenArg: "--load-info-json", steps: answer }],
   };
 }
+
+/** Subtitle flags among a run's arguments. */
+const subtitleFlags = (argv: readonly string[]) =>
+  argv.filter((a) => a.startsWith("--") && /sub|load-info|info-json/.test(a));
 
 const run = async (data: SubtitlesJob, scenario: Scenario) =>
   subtitlesProcessor(await h.deps(scenario))({ data });
@@ -89,9 +98,16 @@ describe("subtitles a rate limit held back", () => {
       })
       .execute();
     await run(data, await subtitlesScenario());
-    expect(await h.lastArgv()).toEqual(
-      expect.arrayContaining(["--skip-download", "--write-subs", "--sub-langs=en.*"]),
-    );
+    // The video's details anew, then the picked tracks from them.
+    const [details, tracks, ...more] = await h.lastArgvs();
+    expect(more).toEqual([]);
+    expect(subtitleFlags(details ?? [])).toEqual(["--write-info-json"]);
+    expect(subtitleFlags(tracks ?? [])).toEqual([
+      "--write-subs",
+      "--sub-langs=en",
+      "--convert-subs=vtt",
+      "--load-info-json",
+    ]);
     const subs = await testDb.db
       .selectFrom("subtitles")
       .select(["lang", "automatic", "storage_key"])
@@ -127,15 +143,15 @@ describe("subtitles a rate limit held back", () => {
   it("wait again when the site still limits them", async () => {
     const data = await held("sj3.example");
     const err = await outcome(
-      run(data, {
-        steps: [
+      run(
+        data,
+        await subtitlesScenario(undefined, [
           {
             stderr:
-              "ERROR: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests\n",
+              "WARNING: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests\n",
           },
-        ],
-        exitCode: 1,
-      }),
+        ]),
+      ),
     );
     expect(err).toBeInstanceOf(RequeueError);
     expect(await activeCooldown(testDb.db, "sj3.example", "subtitles")).not.toBeNull();
@@ -152,6 +168,80 @@ describe("subtitles a rate limit held back", () => {
       }),
     ]);
     expect(await listedNotices(testDb.db, alice.userId)).toEqual([]);
+  });
+
+  it("wait out the whole site's cooldown when it refuses the video's page", async () => {
+    const data = await held("sj5.example");
+    const err = await outcome(
+      run(data, {
+        steps: [{ stderr: "ERROR: [generic] x: HTTP Error 429: Too Many Requests\n" }],
+        exitCode: 1,
+      }),
+    );
+    expect(err).toBeInstanceOf(RequeueError);
+    expect(await activeCooldown(testDb.db, "sj5.example", "site")).not.toBeNull();
+    expect(await activeCooldown(testDb.db, "sj5.example", "subtitles")).toBeNull();
+  });
+
+  it("fetch the languages the fetch's profile chose", async () => {
+    const data = {
+      ...(await held("sj6.example")),
+      subtitles: { languages: ["de"], automatic: false },
+      pacing: ["--sleep-subtitles=5"],
+    };
+    const scenario = await subtitlesScenario(
+      (info) => {
+        info.subtitles = {
+          en: [{ ext: "vtt", url: "https://x.example/en.vtt" }],
+          de: [{ ext: "vtt", url: "https://x.example/de.vtt" }],
+        };
+      },
+      [{ writeFile: "clip.de.vtt", content: HELD_BACK }],
+    );
+    await run(data, scenario);
+    const tracks = (await h.lastArgvs())[1] ?? [];
+    expect(tracks).toEqual(
+      expect.arrayContaining(["--write-subs", "--sub-langs=de", "--sleep-subtitles=5"]),
+    );
+    expect(tracks).not.toContain("--write-auto-subs");
+    const subs = await testDb.db
+      .selectFrom("subtitles")
+      .select("lang")
+      .where("media_id", "=", data.mediaId)
+      .execute();
+    expect(subs).toEqual([{ lang: "de" }]);
+  });
+
+  it("from before profiles had subtitles fetch English, the captions of what is spoken", async () => {
+    const data = await held("sj7.example");
+    const dubbed = JSON.parse(await fixture("info-dubbed.json")) as Record<string, unknown>;
+    const scenario = await subtitlesScenario(
+      (info) => {
+        info.subtitles = dubbed.subtitles;
+        info.automatic_captions = dubbed.automatic_captions;
+      },
+      [{ writeFile: "clip.en-orig.vtt", content: HELD_BACK }],
+    );
+    await run(data, scenario);
+    expect((await h.lastArgvs())[1]).toEqual(
+      expect.arrayContaining(["--write-auto-subs", "--sub-langs=en-orig"]),
+    );
+    const subs = await testDb.db
+      .selectFrom("subtitles")
+      .select(["lang", "automatic"])
+      .where("media_id", "=", data.mediaId)
+      .execute();
+    expect(subs).toEqual([{ lang: "en", automatic: true }]);
+  });
+
+  it("ask for nothing the video has already", async () => {
+    const data = await held("sj8.example");
+    await testDb.db
+      .insertInto("subtitles")
+      .values({ media_id: data.mediaId, lang: "en", storage_key: `held/${data.mediaId}/en.vtt` })
+      .execute();
+    await run(data, await subtitlesScenario());
+    expect(await h.lastArgvs()).toHaveLength(1);
   });
 
   it("are dropped with the video", async () => {

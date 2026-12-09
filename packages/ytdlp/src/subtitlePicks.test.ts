@@ -15,11 +15,7 @@ async function dubbed(): Promise<Raw> {
   return JSON.parse(await fixture("info-dubbed.json")) as Raw;
 }
 
-const parse = (raw: Raw) => {
-  const info = VideoInfo.parse(raw);
-  if (info.kind !== "video") throw new Error("not a video");
-  return info;
-};
+const parse = (raw: Raw) => VideoInfo.parse(raw);
 
 const track = (lang: string, more = "") => ({
   ext: "vtt",

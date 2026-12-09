@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import type { FormatProfile, VideoCodec } from "@uroboros/contract";
+import {
+  DEFAULT_PROFILE_SUBTITLES,
+  type FormatProfile,
+  type ProfileSubtitles,
+  type VideoCodec,
+} from "@uroboros/contract";
+import type { SubtitleChoice } from "@uroboros/ytdlp";
+import { withoutRetiredFlags } from "@uroboros/ytdlp/flags";
 import { sql, type ExpressionBuilder, type Kysely, type Selectable } from "kysely";
 import type { Database, FormatProfilesTable } from "../db/schema.ts";
 
@@ -12,6 +19,12 @@ export interface ProfileArgs {
   audioOnly: boolean;
   audioFormat: string | null;
   extraArgs: string[];
+  /**
+   * Which subtitles the download fetches (docs/library.md "Subtitles and chapters"); absent in a
+   * download queued before profiles had them, which fetched English with automatic captions. Not
+   * part of the revision: subtitles are the video's, whichever profile fetched them.
+   */
+  subtitles?: ProfileSubtitles;
 }
 
 /**
@@ -30,6 +43,21 @@ export function profileRevision(args: ProfileArgs): string {
     ...(args.videoCodec == null ? {} : { videoCodec: args.videoCodec }),
   });
   return createHash("sha256").update(canonical).digest("hex").slice(0, 12);
+}
+
+/** What a download fetches of a video's subtitles; null when its profile fetches none. */
+export function subtitleChoiceOf(args: ProfileArgs): SubtitleChoice | null {
+  const subtitles = args.subtitles ?? DEFAULT_PROFILE_SUBTITLES;
+  if (!subtitles.enabled) return null;
+  return { languages: subtitles.languages, automatic: subtitles.automatic };
+}
+
+/** A profile's flags that pace subtitle requests too: its sleeps between requests and subtitles. */
+const SUBTITLE_PACING = ["--sleep-requests", "--sleep-subtitles"];
+
+/** The profile's own pacing of requests and subtitles, for the runs that fetch subtitles. */
+export function subtitlePacing(args: ProfileArgs): string[] {
+  return args.extraArgs.filter((a) => SUBTITLE_PACING.includes(a.split("=", 1)[0] ?? ""));
 }
 
 /** Extra arguments that cut a file or trim it, so its times are no longer the video's. */
@@ -87,7 +115,7 @@ export function ytdlpArgsFor(args: ProfileArgs): { format: string; extraArgs: st
         `--audio-format=${args.audioFormat}`,
         "--write-thumbnail",
         "--convert-thumbnails=jpg",
-        ...args.extraArgs,
+        ...withoutRetiredFlags(args.extraArgs),
       ],
     };
   }
@@ -99,21 +127,32 @@ export function ytdlpArgsFor(args: ProfileArgs): { format: string; extraArgs: st
       ...(sort === null ? [] : [sort]),
       "--write-thumbnail",
       "--convert-thumbnails=jpg",
-      ...args.extraArgs,
+      ...withoutRetiredFlags(args.extraArgs),
     ],
   };
 }
 
 export type ProfileRow = Selectable<FormatProfilesTable>;
 
-export function argsOf(row: ProfileRow): ProfileArgs & { videoCodec: VideoCodec | null } {
+/**
+ * A profile's arguments, as a download snapshots them: without subtitle flags it was saved with
+ * before they were retired (`RETIRED_FLAGS`), and with its subtitles.
+ */
+export function argsOf(
+  row: ProfileRow,
+): ProfileArgs & { videoCodec: VideoCodec | null; subtitles: ProfileSubtitles } {
   return {
     format: row.format,
     mergeFormat: row.merge_format,
     videoCodec: row.video_codec,
     audioOnly: row.audio_only,
     audioFormat: row.audio_format,
-    extraArgs: row.extra_args,
+    extraArgs: withoutRetiredFlags(row.extra_args),
+    subtitles: {
+      enabled: row.subtitles_enabled,
+      languages: row.subtitle_langs,
+      automatic: row.auto_captions,
+    },
   };
 }
 

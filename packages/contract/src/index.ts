@@ -46,6 +46,7 @@ export {
   Username,
 } from "./auth.ts";
 export {
+  DEFAULT_PROFILE_SUBTITLES,
   DOWNLOAD_ERROR_KINDS,
   DefaultProfileBody,
   Download,
@@ -63,6 +64,7 @@ export {
   NewSearchBody,
   PreviewEntry,
   PreviewGroup,
+  ProfileSubtitles,
   QueueSelectionBody,
   QueueSelectionResult,
   ReadyPreview,
@@ -71,6 +73,7 @@ export {
   SPONSORBLOCK_CATEGORIES,
   SponsorSegment,
   SponsorBlockCategory,
+  SubtitleLanguage,
   VideoCodec,
   WatchProgress,
   YOUTUBE_SEARCH_RESULTS,

@@ -41,7 +41,6 @@ export function workerDeps(shared: SharedResources, config: Config, logger: Logg
     },
     ffprobe: { binary: "ffprobe" },
     ffmpeg: { binary: "ffmpeg" },
-    subtitles: config.worker.subtitles,
     push: shared.push,
     transcodeConcurrency: config.worker.transcode.concurrency,
     playbackBus: shared.playbackBus,

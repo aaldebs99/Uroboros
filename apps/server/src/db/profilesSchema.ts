@@ -10,7 +10,7 @@ type Defaulted<T> = ColumnType<T, T | undefined, T>;
 
 export type VideoCodecColumn = "av1" | "vp9" | "h265" | "h264";
 
-/** `format_profiles`: an admin-defined yt-dlp preset (docs/downloads.md). */
+/** `format_profiles`: a yt-dlp preset, built in or a person's own (docs/downloads.md). */
 export interface FormatProfilesTable {
   id: Generated<string>;
   /** The owner; null for a built-in, everyone's until a person edits or deletes it for themselves. */
@@ -27,6 +27,12 @@ export interface FormatProfilesTable {
   audio_only: Defaulted<boolean>;
   audio_format: string | null;
   extra_args: Defaulted<string[]>;
+  /** Whether downloads fetch subtitles at all (docs/library.md "Subtitles and chapters"). */
+  subtitles_enabled: Defaulted<boolean>;
+  /** The subtitle languages, as codes (`en` takes `en-GB`); kept while subtitles are off. */
+  subtitle_langs: Defaulted<string[]>;
+  /** Whether a language without the video's own subtitles takes the captions of what is spoken. */
+  auto_captions: Defaulted<boolean>;
   is_default: Defaulted<boolean>;
   revision: string;
   created_at: Created;
