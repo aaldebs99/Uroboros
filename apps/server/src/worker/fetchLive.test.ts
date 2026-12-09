@@ -1,3 +1,5 @@
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
 import { fixture, type Scenario, type Step } from "@uroboros/ytdlp/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signedIn, type SignedIn } from "../../test/auth.ts";
@@ -57,11 +59,14 @@ describe("a live recording", () => {
     };
     const cancels = createCancelRegistry();
     const running = fetchProcessor(await h.deps(scenario), cancels)(fetchJob(data));
+    // Once yt-dlp has said its pick is live, and is writing (its run's folder has the part).
     await eventually(async () => {
-      expect((await rowsOf("live-stop"))[0]?.state).toBe("running");
+      const runs = await readdir(h.workDir);
+      const files = await Promise.all(
+        runs.map((d) => readdir(join(h.workDir, d)).catch(() => [] as string[])),
+      );
+      expect(files.flat()).toContain("clip.mp4.part");
     });
-    // Once yt-dlp has said its pick is live, and is writing.
-    await new Promise((r) => setTimeout(r, 300));
     cancels.stop(data.fetchKey);
     await running;
     const [row] = await rowsOf("live-stop");

@@ -122,14 +122,16 @@ describe("a live broadcast", () => {
       onSigint: { steps: await finished() },
     });
     const began = Date.now();
+    // Room for the fake to start and say it's live within the first limit, as yt-dlp has hours.
     const result = await download(URL, {
       ...run.options,
       workDir: run.workDir,
       format: "b",
-      timeoutMs: 100,
-      liveTimeoutMs: 400,
+      timeoutMs: 1000,
+      liveTimeoutMs: 1500,
     });
-    expect(Date.now() - began).toBeGreaterThanOrEqual(380);
+    // Past the first limit: the live one, counted from the line that said so, took its place.
+    expect(Date.now() - began).toBeGreaterThanOrEqual(1450);
     expect(result.files).toHaveLength(1);
   });
 
