@@ -683,7 +683,12 @@ It pastes the stream's link as a download, not the stream's own parts: a live pu
 segments behind live, keeps only the replay window and is deleted once nobody watches, and a
 restart skips or repeats what it missed. yt-dlp instead fetches the broadcast from its site's own
 copy (Twitch's VOD of it, YouTube's rewind) and follows it to its end; where the site keeps none
-(Kick), the download waits for the broadcast to end and fetches its VOD then.
+(Kick), the download waits for the broadcast to end and fetches its VOD then. It is an icon on the
+right of the channel's row, as a watch page's actions are, and is grayed out while the person's
+download of the broadcast is under way, its tooltip saying why: the view's `vod` (`vodUnderWay` in
+`src/downloads/live.ts`, their requests for the stream's link) is `downloading` while one is looked
+at, queued or recording, and `waiting` while one waits for the broadcast to end. Once it is done,
+stopped or cancelled, it can be asked for again.
 
 ## Saving later
 

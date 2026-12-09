@@ -130,9 +130,14 @@ describe("StreamPage", () => {
 
   it("downloads a live broadcast's VOD, from its start, into the library", async () => {
     const view = streamView();
+    // The server says the person's download is under way once they asked.
+    let asked = false;
     const { calls } = setup(view, {
-      "POST /api/downloads": () =>
-        Response.json(
+      [`GET /api/streams/${ID}`]: () =>
+        Response.json(asked ? { ...view, vod: "downloading" } : view),
+      "POST /api/downloads": () => {
+        asked = true;
+        return Response.json(
           {
             id: "0190a3f2-7c1e-7000-8000-0000000000e1",
             url: view.url,
@@ -149,7 +154,8 @@ describe("StreamPage", () => {
             createdAt: "2026-12-09T06:00:00.000Z",
           },
           { status: 201 },
-        ),
+        );
+      },
     });
     const button = await screen.findByRole("button", { name: "Download VOD" });
     // An icon, as a watch page's actions are, its name in a tooltip.
@@ -167,7 +173,33 @@ describe("StreamPage", () => {
       const posted = calls.find((c) => c.method === "POST" && c.path === "/api/downloads");
       expect(posted?.body).toEqual({ url: view.url });
     });
-    expect(await screen.findByRole("button", { name: "Downloading the VOD" })).toBeDisabled();
+    // Grayed out at once, saying why, rather than at the view's next poll.
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Download VOD" })).toBeDisabled();
+    });
+    expect(screen.getByRole("button", { name: "Download VOD" })).toHaveAccessibleDescription(
+      "Already downloading this broadcast's VOD",
+    );
+  });
+
+  it("grays out Download VOD while the broadcast's VOD is downloading, saying why", async () => {
+    setup(streamView({ vod: "downloading" }));
+    const button = await screen.findByRole("button", { name: "Download VOD" });
+    expect(button).toBeDisabled();
+    // A disabled button takes no pointer: its wrapper holds the tooltip.
+    await userEvent.hover(button.parentElement ?? button);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Already downloading this broadcast's VOD",
+    );
+  });
+
+  it("says when the VOD waits for the broadcast to end", async () => {
+    setup(streamView({ vod: "waiting" }));
+    const button = await screen.findByRole("button", { name: "Download VOD" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(
+      "Waiting for the broadcast to end to download its VOD",
+    );
   });
 
   it("offers Download VOD only while a live broadcast is on", async () => {

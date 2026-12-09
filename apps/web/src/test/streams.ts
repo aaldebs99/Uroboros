@@ -24,6 +24,7 @@ export function streamView(over: Partial<StreamView> = {}): StreamView {
     switching: null,
     switchError: null,
     error: null,
+    vod: null,
     ...over,
   };
 }

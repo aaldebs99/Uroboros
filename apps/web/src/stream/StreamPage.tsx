@@ -1,11 +1,11 @@
 import type { StreamVideoCodec, StreamView } from "@uroboros/contract";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { CircleAlert, CircleStop, Clock, Download } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 
 import { ApiError, errorText } from "@/api/client";
-import { leaveStream, startStream, useStream, useStreamErrorText } from "@/api/streams";
+import { leaveStream, startStream, streamKey, useStream, useStreamErrorText } from "@/api/streams";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -129,23 +129,31 @@ function OtherBrowser({ view, codec }: { view: StreamView; codec: StreamVideoCod
   );
 }
 
+/** Why Download VOD is grayed out: the person's download of the broadcast is under way. */
+const VOD_UNDER_WAY = {
+  downloading: "Already downloading this broadcast's VOD",
+  waiting: "Waiting for the broadcast to end to download its VOD",
+} as const satisfies Record<NonNullable<StreamView["vod"]>, string>;
+
 /**
  * Download VOD on a live broadcast (docs/downloads.md "Live links"): the whole broadcast, from its
  * start though nobody watched it, until it ends, into the Library; where its site keeps nothing to
  * fetch the start from, its VOD once it ends.
  */
 function DownloadVod({ view }: { view: StreamView }) {
-  const [asked, setAsked] = useState(false);
+  const client = useQueryClient();
+  // Asked: the view says so at once, rather than at its next poll.
   const download = useStartDownload(() => {
-    setAsked(true);
+    void client.invalidateQueries({ queryKey: streamKey(view.id) });
   });
   if (view.mode !== "live" || view.state !== "running") return null;
   return (
     <div className="grid justify-items-end gap-1">
       <IconAction
-        label={asked ? "Downloading the VOD" : "Download VOD"}
+        label="Download VOD"
         icon={Download}
-        disabled={asked || download.pending}
+        disabled={download.pending || view.vod !== null}
+        why={view.vod === null ? undefined : VOD_UNDER_WAY[view.vod]}
         onClick={() => {
           download.start({ url: view.url });
         }}

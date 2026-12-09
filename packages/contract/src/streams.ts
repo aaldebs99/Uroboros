@@ -144,6 +144,12 @@ export const StreamView = z
     error: z
       .object({ kind: StreamErrorKind, message: z.string(), stderrTail: z.array(z.string()) })
       .nullable(),
+    /**
+     * A live broadcast's: whether the caller's download of it (Download VOD; docs/downloads.md
+     * "Live links") is under way: `downloading` while it is looked at, queued or recorded,
+     * `waiting` while it waits for the broadcast to end; null when none is.
+     */
+    vod: z.enum(["downloading", "waiting"]).nullable(),
   })
   .openapi("StreamView");
 export type StreamView = z.infer<typeof StreamView>;

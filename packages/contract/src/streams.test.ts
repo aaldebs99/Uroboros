@@ -39,6 +39,7 @@ const running = {
   switching: null,
   switchError: null,
   error: null,
+  vod: null,
 };
 
 describe("streams contract", () => {

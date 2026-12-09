@@ -5182,6 +5182,15 @@
           },
           "viewers": {
             "type": "integer"
+          },
+          "vod": {
+            "enum": [
+              "downloading",
+              "waiting",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
@@ -5204,7 +5213,8 @@
           "offers",
           "switching",
           "switchError",
-          "error"
+          "error",
+          "vod"
         ],
         "type": "object"
       },

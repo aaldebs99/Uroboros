@@ -44,3 +44,32 @@ export async function listWaiting(
     .execute();
   return rows.map(toRequest);
 }
+
+/**
+ * Whether the person's download of a live broadcast is under way, found by their requests for its
+ * link (Download VOD pastes the stream's): `downloading` while one is looked at or its download is
+ * queued or recording, `waiting` while one waits for the broadcast to end (or its download, held
+ * for it); null when none is, so it can be asked for again.
+ */
+export async function vodUnderWay(
+  db: Kysely<Database>,
+  userId: string,
+  url: string,
+): Promise<"downloading" | "waiting" | null> {
+  const rows = await db
+    .selectFrom("download_requests as r")
+    .leftJoin("downloads as d", (j) =>
+      j.onRef("d.request_id", "=", "r.id").on("d.state", "in", ["queued", "running"]),
+    )
+    .select(["r.state", "d.id as download", "d.end_wait_since"])
+    .where("r.user_id", "=", userId)
+    .where("r.url", "=", url)
+    .where("r.intent", "=", "download")
+    .execute();
+  const downloading = rows.some(
+    (r) => r.state === "probing" || (r.download !== null && r.end_wait_since === null),
+  );
+  if (downloading) return "downloading";
+  const waiting = rows.some((r) => r.state === "waiting" || r.end_wait_since !== null);
+  return waiting ? "waiting" : null;
+}
