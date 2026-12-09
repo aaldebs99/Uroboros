@@ -39,8 +39,8 @@ export interface RunControl {
    * within `interruptGraceMs`.
    */
   interrupt(): void;
-  /** Replaces the time limit: `ms` from now, the process is stopped as timed out, or interrupted. */
-  retime(ms: number, then: "stop" | "interrupt"): void;
+  /** Replaces the time limit: `ms` from now, the process is stopped as timed out, or `then` runs. */
+  retime(ms: number, then: "stop" | (() => void)): void;
 }
 
 export interface RunResult {
@@ -110,7 +110,7 @@ class Run {
         clearTimeout(this.timeoutTimer);
         this.timeoutTimer = setTimeout(() => {
           if (then === "stop") this.stop("timed_out");
-          else this.interrupt();
+          else then();
         }, ms);
       },
     });

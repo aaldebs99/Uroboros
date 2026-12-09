@@ -74,6 +74,11 @@ export interface DownloadResult {
   files: DownloadedFile[];
   /** The last stderr lines (warnings, say), redacted. */
   stderrTail: string[];
+  /**
+   * A live recording ended by `stop` or its live limit, before its broadcast did: its file is a
+   * part of the broadcast, not its VOD.
+   */
+  stoppedEarly: boolean;
 }
 
 export const DEFAULT_OUTPUT_TEMPLATE = "%(id)s.%(ext)s";
@@ -195,8 +200,10 @@ class Recording {
   private control: RunControl | undefined;
   private timer: NodeJS.Timeout | undefined;
   private over = false;
+  /** Interrupted (stopped, or at its live limit) rather than ended with its broadcast. */
+  stoppedEarly = false;
   private readonly onStop = (): void => {
-    this.control?.interrupt();
+    this.interrupt();
   };
 
   constructor(private readonly options: DownloadOptions) {
@@ -205,12 +212,22 @@ class Recording {
 
   readonly controlled = (control: RunControl): void => {
     this.control = control;
-    if (this.options.stop?.aborted === true) control.interrupt();
+    if (this.options.stop?.aborted === true) this.interrupt();
   };
+
+  private interrupt(): void {
+    if (this.control === undefined) return;
+    this.stoppedEarly = true;
+    this.control.interrupt();
+  }
 
   live(videoId: string | null, reporter: Reporter): void {
     const { liveTimeoutMs, workDir } = this.options;
-    if (liveTimeoutMs !== undefined) this.control?.retime(liveTimeoutMs, "interrupt");
+    if (liveTimeoutMs !== undefined) {
+      this.control?.retime(liveTimeoutMs, () => {
+        this.interrupt();
+      });
+    }
     const began = Date.now();
     this.timer = setInterval(() => {
       void written(workDir).then((bytes) => {
@@ -285,5 +302,5 @@ export async function download(url: string, options: DownloadOptions): Promise<D
   const files = await Promise.all(
     reporter.files.map((file) => readInfo(options.workDir, file, result)),
   );
-  return { files, stderrTail: result.stderrTail };
+  return { files, stderrTail: result.stderrTail, stoppedEarly: recording.stoppedEarly };
 }

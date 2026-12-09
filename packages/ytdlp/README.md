@@ -64,7 +64,8 @@ says the pick is live, `download` reports what `workDir` holds every `recordingE
 `recording` progress, and swaps `timeoutMs` for `liveTimeoutMs`. Aborting `stop`, or reaching that
 limit, sends yt-dlp alone SIGINT (its process group would make ffmpeg fail the run): yt-dlp has
 ffmpeg finish the file and resolves with it as with a broadcast that ended, within `stopGraceMs`
-(15 min) or the run is stopped as timed out.
+(15 min) or the run is stopped as timed out; the result's `stoppedEarly` says it was a part of the
+broadcast.
 
 Validation is lenient: unknown fields are stripped, a field that is missing or has the wrong type
 becomes null, and a malformed list item is dropped. Only `id` is required, so a yt-dlp release

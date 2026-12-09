@@ -12,6 +12,7 @@ import { workerHarness } from "../../test/workerDeps.ts";
 import { ApiError } from "../api/errors.ts";
 import { cancelDownload, retryDownload, type DownloadContext } from "../downloads/dispatch.ts";
 import { saveProgress } from "../downloads/events.ts";
+import type { FetchJob } from "../downloads/queues.ts";
 import { stopRecording } from "../downloads/live.ts";
 import { RequeueError } from "../jobs/errors.ts";
 import { createCancelRegistry, fetchProcessor } from "./fetch.ts";
@@ -49,8 +50,8 @@ const rowsOf = (videoId: string) =>
 const member = { userId: "", role: "member" as const, via: "session" as const };
 
 describe("a live recording", () => {
-  it("stops when asked and files what it has, as if the broadcast had ended", async () => {
-    const data = await queuedFetch(t.db, "live-stop", [ann]);
+  /** Records `videoId` for its waiters until stopped, as Stop on the Downloads page does. */
+  async function recordAndStop(data: FetchJob): Promise<void> {
     // yt-dlp, interrupted, finishes the file it has: the clip's whole download.
     const finished = await downloadScenario();
     const scenario: Scenario = {
@@ -69,9 +70,64 @@ describe("a live recording", () => {
     });
     cancels.stop(data.fetchKey);
     await running;
+  }
+
+  const entriesOf = (videoId: string) =>
+    t.db
+      .selectFrom("library_entries as e")
+      .innerJoin("renditions as r", "r.id", "e.rendition_id")
+      .innerJoin("media as m", "m.id", "e.media_id")
+      .select(["e.id", "e.rendition_id", "r.profile_revision"])
+      .where("m.video_id", "=", videoId)
+      .where("e.user_id", "=", ann.userId)
+      .execute();
+
+  it("stops when asked and files what it has, as if the broadcast had ended", async () => {
+    const data = await queuedFetch(t.db, "live-stop", [ann]);
+    await recordAndStop(data);
     const [row] = await rowsOf("live-stop");
     expect(row?.state).toBe("done");
     expect(row?.rendition_id).not.toBeNull();
+  });
+
+  it("keeps a stopped recording apart from the VOD: a later download records it anew", async () => {
+    const first = await queuedFetch(t.db, "live-again", [ann]);
+    await recordAndStop(first);
+    const [stopped] = await entriesOf("live-again");
+    // Asked again (Download VOD, or a retry): not already had, but queued and fetched.
+    const again = await queuedFetch(t.db, "live-again", [ann]);
+    const queued = await t.db
+      .selectFrom("downloads")
+      .select(["id", "state"])
+      .where("fetch_key", "=", again.fetchKey)
+      .where("state", "=", "queued")
+      .execute();
+    expect(queued).toHaveLength(1);
+    await fetchProcessor(
+      await h.deps(await downloadScenario()),
+      createCancelRegistry(),
+    )(fetchJob(again));
+    // The whole broadcast takes the stopped copy's place in the person's library: one entry, the
+    // same one (its tags and progress kept), now the whole broadcast.
+    const entries = await entriesOf("live-again");
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.id).toBe(stopped?.id);
+    expect(entries[0]?.profile_revision).toBe(again.revision);
+    expect(stopped?.profile_revision).not.toBe(again.revision);
+  });
+
+  it("keeps one entry for a person who stopped it twice, then had it whole", async () => {
+    await recordAndStop(await queuedFetch(t.db, "live-twice", [ann]));
+    const [first] = await entriesOf("live-twice");
+    await recordAndStop(await queuedFetch(t.db, "live-twice", [ann]));
+    expect((await entriesOf("live-twice")).map((e) => e.id)).toEqual([first?.id]);
+    const whole = await queuedFetch(t.db, "live-twice", [ann]);
+    await fetchProcessor(
+      await h.deps(await downloadScenario()),
+      createCancelRegistry(),
+    )(fetchJob(whole));
+    const entries = await entriesOf("live-twice");
+    expect(entries.map((e) => [e.id, e.profile_revision])).toEqual([[first?.id, whole.revision]]);
   });
 
   it("holds its downloads for the broadcast's end at its last failure, telling each owner", async () => {

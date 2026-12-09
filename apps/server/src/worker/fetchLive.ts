@@ -6,6 +6,8 @@
  * new fetch with every attempt.
  */
 import { notFromStart, probe } from "@uroboros/ytdlp";
+import type { Transaction } from "kysely";
+import type { Database } from "../db/schema.ts";
 import { dispatchFor } from "../downloads/dispatch.ts";
 import type { DownloadFailure } from "../downloads/errors.ts";
 import { publishDownloadEvents } from "../downloads/events.ts";
@@ -25,6 +27,58 @@ export const END_CHECK_EVERY_MS = 5 * 60 * 1000;
 const MAX_END_WAIT_MS = 48 * 60 * 60 * 1000;
 
 const ACTIVE = ["queued", "running"] as const;
+
+/**
+ * A recording stopped before its broadcast ended is a part of it, not its VOD: its rendition is
+ * kept under a revision of its own, which no download's fetch key names, so a later download of
+ * the broadcast records it anew rather than taking the part for it.
+ */
+export function stoppedRevision(revision: string): string {
+  return `${revision}${STOPPED}${Date.now().toString(36)}`;
+}
+const STOPPED = "~stopped-";
+
+/**
+ * As a fetch settles one person: a copy of the broadcast takes the place of their entries for the
+ * same video and profile kept from recordings stopped early, so they have it once, the newest such
+ * entry (its tags and progress) carried over and any others dropped.
+ */
+export async function supersedeStopped(
+  tx: Transaction<Database>,
+  data: Pick<FetchJob, "profileId" | "revision">,
+  rendition: { id: string; media_id: string },
+  userId: string,
+): Promise<void> {
+  const stopped = await tx
+    .selectFrom("library_entries as e")
+    .innerJoin("renditions as r", "r.id", "e.rendition_id")
+    .select("e.id")
+    .where("e.user_id", "=", userId)
+    .where("r.media_id", "=", rendition.media_id)
+    .where("r.profile_id", "=", data.profileId)
+    .where("r.profile_revision", "like", `${data.revision}${STOPPED}%`)
+    .where("r.id", "<>", rendition.id)
+    .orderBy("r.created_at", "desc")
+    .execute();
+  const kept = await tx
+    .selectFrom("library_entries")
+    .select("id")
+    .where("user_id", "=", userId)
+    .where("rendition_id", "=", rendition.id)
+    .executeTakeFirst();
+  // With an entry for this copy already, every stopped one goes; else the newest carries over.
+  const carried = kept === undefined ? stopped[0] : undefined;
+  const dropped = stopped.slice(kept === undefined ? 1 : 0).map((e) => e.id);
+  if (dropped.length > 0)
+    await tx.deleteFrom("library_entries").where("id", "in", dropped).execute();
+  if (carried !== undefined) {
+    await tx
+      .updateTable("library_entries")
+      .set({ rendition_id: rendition.id })
+      .where("id", "=", carried.id)
+      .execute();
+  }
+}
 
 /** The end check's job key: one per held fetch. */
 export const endCheckJobId = (fetchKey: string): string => `end|${fetchKey}`;

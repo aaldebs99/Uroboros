@@ -21,7 +21,13 @@ import { openScratch, type Scratch } from "./scratch.ts";
 import { holdForSize, sizeGate, TooLarge } from "./sizeHold.ts";
 import { LeaseLost, ShutdownAbort, type CancelRegistry } from "./fetchStops.ts";
 import { afterAnswered, runWithSubtitles, waitForSite, waitIfLimited } from "./fetchWait.ts";
-import { finalFailure, holdForEnd, LIVE_TIMEOUT_MS } from "./fetchLive.ts";
+import {
+  finalFailure,
+  holdForEnd,
+  LIVE_TIMEOUT_MS,
+  stoppedRevision,
+  supersedeStopped,
+} from "./fetchLive.ts";
 import { findSubtitles, storeSubtitles } from "./subtitles.ts";
 import { queuePreview } from "../previews/queue.ts";
 
@@ -68,8 +74,11 @@ async function dispatchUsers(deps: WorkerDeps, rows: { user_id: string }[]): Pro
   for (const userId of new Set(rows.map((r) => r.user_id))) await dispatchFor(deps, userId);
 }
 
-/** The stored rendition for this fetch, if any (a retry, or someone else's fetch finished). */
-async function existingRendition(deps: WorkerDeps, data: FetchJob) {
+/**
+ * The stored rendition for this fetch, if any (a retry, or someone else's fetch finished); or, by
+ * `revision`, one it stored under a revision of its own (a recording stopped early).
+ */
+async function existingRendition(deps: WorkerDeps, data: FetchJob, revision = data.revision) {
   return deps.db
     .selectFrom("renditions as r")
     .innerJoin("media as m", "m.id", "r.media_id")
@@ -77,7 +86,7 @@ async function existingRendition(deps: WorkerDeps, data: FetchJob) {
     .where("m.extractor", "=", data.extractor)
     .where("m.video_id", "=", data.videoId)
     .where("r.profile_id", "=", data.profileId)
-    .where("r.profile_revision", "=", data.revision)
+    .where("r.profile_revision", "=", revision)
     .executeTakeFirst();
 }
 
@@ -115,6 +124,7 @@ export async function settleDone(
       .execute();
     // One active download per person and fetch key, so one entry each, carrying its subscription.
     for (const r of rows) {
+      await supersedeStopped(tx, data, rendition, r.user_id);
       await tx
         .insertInto("library_entries")
         .values({
@@ -176,11 +186,12 @@ export async function freeKey(deps: Pick<WorkerDeps, "db">, key: string): Promis
   }
 }
 
-/** Stores the downloaded file and its sidecars, and records the rendition. */
+/** Stores the downloaded file and its sidecars, and records the rendition under `revision`. */
 async function store(
   deps: WorkerDeps,
   data: FetchJob,
   file: DownloadedFile,
+  revision: string,
 ): Promise<{ id: string; media_id: string }> {
   const probed = await ffprobe(file.path, {
     binary: deps.ffprobe.binary,
@@ -193,7 +204,7 @@ async function store(
     { extractor: data.extractor, videoId: data.videoId },
     info,
   );
-  const key = await freeKey(deps, renditionKey(mediaId, data.profileId, data.revision, ext));
+  const key = await freeKey(deps, renditionKey(mediaId, data.profileId, revision, ext));
   const size = await put(deps, key, file.path, ext);
   const thumbnail = file.path.slice(0, -extname(file.path).length) + ".jpg";
   const thumbnailKey = (await exists(thumbnail)) ? sidecarKey(mediaId, "thumbnail", "jpg") : null;
@@ -215,7 +226,7 @@ async function store(
     .values({
       media_id: mediaId,
       profile_id: data.profileId,
-      profile_revision: data.revision,
+      profile_revision: revision,
       storage_key: key,
       size_bytes: size,
       container: ext,
@@ -225,7 +236,7 @@ async function store(
     })
     .onConflict((oc) => oc.columns(["media_id", "profile_id", "profile_revision"]).doNothing())
     .execute();
-  const rendition = await existingRendition(deps, data);
+  const rendition = await existingRendition(deps, data, revision);
   if (rendition === undefined) throw new StorageError("the rendition was not recorded");
   // Read where the file is now: in the library on the filesystem, still in scratch with S3.
   await indexKeyframes(deps, rendition.id, deps.store.localPath(key) ?? file.path, probed);
@@ -325,7 +336,14 @@ async function downloadAndSettle(
   const file = outcome.result.files[0];
   if (file === undefined) throw new StorageError("yt-dlp finished without a file");
   progress({ phase: "storing" });
-  const rendition = await store(deps, data, file);
+  // A recording stopped early is a part of its broadcast, kept apart from its VOD (fetchLive.ts).
+  const { stoppedEarly } = outcome.result;
+  const rendition = await store(
+    deps,
+    data,
+    file,
+    stoppedEarly ? stoppedRevision(data.revision) : data.revision,
+  );
   if (!(await settleDone(deps, data, rendition))) {
     throw new StorageError("the rendition was not recorded");
   }

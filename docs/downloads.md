@@ -223,9 +223,15 @@ hours (`LIVE_TIMEOUT_MS` in `src/worker/fetchLive.ts`), not a download's 6; reac
 `recording`) asks the replica running the fetch, over `uroboros_cancel` with `keep`, to stop it:
 yt-dlp alone is sent SIGINT (as Ctrl+C; its process group would make ffmpeg fail the run), finishes
 the file, and the fetch stores and files it as if the broadcast had ended, for everyone waiting on
-it. Cancel still throws a recording away. A recording counts against its owner's active downloads
-while it runs. A shutdown cuts it as any fetch (back to the queue, no attempt spent), and the next
-run records again from the start, fetching the past anew.
+it. Cancel still throws a recording away. A recording stopped early (by Stop or its limit) is a
+part of its broadcast, not its VOD, so its rendition is kept under a revision of its own
+(`stoppedRevision` in `src/worker/fetchLive.ts`), which no download's fetch key names: a later
+download of the broadcast (Download VOD again, someone else's, a retry) records it anew instead of
+taking the part for the whole, and once that copy is stored it takes the place of each person's
+entry for the stopped one (`supersedeStopped`: their tags and progress carried over, one entry
+left). A stopped one nobody keeps is reaped as any rendition without entries. A recording counts
+against its owner's active downloads while it runs. A shutdown cuts it as any fetch (back to the
+queue, no attempt spent), and the next run records again from the start, fetching the past anew.
 
 **When it can't be fetched from its start.** A site that keeps no VOD or rewind of the broadcast
 (Kick never does; a Twitch channel whose VODs are off, or whose VOD isn't made yet) fails the

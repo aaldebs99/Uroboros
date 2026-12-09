@@ -38,13 +38,14 @@ describe("a live broadcast", () => {
   it("is asked for from its start, and said to be live before it is fetched", async () => {
     const run = await fake({ steps: [{ stdout: LIVE }, ...(await finished())] });
     const sizes: PickedSize[] = [];
-    await download(URL, {
+    const result = await download(URL, {
       ...run.options,
       workDir: run.workDir,
       format: "b",
       onSize: (size) => sizes.push(size),
     });
     expect(sizes).toEqual([{ videoId: "v1", bytes: null, live: true }]);
+    expect(result.stoppedEarly).toBe(false);
     const argv = await run.argv();
     expect(argv).toContain("--live-from-start");
     expect(argv).toContain(
@@ -114,6 +115,8 @@ describe("a live broadcast", () => {
       },
     });
     expect(result.files.map((f) => f.path)).toEqual([`${run.workDir}/v1.mp4`]);
+    // Stopped before the broadcast ended: a part of it, not its VOD.
+    expect(result.stoppedEarly).toBe(true);
   });
 
   it("swaps its time limit for the live one, which stops the recording and keeps it", async () => {
@@ -133,6 +136,7 @@ describe("a live broadcast", () => {
     // Past the first limit: the live one, counted from the line that said so, took its place.
     expect(Date.now() - began).toBeGreaterThanOrEqual(1450);
     expect(result.files).toHaveLength(1);
+    expect(result.stoppedEarly).toBe(true);
   });
 
   it("times out a stop yt-dlp doesn't finish within its grace", async () => {
