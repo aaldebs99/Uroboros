@@ -37,6 +37,7 @@ const download = {
   stderrTail: [],
   retryAt: null,
   sizeHold: null,
+  endWaitSince: null,
   attempts: 0,
   createdAt: "2026-11-22T10:00:00.000Z",
   startedAt: null,
