@@ -5,6 +5,7 @@ import { PIECE_PARTS } from "./evict.ts";
 import {
   APPLE_MIN_HOLD_BACK,
   APPLE_UNKNOWN_HOLD_BACK,
+  endsItsPart,
   holdBackFor,
   type ListedPiece,
   type ListedSegment,
@@ -159,8 +160,10 @@ export async function playlistPieces(
 }
 
 /**
- * The pieces to list, and the next of the part being filled: none where that part opened under
- * another init, whose init this playlist can't name.
+ * The pieces to list, and the next of the part being filled: the next part's first after a short
+ * piece, which ends its part (the pull stores it a moment before it finishes the part, so a
+ * playlist can list it with its part not yet finished); none where that part opened under another
+ * init, whose init this playlist can't name.
  */
 async function listedPieces(
   db: Kysely<Database>,
@@ -195,11 +198,14 @@ async function listedPieces(
     independent: r.independent,
   }));
   const next = last.n + 1;
-  const filled = pieces.filter((x) => x.n === next).map((x) => x.p);
-  return {
-    pieces,
-    filling: otherInit ? null : { n: next, p: filled.length === 0 ? 0 : Math.max(...filled) + 1 },
-  };
+  const newest = pieces.filter((x) => x.n === next).at(-1);
+  const hinted =
+    newest === undefined
+      ? { n: next, p: 0 }
+      : endsItsPart(newest)
+        ? { n: next + 1, p: 0 }
+        : { n: next, p: newest.p + 1 };
+  return { pieces, filling: otherInit ? null : hinted };
 }
 
 /**

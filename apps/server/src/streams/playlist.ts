@@ -5,6 +5,20 @@
  * (packages/ytdlp's `pullFfmpegArgs`), each a piece listed as it comes.
  */
 export const PART_TARGET = 1;
+/**
+ * The least share of the part target a piece may last but on a keyframe or last in its part
+ * (draft-pantos-hls-rfc8216bis 4.4.4.9), which Apple's player holds a playlist to.
+ */
+export const SHORTEST_PIECE = 0.85;
+
+/**
+ * Whether a live piece ends its part: one shorter than `SHORTEST_PIECE` of the part target that
+ * starts on no keyframe, which the pull makes its part's last (`GrowingSegmenter`'s `pieceTarget`).
+ */
+export function endsItsPart(piece: { duration: number; independent: boolean }): boolean {
+  return !piece.independent && piece.duration < SHORTEST_PIECE * PART_TARGET;
+}
+
 /** How long a held low-latency playlist request waits for the piece it asks for: three targets. */
 export const PART_HOLD_BACK = 3 * PART_TARGET;
 /**

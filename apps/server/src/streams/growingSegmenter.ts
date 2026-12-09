@@ -4,6 +4,7 @@ import {
   isKeyframe,
   presentationTime,
 } from "../transcode/fmp4.ts";
+import { SHORTEST_PIECE } from "./playlist.ts";
 
 /**
  * The longest a part may be, in targets: past it, its next fragment's start is not to be trusted,
@@ -13,12 +14,6 @@ const MAX_PART_TARGETS = 10;
 
 /** A keyframe this close before the target still cuts there (timestamp rounding). */
 const EPSILON = 0.001;
-
-/**
- * The least share of the part target a piece may last but on a keyframe or last in its part
- * (draft-pantos-hls-rfc8216bis 4.4.4.9), which Apple's player holds a playlist to.
- */
-const SHORTEST_PIECE = 0.85;
 
 /** Seconds kept to the microsecond, as a playlist writes them. */
 const micro = (s: number): number => Math.round(s * 1e6) / 1e6;
