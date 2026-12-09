@@ -157,14 +157,22 @@ the kind of work it held, yt-dlp's message, the video and the cooldown it set. A
 the log and the cooldowns ([health.md](health.md#rate-limits)).
 
 **Subtitles** have a cooldown of their own (`subtitles`), since YouTube limits its caption files
-apart from its videos. A fetch whose subtitles the site limits stores the video at once, without
-them; while that cooldown lasts, fetches ask for none; and each such video gets a `subtitles` job
-on the probe queue (key `subtitles:<media id>`, `src/worker/subtitlesJob.ts`) for just after the
-cooldown, which fetches its subtitles alone (`downloadSubtitles`, yt-dlp's `--skip-download`),
-signed in as the fetch's earliest waiter, and stores and indexes them as the fetch would have.
-yt-dlp asks YouTube for subtitles while impersonating a browser, through curl_cffi, which the image
-carries beside it (`scripts/image/requirements.txt`). Without it yt-dlp warns that no impersonate
-target is available and asks as a plain client, which YouTube answered with a 429 every time.
+apart from its videos. They are fetched apart from the media anyway (a fetch's subtitle step,
+[library.md](library.md#subtitles-and-chapters)), so a limit on them never costs the video: the
+video is stored at once, with whatever tracks came before the limit; while that cooldown lasts,
+fetches ask for none (a video with no track its profile wants holds nothing back); and each such
+video gets a `subtitles` job on the probe queue (key `subtitles:<media id>`,
+`src/worker/subtitlesJob.ts`) for just after the cooldown. The job carries the fetch's choice and
+pacing (one queued before profiles had subtitles fetches English with automatic captions); it asks
+for the video's details anew (`fetchInfoFile`, signed in as the fetch's earliest waiter), picks the
+tracks still missing from them as the fetch would, fetches them from those details, and stores and
+indexes them. A limit on the details is the site's (`site` cooldown), one on a track the
+subtitles'. yt-dlp asks YouTube for subtitles while impersonating a browser, through curl_cffi,
+which the image carries beside it (`scripts/image/requirements.txt`). Without it yt-dlp warns that
+no impersonate target is available and asks as a plain client, which YouTube answered with a 429
+every time. Its machine translations (`tlang`) are never asked for: YouTube refused them with a 429
+for days on end (2026-12), and the subtitle cooldown they kept at its cap held back every video's
+subtitles.
 
 ## Large downloads
 
@@ -318,8 +326,12 @@ bounded: `--limit-rate` at least 100K, retries at most 50, sleeps at most 300 s,
 download of more than about 2 GB, or one from a slow server, run into the 6-hour fetch timeout,
 holding one of its owner's slots until then; checked by the
 server with `@uroboros/ytdlp/flags` when saved, and
-again, with the server's own subtitle arguments, when the job runs; its one extractor argument is
-`youtube:skip=translated_subs`, which those use, [library.md](library.md#subtitles-and-chapters)). `revision` hashes the file-shaping arguments, and renditions are keyed by
+again when the job runs), and its subtitles. Subtitle flags are not among the extra arguments
+(`--write-subs`, `--sub-langs`, `--embed-subs` and the like, `RETIRED_FLAGS`, are refused with
+"subtitles are set in the profile's Subtitles settings"): the server fetches subtitles apart from
+the media, and a media run asking for them would turn a refused subtitle into a failed download.
+A profile saved with one before still runs and edits, without it (`withoutRetiredFlags`).
+`revision` hashes the file-shaping arguments, and renditions are keyed by
 profile and revision, so editing a profile makes new downloads fetch a fresh file instead of
 reusing one made with the old arguments; files already in libraries stay.
 
@@ -346,6 +358,17 @@ writes the selector from them:
   `ba[ext=m4a][audio_channels<=2]/ba[ext=m4a]/ba/b`), and MP3 the best stereo
   (`ba[audio_channels<=2]/ba/b`). FLAC and WAV, which hold surround, take the best audio (`ba/b`).
   A profile saved with another selector keeps it, shown under Advanced.
+- **Subtitles** (`subtitles_enabled`, `subtitle_langs`, `auto_captions`; `ProfileSubtitles` in the
+  contract): download them or not; the languages, picked by name from those YouTube captions in
+  and shown as chips (a code each, 1 to 16, which takes its regional variants: `en` takes
+  `en-GB`); and whether a language without the video's own subtitles takes the captions of what is
+  spoken in it (automatic captions). New profiles and the built-ins take English with automatic
+  captions, the defaults of the server-wide `UROBOROS_SUBTITLE_LANGS` and `UROBOROS_AUTO_SUBTITLES`
+  they replaced (a server that set those keeps them no more). Which tracks that fetches is in
+  [library.md](library.md#subtitles-and-chapters). Subtitles are the video's, not the file's, so
+  they stay out of `revision`: changing them applies to later downloads and fetches no file
+  again. A download queued with them keeps the choice it was queued with (`args`), and one queued
+  before profiles had them fetches English with automatic captions.
 
 - **Built-ins** (`user_id` null) are everyone's to start with. None of them marks or cuts
   SponsorBlock segments: what a person's player shows and skips is their own setting, Settings ›
