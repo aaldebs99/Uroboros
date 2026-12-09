@@ -79,6 +79,8 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
           case "requests":
             // Only the list: an open preview's own request is the picker's to keep.
             void client.invalidateQueries({ queryKey: downloadKeys.ready, exact: true });
+            // A live link that started or stopped waiting for its broadcast to end.
+            void client.invalidateQueries({ queryKey: downloadKeys.broadcasts });
             // A playlist queued, or its rest cancelled together, which says so once for them all.
             for (const queryKey of [lists.list, lists.active, downloadKeys.batches]) {
               void client.invalidateQueries({ queryKey });

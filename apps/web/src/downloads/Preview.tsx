@@ -370,6 +370,14 @@ function PanelBody({
       </div>
     );
   }
+  if (data.state === "waiting") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        This broadcast can't be saved from its start: its site keeps no copy of it yet. Its VOD
+        downloads once it ends.
+      </p>
+    );
+  }
   if (data.state === "failed") {
     return (
       <div className="grid gap-1">

@@ -18,6 +18,7 @@ const REQUEST = {
   choosing: { label: "Pick entries", tone: "warning" },
   queued: { label: "Queued", tone: "muted" },
   failed: { label: "Failed", tone: "destructive" },
+  waiting: { label: "Waiting for its end", tone: "warning" },
 } as const satisfies Record<RequestState, Look>;
 
 const JOB = {
@@ -30,6 +31,7 @@ const JOB = {
 
 const PHASE = {
   downloading: { label: "Downloading", tone: "primary" },
+  recording: { label: "Recording", tone: "primary" },
   storing: { label: "Saving", tone: "primary" },
   merging: { label: "Merging", tone: "warning" },
   postprocessing: { label: "Processing", tone: "warning" },
@@ -70,22 +72,27 @@ export function RequestBadge({ state }: { state: RequestState }) {
 
 /** Queued, but held for its owner's OK because it is large (docs/downloads.md "Large downloads"). */
 const HELD: Look = { label: "Needs your OK", tone: "warning" };
+/** Queued, but held for its broadcast to end (docs/downloads.md "Live links"). */
+const ENDING: Look = { label: "Waiting for its end", tone: "warning" };
 
 /** A download's state; while running, its phase ("Starting" until progress arrives). */
 export function DownloadBadge({
   state,
   progress,
   held = false,
+  ending = false,
 }: {
   state: Download["state"];
   progress: DownloadProgress | null;
   held?: boolean;
+  ending?: boolean;
 }) {
+  const queuedLook = held ? HELD : ending ? ENDING : JOB.queued;
   const { label, tone } =
     state === "running" && progress !== null
       ? PHASE[progress.phase]
-      : state === "queued" && held
-        ? HELD
+      : state === "queued"
+        ? queuedLook
         : JOB[state];
   return <Badge tone={tone}>{label}</Badge>;
 }

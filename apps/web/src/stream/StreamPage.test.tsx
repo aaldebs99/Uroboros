@@ -128,6 +128,43 @@ describe("StreamPage", () => {
     expect(screen.getByText("Ended")).toBeInTheDocument();
   });
 
+  it("downloads a live broadcast's VOD, from its start, into the library", async () => {
+    const view = streamView();
+    const { calls } = setup(view, {
+      "POST /api/downloads": () =>
+        Response.json(
+          {
+            id: "0190a3f2-7c1e-7000-8000-0000000000e1",
+            url: view.url,
+            profileId: "0190a3f2-7c1e-7000-8000-0000000000a1",
+            state: "probing",
+            kind: null,
+            title: null,
+            groups: [],
+            errorKind: null,
+            errorMessage: null,
+            stderrTail: [],
+            retryAt: null,
+            selected: null,
+            createdAt: "2026-12-09T06:00:00.000Z",
+          },
+          { status: 201 },
+        ),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Download VOD" }));
+    await waitFor(() => {
+      const posted = calls.find((c) => c.method === "POST" && c.path === "/api/downloads");
+      expect(posted?.body).toEqual({ url: view.url });
+    });
+    expect(await screen.findByRole("button", { name: "Downloading the VOD" })).toBeDisabled();
+  });
+
+  it("offers Download VOD only while a live broadcast is on", async () => {
+    setup(streamView({ state: "ended" }));
+    expect(await screen.findByTestId("live-player")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download VOD" })).toBeNull();
+  });
+
   it("plays a video on demand with the on-demand player", async () => {
     setup(
       streamView({

@@ -1,7 +1,7 @@
 import type { StreamVideoCodec, StreamView } from "@uroboros/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { CircleAlert, CircleStop, Clock } from "lucide-react";
+import { CircleAlert, CircleStop, Clock, Download } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 
 import { ApiError, errorText } from "@/api/client";
@@ -14,6 +14,7 @@ import { hasNativeHls } from "@/library/playable";
 import { PLAYER_BLEED, PlayerPlaceholder } from "@/library/playerFrame";
 import { Suggestions } from "@/library/Suggestions";
 import { WatchBack } from "@/library/WatchBack";
+import { useStartDownload } from "@/downloads/useStartDownload";
 
 import { type StreamChange, useSettled, useStreamChange } from "./streamChange";
 import {
@@ -124,6 +125,35 @@ function OtherBrowser({ view, codec }: { view: StreamView; codec: StreamVideoCod
         ? "It was started in a browser that plays it. Start it again to get a version this one plays."
         : streamError(again.error)}
     </Notice>
+  );
+}
+
+/**
+ * Download VOD on a live broadcast (docs/downloads.md "Live links"): the whole broadcast, from its
+ * start though nobody watched it, until it ends, into the Library; where its site keeps nothing to
+ * fetch the start from, its VOD once it ends.
+ */
+function DownloadVod({ view }: { view: StreamView }) {
+  const [asked, setAsked] = useState(false);
+  const download = useStartDownload(() => {
+    setAsked(true);
+  });
+  if (view.mode !== "live" || view.state !== "running") return null;
+  return (
+    <div className="grid justify-items-start gap-1">
+      <Button
+        variant="secondary"
+        disabled={asked || download.pending}
+        onClick={() => {
+          download.start({ url: view.url });
+        }}
+      >
+        <Download aria-hidden /> {asked ? "Downloading the VOD" : "Download VOD"}
+      </Button>
+      {download.error === null ? null : (
+        <p className="text-sm text-destructive">{download.error}</p>
+      )}
+    </div>
   );
 }
 
@@ -306,6 +336,7 @@ export function StreamPage({ viewId }: { viewId: string }) {
               <p className="text-sm text-muted-foreground">{view.channel}</p>
             )}
           </div>
+          <DownloadVod view={view} />
         </article>
         <aside aria-label="Suggestions" className="min-w-0">
           <Suggestions />

@@ -2,62 +2,11 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fakeApi } from "@/test/fakeApi";
+import { admin, api, download, member, PID, T } from "@/test/downloadsPage";
 import { renderInRouter, renderWithQuery } from "@/test/render";
 
 import { DownloadsPage } from "./DownloadsPage";
 import { LiveEventsProvider } from "./LiveEvents";
-
-const T = "2026-11-22T10:00:00.000Z";
-const PID = "0190a3f2-7c1e-7000-8000-0000000000a1";
-const member = {
-  id: "0190a3f2-7c1e-7000-8000-000000000001",
-  displayName: "Alice",
-  email: null,
-  role: "member" as const,
-  method: "local" as const,
-  isBootstrap: false,
-};
-const admin = { ...member, role: "admin" as const };
-
-const profiles = [
-  {
-    id: PID,
-    name: "Best up to 1080p (MP4)",
-    format: "b",
-    mergeFormat: "mp4",
-    videoCodec: null,
-    audioOnly: false,
-    audioFormat: null,
-    extraArgs: [],
-    builtIn: true,
-    isDefault: true,
-    revision: "r1",
-  },
-];
-
-const download = (over: Record<string, unknown> = {}) => ({
-  id: "0190a3f2-7c1e-7000-8000-0000000000d1",
-  owner: { id: member.id, displayName: "Alice" },
-  url: "https://www.youtube.com/watch?v=a",
-  title: "Big Buck Bunny",
-  extractor: "youtube",
-  videoId: "a",
-  profileId: PID,
-  fetchKey: "fetch|youtube|a|p|r1",
-  state: "running",
-  progress: null,
-  errorKind: null,
-  errorMessage: null,
-  stderrTail: [],
-  retryAt: null,
-  sizeHold: null,
-  attempts: 1,
-  createdAt: T,
-  startedAt: T,
-  finishedAt: null,
-  ...over,
-});
 
 const entry = (id: string) => ({
   id,
@@ -105,14 +54,6 @@ class FakeEventSource {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
-
-function api(over: Parameters<typeof fakeApi>[0] = {}) {
-  return fakeApi({
-    "GET /api/format-profiles": () => Response.json(profiles),
-    "GET /api/downloads": () => Response.json([]),
-    ...over,
-  });
-}
 
 describe("DownloadsPage", () => {
   it("posts a pasted video with the default profile", async () => {

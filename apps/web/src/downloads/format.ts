@@ -22,9 +22,17 @@ export function formatDuration(seconds: number | null): string {
   return h > 0 ? `${String(h)}:${String(m).padStart(2, "0")}:${rest}` : `${String(m)}:${rest}`;
 }
 
-/** "12.4 MB/s · 38 s left", from whatever the progress knows. */
+/**
+ * "12.4 MB/s · 38 s left", from whatever the progress knows; a live recording, of which only what
+ * it has so far is known: "2.4 GB so far".
+ */
 export function progressDetail(progress: DownloadProgress | null): string {
   if (progress === null) return "";
+  if (progress.phase === "recording") {
+    return progress.downloadedBytes === null
+      ? ""
+      : `${formatBytes(progress.downloadedBytes)} so far`;
+  }
   return [
     progress.speed === null ? null : `${formatBytes(progress.speed)}/s`,
     progress.eta === null ? null : `${formatDuration(progress.eta)} left`,

@@ -20,6 +20,12 @@ export function requestHref(request: DownloadRequest): string {
  * a channel or playlist calls `onDone` and opens its preview on the Downloads page; a video
  * queued or still being checked calls `onDone` and toasts with a View action.
  */
+const TOASTS = {
+  probing: "Added, checking the link",
+  queued: "Queued",
+  waiting: "Waiting for the broadcast to end",
+} as const;
+
 export function useStartDownload(onDone: () => void) {
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
@@ -48,8 +54,9 @@ export function useStartDownload(onDone: () => void) {
           return;
         case "probing":
         case "queued":
+        case "waiting":
           onDone();
-          notify.success(request.state === "queued" ? "Queued" : "Added, checking the link", {
+          notify.success(TOASTS[request.state], {
             detail: request.title ?? request.url,
             action: {
               label: "View",

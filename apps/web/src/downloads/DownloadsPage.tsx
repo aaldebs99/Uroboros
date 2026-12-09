@@ -8,6 +8,7 @@ import {
   cancelDownload,
   confirmDownload,
   retryDownload,
+  stopDownload,
   useDownloads,
   useEveryoneDownloadEvents,
 } from "@/api/downloads";
@@ -22,6 +23,7 @@ import { UploadsSection } from "@/uploads/UploadsSection";
 import { useMyDownloadProgress } from "./LiveEvents";
 import { PasteForm } from "./PasteForm";
 import { BatchesSection } from "./BatchesSection";
+import { BroadcastsSection } from "./BroadcastsSection";
 import { RequestPanel } from "./Preview";
 import { QueueRow } from "./QueueRow";
 import { useWaitingPreviews } from "./readyPreviews";
@@ -57,6 +59,11 @@ export function DownloadsPage({ me, requestId }: { me: Me; requestId: string | n
   };
   const cancel = act(cancelDownload);
   const retry = act(retryDownload);
+  const stop = act((id) =>
+    stopDownload(id).then(() => {
+      notify.success("Stopping: it keeps what it has recorded.");
+    }),
+  );
   const confirm = act((id) =>
     confirmDownload(id).then(() => {
       notify.success("Queued to download.");
@@ -102,6 +109,7 @@ export function DownloadsPage({ me, requestId }: { me: Me; requestId: string | n
           setActive(id);
         }}
       />
+      <BroadcastsSection />
       <BatchesSection />
       <UploadsSection />
       <ExportsSection />
@@ -126,6 +134,9 @@ export function DownloadsPage({ me, requestId }: { me: Me; requestId: string | n
               }}
               onConfirm={() => {
                 confirm(d.id);
+              }}
+              onStop={() => {
+                stop(d.id);
               }}
             />
           ))}
