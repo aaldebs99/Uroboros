@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * A stand-in for yt-dlp and ffprobe in tests: it replays the scenario named by
- * FAKE_BIN_SCENARIO (a JSON file) and records its argv to FAKE_BIN_ARGV. Run by node's type
- * stripping, so it imports nothing but node builtins.
+ * FAKE_BIN_SCENARIO (a JSON file) and records its argv to FAKE_BIN_ARGV, and every start's to
+ * FAKE_BIN_ARGV + "l" (a JSON line each). Run by node's type stripping, so it imports nothing but
+ * node builtins.
  */
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 export type Step =
@@ -136,7 +137,12 @@ async function run(step: Step): Promise<void> {
 
 async function main(): Promise<void> {
   const argvFile = process.env["FAKE_BIN_ARGV"];
-  if (argvFile !== undefined) writeFileSync(argvFile, JSON.stringify(process.argv.slice(2)));
+  if (argvFile !== undefined) {
+    const argv = JSON.stringify(process.argv.slice(2));
+    writeFileSync(argvFile, argv);
+    // Every start too, one line each, for a test whose code runs the fake more than once.
+    appendFileSync(`${argvFile}l`, `${argv}\n`);
+  }
   const scenarioFile = process.env["FAKE_BIN_SCENARIO"];
   if (scenarioFile === undefined) throw new Error("FAKE_BIN_SCENARIO is not set");
   const scenario = JSON.parse(readFileSync(scenarioFile, "utf8")) as Scenario;

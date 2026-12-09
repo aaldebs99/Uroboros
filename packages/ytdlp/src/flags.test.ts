@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { YtDlpError } from "./errors.ts";
-import { ALLOWED_FLAGS, normalizeExtraArgs } from "./flags.ts";
+import { ALLOWED_FLAGS, normalizeExtraArgs, withoutRetiredFlags } from "./flags.ts";
 
 function refusal(args: readonly string[]): string | null {
   try {
@@ -22,7 +22,7 @@ describe("normalizeExtraArgs", () => {
         "--limit-rate=1M",
         "-I",
         "1:3,7",
-        "--sub-langs=en.*,ja",
+        "--format-sort=res:1080,+size",
         "--embed-chapters",
         "--match-filters",
         "duration > 60 & !is_live",
@@ -38,7 +38,7 @@ describe("normalizeExtraArgs", () => {
       "--audio-format=opus",
       "--limit-rate=1M",
       "--playlist-items=1:3,7",
-      "--sub-langs=en.*,ja",
+      "--format-sort=res:1080,+size",
       "--embed-chapters",
       "--match-filters=duration > 60 & !is_live",
       "--sponsorblock-remove=sponsor,selfpromo",
@@ -49,10 +49,22 @@ describe("normalizeExtraArgs", () => {
     expect(normalizeExtraArgs([])).toEqual([]);
   });
 
-  it("takes one extractor argument only: skipping YouTube's machine-translated subtitles", () => {
-    expect(normalizeExtraArgs(["--extractor-args", "youtube:skip=translated_subs"])).toEqual([
-      "--extractor-args=youtube:skip=translated_subs",
-    ]);
+  it.each([
+    ["--write-subs"],
+    ["--write-auto-subs"],
+    ["--embed-subs"],
+    ["--sub-langs=en.*"],
+    ["--sub-format", "vtt"],
+    ["--convert-subs=srt"],
+    ["--extractor-args", "youtube:skip=translated_subs"],
+  ])("refuses %j: subtitles are the profile's own setting", (...args: string[]) => {
+    expect(refusal(args)).toBe(
+      `subtitles are set in the profile's Subtitles settings, not with ${args[0]?.split("=")[0] ?? ""}`,
+    );
+  });
+
+  it("keeps the pacing of subtitle requests", () => {
+    expect(normalizeExtraArgs(["--sleep-subtitles", "5"])).toEqual(["--sleep-subtitles=5"]);
   });
 
   it("keeps a value that starts with a dash glued to its flag", () => {
@@ -101,14 +113,14 @@ describe("normalizeExtraArgs", () => {
     // A positional argument (a second URL) or the end-of-options marker.
     ["https://evil.example/"],
     ["--"],
-    ["--embed-subs", "--", "https://evil.example/"],
+    ["--embed-chapters", "--", "https://evil.example/"],
   ])("refuses %j", (...args: string[]) => {
     expect(refusal(args)).not.toBeNull();
   });
 
   it("refuses malformed values", () => {
     for (const args of [
-      ["--embed-subs=yes"],
+      ["--embed-chapters=yes"],
       ["--audio-format"],
       ["--audio-format=../x"],
       ["--limit-rate=1M;id"],
@@ -169,12 +181,27 @@ describe("normalizeExtraArgs", () => {
   });
 
   it("names the offending token", () => {
-    expect(refusal(["--embed-subs", "--exe", "id"])).toBe("not an allowed flag: --exe");
+    expect(refusal(["--embed-chapters", "--exe", "id"])).toBe("not an allowed flag: --exe");
   });
 
   it("does not treat inherited object keys as flags", () => {
     expect(refusal(["--constructor"])).not.toBeNull();
     expect(refusal(["--__proto__"])).not.toBeNull();
     expect(ALLOWED_FLAGS).not.toContain("constructor");
+  });
+});
+
+describe("withoutRetiredFlags", () => {
+  it("drops the subtitle flags a profile saved before they were retired, keeping the rest", () => {
+    expect(
+      withoutRetiredFlags([
+        "--embed-metadata",
+        "--write-subs",
+        "--sub-langs=en.*",
+        "--embed-subs",
+        "--extractor-args=youtube:skip=translated_subs",
+        "--sleep-subtitles=5",
+      ]),
+    ).toEqual(["--embed-metadata", "--sleep-subtitles=5"]);
   });
 });

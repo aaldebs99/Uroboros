@@ -14,29 +14,24 @@ import {
 } from "./process.ts";
 import { secretsOf, withRunFiles } from "./runFiles.ts";
 
-export interface SubtitlesOptions extends YtDlpOptions {
+export interface InfoFileOptions extends YtDlpOptions {
   /** The job's scratch directory (absolute): yt-dlp's working directory and output home. */
   workDir: string;
 }
 
-export interface SubtitlesResult {
-  /** The video's `.info.json`, which says which languages are automatic captions. */
+export interface InfoFile {
+  /** The video's details, as yt-dlp wrote them. */
   info: VideoInfo;
-  /** Its absolute path: the subtitles are `<the same name, less .info.json>.<lang>.vtt`. */
+  /** The `.info.json` itself, for a later run to load (`fetchSubtitleTracks`). */
   infoJsonPath: string;
-  /** Absolute paths of the subtitle files yt-dlp wrote (`<id>.<lang>.vtt`), sorted. */
-  files: string[];
 }
 
 /**
- * Fetches a video's subtitles alone (`--skip-download`), as `extraArgs` ask for them (the
- * subtitle flags a fetch would add), into `options.workDir` beside its `.info.json`: what a
- * download that a site's rate limit kept them from goes back for.
+ * Asks the site for a video's details alone (`--skip-download --write-info-json`, nothing else
+ * fetched), into `options.workDir`: what a subtitle job reads to pick the tracks it then fetches
+ * from them (docs/downloads.md "Rate limits"). `extraArgs` are only ever a profile's pacing.
  */
-export async function downloadSubtitles(
-  url: string,
-  options: SubtitlesOptions,
-): Promise<SubtitlesResult> {
+export async function fetchInfoFile(url: string, options: InfoFileOptions): Promise<InfoFile> {
   const target = checkUrl(url);
   const extra = normalizeExtraArgs(options.extraArgs ?? []);
   if (!isAbsolute(options.workDir)) {
@@ -82,6 +77,5 @@ export async function downloadSubtitles(
       cause,
     });
   }
-  const files = names.filter((n) => n.endsWith(".vtt")).map((n) => join(options.workDir, n));
-  return { info, infoJsonPath, files };
+  return { info, infoJsonPath };
 }

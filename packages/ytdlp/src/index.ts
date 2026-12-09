@@ -18,7 +18,7 @@ export {
   YtDlpError,
   type YtDlpErrorKind,
 } from "./errors.ts";
-export { ALLOWED_FLAGS, normalizeExtraArgs } from "./flags.ts";
+export { ALLOWED_FLAGS, normalizeExtraArgs, RETIRED_FLAGS, withoutRetiredFlags } from "./flags.ts";
 export { ffprobe, MediaInfo, MediaStream, type FfprobeOptions } from "./ffprobe.ts";
 export { grabFrame, type FrameOptions } from "./frame.ts";
 export {
@@ -74,6 +74,18 @@ export {
   type ProbeResult,
 } from "./info.ts";
 export { probe, type ProbeOptions } from "./probe.ts";
-export { downloadSubtitles, type SubtitlesOptions, type SubtitlesResult } from "./subtitles.ts";
+export { fetchInfoFile, type InfoFile, type InfoFileOptions } from "./infoFile.ts";
+export {
+  pickSubtitles,
+  picksExpired,
+  type SubtitleChoice,
+  type SubtitlePick,
+} from "./subtitlePicks.ts";
+export {
+  fetchSubtitleTracks,
+  type FetchedTrack,
+  type SubtitleTracks,
+  type SubtitleTracksOptions,
+} from "./subtitleTracks.ts";
 export type { PickedSize, ProgressEvent, ProgressPhase, ProgressState } from "./progress.ts";
 export { redactLine } from "./redact.ts";

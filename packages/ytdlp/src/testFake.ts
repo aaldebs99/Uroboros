@@ -49,6 +49,20 @@ export class FakeRun {
     return JSON.parse(await readFile(join(this.dir, "argv.json"), "utf8")) as string[];
   }
 
+  /** The arguments of every start of the fake, in order ([] before the first). */
+  async argvs(): Promise<string[][]> {
+    let text: string;
+    try {
+      text = await readFile(join(this.dir, "argv.jsonl"), "utf8");
+    } catch {
+      return [];
+    }
+    return text
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line) => JSON.parse(line) as string[]);
+  }
+
   /** A file a `copyArgFile` step saved, or null when none was. */
   async copied(name: string): Promise<string | null> {
     try {

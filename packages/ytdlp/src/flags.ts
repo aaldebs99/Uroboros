@@ -71,18 +71,9 @@ const FLAGS: Readonly<Record<string, RegExp | null>> = {
   "audio-format": WORD,
   "audio-quality": /^(?:10|\d|\d{1,4}[Kk])$/,
   "keep-video": null,
-  // Subtitles and thumbnails.
-  "write-subs": null,
-  "write-auto-subs": null,
-  "embed-subs": null,
+  // Thumbnails. Subtitles are a profile's own setting, fetched apart from the media (RETIRED_FLAGS).
   "write-thumbnail": null,
   "embed-thumbnail": null,
-  "sub-langs": /^[\w.,*+\-!^$|()]{1,200}$/,
-  // The server's own subtitle arguments skip YouTube's machine translations of a video's subtitles
-  // (apps/server/src/worker/subtitles.ts); no other extractor argument.
-  "extractor-args": /^youtube:skip=translated_subs$/,
-  "sub-format": FORMATS,
-  "convert-subs": WORD,
   "convert-thumbnails": CONVERSIONS,
   // Metadata and chapters.
   "embed-metadata": null,
@@ -101,6 +92,21 @@ const FLAGS: Readonly<Record<string, RegExp | null>> = {
   "force-overwrites": null,
   "trim-filenames": INT,
 };
+
+/**
+ * Flags a profile once could add and no longer may: subtitles are its Subtitles setting, which the
+ * server fetches apart from the media (docs/library.md "Subtitles and chapters"), and a media run
+ * asking for them would turn a refused subtitle into a failed download.
+ */
+export const RETIRED_FLAGS: readonly string[] = [
+  "write-subs",
+  "write-auto-subs",
+  "embed-subs",
+  "sub-langs",
+  "sub-format",
+  "convert-subs",
+  "extractor-args",
+];
 
 /** Exact short spellings, each a whole token: `-xk` is not `-x -k`. */
 const SHORT: Readonly<Record<string, string>> = {
@@ -180,6 +186,9 @@ export function normalizeExtraArgs(args: readonly string[]): string[] {
   for (let i = 0; i < args.length; i++) {
     const token = args[i] ?? "";
     const { name, inline } = splitToken(token);
+    if (RETIRED_FLAGS.includes(name)) {
+      refuse(`subtitles are set in the profile's Subtitles settings, not with --${name}`);
+    }
     const pattern = Object.hasOwn(FLAGS, name) ? FLAGS[name] : undefined;
     if (pattern === undefined) refuse(`not an allowed flag: ${token}`);
     if (pattern === null) {
@@ -197,4 +206,12 @@ export function normalizeExtraArgs(args: readonly string[]): string[] {
     out.push(`--${name}=${value}`);
   }
   return out;
+}
+
+/**
+ * Canonical flags (`--name` or `--name=value`, as a profile stores them) without the retired ones,
+ * so a profile saved before they were retired, or a download queued with it, still runs.
+ */
+export function withoutRetiredFlags(args: readonly string[]): string[] {
+  return args.filter((a) => !RETIRED_FLAGS.includes(a.replace(/^--/, "").split("=", 1)[0] ?? ""));
 }
