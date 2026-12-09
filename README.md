@@ -2,8 +2,8 @@
 
 <h1 align="center">Uroboros</h1>
 
-Uroboros is a cloud-native self-hosted video library. Paste a link to a video, a playlist or a whole channel,
-and it downloads to your own server, into a library you can search and watch from any browser, or
+Uroboros is a cloud-native self-hosted video library. Paste a link to a video, stream, a playlist or a whole channel,
+and it downloads and/or streams to your own server, into a library you can search and watch from any browser, or
 from your phone as an app. It replaces [ytdl-material](https://github.com/Tzahi12345/YoutubeDL-Material).
 
 ## What it does
@@ -23,8 +23,7 @@ from your phone as an app. It replaces [ytdl-material](https://github.com/Tzahi1
 - **Accounts** for everyone in the household, with single sign-on if you run one.
 - **Health** for admins: the replicas and the version, and every rate limit a site puts on your
   downloads ([docs/health.md](docs/health.md)), while the people waiting are told in the app.
-- **Automation**: an API for scripts, and an MCP server so AI tools such as Claude Code can search
-  your library ([docs/mcp.md](docs/mcp.md)).
+- **Automation**: an API for scripts, and an MCP server so your agent of choice can interact with and manage your library. ([docs/mcp.md](docs/mcp.md)).
 
 ## Screenshots
 
