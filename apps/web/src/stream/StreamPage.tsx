@@ -140,7 +140,7 @@ function DownloadVod({ view }: { view: StreamView }) {
   });
   if (view.mode !== "live" || view.state !== "running") return null;
   return (
-    <div className="grid justify-items-start gap-1">
+    <div className="grid justify-items-end gap-1">
       <Button
         variant="secondary"
         disabled={asked || download.pending}
@@ -332,11 +332,14 @@ export function StreamPage({ viewId }: { viewId: string }) {
               <h1 className="text-xl font-bold">{view.title ?? view.url}</h1>
               <Badges view={view} />
             </div>
-            {view.channel === null ? null : (
-              <p className="text-sm text-muted-foreground">{view.channel}</p>
-            )}
+            {/* As a watch page's row under its title: the channel, its actions on the right. */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              <p className="min-w-0 grow basis-56 truncate text-sm text-muted-foreground">
+                {view.channel}
+              </p>
+              <DownloadVod view={view} />
+            </div>
           </div>
-          <DownloadVod view={view} />
         </article>
         <aside aria-label="Suggestions" className="min-w-0">
           <Suggestions />

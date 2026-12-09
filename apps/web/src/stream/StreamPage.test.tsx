@@ -151,7 +151,13 @@ describe("StreamPage", () => {
           { status: 201 },
         ),
     });
-    await userEvent.click(await screen.findByRole("button", { name: "Download VOD" }));
+    const button = await screen.findByRole("button", { name: "Download VOD" });
+    // On the right of the channel's row, where a watch page has its actions: the channel grows.
+    const channel = screen.getByText("somebody");
+    expect(channel).toHaveClass("grow");
+    expect(channel.parentElement).toContainElement(button);
+    expect(channel.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(button);
     await waitFor(() => {
       const posted = calls.find((c) => c.method === "POST" && c.path === "/api/downloads");
       expect(posted?.body).toEqual({ url: view.url });
