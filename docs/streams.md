@@ -321,8 +321,11 @@ About 1.4 playlists and 1.4 pieces a second for each viewer, against 0.17 of eac
   period under its init opened, plus how far into the timeline the part starts
   (`playlistParts`). Restarts under one init carry the timeline on, so a part's date stays the same
   across reloads and as older parts leave.
-- **The next piece** (`EXT-X-PRELOAD-HINT`) of the part being filled: none once the stream has
-  ended, nor where that part opened under another init. A request for a piece not stored yet, of
+- **The next piece** (`EXT-X-PRELOAD-HINT`) of the part being filled, or after a short piece (which
+  ends its part) the next part's first: the pull stores a part's short last piece a moment before
+  it finishes the part, and a playlist between the two would otherwise hint a piece that never
+  comes, whose 404 throws Apple's player out of low latency for 10 to 15 s. None once the stream
+  has ended, nor where that part opened under another init. A request for a piece not stored yet, of
   the part being filled or the next, is held like a playlist's (`waitForStored`, at most 3 s) and
   then served whole; one that never came (its part finished with fewer pieces) is 404, as HLS
   allows, and any other missing piece is 404 at once. Whether a piece is stored is its row's to
