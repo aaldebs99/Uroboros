@@ -14,18 +14,19 @@ export function requestHref(request: DownloadRequest): string {
   return `/downloads?request=${encodeURIComponent(request.id)}`;
 }
 
-/**
- * Starts downloading a link, from the Download a link dialog or the Ctrl+K palette, and follows
- * what it came to: a failure stays with the caller (`error`, and yt-dlp's own lines in `ytdlp`);
- * a channel or playlist calls `onDone` and opens its preview on the Downloads page; a video
- * queued or still being checked calls `onDone` and toasts with a View action.
- */
+/** What the toast says of a link that was added, by where its check has got to. */
 const TOASTS = {
   probing: "Added, checking the link",
   queued: "Queued",
   waiting: "Waiting for the broadcast to end",
 } as const;
 
+/**
+ * Starts downloading a link, from the Download a link dialog or the Ctrl+K palette, and follows
+ * what it came to: a failure stays with the caller (`error`, and yt-dlp's own lines in `ytdlp`);
+ * a channel or playlist calls `onDone` and opens its preview on the Downloads page; a video
+ * queued or still being checked calls `onDone` and toasts with a View action.
+ */
 export function useStartDownload(onDone: () => void) {
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);

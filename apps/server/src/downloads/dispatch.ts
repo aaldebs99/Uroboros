@@ -318,6 +318,8 @@ export async function retryDownload(
         // A hold is asked again by the next fetch, unless its owner already said yes.
         size_held_bytes: null,
         size_held_at: null,
+        // A broadcast's end is waited for again only if its new recording fails too.
+        end_wait_since: null,
       })
       .where("id", "=", id)
       .execute();

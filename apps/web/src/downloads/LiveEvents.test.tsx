@@ -73,6 +73,16 @@ describe("LiveEventsProvider", () => {
     expect(client.getQueryState(downloadKeys.batches)?.isInvalidated).toBe(true);
   });
 
+  it("fetches the live links waiting for their broadcasts again on a requests nudge, and after a gap", () => {
+    const { client, deliver } = renderLive();
+    client.setQueryData(downloadKeys.broadcasts, []);
+    deliver({ kind: "event", event: { type: "requests" } });
+    expect(client.getQueryState(downloadKeys.broadcasts)?.isInvalidated).toBe(true);
+    client.setQueryData(downloadKeys.broadcasts, []);
+    deliver({ kind: "gap" });
+    expect(client.getQueryState(downloadKeys.broadcasts)?.isInvalidated).toBe(true);
+  });
+
   it("fetches the playlists still downloading again when a download changes state", () => {
     const { client, deliver } = renderLive();
     client.setQueryData(downloadKeys.batches, []);

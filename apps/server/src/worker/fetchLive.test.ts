@@ -10,7 +10,7 @@ import { listedNotices } from "../../test/notices.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import { ApiError } from "../api/errors.ts";
-import type { DownloadContext } from "../downloads/dispatch.ts";
+import { cancelDownload, retryDownload, type DownloadContext } from "../downloads/dispatch.ts";
 import { saveProgress } from "../downloads/events.ts";
 import { stopRecording } from "../downloads/live.ts";
 import { RequeueError } from "../jobs/errors.ts";
@@ -146,6 +146,21 @@ describe("a download held for its broadcast's end", () => {
     expect(row?.end_wait_since).toBeNull();
     expect(row?.dispatched_at).not.toBeNull();
     expect(await h.queues.download.get(data.fetchKey)).toBeDefined();
+  });
+
+  it("cancelled and retried, is fetched anew rather than held on", async () => {
+    const data = await held("held-retry");
+    const row = await t.db
+      .selectFrom("downloads")
+      .select("id")
+      .where("fetch_key", "=", data.fetchKey)
+      .executeTakeFirstOrThrow();
+    const who = { ...member, userId: ann.userId };
+    await cancelDownload(h.ctx, who, row.id);
+    await retryDownload(h.ctx, who, row.id);
+    const [after] = await rowsOf("held-retry");
+    expect(after?.end_wait_since).toBeNull();
+    expect(after?.dispatched_at).not.toBeNull();
   });
 
   it("goes ahead after two days, however the broadcast is", async () => {

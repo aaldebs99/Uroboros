@@ -42,6 +42,7 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             previewsKey,
             streamChannelsKey,
             downloadKeys.batches,
+            downloadKeys.broadcasts,
           ]) {
             void client.invalidateQueries({ queryKey });
           }
