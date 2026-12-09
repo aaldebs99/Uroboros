@@ -325,7 +325,12 @@ About 1.4 playlists and 1.4 pieces a second for each viewer, against 0.17 of eac
   ended, nor where that part opened under another init. A request for a piece not stored yet, of
   the part being filled or the next, is held like a playlist's (`waitForStored`, at most 3 s) and
   then served whole; one that never came (its part finished with fewer pieces) is 404, as HLS
-  allows, and any other missing piece is 404 at once.
+  allows, and any other missing piece is 404 at once. Whether a piece is stored is its row's to
+  say, never its file's (`src/streams/files.ts`): over a shared filesystem (NFS), a replica that
+  looked for a file before the pull's replica stored it keeps missing it for up to a minute (its
+  client's negative lookup cache), and its 404s threw Apple's player out of low latency and made
+  hls.js skip the piece. The file is renamed into place before its row is written, so it is
+  looked for only once it is there.
 - **At least 3 s behind** for `player=native`: Apple's minimum is three part targets, where others
   keep the two HLS asks.
 - **One hold-back for a playback.** Apple's player stops for good on a playlist whose

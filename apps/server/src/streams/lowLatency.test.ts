@@ -48,6 +48,37 @@ const app = (s: SignedIn): OpenAPIHono =>
     s,
   );
 const user = () => signedIn(t.db, { username: `ll${String(++n)}` });
+/**
+ * The store as another replica sees it over a shared filesystem: a key it looked for and missed
+ * stays missing (an NFS client caches a name that wasn't there, `lookupcache=all`), though the
+ * pull's replica stores it a moment later.
+ */
+function rememberingMisses(inner: MediaStore): { store: MediaStore; looked: string[] } {
+  const missed = new Set<string>();
+  const looked: string[] = [];
+  const stat = async (key: string) => {
+    looked.push(key);
+    if (missed.has(key)) return null;
+    const found = await inner.stat(key);
+    if (found === null) missed.add(key);
+    return found;
+  };
+  const store = new Proxy(inner, {
+    get: (target, prop, receiver) =>
+      prop === "stat" ? stat : (Reflect.get(target, prop, receiver) as unknown),
+  });
+  return { store, looked };
+}
+/** As `app`, over `other`: the store as another replica sees it. */
+const appOver = (s: SignedIn, other: MediaStore): OpenAPIHono =>
+  asUser(
+    createApp(
+      { db: t.db, version: "t", logger, store: other, downloads: h.ctx, streamHoldMs: 600 },
+      { webDist: null },
+    ),
+    s,
+  );
+
 const send = (s: SignedIn, method: string, path: string, json?: unknown) =>
   app(s).request(path, {
     method,
@@ -187,6 +218,7 @@ describe("a live stream at low latency", () => {
       parts: parts(3),
     });
     await store.putBytes(partialKey(streamId, 3, 0), Buffer.from("piece-3-0"), "video/mp4");
+    await pieces(streamId, [[3, 0]]);
     const res = await send(me, "GET", `/api/streams/${viewId}/part-3.0.m4s`);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("immutable");
@@ -234,6 +266,33 @@ describe("a live stream at low latency", () => {
     expect((await send(me, "GET", `/api/streams/${viewId}/part-9.0.m4s`)).status).toBe(404);
     expect((await send(me, "GET", `/api/streams/${viewId}/part-1.0.m4s`)).status).toBe(404);
     expect(Date.now() - from).toBeLessThan(400);
+  });
+
+  it("looks for a piece's file only once its row says it is stored: another replica would miss it", async () => {
+    const me = await user();
+    const { viewId, streamId } = await watching(me, {
+      mode: "live",
+      periods: [{ period: 0, startS: 0, firstN: 0 }],
+      parts: parts(3),
+    });
+    await pieces(streamId, [[3, 0]]);
+    const other = rememberingMisses(store);
+    const get = (file: string) =>
+      appOver(me, other.store).request(`/api/streams/${viewId}/${file}`);
+    // The hinted piece, held, then stored by the pull's replica.
+    const asked = get("part-3.1.m4s");
+    await new Promise((r) => setTimeout(r, 100));
+    await store.putBytes(partialKey(streamId, 3, 1), Buffer.from("piece-3-1"), "video/mp4");
+    await pieces(streamId, [[3, 1]]);
+    expect((await asked).status).toBe(200);
+    // hls.js asks for it once its playlist lists it.
+    expect(await (await get("part-3.1.m4s")).text()).toBe("piece-3-1");
+    // One asked for too far ahead, then stored: no file looked for until it was.
+    expect((await get("part-9.0.m4s")).status).toBe(404);
+    await store.putBytes(partialKey(streamId, 9, 0), Buffer.from("piece-9-0"), "video/mp4");
+    await pieces(streamId, [[9, 0]]);
+    expect((await get("part-9.0.m4s")).status).toBe(200);
+    expect(other.looked.filter((k) => k === partialKey(streamId, 9, 0))).toHaveLength(1);
   });
 
   it("gives Apple's player its own playlist, played at least three part targets behind", async () => {
