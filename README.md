@@ -23,7 +23,7 @@ from your phone as an app. It replaces [ytdl-material](https://github.com/Tzahi1
 - **Accounts** for everyone in the household, with single sign-on if you run one.
 - **Health** for admins: the replicas and the version, and every rate limit a site puts on your
   downloads ([docs/health.md](docs/health.md)), while the people waiting are told in the app.
-- **Automation**: an API for scripts, and an MCP server so your agent of choice can interact with and manage your library and instance. ([docs/mcp.md](docs/mcp.md)).
+- **Automation**: an API for scripts, and an MCP server so your agent of choice can interact with and manage your library. ([docs/mcp.md](docs/mcp.md)).
 
 ## Screenshots
 
