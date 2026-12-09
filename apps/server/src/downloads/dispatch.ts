@@ -218,6 +218,8 @@ export async function dispatchFor(ctx: DownloadContext, userId: string): Promise
       .where("d.dispatched_at", "is", null)
       // Held for its owner's OK (docs/downloads.md "Large downloads"): never until they confirm.
       .where("d.size_held_at", "is", null)
+      // Held for its broadcast to end (docs/downloads.md "Live links"): its end check releases it.
+      .where("d.end_wait_since", "is", null)
       .orderBy("d.priority")
       .orderBy("d.created_at")
       .orderBy("d.id")

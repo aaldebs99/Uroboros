@@ -8,7 +8,7 @@ packages' tests. yt-dlp is the only downloader, with no setting and no fallback.
 
 | Export         | What it does                                                                                                                                                                                                                                                                              |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `probe`        | `yt-dlp --dump-single-json` (`flat: true` adds `--flat-playlist`). Returns a `VideoInfo` or a `PlaylistInfo` whose `kind` is `video`, `playlist` or `channel`.                                                                                                                            |
+| `probe`        | `yt-dlp --dump-single-json` (`flat: true` adds `--flat-playlist`, `liveFromStart: true` `--live-from-start`). Returns a `VideoInfo` or a `PlaylistInfo` whose `kind` is `video`, `playlist` or `channel`.                                                                                 |
 | `download`     | Downloads into an absolute `workDir` with a format selector and output template, reports `ProgressEvent`s through `onProgress`, and resolves with each final file and its parsed `.info.json` (both must lie inside `workDir`).                                                           |
 | `ffprobe`      | A file's container, duration and typed streams (with pixel format and color transfer).                                                                                                                                                                                                    |
 | `transcodeHls` | Runs ffmpeg into fragmented-MP4 HLS (`index.m3u8`, `init.mp4`, `seg-00001.m4s`…) in a working directory: H.264 (libx264 or NVENC, at most 1080 lines, HDR tone-mapped), a copied H.264 video, or audio only, with AAC; reports progress from `-progress`. `hlsArgs` builds its arguments. |
@@ -54,7 +54,17 @@ removes its `.part`, `.part-FragN`, `.ytdl` and `.temp` files from `workDir`.
 Progress comes from `--progress-template` lines behind a `[uroboros]` marker. Download progress
 goes to stdout and postprocessor progress (`merging` for the `Merger`, `postprocessing` for the
 rest) to stderr, so both streams are scanned, and a line split across reads is held until it
-completes. The finished files come from `--print after_move:`.
+completes. The finished files come from `--print after_move:`, and what yt-dlp picked, before it
+fetches a byte, from `--print before_dl:` (the `size` line): its size and whether it is live.
+
+A download passes `--live-from-start`, so a live broadcast is fetched from its start (Twitch's VOD
+of it, YouTube's rewind) and followed until it ends; a probe asked `liveFromStart` fails on a site
+that keeps neither (`notFromStart`). yt-dlp says nothing while it records, so once the `size` line
+says the pick is live, `download` reports what `workDir` holds every `recordingEveryMs` (5 s) as
+`recording` progress, and swaps `timeoutMs` for `liveTimeoutMs`. Aborting `stop`, or reaching that
+limit, sends yt-dlp alone SIGINT (its process group would make ffmpeg fail the run): yt-dlp has
+ffmpeg finish the file and resolves with it as with a broadcast that ended, within `stopGraceMs`
+(15 min) or the run is stopped as timed out.
 
 Validation is lenient: unknown fields are stripped, a field that is missing or has the wrong type
 becomes null, and a malformed list item is dropped. Only `id` is required, so a yt-dlp release

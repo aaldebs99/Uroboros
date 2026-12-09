@@ -1,6 +1,13 @@
 import { YOUTUBE_SEARCH_RESULTS, type PreviewEntry, type PreviewGroup } from "@uroboros/contract";
 import { sql, type Selectable } from "kysely";
-import { probe, type PlaylistEntry, type PlaylistInfo, type VideoInfo } from "@uroboros/ytdlp";
+import {
+  notFromStart,
+  probe,
+  type PlaylistEntry,
+  type PlaylistInfo,
+  type ProbeResult,
+  type VideoInfo,
+} from "@uroboros/ytdlp";
 import { dispatchFor, queueDownload } from "../downloads/dispatch.ts";
 import { toDownloadError } from "../downloads/errors.ts";
 import { publishDownloadEvent } from "../downloads/events.ts";
@@ -10,6 +17,9 @@ import type { DownloadRequestsTable } from "../db/schema.ts";
 import type { WorkerDeps } from "./deps.ts";
 import { withLoginsOf } from "./logins.ts";
 import { mediaVideoId } from "../library/mediaKey.ts";
+import { RequeueError } from "../jobs/errors.ts";
+import { broadcastTitle } from "../streams/liveTitle.ts";
+import { recheckLive, waitForEnd, wrongVod } from "./liveRequest.ts";
 import { upsertMedia } from "./media.ts";
 import { probeAnswered, waitForProbeSite, waitIfProbeLimited } from "./probeWait.ts";
 
@@ -128,6 +138,8 @@ async function queueVideo(
   const url = info.url ?? req.url;
   const videoId = mediaVideoId(extractor, info.id, url);
   await upsertMedia(deps.db, { extractor, videoId }, info);
+  // A live broadcast's title without the time yt-dlp was asked (docs/downloads.md "Live links").
+  const title = info.liveStatus === "is_live" ? broadcastTitle(info) : info.title;
   const out = await deps.db.transaction().execute(async (tx) => {
     const queued = await queueDownload(tx, {
       userId: req.user_id,
@@ -135,12 +147,12 @@ async function queueVideo(
       extractor,
       videoId,
       url,
-      title: info.title,
+      title,
       profile,
     });
     await tx
       .updateTable("download_requests")
-      .set({ state: "queued", kind: "video", title: info.title })
+      .set({ state: "queued", kind: "video", title })
       .where("id", "=", req.id)
       .execute();
     return queued;
@@ -250,7 +262,21 @@ async function resolve(deps: Deps, req: ProbedRequest): Promise<void> {
   }
   // The requester's own logins, for this probe and a channel's tab probes.
   const signedIn = await withLoginsOf(deps, req.user_id);
-  const info = await probe(req.url, { ...ytdlpOptions(signedIn), extraArgs: previewArgs(deps) });
+  // A live link to download is asked for from its start; one that can't be waits for its end.
+  const live = req.intent === "download";
+  const queue = (found: VideoInfo) => queueVideo(signedIn, req, found);
+  let info: ProbeResult;
+  try {
+    info = await probe(req.url, {
+      ...ytdlpOptions(signedIn),
+      extraArgs: previewArgs(deps),
+      liveFromStart: live,
+    });
+  } catch (err) {
+    if (live && notFromStart(err)) return waitForEnd(signedIn, req, queue);
+    throw err;
+  }
+  if (live && wrongVod(req.url, info)) return waitForEnd(signedIn, req, queue);
   if (info.kind !== "video") {
     await preview(signedIn, req, info);
     // A pasted playlist or channel now waits for the person to pick from it: the bell lists it.
@@ -258,24 +284,47 @@ async function resolve(deps: Deps, req: ProbedRequest): Promise<void> {
       await publishDownloadEvent(deps.db, { kind: "requests", userId: req.user_id });
     }
   } else if (req.intent === "subscribe") await refuseVideo(deps, req.id);
-  else await queueVideo(signedIn, req, info);
+  else await queue(info);
 }
 
-/** The probe queue's consumer: resolves one request still probing, or records why it failed. */
+/** A live link waiting for its broadcast to end looks again (docs/downloads.md "Live links"). */
+async function recheck(deps: Deps, req: ProbedRequest & Parameters<typeof recheckLive>[1]) {
+  const signedIn = await withLoginsOf(deps, req.user_id);
+  await recheckLive(signedIn, req, (info) => queueVideo(signedIn, req, info));
+}
+
+/**
+ * The probe queue's consumer: resolves one request still probing, or records why it failed; or
+ * looks again at a live link waiting for its broadcast to end.
+ */
 export function probeProcessor(deps: Deps) {
   return async (job: { data: ProbeJob }): Promise<void> => {
     const req = await deps.db
       .selectFrom("download_requests")
-      .select(["id", "user_id", "profile_id", "url", "state", "intent", "retry_at"])
+      .select([
+        "id",
+        "user_id",
+        "profile_id",
+        "url",
+        "state",
+        "intent",
+        "retry_at",
+        "title",
+        "created_at",
+        "live_since",
+      ])
       .where("id", "=", job.data.requestId)
       .executeTakeFirst();
-    if (req?.state !== "probing") return;
+    if (req?.state !== "probing" && req?.state !== "waiting") return;
     // A site rate-limiting this server is not asked: the request waits, probing (throws).
     await waitForProbeSite(deps, req);
     try {
-      await resolve(deps, req);
+      if (req.state === "waiting") await recheck(deps, req);
+      else await resolve(deps, req);
       await probeAnswered(deps, req);
     } catch (err) {
+      // Waiting for a broadcast to end: back to the queue, to look again later.
+      if (err instanceof RequeueError) throw err;
       await waitIfProbeLimited(deps, req, err);
       const failure = toDownloadError(err);
       deps.logger.warn({ err, requestId: req.id }, "probe failed");

@@ -1,0 +1,189 @@
+import { fixture, type Scenario, type Step } from "@uroboros/ytdlp/testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { signedIn, type SignedIn } from "../../test/auth.ts";
+import { busFor, nextMessage } from "../../test/bus.ts";
+import { eventually } from "../../test/eventually.ts";
+import { downloadScenario, fetchJob, queuedFetch } from "../../test/fetchJobs.ts";
+import { listedNotices } from "../../test/notices.ts";
+import { TestDb } from "../../test/testDb.ts";
+import { workerHarness } from "../../test/workerDeps.ts";
+import { ApiError } from "../api/errors.ts";
+import type { DownloadContext } from "../downloads/dispatch.ts";
+import { saveProgress } from "../downloads/events.ts";
+import { stopRecording } from "../downloads/live.ts";
+import { RequeueError } from "../jobs/errors.ts";
+import { createCancelRegistry, fetchProcessor } from "./fetch.ts";
+import { END_CHECK_EVERY_MS, endCheckJobId, endCheckProcessor } from "./fetchLive.ts";
+
+/**
+ * A fetch of a live broadcast (docs/downloads.md "Live links"): recorded until it ends or is
+ * stopped, keeping what it has; its last failure while the broadcast is on holds its downloads
+ * until it ends, then they fetch its VOD.
+ */
+
+let t: TestDb;
+let h: Awaited<ReturnType<typeof workerHarness>>;
+let ann: SignedIn;
+
+beforeAll(async () => {
+  t = await TestDb.create();
+  h = await workerHarness(t.db);
+  ann = await signedIn(t.db, { username: "liveann" });
+});
+afterAll(async () => {
+  await h.close();
+  await t.close();
+});
+
+const LIVE: Step = { stdout: `[uroboros]\tsize\t"clip"\tNA\t"is_live"\n` };
+
+const rowsOf = (videoId: string) =>
+  t.db
+    .selectFrom("downloads")
+    .select(["state", "dispatched_at", "end_wait_since", "error_kind", "rendition_id"])
+    .where("video_id", "=", videoId)
+    .execute();
+
+const member = { userId: "", role: "member" as const, via: "session" as const };
+
+describe("a live recording", () => {
+  it("stops when asked and files what it has, as if the broadcast had ended", async () => {
+    const data = await queuedFetch(t.db, "live-stop", [ann]);
+    // yt-dlp, interrupted, finishes the file it has: the clip's whole download.
+    const finished = await downloadScenario();
+    const scenario: Scenario = {
+      steps: [LIVE, { writeFile: "clip.mp4.part", content: "so far" }, { hang: true }],
+      onSigint: { steps: finished.steps },
+    };
+    const cancels = createCancelRegistry();
+    const running = fetchProcessor(await h.deps(scenario), cancels)(fetchJob(data));
+    await eventually(async () => {
+      expect((await rowsOf("live-stop"))[0]?.state).toBe("running");
+    });
+    // Once yt-dlp has said its pick is live, and is writing.
+    await new Promise((r) => setTimeout(r, 300));
+    cancels.stop(data.fetchKey);
+    await running;
+    const [row] = await rowsOf("live-stop");
+    expect(row?.state).toBe("done");
+    expect(row?.rendition_id).not.toBeNull();
+  });
+
+  it("holds its downloads for the broadcast's end at its last failure, telling each owner", async () => {
+    const data = await queuedFetch(t.db, "live-fail", [ann]);
+    const scenario: Scenario = {
+      steps: [LIVE, { stderr: "ERROR: [twitch:vod] v1: fragment 3 not found\n" }],
+      exitCode: 1,
+    };
+    // The last of its three attempts.
+    await fetchProcessor(await h.deps(scenario), createCancelRegistry())(fetchJob(data, 2));
+    const [row] = await rowsOf("live-fail");
+    expect(row).toMatchObject({ state: "queued", dispatched_at: null });
+    expect(row?.end_wait_since).not.toBeNull();
+    const check = await h.queues.probe.get(endCheckJobId(data.fetchKey));
+    expect(check?.data).toEqual({ fetchKey: data.fetchKey, url: data.url });
+    expect((await listedNotices(t.db, ann.userId)).map((n) => n.title)).toContain(
+      "Recording stopped",
+    );
+  });
+
+  it("fails as any fetch does when it wasn't live", async () => {
+    const data = await queuedFetch(t.db, "not-live-fail", [ann]);
+    const scenario: Scenario = {
+      steps: [{ stderr: "ERROR: fragment 3 not found\n" }],
+      exitCode: 1,
+    };
+    const run = fetchProcessor(await h.deps(scenario), createCancelRegistry())(fetchJob(data, 2));
+    await expect(run).rejects.toThrow();
+    expect(await rowsOf("not-live-fail")).toMatchObject([
+      { state: "failed", end_wait_since: null },
+    ]);
+  });
+});
+
+describe("a download held for its broadcast's end", () => {
+  async function held(videoId: string, since = new Date()) {
+    const data = await queuedFetch(t.db, videoId, [ann]);
+    await t.db
+      .updateTable("downloads")
+      .set({ state: "queued", dispatched_at: null, end_wait_since: since })
+      .where("fetch_key", "=", data.fetchKey)
+      .execute();
+    return data;
+  }
+
+  async function check(data: { fetchKey: string; url: string }, scenario: Scenario) {
+    const job = { data: { fetchKey: data.fetchKey, url: data.url } };
+    return endCheckProcessor(await h.deps(scenario))(job).then(
+      () => null,
+      (err: unknown) => err,
+    );
+  }
+
+  const answer = async (live: string) =>
+    JSON.stringify({
+      ...(JSON.parse(await fixture("probe-video.json")) as object),
+      live_status: live,
+    });
+
+  it("looks again later while the broadcast is on", async () => {
+    const data = await held("held-on");
+    const thrown = await check(data, { steps: [{ stdout: await answer("is_live") }] });
+    expect(thrown).toBeInstanceOf(RequeueError);
+    expect((thrown as RequeueError).delayMs).toBe(END_CHECK_EVERY_MS);
+    expect((await rowsOf("held-on"))[0]?.dispatched_at).toBeNull();
+  });
+
+  it("goes ahead once the broadcast is over, a new fetch fetching its VOD", async () => {
+    const data = await held("held-over");
+    expect(await check(data, { steps: [{ stdout: await answer("was_live") }] })).toBeNull();
+    const [row] = await rowsOf("held-over");
+    expect(row?.end_wait_since).toBeNull();
+    expect(row?.dispatched_at).not.toBeNull();
+    expect(await h.queues.download.get(data.fetchKey)).toBeDefined();
+  });
+
+  it("goes ahead after two days, however the broadcast is", async () => {
+    const data = await held("held-long", new Date(Date.now() - 49 * 60 * 60 * 1000));
+    expect(await check(data, { steps: [{ stdout: await answer("is_live") }] })).toBeNull();
+    expect((await rowsOf("held-long"))[0]?.end_wait_since).toBeNull();
+  });
+});
+
+describe("stopping a recording", () => {
+  it("asks the replica recording it to stop, keeping what it has", async () => {
+    const data = await queuedFetch(t.db, "stop-me", [ann]);
+    const row = await t.db
+      .selectFrom("downloads")
+      .select("id")
+      .where("fetch_key", "=", data.fetchKey)
+      .executeTakeFirstOrThrow();
+    const ctx: DownloadContext = h.ctx;
+    const who = { ...member, userId: ann.userId };
+    // Not running, or running without recording: nothing to stop.
+    await expect(stopRecording(ctx, who, row.id)).rejects.toBeInstanceOf(ApiError);
+    await t.db
+      .updateTable("downloads")
+      .set({ state: "running" })
+      .where("id", "=", row.id)
+      .execute();
+    await expect(stopRecording(ctx, who, row.id)).rejects.toBeInstanceOf(ApiError);
+    await saveProgress(t.db, data.fetchKey, {
+      phase: "recording",
+      percent: null,
+      downloadedBytes: 100,
+      totalBytes: null,
+      speed: null,
+      eta: null,
+    });
+    const bus = await busFor(t.db);
+    try {
+      await bus.ready;
+      const message = nextMessage(bus, "uroboros_cancel");
+      await stopRecording(ctx, who, row.id);
+      expect(JSON.parse(await message)).toEqual({ fetchKey: data.fetchKey, keep: true });
+    } finally {
+      await bus.close();
+    }
+  });
+});
