@@ -1,5 +1,7 @@
 import type { FormatProfile, VideoCodec } from "@uroboros/contract";
 
+import { languageName } from "./subtitleLanguages";
+
 /**
  * A format profile's plain choices (docs/downloads.md#format-profiles) and the yt-dlp format
  * selectors they stand for. The server stores and runs the selector; these are how the form writes
@@ -93,9 +95,14 @@ export function labelOf(list: readonly Choice<string>[], value: string): string 
   return list.find((c) => c.value === value)?.label ?? value;
 }
 
+/** A profile's subtitles in words: their languages' names, or none. */
+function subtitlesOf(s: FormatProfile["subtitles"]): string {
+  return s.enabled ? `${s.languages.map(languageName).join(", ")} subtitles` : "no subtitles";
+}
+
 /**
  * A profile in a line of words: the quality (or a hand-written selector as it is), the codec and the
- * container, or the audio format; then the extra arguments.
+ * container, or the audio format; its subtitles; then the extra arguments.
  */
 export function describeProfile(p: FormatProfile): string {
   const extra = p.extraArgs.join(" ");
@@ -110,5 +117,5 @@ export function describeProfile(p: FormatProfile): string {
         p.videoCodec === null ? "any codec" : labelOf(CODECS, p.videoCodec),
         p.mergeFormat === null ? "any container" : labelOf(CONTAINERS, p.mergeFormat),
       ];
-  return [...shape, ...(extra === "" ? [] : [extra])].join(" · ");
+  return [...shape, subtitlesOf(p.subtitles), ...(extra === "" ? [] : [extra])].join(" · ");
 }

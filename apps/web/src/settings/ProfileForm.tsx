@@ -27,6 +27,13 @@ import {
   type Choice,
   type Quality,
 } from "./profileShape";
+import {
+  SubtitleChoices,
+  missingLanguage,
+  subtitlesBody,
+  subtitleValues,
+  type SubtitleValues,
+} from "./SubtitleChoices";
 
 /** Splits "--a b\n--c" into arguments on whitespace. */
 const splitArgs = (text: string): string[] => text.split(/\s+/).filter((t) => t !== "");
@@ -98,8 +105,11 @@ function Advanced({ open, children }: { open: boolean; children: ReactNode }) {
   );
 }
 
-/** What the form holds: the profile's plain choices, and Advanced's selector and arguments. */
-interface Choices {
+/**
+ * What the form holds: the profile's plain choices, its subtitles, and Advanced's selector and
+ * arguments.
+ */
+interface Choices extends SubtitleValues {
   name: string;
   /** A selector written by hand, used in place of the quality or audio format when set. */
   custom: string;
@@ -122,6 +132,7 @@ function startingChoices(p: FormatProfile | undefined): Choices {
     audioOnly: p?.audioOnly ?? false,
     audioFormat: p?.audioFormat ?? "opus",
     extra: p?.extraArgs.join(" ") ?? "",
+    ...subtitleValues(p),
   };
 }
 
@@ -136,6 +147,7 @@ function bodyOf(c: Choices): NewFormatProfileBody {
     audioOnly: c.audioOnly,
     audioFormat: c.audioOnly ? c.audioFormat : null,
     extraArgs: splitArgs(c.extra),
+    subtitles: subtitlesBody(c),
   };
 }
 
@@ -185,8 +197,9 @@ function VideoChoices({ c, set }: { c: Choices; set: (patch: Partial<Choices>) =
 
 /**
  * Add or edit a format profile in plain choices: a video's quality, codec and container, or an
- * audio format; yt-dlp's own selector and extra arguments under Advanced, a selector there taking
- * the place of the choices. The server checks the extra arguments against its allowlist.
+ * audio format, and its subtitles; yt-dlp's own selector and extra arguments under Advanced, a
+ * selector there taking the place of the choices. The server checks the extra arguments against
+ * its allowlist.
  */
 export function ProfileForm({
   initial,
@@ -205,6 +218,8 @@ export function ProfileForm({
   const [busy, setBusy] = useState(false);
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    // The languages field says so already.
+    if (missingLanguage(c)) return;
     setBusy(true);
     setProblem(null);
     try {
@@ -246,6 +261,7 @@ export function ProfileForm({
       ) : (
         <VideoChoices c={c} set={set} />
       )}
+      <SubtitleChoices v={c} set={set} />
       <Advanced open={c.custom.trim() !== "" || c.extra !== ""}>
         <Field
           id="profile-format"

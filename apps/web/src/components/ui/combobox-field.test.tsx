@@ -128,4 +128,28 @@ describe("ComboboxField", () => {
     expect(screen.getByLabelText("Picked")).toHaveTextContent("vimeo");
     expect(submitted).not.toHaveBeenCalled();
   });
+
+  it("clears itself once a pick is made with clearOnPick, ready for another", async () => {
+    const picked: string[] = [];
+    render(
+      <ComboboxField
+        label="Add a site"
+        options={SITES}
+        value=""
+        onChange={(v) => {
+          // While typing it says nothing is picked ("").
+          if (v !== "") picked.push(v);
+        }}
+        clearOnPick
+      />,
+    );
+    const input = screen.getByRole("combobox", { name: "Add a site" });
+    await userEvent.type(input, "twi");
+    await userEvent.keyboard("{Enter}");
+    expect(picked).toEqual(["twitch"]);
+    expect(input).toHaveValue("");
+    expect(input).toHaveFocus();
+    await userEvent.type(input, "vk{Enter}");
+    expect(picked).toEqual(["twitch", "vk"]);
+  });
 });

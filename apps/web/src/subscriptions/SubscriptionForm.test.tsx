@@ -23,6 +23,7 @@ const profiles = [
     audioOnly: false,
     audioFormat: null,
     extraArgs: [],
+    subtitles: { enabled: true, languages: ["en"], automatic: true },
     builtIn: true,
     isDefault: true,
     revision: "r",
