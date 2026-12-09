@@ -108,10 +108,12 @@ describe("download", () => {
       format: "b",
       onSize: (size) => sizes.push(size),
     });
-    expect(sizes).toEqual([{ videoId: "clip", bytes: 722647490 }]);
+    expect(sizes).toEqual([{ videoId: "clip", bytes: 722647490, live: false }]);
     expect(result.files).toHaveLength(1);
     const argv = await run.argv();
-    expect(argv).toContain("before_dl:[uroboros]\tsize\t%(id)j\t%(filesize,filesize_approx)j");
+    expect(argv).toContain(
+      "before_dl:[uroboros]\tsize\t%(id)j\t%(filesize,filesize_approx)j\t%(live_status)j",
+    );
   });
 
   it("rethrows a progress callback's error once the run is over", async () => {

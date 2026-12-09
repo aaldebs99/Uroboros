@@ -15,9 +15,10 @@ const POSTPROCESS_TEMPLATE = `postprocess:${MARKER}\tpostprocess\t%(info.id)j\t%
 const FILE_PRINT = `after_move:${MARKER}\tfile\t%(id)j\t%(filepath)j\t%(__infojson_filename)j`;
 /**
  * Once the formats are picked and before a byte of them is fetched: their size, exact for one file
- * (`filesize`) and yt-dlp's estimate otherwise, which for a merged pick (`bv+ba`) is the parts' sum.
+ * (`filesize`) and yt-dlp's estimate otherwise, which for a merged pick (`bv+ba`) is the parts' sum;
+ * and whether the video is a live broadcast, which yt-dlp records until it ends.
  */
-const SIZE_PRINT = `before_dl:${MARKER}\tsize\t%(id)j\t%(filesize,filesize_approx)j`;
+const SIZE_PRINT = `before_dl:${MARKER}\tsize\t%(id)j\t%(filesize,filesize_approx)j\t%(live_status)j`;
 
 /** The arguments that make yt-dlp emit the lines `parseMarkedLine` reads. */
 export const REPORTING_ARGS: readonly string[] = [
@@ -33,7 +34,8 @@ export const REPORTING_ARGS: readonly string[] = [
   FILE_PRINT,
 ];
 
-export type ProgressPhase = "downloading" | "merging" | "postprocessing";
+/** `recording`: a live broadcast being downloaded, of which only what is written so far is known. */
+export type ProgressPhase = "downloading" | "recording" | "merging" | "postprocessing";
 export type ProgressState = "started" | "running" | "finished" | "error";
 
 export interface ProgressEvent {
@@ -73,6 +75,8 @@ export interface PickedSize {
   videoId: string | null;
   /** Bytes, exact or estimated; null when yt-dlp knows neither (a live stream, say). */
   bytes: number | null;
+  /** A live broadcast, recorded until it ends. */
+  live: boolean;
 }
 
 export type MarkedLine =
@@ -185,8 +189,21 @@ function sizeLine(fields: readonly string[]): MarkedLine {
   const known = typeof bytes === "number" && Number.isFinite(bytes) && bytes >= 0;
   return {
     type: "size",
-    size: { videoId: idOf(fields[1]), bytes: known ? Math.round(bytes) : null },
+    size: {
+      videoId: idOf(fields[1]),
+      bytes: known ? Math.round(bytes) : null,
+      live: value(fields[3]) === "is_live",
+    },
   };
+}
+
+/** A live recording's progress: what it has written so far, `elapsed` seconds in. */
+export function recordingEvent(
+  videoId: string | null,
+  downloadedBytes: number,
+  elapsed: number,
+): ProgressEvent {
+  return { ...EMPTY, phase: "recording", state: "running", videoId, downloadedBytes, elapsed };
 }
 
 /** Parses one output line; null for anything that is not a well-formed marked line. */

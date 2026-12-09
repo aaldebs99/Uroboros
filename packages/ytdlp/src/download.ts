@@ -1,5 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { readdir, readFile, stat } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { checkUrl, commandLine, DEFAULT_BINARY, runtimeArgs, type YtDlpOptions } from "./args.ts";
 import { removePartialFiles } from "./cleanup.ts";
 import { YtDlpError } from "./errors.ts";
@@ -11,12 +11,14 @@ import {
   DEFAULT_STDERR_TAIL_LINES,
   runProcess,
   stoppedError,
+  type RunControl,
   type RunResult,
 } from "./process.ts";
 import { secretsOf, withRunFiles } from "./runFiles.ts";
 import {
   MARKER,
   parseMarkedLine,
+  recordingEvent,
   REPORTING_ARGS,
   type FinishedFile,
   type PickedSize,
@@ -41,6 +43,20 @@ export interface DownloadOptions extends YtDlpOptions {
    * `onProgress`'s are.
    */
   onSize?: (size: PickedSize) => void;
+  /**
+   * A live broadcast's time limit, in place of `timeoutMs` from when yt-dlp says what it picked is
+   * live (docs/downloads.md "Live links"); reached, the recording stops as `stop` stops it.
+   */
+  liveTimeoutMs?: number;
+  /**
+   * Ends a live recording early, keeping what it has: yt-dlp is asked to finish (SIGINT), and the
+   * run resolves with its file as if the broadcast had ended.
+   */
+  stop?: AbortSignal;
+  /** How long yt-dlp has to finish once stopped before it is killed as timed out (15 min). */
+  stopGraceMs?: number;
+  /** How often a live recording reports what it has written (`recording` progress; 5 s). */
+  recordingEveryMs?: number;
 }
 
 export interface DownloadedFile {
@@ -61,6 +77,18 @@ export interface DownloadResult {
 }
 
 export const DEFAULT_OUTPUT_TEMPLATE = "%(id)s.%(ext)s";
+
+const RECORDING_EVERY_MS = 5000;
+
+/** What a folder's files hold, in bytes: a live recording's progress, which yt-dlp doesn't tell. */
+async function written(dir: string): Promise<number> {
+  let total = 0;
+  for (const name of await readdir(dir).catch(() => [] as string[])) {
+    const found = await stat(join(dir, name)).catch(() => null);
+    if (found?.isFile() === true) total += found.size;
+  }
+  return total;
+}
 
 function invalidOutput(message: string, result: RunResult, cause?: unknown): YtDlpError {
   return new YtDlpError("invalid_output", message, {
@@ -102,17 +130,26 @@ async function readInfo(
   }
 }
 
-/** Collects the marked lines of both streams: progress and sizes to the callbacks, files to a list. */
+/**
+ * Collects the marked lines of both streams: progress and sizes to the callbacks, files to a list.
+ * Once a pick is live, its downloading is `recording`, and `onLive` hears of it.
+ */
 class Reporter {
   readonly files: FinishedFile[] = [];
   callbackError: { error: unknown } | null = null;
+  live = false;
 
   private readonly onProgress: ((event: ProgressEvent) => void) | undefined;
   private readonly onSize: ((size: PickedSize) => void) | undefined;
+  private readonly onLive: (videoId: string | null) => void;
 
-  constructor(options: Pick<DownloadOptions, "onProgress" | "onSize">) {
+  constructor(
+    options: Pick<DownloadOptions, "onProgress" | "onSize">,
+    onLive: (videoId: string | null) => void,
+  ) {
     this.onProgress = options.onProgress;
     this.onSize = options.onSize;
+    this.onLive = onLive;
   }
 
   readonly line = (line: string): void => {
@@ -122,21 +159,80 @@ class Reporter {
       this.files.push(parsed.file);
       return;
     }
+    if (parsed.type === "progress") {
+      const { event } = parsed;
+      this.report(
+        this.live && event.phase === "downloading" ? { ...event, phase: "recording" } : event,
+      );
+      return;
+    }
+    if (parsed.size.live && !this.live) {
+      this.live = true;
+      this.onLive(parsed.size.videoId);
+    }
+    this.call(() => this.onSize?.(parsed.size));
+  };
+
+  report(event: ProgressEvent): void {
+    this.call(() => this.onProgress?.(event));
+  }
+
+  private call(callback: () => void): void {
     if (this.callbackError !== null) return;
     try {
-      if (parsed.type === "size") this.onSize?.(parsed.size);
-      else this.onProgress?.(parsed.event);
+      callback();
     } catch (error) {
       this.callbackError = { error };
     }
+  }
+}
+
+/**
+ * A live recording's levers: its time limit swapped for the live one, a report of what it has
+ * written every `recordingEveryMs`, and `stop`, which interrupts it.
+ */
+class Recording {
+  private control: RunControl | undefined;
+  private timer: NodeJS.Timeout | undefined;
+  private over = false;
+  private readonly onStop = (): void => {
+    this.control?.interrupt();
   };
+
+  constructor(private readonly options: DownloadOptions) {
+    options.stop?.addEventListener("abort", this.onStop, { once: true });
+  }
+
+  readonly controlled = (control: RunControl): void => {
+    this.control = control;
+    if (this.options.stop?.aborted === true) control.interrupt();
+  };
+
+  live(videoId: string | null, reporter: Reporter): void {
+    const { liveTimeoutMs, workDir } = this.options;
+    if (liveTimeoutMs !== undefined) this.control?.retime(liveTimeoutMs, "interrupt");
+    const began = Date.now();
+    this.timer = setInterval(() => {
+      void written(workDir).then((bytes) => {
+        if (!this.over)
+          reporter.report(recordingEvent(videoId, bytes, (Date.now() - began) / 1000));
+      });
+    }, this.options.recordingEveryMs ?? RECORDING_EVERY_MS);
+  }
+
+  end(): void {
+    this.over = true;
+    clearInterval(this.timer);
+    this.options.stop?.removeEventListener("abort", this.onStop);
+  }
 }
 
 /**
  * Downloads `url` (a video, or every entry of a playlist or channel) into `options.workDir` with
- * the given format selector and output template, writing an `.info.json` beside each file.
- * Resolves with the final files once yt-dlp has exited cleanly. A cancel or timeout kills the
- * process group and removes the partial files before rejecting.
+ * the given format selector and output template, writing an `.info.json` beside each file; a live
+ * broadcast from its start, until it ends or is stopped. Resolves with the final files once yt-dlp
+ * has exited cleanly. A cancel or timeout kills the process group and removes the partial files
+ * before rejecting.
  */
 export async function download(url: string, options: DownloadOptions): Promise<DownloadResult> {
   const target = checkUrl(url);
@@ -152,10 +248,14 @@ export async function download(url: string, options: DownloadOptions): Promise<D
     "--paths",
     options.workDir,
     "--write-info-json",
+    "--live-from-start",
     ...REPORTING_ARGS,
     ...runtimeArgs(options.jsRuntime),
   ];
-  const reporter = new Reporter(options);
+  const recording = new Recording(options);
+  const reporter = new Reporter(options, (videoId) => {
+    recording.live(videoId, reporter);
+  });
   const result = await withRunFiles(options, (files) =>
     runProcess({
       binary: options.binary ?? DEFAULT_BINARY,
@@ -170,8 +270,12 @@ export async function download(url: string, options: DownloadOptions): Promise<D
       onStdoutLine: reporter.line,
       onStderrLine: reporter.line,
       keepInTail: (line) => !line.startsWith(MARKER),
+      onControl: recording.controlled,
+      interruptGraceMs: options.stopGraceMs,
     }),
-  );
+  ).finally(() => {
+    recording.end();
+  });
   if (result.stopped !== null) {
     await removePartialFiles(options.workDir);
     throw stoppedError(result.stopped, result);

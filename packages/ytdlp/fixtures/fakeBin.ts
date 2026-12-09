@@ -44,6 +44,11 @@ export interface Scenario {
    */
   variants?: { whenArg: string; steps: Step[]; exitCode?: number }[];
   ignoreSigterm?: boolean;
+  /**
+   * What the fake does on SIGINT (yt-dlp asked to finish a live recording): these steps, then
+   * exit with `exitCode` (0 by default). Without it, SIGINT ends the fake as it would any process.
+   */
+  onSigint?: { steps: Step[]; exitCode?: number };
   /** The fake writes its own pid here (relative to its working directory) as it starts. */
   pidFile?: string;
 }
@@ -137,6 +142,15 @@ async function main(): Promise<void> {
   const scenario = JSON.parse(readFileSync(scenarioFile, "utf8")) as Scenario;
   if (scenario.pidFile !== undefined) writeFileSync(resolve(scenario.pidFile), String(process.pid));
   if (scenario.ignoreSigterm === true) process.on("SIGTERM", () => undefined);
+  const onSigint = scenario.onSigint;
+  if (onSigint !== undefined) {
+    process.on("SIGINT", () => {
+      void (async () => {
+        for (const step of onSigint.steps) await run(step);
+        process.exit(onSigint.exitCode ?? 0);
+      })();
+    });
+  }
   const args = process.argv.slice(2);
   const chosen = scenario.variants?.find((v) => args.includes(v.whenArg)) ?? scenario;
   for (const step of chosen.steps) await run(step);

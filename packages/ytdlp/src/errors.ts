@@ -191,3 +191,14 @@ export function cooldownHintMs(stderr: readonly string[]): number | null {
   }
   return null;
 }
+
+const NOT_FROM_START =
+  /--live-from-start is passed, but there are no formats that can be downloaded from the start/;
+
+/**
+ * Whether yt-dlp, asked for a live broadcast from its start, found nothing to fetch it from: its
+ * site keeps no VOD or rewind of it (yet), as Kick never does (docs/downloads.md "Live links").
+ */
+export function notFromStart(err: unknown): err is YtDlpError {
+  return err instanceof YtDlpError && err.stderrTail.some((line) => NOT_FROM_START.test(line));
+}

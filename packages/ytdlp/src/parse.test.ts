@@ -225,9 +225,9 @@ describe("progress lines", () => {
   });
 
   it("reads the size of what yt-dlp picked, exact or estimated, or none", () => {
-    expect(parseMarkedLine(`${MARKER}\tsize\t"vid"\t722647490`)).toEqual({
+    expect(parseMarkedLine(`${MARKER}\tsize\t"vid"\t722647490\t"not_live"`)).toEqual({
       type: "size",
-      size: { videoId: "vid", bytes: 722647490 },
+      size: { videoId: "vid", bytes: 722647490, live: false },
     });
     // yt-dlp's estimates are floats (tbr × duration); a live stream has neither field.
     expect(parseMarkedLine(`${MARKER}\tsize\t"vid"\t1234.6`)).toMatchObject({
@@ -236,7 +236,19 @@ describe("progress lines", () => {
     for (const unknown of ["NA", '"NA"', "null", '"big"', "-5"]) {
       expect(parseMarkedLine(`${MARKER}\tsize\t"vid"\t${unknown}`)).toEqual({
         type: "size",
-        size: { videoId: "vid", bytes: null },
+        size: { videoId: "vid", bytes: null, live: false },
+      });
+    }
+  });
+
+  it("reads whether what yt-dlp picked is a live broadcast", () => {
+    expect(parseMarkedLine(`${MARKER}\tsize\t"v1"\tNA\t"is_live"`)).toEqual({
+      type: "size",
+      size: { videoId: "v1", bytes: null, live: true },
+    });
+    for (const other of ['"was_live"', '"post_live"', "NA"]) {
+      expect(parseMarkedLine(`${MARKER}\tsize\t"v1"\t5\t${other}`)).toMatchObject({
+        size: { live: false },
       });
     }
   });
