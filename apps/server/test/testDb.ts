@@ -43,6 +43,9 @@ export interface TestDb {
   close(): Promise<void>;
 }
 
+/** How long a test's query waits for a connection from its database's pool. */
+const TEST_CONNECT_TIMEOUT_MS = 15_000;
+
 export const TestDb = {
   /** Clones the migrated `uroboros_template` into a fresh database. Call `close()` when done. */
   async create(): Promise<TestDb> {
@@ -50,7 +53,9 @@ export const TestDb = {
     const name = uniqueTestName();
     await createDatabase(adminUrl, name, TEMPLATE_DB);
     const url = withDatabase(adminUrl, name);
-    const db = createDb(url);
+    // A loaded runner's Postgres can take seconds to hand over a connection (a full run clones
+    // databases in every worker at once): tests wait for it rather than fail at the server's 2 s.
+    const db = createDb(url, undefined, { connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS });
     return {
       db,
       url,

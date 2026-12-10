@@ -19,6 +19,12 @@ export interface DbOptions {
    * Migrations never run on a pool: they get a dedicated client with no bound at all.
    */
   queryTimeoutMs?: number;
+  /**
+   * How long a query waits for a connection (connecting a new one, or one coming back), in ms
+   * (pg's `connectionTimeoutMillis`). Default 2000; tests wait longer, as a loaded runner's
+   * Postgres can take that long to answer.
+   */
+  connectTimeoutMs?: number;
   /** Pool size; pg's default (10) when unset. */
   max?: number;
 }
@@ -59,7 +65,7 @@ export function createDb(
 ): Kysely<Database> {
   const pool = new pg.Pool({
     connectionString: url,
-    connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+    connectionTimeoutMillis: opts.connectTimeoutMs ?? CONNECT_TIMEOUT_MS,
     keepAlive: true,
     keepAliveInitialDelayMillis: KEEPALIVE_DELAY_MS,
     query_timeout: opts.queryTimeoutMs ?? DEFAULT_QUERY_TIMEOUT_MS,

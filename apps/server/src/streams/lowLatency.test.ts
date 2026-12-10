@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lowLatencyHarness } from "../../test/lowLatency.ts";
+import { HOLD_MS, lowLatencyHarness } from "../../test/lowLatency.ts";
 import { partialKey } from "./keys.ts";
 
 /**
@@ -157,9 +157,11 @@ describe("a live stream at low latency", () => {
       periods: [{ period: 0, startS: 0, firstN: 0 }],
       parts: parts(3),
     });
-    const from = Date.now();
-    expect((await send(me, "GET", `/api/streams/${viewId}/part-9.0.m4s`)).status).toBe(404);
-    expect((await send(me, "GET", `/api/streams/${viewId}/part-1.0.m4s`)).status).toBe(404);
-    expect(Date.now() - from).toBeLessThan(400);
+    // Each answered without its hold, which a held one waits out in full.
+    for (const piece of ["part-9.0.m4s", "part-1.0.m4s"]) {
+      const from = Date.now();
+      expect((await send(me, "GET", `/api/streams/${viewId}/${piece}`)).status).toBe(404);
+      expect(Date.now() - from).toBeLessThan(HOLD_MS);
+    }
   });
 });

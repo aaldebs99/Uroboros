@@ -19,6 +19,12 @@ import { TestDb } from "./testDb.ts";
  * stays missing (an NFS client caches a name that wasn't there, `lookupcache=all`), though the
  * pull's replica stores it a moment later.
  */
+/**
+ * How long the harness holds a request for a piece or playlist not stored yet: long enough that a
+ * request answered at once is told apart from a held one on a loaded runner.
+ */
+export const HOLD_MS = 1500;
+
 export function rememberingMisses(inner: MediaStore): { store: MediaStore; looked: string[] } {
   const missed = new Set<string>();
   const looked: string[] = [];
@@ -70,7 +76,7 @@ export function lowLatencyHarness() {
           logger,
           store: over ?? store,
           downloads: h.ctx,
-          streamHoldMs: 600,
+          streamHoldMs: HOLD_MS,
         },
         { webDist: null },
       ),
