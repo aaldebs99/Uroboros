@@ -329,9 +329,10 @@ download of more than about 2 GB, or one from a slow server, run into the 6-hour
 holding one of its owner's slots until then; checked by the
 server with `@uroboros/ytdlp/flags` when saved, and
 again when the job runs), and its subtitles. Subtitle flags are not among the extra arguments
-(`--write-subs`, `--sub-langs`, `--embed-subs` and the like, `RETIRED_FLAGS`, are refused with
-"subtitles are set in the profile's Subtitles settings"): the server fetches subtitles apart from
-the media, and a media run asking for them would turn a refused subtitle into a failed download.
+(`--write-subs`, `--sub-langs`, `--embed-subs` and the like are refused with "subtitles are set in
+the profile's Subtitles settings", and `--extractor-args`, whose one allowed value served them, as
+not allowed; `RETIRED_FLAGS`): the server fetches subtitles apart from the media, and a media run
+asking for them would turn a refused subtitle into a failed download.
 A profile saved with one before still runs and edits, without it (`withoutRetiredFlags`).
 `revision` hashes the file-shaping arguments, and renditions are keyed by
 profile and revision, so editing a profile makes new downloads fetch a fresh file instead of

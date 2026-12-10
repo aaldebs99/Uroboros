@@ -56,10 +56,18 @@ describe("normalizeExtraArgs", () => {
     ["--sub-langs=en.*"],
     ["--sub-format", "vtt"],
     ["--convert-subs=srt"],
-    ["--extractor-args", "youtube:skip=translated_subs"],
   ])("refuses %j: subtitles are the profile's own setting", (...args: string[]) => {
     expect(refusal(args)).toBe(
       `subtitles are set in the profile's Subtitles settings, not with ${args[0]?.split("=")[0] ?? ""}`,
+    );
+  });
+
+  it("refuses every extractor argument as not allowed, the subtitles' one it once took too", () => {
+    expect(refusal(["--extractor-args", "youtube:skip=translated_subs"])).toBe(
+      "not an allowed flag: --extractor-args",
+    );
+    expect(refusal(["--extractor-args=youtube:player_client=web"])).toBe(
+      "not an allowed flag: --extractor-args=youtube:player_client=web",
     );
   });
 

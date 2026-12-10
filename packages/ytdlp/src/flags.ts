@@ -94,19 +94,24 @@ const FLAGS: Readonly<Record<string, RegExp | null>> = {
 };
 
 /**
- * Flags a profile once could add and no longer may: subtitles are its Subtitles setting, which the
- * server fetches apart from the media (docs/library.md "Subtitles and chapters"), and a media run
- * asking for them would turn a refused subtitle into a failed download.
+ * Subtitle flags, refused as such: subtitles are a profile's Subtitles setting, which the server
+ * fetches apart from the media (docs/library.md "Subtitles and chapters"), and a media run asking
+ * for them would turn a refused subtitle into a failed download.
  */
-export const RETIRED_FLAGS: readonly string[] = [
+const SUBTITLE_FLAGS: readonly string[] = [
   "write-subs",
   "write-auto-subs",
   "embed-subs",
   "sub-langs",
   "sub-format",
   "convert-subs",
-  "extractor-args",
 ];
+
+/**
+ * Flags a profile once could add and no longer may: the subtitle flags, and `--extractor-args`,
+ * whose one value allowed (`youtube:skip=translated_subs`) only served them.
+ */
+export const RETIRED_FLAGS: readonly string[] = [...SUBTITLE_FLAGS, "extractor-args"];
 
 /** Exact short spellings, each a whole token: `-xk` is not `-x -k`. */
 const SHORT: Readonly<Record<string, string>> = {
@@ -186,7 +191,7 @@ export function normalizeExtraArgs(args: readonly string[]): string[] {
   for (let i = 0; i < args.length; i++) {
     const token = args[i] ?? "";
     const { name, inline } = splitToken(token);
-    if (RETIRED_FLAGS.includes(name)) {
+    if (SUBTITLE_FLAGS.includes(name)) {
       refuse(`subtitles are set in the profile's Subtitles settings, not with --${name}`);
     }
     const pattern = Object.hasOwn(FLAGS, name) ? FLAGS[name] : undefined;

@@ -65,7 +65,8 @@ function LanguageChips({
               onClick={() => {
                 onRemove(code);
               }}
-              className="grid size-6 place-items-center rounded-full hover:bg-accent focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 focus-visible:outline-none"
+              // 1.5rem drawn, 2.75rem to touch: the hit area reaches past it, within the gaps around.
+              className="relative grid size-6 place-items-center rounded-full after:absolute after:-inset-2.5 hover:bg-accent focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 focus-visible:outline-none"
             >
               <X className="size-3.5" aria-hidden />
             </button>

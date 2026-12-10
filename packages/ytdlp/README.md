@@ -36,9 +36,9 @@ ones (`-ia FILE`), and many of its options run programs or reach files, so no bl
 complete. `normalizeExtraArgs` matches each token exactly: `--name`, `--name=value`,
 `--name value`, or one of a few whole short spellings such as `-x`. It checks each value against
 that flag's pattern and re-emits everything as `--name` or `--name=value`, so yt-dlp only ever
-sees spellings the wrapper wrote. Subtitle flags (`RETIRED_FLAGS`: `--write-subs`, `--sub-langs`,
-`--embed-subs` and the like) are refused, as a profile's own Subtitles setting: the server fetches
-subtitles apart from the media. `withoutRetiredFlags` drops them from what a profile saved before. Anything else fails as `invalid_arguments` before anything
+sees spellings the wrapper wrote. Subtitle flags (`--write-subs`, `--sub-langs`, `--embed-subs` and
+the like) are refused, as a profile's own Subtitles setting: the server fetches subtitles apart from
+the media; so is `--extractor-args`, whose one allowed value served them (`RETIRED_FLAGS`). `withoutRetiredFlags` drops them from what a profile saved before. Anything else fails as `invalid_arguments` before anything
 spawns, including a bare `--` or a positional argument. The flags that pace a download are
 bounded too (`--limit-rate` at least 100K, retries at most 50 and never `infinite`, sleeps and
 `--socket-timeout` at most 300 s, and no `--throttled-rate`, whose re-extraction loop sleeps
