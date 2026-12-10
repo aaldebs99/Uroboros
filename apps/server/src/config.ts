@@ -73,8 +73,6 @@ export interface WorkerSettings {
    * with filesystem storage, a temp folder with S3; docs/downloads.md "Scratch space").
    */
   workDir: string;
-  /** Subtitles captured with each download: yt-dlp `--sub-langs` (null: none), and auto captions. */
-  subtitles: { langs: string | null; automatic: boolean };
   /** Parallel download jobs per process. */
   concurrency: number;
   /** The yt-dlp to run: `YTDLP_PATH` (set in the image), else `yt-dlp` on PATH. */
@@ -111,7 +109,6 @@ export interface WorkerSettings {
 }
 
 const DEFAULT_WORKER_CONCURRENCY = 4;
-const DEFAULT_SUBTITLE_LANGS = "en.*";
 
 const DEFAULT_BIND = "127.0.0.1:18081";
 const DEFAULT_SHUTDOWN_GRACE_MS = 20_000;
@@ -199,20 +196,6 @@ const workerEnvSchema = z.object({
     positiveInt("UROBOROS_WORKER_CONCURRENCY").prefault(String(DEFAULT_WORKER_CONCURRENCY)),
   ),
   YTDLP_PATH: unsetIfEmpty(z.string().optional()),
-  // Unset: English; empty: no subtitles (so this one is not unsetIfEmpty). At most 190 characters,
-  // so the ",-.*-orig" automatic captions add stays within yt-dlp's allowlist (worker/subtitles.ts).
-  UROBOROS_SUBTITLE_LANGS: z
-    .string()
-    .regex(
-      /^$|^[\w.,*+\-!^$|()]{1,190}$/,
-      "UROBOROS_SUBTITLE_LANGS must be yt-dlp --sub-langs values, comma-separated",
-    )
-    .optional(),
-  UROBOROS_AUTO_SUBTITLES: unsetIfEmpty(
-    z
-      .enum(["true", "false"], { error: "UROBOROS_AUTO_SUBTITLES must be true or false" })
-      .optional(),
-  ),
   UROBOROS_GENERATE_PREVIEWS: unsetIfEmpty(
     z
       .enum(["true", "false"], { error: "UROBOROS_GENERATE_PREVIEWS must be true or false" })
@@ -394,13 +377,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     downloads: toDownloadLimits(e),
     worker: {
       workDir: workDirOf(e.UROBOROS_WORK_DIR, storage),
-      subtitles: {
-        langs:
-          e.UROBOROS_SUBTITLE_LANGS === undefined
-            ? DEFAULT_SUBTITLE_LANGS
-            : e.UROBOROS_SUBTITLE_LANGS || null,
-        automatic: e.UROBOROS_AUTO_SUBTITLES !== "false",
-      },
       concurrency: e.UROBOROS_WORKER_CONCURRENCY,
       ytdlpPath: e.YTDLP_PATH ?? "yt-dlp",
       streams: {

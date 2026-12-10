@@ -1,17 +1,18 @@
 import { YtDlpError } from "@uroboros/ytdlp";
 import { publishDownloadEvents } from "../downloads/events.ts";
+import { subtitleChoiceOf, subtitlePacing } from "../downloads/profiles.ts";
+import type { FetchJob } from "../downloads/queues.ts";
 import {
   activeCooldown,
   clearRateLimit,
   noteRateLimit,
-  noteRateLimitLogged,
   requeueDelay,
   siteOf,
 } from "../downloads/rateLimits.ts";
 import { noticeHeldDownloads, noticeHeldSubtitles } from "../downloads/waitNotices.ts";
 import { RequeueError } from "../jobs/errors.ts";
 import type { WorkerDeps } from "./deps.ts";
-import { subtitleArgs, withSubtitleFallback, type SubtitleOutcome } from "./subtitles.ts";
+import type { SubtitleStep } from "./subtitleStep.ts";
 import { queueHeldSubtitles } from "./subtitlesJob.ts";
 
 /**
@@ -75,7 +76,7 @@ export async function waitForSite(deps: WorkerDeps, job: WaitingFetch): Promise<
 }
 
 /** The title the fetch's downloads were queued with (the earliest's), for the log. */
-async function fetchTitle(deps: WorkerDeps, fetchKey: string): Promise<string | null> {
+export async function fetchTitle(deps: WorkerDeps, fetchKey: string): Promise<string | null> {
   const row = await deps.db
     .selectFrom("downloads")
     .select("title")
@@ -100,49 +101,6 @@ export async function waitIfLimited(deps: WorkerDeps, job: WaitingFetch, err: un
   });
   deps.logger.info({ site, until, fetchKey: job.data.fetchKey }, "site rate-limited a fetch");
   await waitOut(deps, job, until);
-}
-
-/** How a fetch's run went: its result, its subtitles, and the limit that held them, if any. */
-export interface SubtitledRun<T> {
-  result: T;
-  subtitles: SubtitleOutcome;
-  /** When held-back subtitles may be fetched. */
-  heldUntil: Date | null;
-  /** The logged limit that held them back, to name the video once it is stored. */
-  limitEventId: string | null;
-}
-
-/**
- * Runs the fetch's yt-dlp with its subtitles (`withSubtitleFallback`), unless the site's subtitles
- * are cooling down; a subtitle the site rate-limits starts that cooldown.
- */
-export async function runWithSubtitles<T>(
-  deps: WorkerDeps,
-  data: { fetchKey: string; url: string },
-  run: (extraArgs: string[]) => Promise<T>,
-  profile: string[],
-  signal: AbortSignal,
-): Promise<SubtitledRun<T>> {
-  const site = siteOf(data.url);
-  let heldUntil = await activeCooldown(deps.db, site, "subtitles");
-  let limitEventId: string | null = null;
-  const outcome = await withSubtitleFallback(
-    run,
-    { profile, subtitles: subtitleArgs(deps.subtitles), held: heldUntil !== null },
-    signal,
-    deps.logger,
-    async (limit) => {
-      const logged = await noteRateLimitLogged(deps.db, site, "subtitles", limit.retryAfterMs, {
-        source: "subtitles",
-        message: limit.message,
-        url: data.url,
-        title: await fetchTitle(deps, data.fetchKey),
-      });
-      heldUntil = logged.until;
-      limitEventId = logged.eventId;
-    },
-  );
-  return { ...outcome, heldUntil, limitEventId };
 }
 
 /** Tells everyone the fetch stored the video for that its subtitles come later. */
@@ -175,9 +133,9 @@ async function tellHeldSubtitles(
  */
 export async function afterAnswered(
   deps: WorkerDeps,
-  data: { fetchKey: string; url: string },
+  data: Pick<FetchJob, "fetchKey" | "url" | "args">,
   rendition: { id: string; media_id: string },
-  { subtitles, heldUntil, limitEventId }: Omit<SubtitledRun<unknown>, "result">,
+  { outcome: subtitles, heldUntil, limitEventId }: SubtitleStep,
 ): Promise<void> {
   const site = siteOf(data.url);
   if (limitEventId !== null) {
@@ -189,8 +147,11 @@ export async function afterAnswered(
   }
   await clearRateLimit(deps.db, site, "site");
   if (subtitles === "fetched") await clearRateLimit(deps.db, site, "subtitles");
-  if (subtitles !== "held" || heldUntil === null) return;
-  await tellHeldSubtitles(deps, data, rendition.id);
+  const choice = subtitleChoiceOf(data.args);
+  const waiting = subtitles === "held" || subtitles === "later";
+  if (!waiting || heldUntil === null || choice === null) return;
+  // A rate limit is told of; a shutdown's cut, fetched again at once, isn't.
+  if (subtitles === "held") await tellHeldSubtitles(deps, data, rendition.id);
   const first = await deps.db
     .selectFrom("downloads")
     .select("user_id")
@@ -205,6 +166,8 @@ export async function afterAnswered(
       renditionId: rendition.id,
       url: data.url,
       userId: first.user_id,
+      subtitles: { languages: [...choice.languages], automatic: choice.automatic },
+      pacing: subtitlePacing(data.args),
     },
     heldUntil,
   );

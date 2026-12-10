@@ -50,9 +50,16 @@ describe("api start-up", () => {
       return api;
     });
     await holder.attached;
-    const ready = await get(holder, "/api/ready");
-    expect(ready.status).toBe(200);
-    expect(await ready.json()).toEqual({ status: "ok", failing: [] });
+    // Ready once the database answers its ping within the check's 2 s, which a loaded runner can
+    // miss at first: readiness is asked again, as a probe would, rather than once.
+    await eventually(
+      async () => {
+        const ready = await get(holder, "/api/ready");
+        expect(ready.status).toBe(200);
+        expect(await ready.json()).toEqual({ status: "ok", failing: [] });
+      },
+      { timeout: 15_000, interval: 250 },
+    );
   });
 
   it("applies the migrations once across two replicas starting together, and both get ready", async () => {

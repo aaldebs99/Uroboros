@@ -35,6 +35,9 @@ function checked(args: ProfileArgs): ProfileArgs {
     return {
       ...args,
       extraArgs: normalizeExtraArgs(args.extraArgs),
+      ...(args.subtitles === undefined
+        ? {}
+        : { subtitles: { ...args.subtitles, languages: [...new Set(args.subtitles.languages)] } }),
     };
   } catch (err) {
     throw new ApiError("bad_request", err instanceof Error ? err.message : String(err));
@@ -72,6 +75,13 @@ function argColumns(args: ProfileArgs) {
     audio_only: args.audioOnly,
     audio_format: args.audioFormat,
     extra_args: args.extraArgs,
+    ...(args.subtitles === undefined
+      ? {}
+      : {
+          subtitles_enabled: args.subtitles.enabled,
+          subtitle_langs: args.subtitles.languages,
+          auto_captions: args.subtitles.automatic,
+        }),
     revision: profileRevision(args),
   };
 }
@@ -89,6 +99,7 @@ export async function createProfile(
     audioOnly: b.audioOnly,
     audioFormat: b.audioFormat,
     extraArgs: b.extraArgs,
+    subtitles: b.subtitles,
   });
   await checkName(db, userId, b.name);
   return db
@@ -160,6 +171,7 @@ export async function editProfile(
     audioOnly,
     audioFormat: patch.audioFormat === undefined ? old.audioFormat : patch.audioFormat,
     extraArgs: patch.extraArgs ?? old.extraArgs,
+    subtitles: patch.subtitles ?? old.subtitles,
   });
   const name = patch.name ?? current.name;
   await checkName(db, userId, name, id);

@@ -85,6 +85,39 @@ export const VideoCodec = z.enum(["av1", "vp9", "h265", "h264"]).openapi("VideoC
 export type VideoCodec = z.infer<typeof VideoCodec>;
 
 /**
+ * A subtitle language a profile asks for: a language code (`en`, `pt-BR`, `zh-Hans`), which takes
+ * its regional variants too (`en` takes `en-GB`); never yt-dlp's `-orig` label or a pattern.
+ */
+export const SubtitleLanguage = z
+  .string()
+  .regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/)
+  .refine((lang) => !lang.endsWith("-orig"), "a language code, not yt-dlp's -orig label")
+  .openapi("SubtitleLanguage");
+
+/**
+ * Which subtitles a profile's downloads fetch (docs/library.md "Subtitles and chapters"): none
+ * (`enabled` false, the languages kept for later), or the video's own subtitles in each language,
+ * else (`automatic`) the captions of what is spoken in it; never a machine translation. Subtitles
+ * belong to the video, so a change applies to later downloads and leaves `revision` alone.
+ */
+export const ProfileSubtitles = z
+  .object({
+    enabled: z.boolean(),
+    /** Kept once each, in order (the server drops a repeat). */
+    languages: z.array(SubtitleLanguage).min(1).max(16),
+    automatic: z.boolean(),
+  })
+  .openapi("ProfileSubtitles");
+export type ProfileSubtitles = z.infer<typeof ProfileSubtitles>;
+
+/** A new profile's subtitles unless it says: English, with automatic captions. */
+export const DEFAULT_PROFILE_SUBTITLES: ProfileSubtitles = {
+  enabled: true,
+  languages: ["en"],
+  automatic: true,
+};
+
+/**
  * A yt-dlp preset: a built-in the caller kept, or one of their own; nobody sees another person's.
  * Editing a built-in makes it the caller's own copy, and deleting one hides it, for them alone.
  * `revision` changes whenever the file-shaping arguments do.
@@ -100,6 +133,7 @@ export const FormatProfile = z
     audioOnly: z.boolean(),
     audioFormat: z.string().nullable(),
     extraArgs: z.array(z.string()),
+    subtitles: ProfileSubtitles,
     /** A built-in the caller hasn't changed, shared with everyone; false for their own. */
     builtIn: z.boolean(),
     /** The caller's default: their own choice, or else the built-in default. */
@@ -118,6 +152,7 @@ export const NewFormatProfileBody = z
     audioOnly: z.boolean().default(false),
     audioFormat: Word.nullable().default(null),
     extraArgs: z.array(z.string().max(512)).max(64).default([]),
+    subtitles: ProfileSubtitles.default({ ...DEFAULT_PROFILE_SUBTITLES }),
   })
   .openapi("NewFormatProfileBody");
 export type NewFormatProfileBody = z.infer<typeof NewFormatProfileBody>;
@@ -131,6 +166,7 @@ export const FormatProfilePatch = z
     audioOnly: z.boolean().optional(),
     audioFormat: Word.nullable().optional(),
     extraArgs: z.array(z.string().max(512)).max(64).optional(),
+    subtitles: ProfileSubtitles.optional(),
   })
   .openapi("FormatProfilePatch");
 export type FormatProfilePatch = z.infer<typeof FormatProfilePatch>;

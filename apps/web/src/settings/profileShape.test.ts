@@ -21,6 +21,7 @@ const profile = (over: Partial<FormatProfile>): FormatProfile => ({
   audioOnly: false,
   audioFormat: null,
   extraArgs: [],
+  subtitles: { enabled: true, languages: ["en"], automatic: true },
   builtIn: false,
   isDefault: false,
   revision: "r",
@@ -83,8 +84,10 @@ describe("describeProfile", () => {
           mergeFormat: "mp4",
         }),
       ),
-    ).toBe("Up to 1080p · AV1 · MP4");
-    expect(describeProfile(profile({}))).toBe("Best available · any codec · any container");
+    ).toBe("Up to 1080p · AV1 · MP4 · English subtitles");
+    expect(describeProfile(profile({}))).toBe(
+      "Best available · any codec · any container · English subtitles",
+    );
   });
 
   it("shows a hand-written selector, an unlisted container and the extra arguments as they are", () => {
@@ -92,7 +95,7 @@ describe("describeProfile", () => {
       describeProfile(
         profile({ format: "b[height<=720]", mergeFormat: "mov", extraArgs: ["--embed-chapters"] }),
       ),
-    ).toBe("b[height<=720] · any codec · mov · --embed-chapters");
+    ).toBe("b[height<=720] · any codec · mov · English subtitles · --embed-chapters");
   });
 
   it("says an audio profile's format", () => {
@@ -105,12 +108,22 @@ describe("describeProfile", () => {
           extraArgs: ["--audio-quality=0"],
         }),
       ),
-    ).toBe("Audio · MP3 · --audio-quality=0");
+    ).toBe("Audio · MP3 · English subtitles · --audio-quality=0");
     expect(
       describeProfile(profile({ format: "ba[abr>100]", audioOnly: true, audioFormat: "opus" })),
-    ).toBe("Audio · Opus · ba[abr>100]");
+    ).toBe("Audio · Opus · ba[abr>100] · English subtitles");
     expect(describeProfile(profile({ format: "ba/b", audioOnly: true, audioFormat: "m4a" }))).toBe(
-      "Audio · M4A (AAC) · ba/b",
+      "Audio · M4A (AAC) · ba/b · English subtitles",
+    );
+  });
+
+  it("names the subtitle languages, or says there are none", () => {
+    const subtitles = { enabled: true, languages: ["es", "pt-BR"], automatic: false };
+    expect(describeProfile(profile({ subtitles }))).toBe(
+      "Best available · any codec · any container · Spanish, Brazilian Portuguese subtitles",
+    );
+    expect(describeProfile(profile({ subtitles: { ...subtitles, enabled: false } }))).toBe(
+      "Best available · any codec · any container · no subtitles",
     );
   });
 });

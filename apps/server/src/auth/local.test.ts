@@ -195,6 +195,9 @@ describe("local sign-in", () => {
     const results = await Promise.all(
       Array.from({ length: 12 }, async () => login(a, "alice", "wrong password!")),
     );
+    // Each is either checked (401) or refused (429): anything else (a 500 from a pool that gave
+    // up waiting for a connection, as a loaded runner once made one) says so by its status.
+    expect(results.map((r) => r.status).filter((s) => s !== 401 && s !== 429)).toEqual([]);
     expect(results.filter((r) => r.status === 401).length).toBeLessThanOrEqual(5);
     expect(results.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(7);
   });

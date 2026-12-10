@@ -33,19 +33,25 @@ const YOUTUBE_LIMIT =
   "current session has been rate-limited by YouTube for up to an hour.\n";
 const LIMITED: Step = { stderr: "ERROR: [generic] x: HTTP Error 429: Too Many Requests\n" };
 
-/** The recorded download of the clip. */
-async function downloadScenario(): Promise<Scenario> {
+/**
+ * The recorded download of the clip; with `subtitled`, its details list English subtitles, which
+ * the subtitle run that loads them answers with `subtitles`.
+ */
+async function downloadScenario(subtitled = false, subtitles: Step[] = []): Promise<Scenario> {
   const transcript = JSON.parse(await fixture("download-clip.json")) as {
     stdout: string;
     stderr: string;
   };
+  const info = JSON.parse(await fixture("info-clip.json")) as Record<string, unknown>;
+  if (subtitled) info.subtitles = { en: [{ ext: "vtt", url: "https://x.example/en.vtt" }] };
   return {
     steps: [
       { writeFile: "clip.mp4", content: "media bytes" },
-      { writeFile: "clip.info.json", content: await fixture("info-clip.json") },
+      { writeFile: "clip.info.json", content: JSON.stringify(info) },
       { stdout: transcript.stdout },
       { stderr: transcript.stderr },
     ],
+    variants: [{ whenArg: "--load-info-json", steps: subtitles }],
   };
 }
 
@@ -153,8 +159,15 @@ const mediaIdOf = async (videoId: string) =>
 const subtitleJobs = (videoId: string) =>
   testDb.db
     .selectFrom("jobs as j")
-    .innerJoin("media as m", (on) => on.on(sql<boolean>`j.key = 'subtitles:' || m.id::text`))
-    .select(["j.queue", "j.name", sql<number>`extract(epoch FROM j.run_at - now())`.as("in_s")])
+    .innerJoin("media as m", (on) =>
+      on.on(sql<boolean>`j.key LIKE 'subtitles:' || m.id::text || ':%'`),
+    )
+    .select([
+      "j.queue",
+      "j.name",
+      "j.data",
+      sql<number>`extract(epoch FROM j.run_at - now())`.as("in_s"),
+    ])
     .where("m.video_id", "=", videoId)
     .execute();
 
@@ -289,19 +302,12 @@ describe("what a fetch's rate limit tells", () => {
 describe("subtitles the site rate-limits", () => {
   it("stores the video now and fetches its subtitles after the cooldown", async () => {
     const data = await queued("rl5.example");
-    const scenario = await downloadScenario();
-    scenario.variants = [
+    const scenario = await downloadScenario(true, [
       {
-        whenArg: "--write-subs",
-        steps: [
-          {
-            stderr:
-              "ERROR: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests\n",
-          },
-        ],
-        exitCode: 1,
+        stderr:
+          "WARNING: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests\n",
       },
-    ];
+    ]);
     await fetchProcessor(await h.deps(scenario), createCancelRegistry())(job(data));
     expect((await row(data)).state).toBe("done");
     expect(await activeCooldown(testDb.db, "rl5.example", "subtitles")).not.toBeNull();
@@ -310,6 +316,8 @@ describe("subtitles the site rate-limits", () => {
     const jobs = await subtitleJobs(data.videoId);
     expect(jobs).toEqual([expect.objectContaining({ queue: "probe", name: "subtitles" })]);
     expect(Number(jobs[0]?.in_s)).toBeGreaterThan(895);
+    // The job fetches what the profile wanted, paced as it is.
+    expect(jobs[0]?.data).toMatchObject({ subtitles: { languages: ["en"], automatic: true } });
     // Logged as subtitles, and the person told their subtitles wait.
     expect(await loggedLimits(testDb.db, "rl5.example")).toEqual([
       expect.objectContaining({
@@ -339,9 +347,13 @@ describe("subtitles the site rate-limits", () => {
   it("asks for no subtitles while they are held, and fetches them later", async () => {
     const data = await queued("rl6.example");
     await holdSite(testDb.db, "rl6.example", "subtitles", 600_000);
-    await fetchProcessor(await h.deps(await downloadScenario()), createCancelRegistry())(job(data));
+    await fetchProcessor(
+      await h.deps(await downloadScenario(true)),
+      createCancelRegistry(),
+    )(job(data));
     expect((await row(data)).state).toBe("done");
-    expect((await h.lastArgv()).filter((a) => a.includes("sub"))).toEqual([]);
+    // The media run alone: no subtitle run while they are held.
+    expect(await h.lastArgvs()).toHaveLength(1);
     const jobs = await subtitleJobs(data.videoId);
     expect(jobs).toHaveLength(1);
     expect(Number(jobs[0]?.in_s)).toBeGreaterThan(595);
@@ -349,5 +361,15 @@ describe("subtitles the site rate-limits", () => {
     expect((await listedNotices(testDb.db, waiter.userId)).map((x) => x.title)).toEqual([
       `Subtitles waiting: Video ${String(n)}`,
     ]);
+  });
+
+  it("holds nothing back for a video without subtitles the profile wants", async () => {
+    const data = await queued("rl11.example");
+    await holdSite(testDb.db, "rl11.example", "subtitles", 600_000);
+    await fetchProcessor(await h.deps(await downloadScenario()), createCancelRegistry())(job(data));
+    expect((await row(data)).state).toBe("done");
+    expect(await subtitleJobs(data.videoId)).toEqual([]);
+    const waiter = await waiterOf(data);
+    expect(await listedNotices(testDb.db, waiter.userId)).toEqual([]);
   });
 });

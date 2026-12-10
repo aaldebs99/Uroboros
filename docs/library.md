@@ -481,18 +481,34 @@ picked ("3 selected"), and Select all picks the videos shown. The bar's actions
 
 ## Subtitles and chapters
 
-Every download saves subtitles: `--write-subs --sub-langs <UROBOROS_SUBTITLE_LANGS>
---convert-subs vtt` (default `en.*`; empty saves none), plus automatic captions (YouTube's
-transcripts) unless `UROBOROS_AUTO_SUBTITLES=false`. Each automatic caption is asked for once:
-`,-.*-orig` joins the languages (YouTube's `en-orig` is the same file as its `en`) unless they
-name an original themselves, and `--extractor-args youtube:skip=translated_subs` skips machine
-translations of a video's subtitles (`en-de`), since every caption file is one more request to a
-site that rate-limits them. A non-English video's English automatic captions are still a machine
-translation of its speech. yt-dlp fetches subtitles before the media and fails the whole run when
-one cannot be had (an HTTP 429 on YouTube's captions, say), so a fetch that fails that way runs once
-more without the subtitle arguments (`withSubtitleFallback`, `src/worker/subtitles.ts`): the video
-arrives, with whatever subtitles the first run finished. When the site rate-limited them, they
-come later, once its cooldown is over ([downloads.md](downloads.md#rate-limits)). Each `.vtt` is stored beside the file (`media/<id>/subs/<lang>.vtt`;
+Each format profile says which subtitles its downloads fetch (Settings › Profiles;
+[downloads.md](downloads.md#format-profiles)): none, or a list of languages picked by name (a
+code each, which takes its regional variants: `en` takes `en-GB`), and whether automatic captions
+count; a new profile, and every built-in, takes English with automatic captions. They are fetched
+apart from the media, once it is in (`src/worker/subtitleStep.ts`): the media run asks for no
+subtitles, and the tracks the video lacks are picked from the `.info.json` it wrote
+(`pickSubtitles` in `@uroboros/ytdlp`), then fetched from it, cut down to them
+(`fetchSubtitleTracks`: `--load-info-json` without `webpage_url`, `--skip-download
+--convert-subs vtt`, under `--ignore-errors`, so one refused track doesn't cost the others), so
+the site is asked for those tracks and nothing else. For each language, in order:
+
+- **The video's own subtitles** in it or a variant of it (`en`, `en-GB`), every one.
+- **Else, with automatic captions on, the captions of what is spoken in it**: YouTube's
+  `<lang>-orig`, stored as `<lang>`. yt-dlp's list for a plain code mixes those with machine
+  translations of each dubbed audio track's captions (`tlang`), a translation last, which is the
+  one it takes, and YouTube rate-limits translations hard: an AI-dubbed video's English captions
+  were refused with a 429 every time while its `en-orig` came at once. Another site's automatic
+  captions under the plain code are taken when none of them is a translation.
+- **Never a machine translation**, so a video gets no captions in a language nobody speaks in it.
+- **Nothing the video has already** in that language (another profile's fetch stored it), so each
+  language is stored once, and a manual track that turns up later doesn't replace an automatic one.
+
+A track the site refuses (a 403) is left out and the video stored; one it rate-limits holds the
+rest for later, once its cooldown is over ([downloads.md](downloads.md#rate-limits)). A fetch that
+took longer than its tracks' links last (YouTube's, about seven hours) asks for the video's
+details again first. The profile's own pacing (`--sleep-requests`, `--sleep-subtitles`) paces
+these runs too. Subtitles are the video's, whichever profile fetched them, so changing a
+profile's applies to later downloads and leaves its revision (and its files) alone. Each `.vtt` is stored beside the file (`media/<id>/subs/<lang>.vtt`;
 one that cannot be stored is skipped) and recorded in `subtitles`. Chapters come from
 the `.info.json` into `media.chapters`.
 
@@ -507,8 +523,9 @@ the `.info.json` into `media.chapters`.
   seconds starting a new one, and each run keeps where and when every line begins, so a match can
   play from its own line. A line over 400 characters is cut between words.
 - **Which tracks.** One per language (the code before any `-`): manual over automatic, then the
-  original (`en-orig`), then the plain code (`en` over `en-de` or `en-US`); at most 3 languages a
-  video, those with a manual track first, and 5000 runs and 16 MiB of a track.
+  original (`en-orig`, which tracks stored before profiles chose subtitles may name), then the
+  plain code (`en` over `en-de` or `en-US`); at most 3 languages a video, those with a manual
+  track first, and 5000 runs and 16 MiB of a track.
 - **Failures.** Reading a media's captions is one transaction under `lockKey("CAPS", mediaId)`,
   which replaces its runs and marks its tracks read (`subtitles.indexed_at`). A file that cannot be
   read counts against its track (`index_failures`) and changes nothing else; the video's download

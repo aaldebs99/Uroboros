@@ -32,7 +32,8 @@ function scrollIntoList(list: HTMLUListElement | null, index: number): void {
  * options or "" (nothing picked): text that matches none is dropped when the field loses focus.
  * `free` makes it a text field with suggestions instead (a channel's name): the value is what is
  * typed, nothing is picked until an arrow key moves to a suggestion (so Enter submits the form),
- * and no suggestion matching hides the list. WAI-ARIA's combobox pattern: an input with
+ * and no suggestion matching hides the list. `clearOnPick` empties it after each pick instead (a
+ * field that adds to a list, a profile's subtitle languages). WAI-ARIA's combobox pattern: an input with
  * `role="combobox"` controlling a listbox.
  */
 export function ComboboxField({
@@ -46,6 +47,7 @@ export function ComboboxField({
   error,
   required,
   free = false,
+  clearOnPick = false,
   maxLength,
   id,
   className,
@@ -60,6 +62,8 @@ export function ComboboxField({
   error?: string | null;
   required?: boolean;
   free?: boolean;
+  /** Empties the box once an option is picked, for a field that adds picks to a list elsewhere. */
+  clearOnPick?: boolean;
   maxLength?: number;
   id?: string;
   className?: string;
@@ -85,7 +89,7 @@ export function ComboboxField({
   };
   const choose = (option: string) => {
     onChange(option);
-    setText(option);
+    setText(clearOnPick ? "" : option);
     setOpen(false);
   };
 
@@ -152,8 +156,9 @@ export function ComboboxField({
             setText(typed);
             setOpen(true);
             setActive(none);
-            // Typing an option exactly picks it; any other text leaves nothing picked (unless free).
-            onChange(free || options.includes(typed) ? typed : "");
+            // Typing an option exactly picks it (but for clearOnPick, where only Enter or a click
+            // does: "Malay" is on the way to "Malayalam"); other text picks nothing (unless free).
+            onChange(free || (!clearOnPick && options.includes(typed)) ? typed : "");
           }}
           onClick={() => {
             setOpen(true);

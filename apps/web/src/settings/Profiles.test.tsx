@@ -21,6 +21,7 @@ const profile = (n: number, name: string, over: Partial<FormatProfile> = {}): Fo
   audioOnly: false,
   audioFormat: null,
   extraArgs: [],
+  subtitles: { enabled: true, languages: ["en"], automatic: true },
   builtIn: true,
   isDefault: false,
   revision: "r",
@@ -61,9 +62,9 @@ describe("FormatProfiles", () => {
     ]);
     // Each says what it downloads in words; a hand-written selector shows as it is.
     for (const words of [
-      "Best available · AV1 · MP4",
-      "Audio · Opus",
-      "b[height<=720] · any codec · any container",
+      "Best available · AV1 · MP4 · English subtitles",
+      "Audio · Opus · English subtitles",
+      "b[height<=720] · any codec · any container · English subtitles",
     ]) {
       expect(within(list).getByText(words)).toBeInTheDocument();
     }

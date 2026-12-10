@@ -44,6 +44,11 @@ export async function workerHarness(db: Kysely<Database>, limit = 3) {
       const run = runs.at(-1);
       return run === undefined ? [] : run.argv();
     },
+    /** The arguments of every start of the most recent fake yt-dlp, in order. */
+    async lastArgvs(): Promise<string[][]> {
+      const run = runs.at(-1);
+      return run === undefined ? [] : run.argvs();
+    },
     /** A file the most recent fake yt-dlp saved with a `copyArgFile` step (null: none). */
     async lastCopied(name: string): Promise<string | null> {
       const run = runs.at(-1);
@@ -64,7 +69,6 @@ export async function workerHarness(db: Kysely<Database>, limit = 3) {
         },
         ffprobe: { binary: ffprobeRun.options.binary, env: ffprobeRun.options.env },
         ffmpeg: { binary: "ffmpeg" },
-        subtitles: { langs: "en.*", automatic: false },
         push: disabledPush,
         transcodeConcurrency: 1,
         playbackBus,

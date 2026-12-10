@@ -222,6 +222,33 @@ describe("format profile words (they reach yt-dlp's arguments)", () => {
     }
   });
 
+  it("takes subtitles as English with automatic captions unless told otherwise", () => {
+    expect(NewFormatProfileBody.parse(base).subtitles).toEqual({
+      enabled: true,
+      languages: ["en"],
+      automatic: true,
+    });
+    expect(FormatProfilePatch.parse({}).subtitles).toBeUndefined();
+    const off = { enabled: false, languages: ["de", "pt-BR", "zh-Hans"], automatic: false };
+    expect(FormatProfilePatch.parse({ subtitles: off }).subtitles).toEqual(off);
+  });
+
+  it("takes subtitle languages as language codes, never yt-dlp's -orig or a pattern", () => {
+    const subs = (languages: string[]) => ({ enabled: true, languages, automatic: true });
+    expect(ok(NewFormatProfileBody, { ...base, subtitles: subs(["en", "de", "pt-BR"]) })).toBe(
+      true,
+    );
+    for (const lang of ["en-orig", "en.*", "EN", "e", "english", "en_GB", "en,de", ""]) {
+      expect([lang, ok(NewFormatProfileBody, { ...base, subtitles: subs([lang]) })]).toEqual([
+        lang,
+        false,
+      ]);
+    }
+    expect(ok(NewFormatProfileBody, { ...base, subtitles: subs([]) })).toBe(false);
+    const many = Array.from({ length: 17 }, (_, i) => `l${String.fromCharCode(97 + i)}`);
+    expect(ok(NewFormatProfileBody, { ...base, subtitles: subs(many) })).toBe(false);
+  });
+
   it("refuses anything that could be read as another argument or a path", () => {
     for (const word of ["mp4 --exec rm", "--exec", "../x", "MP4", "", "a".repeat(17), "mp4;"]) {
       expect([word, ok(NewFormatProfileBody, { ...base, mergeFormat: word })]).toEqual([

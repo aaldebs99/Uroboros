@@ -20,7 +20,7 @@ import { createProgressPublisher } from "./progress.ts";
 import { openScratch, type Scratch } from "./scratch.ts";
 import { holdForSize, sizeGate, TooLarge } from "./sizeHold.ts";
 import { LeaseLost, ShutdownAbort, type CancelRegistry } from "./fetchStops.ts";
-import { afterAnswered, runWithSubtitles, waitForSite, waitIfLimited } from "./fetchWait.ts";
+import { afterAnswered, fetchTitle, waitForSite, waitIfLimited } from "./fetchWait.ts";
 import {
   finalFailure,
   holdForEnd,
@@ -28,7 +28,8 @@ import {
   stoppedRevision,
   supersedeStopped,
 } from "./fetchLive.ts";
-import { findSubtitles, storeSubtitles } from "./subtitles.ts";
+import { subtitleStep } from "./subtitleStep.ts";
+import { storeSubtitles, type FoundSubtitle } from "./subtitles.ts";
 import { queuePreview } from "../previews/queue.ts";
 
 const ACTIVE = ["queued", "running"] as const;
@@ -186,12 +187,16 @@ export async function freeKey(deps: Pick<WorkerDeps, "db">, key: string): Promis
   }
 }
 
-/** Stores the downloaded file and its sidecars, and records the rendition under `revision`. */
+/**
+ * Stores the downloaded file, its sidecars and the subtitles fetched for it (`subtitles`), and
+ * records the rendition under `revision`.
+ */
 async function store(
   deps: WorkerDeps,
   data: FetchJob,
   file: DownloadedFile,
   revision: string,
+  subtitles: readonly FoundSubtitle[],
 ): Promise<{ id: string; media_id: string }> {
   const probed = await ffprobe(file.path, {
     binary: deps.ffprobe.binary,
@@ -217,7 +222,7 @@ async function store(
     thumbnail: { key: thumbnailKey, bytes: thumbnailBytes },
     info: { key: infoKey, bytes: infoBytes },
   });
-  await storeSubtitles(deps, mediaId, await findSubtitles(file.path, file.info));
+  await storeSubtitles(deps, mediaId, subtitles);
   // Asked before the rendition's insert, outside any transaction: SponsorBlock can be slow.
   const sponsor = await lookUpSegments(deps, data, data.args, probed.duration);
   const facts = renditionFacts(probed);
@@ -311,43 +316,44 @@ async function downloadAndSettle(
   const { format, extraArgs: profileArgs } = ytdlpArgsFor(data.args);
   // Whoever waits on this fetch now: per site, the earliest waiter's saved login.
   const logins = await loginsForFetch(deps.db, deps.ytdlp.secretsKey, data.fetchKey, deps.logger);
-  const attempt = (extraArgs: string[]) =>
-    download(data.url, {
-      binary: deps.ytdlp.binary,
-      ...(deps.ytdlp.env === undefined ? {} : { env: deps.ytdlp.env }),
-      logins,
-      ...(deps.ytdlp.jsRuntime === undefined ? {} : { jsRuntime: deps.ytdlp.jsRuntime }),
-      workDir: scratch,
-      format,
-      extraArgs,
-      signal,
-      timeoutMs: DOWNLOAD_TIMEOUT_MS,
-      liveTimeoutMs: LIVE_TIMEOUT_MS,
-      ...(run.stop === undefined ? {} : { stop: run.stop }),
-      onProgress: progress,
-      onSize: (size) => {
-        if (size.live) run.live = true;
-        onSize(size);
-      },
-    });
-  const outcome = await runWithSubtitles(deps, data, attempt, profileArgs, signal);
+  const result = await download(data.url, {
+    binary: deps.ytdlp.binary,
+    ...(deps.ytdlp.env === undefined ? {} : { env: deps.ytdlp.env }),
+    logins,
+    ...(deps.ytdlp.jsRuntime === undefined ? {} : { jsRuntime: deps.ytdlp.jsRuntime }),
+    workDir: scratch,
+    format,
+    // The profile's alone: subtitles are fetched apart, once the media is in (subtitleStep.ts).
+    extraArgs: profileArgs,
+    signal,
+    timeoutMs: DOWNLOAD_TIMEOUT_MS,
+    liveTimeoutMs: LIVE_TIMEOUT_MS,
+    ...(run.stop === undefined ? {} : { stop: run.stop }),
+    onProgress: progress,
+    onSize: (size) => {
+      if (size.live) run.live = true;
+      onSize(size);
+    },
+  });
   // Held for its size even when yt-dlp got to the end before the stop reached it.
   if (signal.reason instanceof TooLarge) throw signal.reason;
-  const file = outcome.result.files[0];
+  const file = result.files[0];
   if (file === undefined) throw new StorageError("yt-dlp finished without a file");
   progress({ phase: "storing" });
+  // Before the store moves the .info.json away: the tracks are picked and fetched from it.
+  const title = await fetchTitle(deps, data.fetchKey);
+  const subtitles = await subtitleStep(deps, data, file, join(scratch, "subs"), {
+    logins,
+    signal,
+    title,
+  });
   // A recording stopped early is a part of its broadcast, kept apart from its VOD (fetchLive.ts).
-  const { stoppedEarly } = outcome.result;
-  const rendition = await store(
-    deps,
-    data,
-    file,
-    stoppedEarly ? stoppedRevision(data.revision) : data.revision,
-  );
+  const revision = result.stoppedEarly ? stoppedRevision(data.revision) : data.revision;
+  const rendition = await store(deps, data, file, revision, subtitles.found);
   if (!(await settleDone(deps, data, rendition))) {
     throw new StorageError("the rendition was not recorded");
   }
-  await afterAnswered(deps, data, rendition, outcome);
+  await afterAnswered(deps, data, rendition, subtitles);
 }
 
 /**

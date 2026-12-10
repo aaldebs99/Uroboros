@@ -1,5 +1,5 @@
 import type { FormatProfile } from "@uroboros/contract";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -19,6 +19,7 @@ const profile = (over: Partial<FormatProfile>): FormatProfile => ({
   audioOnly: false,
   audioFormat: null,
   extraArgs: [],
+  subtitles: { enabled: true, languages: ["en"], automatic: true },
   builtIn: false,
   isDefault: false,
   revision: "r",
@@ -66,6 +67,7 @@ describe("ProfileForm", () => {
       audioOnly: false,
       audioFormat: null,
       extraArgs: [],
+      subtitles: { enabled: true, languages: ["en"], automatic: true },
     });
   });
 
@@ -117,6 +119,8 @@ describe("ProfileForm", () => {
       audioOnly: true,
       audioFormat: "m4a",
       extraArgs: [],
+      // A podcast's subtitles are its transcript, which search reads.
+      subtitles: { enabled: true, languages: ["en"], automatic: true },
     });
   });
 
@@ -143,5 +147,87 @@ describe("ProfileForm", () => {
     const { saved } = setup(profile({ mergeFormat: "mov" }));
     expect(select("Container")).toHaveValue("mov");
     expect(await saved()).toMatchObject({ mergeFormat: "mov" });
+  });
+});
+
+describe("ProfileForm's subtitles", () => {
+  const languages = () => screen.getByRole("combobox", { name: "Add a language" });
+  const chips = () =>
+    within(screen.getByRole("list", { name: "Subtitle languages" }))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
+
+  it("picks languages by name and drops one by its chip", async () => {
+    const { saved } = setup();
+    await userEvent.type(screen.getByLabelText("Name"), "Two");
+    expect(chips()).toEqual(["English"]);
+    await userEvent.type(languages(), "span");
+    await userEvent.keyboard("{Enter}");
+    expect(chips()).toEqual(["English", "Spanish"]);
+    expect(languages()).toHaveValue("");
+    await userEvent.click(screen.getByRole("button", { name: "Remove English" }));
+    expect(chips()).toEqual(["Spanish"]);
+    expect(((await saved()) as { subtitles: unknown }).subtitles).toEqual({
+      enabled: true,
+      languages: ["es"],
+      automatic: true,
+    });
+  });
+
+  it("offers only the languages not picked yet", async () => {
+    setup();
+    await userEvent.type(languages(), "engl");
+    expect(screen.queryByRole("option", { name: "English" })).toBeNull();
+    await userEvent.clear(languages());
+    await userEvent.type(languages(), "germ");
+    expect(screen.getByRole("option", { name: "German" })).toBeInTheDocument();
+  });
+
+  it("turns subtitles off, keeping their languages for later", async () => {
+    const { saved } = setup(profile({}));
+    await userEvent.click(screen.getByRole("switch", { name: "Download subtitles" }));
+    expect(screen.queryByRole("combobox", { name: "Add a language" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /Auto-generated captions/ })).toBeNull();
+    expect(((await saved()) as { subtitles: unknown }).subtitles).toEqual({
+      enabled: false,
+      languages: ["en"],
+      automatic: true,
+    });
+  });
+
+  it("can leave automatic captions out", async () => {
+    const { saved } = setup(profile({}));
+    await userEvent.click(
+      screen.getByRole("checkbox", {
+        name: "Auto-generated captions when a language has no subtitles",
+      }),
+    );
+    expect(((await saved()) as { subtitles: unknown }).subtitles).toEqual({
+      enabled: true,
+      languages: ["en"],
+      automatic: false,
+    });
+  });
+
+  it("asks for a language while subtitles are on, and saves nothing until it has one", async () => {
+    const onSave = vi.fn(() => Promise.resolve());
+    render(<ProfileForm initial={profile({})} onSave={onSave} onCancel={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Remove English" }));
+    expect(languages()).toHaveAccessibleDescription(/Pick a language, or turn subtitles off/);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("shows a profile's own subtitles", async () => {
+    setup(profile({ subtitles: { enabled: false, languages: ["de", "fr"], automatic: false } }));
+    const toggle = screen.getByRole("switch", { name: "Download subtitles" });
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    expect(chips()).toEqual(["German", "French"]);
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Auto-generated captions when a language has no subtitles",
+      }),
+    ).not.toBeChecked();
   });
 });

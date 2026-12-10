@@ -38,4 +38,27 @@ describe("createDb", () => {
       await db.destroy();
     }
   });
+
+  it("waits for a pool's connection as long as it is told, 2 s unless told", async () => {
+    const quiet = pino({ level: "silent" });
+    // One connection, held 2.5 s: a second query waits for it.
+    const held = async (db: ReturnType<typeof createDb>) => {
+      const holding = sql`SELECT pg_sleep(2.5)`.execute(db);
+      await new Promise((r) => setTimeout(r, 100));
+      const waiting = sql`SELECT 1 AS one`.execute(db);
+      // Heard at once: a hasty pool rejects it while the first query still sleeps.
+      waiting.catch(() => undefined);
+      await holding;
+      return waiting;
+    };
+    const patient = createDb(testDb.url, quiet, { max: 1, connectTimeoutMs: 5000 });
+    const hasty = createDb(testDb.url, quiet, { max: 1 });
+    try {
+      expect((await held(patient)).rows).toEqual([{ one: 1 }]);
+      await expect(held(hasty)).rejects.toThrow(/timeout/i);
+    } finally {
+      await patient.destroy();
+      await hasty.destroy();
+    }
+  });
 });

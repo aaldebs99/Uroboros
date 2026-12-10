@@ -326,20 +326,22 @@ describe("a playback session's runner", () => {
   });
 
   it("pauses far ahead of the player and reads on as it catches up", async () => {
-    // Unpaused, the whole film (60 ms a fragment) is stored within 600 ms.
-    const d = await deps({ steps: trickle([0, 6, 12, 18, 24, 30, 36, 42, 48, 54], 60) });
-    const sid = await newSession({}, uniformBoundaries(60));
+    // Unpaused, the whole film (20 segments, 100 ms a fragment) is stored within 2 s.
+    const times = Array.from({ length: 20 }, (_, i) => i * 6);
+    const d = await deps({ steps: trickle(times, 100) });
+    const sid = await newSession({}, uniformBoundaries(120));
     const { done } = start(d, sid, undefined, { throttleAhead: 2, resumeAhead: 1 });
     await until(async () => stored(sid, 2));
-    await new Promise((r) => setTimeout(r, 900));
-    // The gate is checked per read, and fragments written while a read was busy arrive together,
-    // so the pause can land a segment or two past 2, well short of 6; the player catches up there.
+    await new Promise((r) => setTimeout(r, 2500));
+    // The gate is checked per read, and fragments written while a read was busy arrive together
+    // (more of them the busier the runner: 6 on a loaded one), so the pause can land a few
+    // segments past 2; well short of the end, which it would have reached unpaused by now.
     let paused = 2;
     while (await stored(sid, paused + 1)) paused++;
-    expect(paused).toBeLessThan(6);
+    expect(paused).toBeLessThan(12);
     await d.playbackBus.publish({ t: "want", sid, n: paused });
     // Reading on (what ffmpeg wrote meanwhile may arrive at once, so no second pause is checked).
-    await until(async () => stored(sid, 8));
+    await until(async () => stored(sid, paused + 3));
     await leave(sid);
     await done;
   });

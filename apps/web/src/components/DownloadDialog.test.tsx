@@ -23,6 +23,7 @@ function profile(id: string, name: string, isDefault: boolean): FormatProfile {
     audioOnly: false,
     audioFormat: null,
     extraArgs: [],
+    subtitles: { enabled: true, languages: ["en"], automatic: true },
     builtIn: true,
     isDefault,
     revision: "1",

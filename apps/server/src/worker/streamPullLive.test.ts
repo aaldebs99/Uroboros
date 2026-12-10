@@ -24,6 +24,30 @@ const pieces = (id: string) =>
     .orderBy("p")
     .execute();
 
+/**
+ * How long a test waits for a live pull to start again: its run's end, a retry, a probe and a
+ * fresh ffmpeg, which a loaded runner can take well past the suite's 5 s for.
+ */
+const RESTART_MS = 20_000;
+
+/**
+ * Waits (up to `RESTART_MS`) for what `check` asserts while the pull `run` goes on, then stops
+ * watching and waits for the pull to end; on a failed wait too, so the pull never outlives the
+ * test's database. Answers what `check` returned.
+ */
+async function whileRestarting<T>(
+  run: Promise<void>,
+  viewId: string,
+  check: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await eventually(check, { timeout: RESTART_MS });
+  } finally {
+    await unwatch(viewId);
+    await run;
+  }
+}
+
 describe("a live stream's pull", () => {
   it("stores each fragment of a live part as a piece, listed before the part is finished", async () => {
     // Low latency (docs/streams.md): a part's fragments come out as its partial segments.
@@ -189,11 +213,9 @@ describe("a live stream's pull", () => {
     };
     const { d, ffmpeg } = await depsWith(ytdlp, { steps: [fragments(12)] });
     const run = streamPullProcessor(d, FAST).process(job(streamId));
-    await eventually(async () => {
+    await whileRestarting(run, viewId, async () => {
       expect((await periods(streamId)).length).toBeGreaterThanOrEqual(2);
     });
-    await unwatch(viewId);
-    await run;
     const [first, second] = await periods(streamId);
     // The same bytes make the same init: the restart's parts use the first period's.
     expect(second).toMatchObject({ kind: "restart", init_period: first?.init_period });
@@ -220,11 +242,9 @@ describe("a live stream's pull", () => {
       variants: [{ whenArg: "-output_ts_offset", steps: [at(158_765)] }],
     };
     const run = streamPullProcessor(await deps(ytdlp, ffmpeg), FAST).process(job(streamId));
-    await eventually(async () => {
+    await whileRestarting(run, viewId, async () => {
       expect((await periods(streamId)).length).toBeGreaterThanOrEqual(2);
     });
-    await unwatch(viewId);
-    await run;
     const [first, second] = await periods(streamId);
     expect(second).toMatchObject({ kind: "restart", init_period: first?.init_period });
   });
@@ -241,12 +261,11 @@ describe("a live stream's pull", () => {
     const run = streamPullProcessor(await deps(ytdlp, { steps: [fragments(12)] }), FAST).process(
       job(streamId),
     );
-    await eventually(async () => {
-      expect((await parts(streamId)).some((p) => p.period === 1)).toBe(true);
+    const stored = await whileRestarting(run, viewId, async () => {
+      const now = await parts(streamId);
+      expect(now.some((p) => p.period === 1)).toBe(true);
+      return now;
     });
-    const stored = await parts(streamId);
-    await unwatch(viewId);
-    await run;
     const first = stored.filter((p) => p.period === 0);
     const end = Math.max(...first.map((p) => p.start_s + p.duration_s));
     expect(stored.find((p) => p.period === 1)?.start_s).toBeCloseTo(end, 6);

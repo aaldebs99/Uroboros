@@ -1,0 +1,120 @@
+{
+  "id": "dub",
+  "title": "A dubbed video",
+  "timestamp": 1795389410,
+  "formats": [
+    {
+      "format_id": "18",
+      "url": "https://rr1.example.googlevideo.com/videoplayback?id=dub&expire=4102444800",
+      "ext": "mp4",
+      "protocol": "https",
+      "vcodec": "avc1.42001E",
+      "acodec": "mp4a.40.2",
+      "height": 360
+    }
+  ],
+  "subtitles": {},
+  "automatic_captions": {
+    "en-orig": [
+      {
+        "ext": "json3",
+        "url": "https://www.youtube.com/api/timedtext?v=dub&caps=asr&kind=asr&lang=en&fmt=json3&expire=4102444800",
+        "name": "x",
+        "impersonate": true,
+        "__yt_dlp_client": "tv_samsung"
+      },
+      {
+        "ext": "vtt",
+        "url": "https://www.youtube.com/api/timedtext?v=dub&caps=asr&kind=asr&lang=en&fmt=vtt&expire=4102444800",
+        "name": "x",
+        "impersonate": true,
+        "__yt_dlp_client": "tv_samsung"
+      }
+    ],
+    "en": [
+      {
+        "ext": "json3",
+        "url": "https://www.youtube.com/api/timedtext?v=dub&caps=asr&kind=asr&lang=en&fmt=json3&expire=4102444800",
+        "name": "x",
+        "impersonate": true,
+        "__yt_dlp_client": "tv_samsung"
+      },
+      {
+        "ext": "vtt",
+        "url": "https://www.youtube.com/api/timedtext?v=dub&caps=asr&kind=asr&lang=en&fmt=vtt&expire=4102444800",
+        "name": "x",
+        "impersonate": true,
+        "__yt_dlp_client": "tv_samsung"
+      },
+      {
+        "ext": "vtt",
+        "url": "https://www.youtube.com/api/timedtext?v=dub&caps=asr&kind=asr&lang=uk&fmt=vtt&expire=4102444800&tlang=en",
+        "name": "x",
+        "impersonate": true,
+        "__yt_dlp_client": "tv_samsung"
+      },
+      {
+        "ext": "vtt",
+        "url": "https://www.youtube.com/api/timedtext?v=dub&caps=asr&kind=asr&lang=es&fmt=vtt&expire=4102444800&tlang=en",
+        "name": "x",
+        "impersonate": true,
+        "__yt_dlp_client": "tv_samsung"
+      }
+    ],
+    "uk-orig": [
+      {
+        "ext": "vtt",
+        "url": "https://www.youtube.com/api/timedtext?v=dub&caps=asr&kind=asr&lang=uk&fmt=vtt&expire=4102444800",
+        "name": "x",
+        "impersonate": true,
+        "__yt_dlp_client": "tv_samsung"
+      }
+    ],
+    "uk": [
+      {
+        "ext": "vtt",
+        "url": "https://www.youtube.com/api/timedtext?v=dub&caps=asr&kind=asr&lang=uk&fmt=vtt&expire=4102444800",
+        "name": "x",
+        "impersonate": true,
+        "__yt_dlp_client": "tv_samsung"
+      },
+      {
+        "ext": "vtt",
+        "url": "https://www.youtube.com/api/timedtext?v=dub&caps=asr&kind=asr&lang=en&fmt=vtt&expire=4102444800&tlang=uk",
+        "name": "x",
+        "impersonate": true,
+        "__yt_dlp_client": "tv_samsung"
+      }
+    ],
+    "de": [
+      {
+        "ext": "vtt",
+        "url": "https://www.youtube.com/api/timedtext?v=dub&caps=asr&kind=asr&lang=en&fmt=vtt&expire=4102444800&tlang=de",
+        "name": "x",
+        "impersonate": true,
+        "__yt_dlp_client": "tv_samsung"
+      },
+      {
+        "ext": "vtt",
+        "url": "https://www.youtube.com/api/timedtext?v=dub&caps=asr&kind=asr&lang=uk&fmt=vtt&expire=4102444800&tlang=de",
+        "name": "x",
+        "impersonate": true,
+        "__yt_dlp_client": "tv_samsung"
+      }
+    ]
+  },
+  "webpage_url": "https://www.youtube.com/watch?v=dub",
+  "original_url": "https://www.youtube.com/watch?v=dub",
+  "extractor": "youtube",
+  "extractor_key": "Youtube",
+  "display_id": "dub",
+  "fulltitle": "A dubbed video",
+  "epoch": 1795389837,
+  "format_id": "18",
+  "ext": "mp4",
+  "_type": "video",
+  "_version": {
+    "version": "2026.11.23",
+    "repository": "yt-dlp/yt-dlp"
+  }
+}

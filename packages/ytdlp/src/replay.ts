@@ -83,19 +83,24 @@ function kept(raw: Json): Json[] {
   return [...chosen, ...formats.filter((f) => !ids.has(f.format_id) && switchable(f))];
 }
 
+/** When a signed URL stops working, from its `expire` (seconds since the epoch); null if unsaid. */
+export function urlExpiry(url: string): number | null {
+  let value: string | null;
+  try {
+    value = new URL(url).searchParams.get("expire");
+  } catch {
+    return null;
+  }
+  const at = value === null ? Number.NaN : Number(value);
+  return Number.isFinite(at) ? at : null;
+}
+
 /** The soonest `expire` a format's URL carries, in seconds; null when none says. */
 function expiry(formats: Json[]): number | null {
   let soonest: number | null = null;
   for (const f of formats) {
-    if (typeof f.url !== "string") continue;
-    let value: string | null;
-    try {
-      value = new URL(f.url).searchParams.get("expire");
-    } catch {
-      continue;
-    }
-    const at = value === null ? Number.NaN : Number(value);
-    if (Number.isFinite(at)) soonest = soonest === null ? at : Math.min(soonest, at);
+    const at = typeof f.url === "string" ? urlExpiry(f.url) : null;
+    if (at !== null) soonest = soonest === null ? at : Math.min(soonest, at);
   }
   return soonest;
 }

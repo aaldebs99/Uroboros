@@ -6,12 +6,15 @@ allowlist (`normalizeExtraArgs`), which the api uses to check a format profile's
 when an admin saves it. `@uroboros/ytdlp/testing` exports the fake binary's helpers for other
 packages' tests. yt-dlp is the only downloader, with no setting and no fallback.
 
-| Export         | What it does                                                                                                                                                                                                                                                                              |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `probe`        | `yt-dlp --dump-single-json` (`flat: true` adds `--flat-playlist`, `liveFromStart: true` `--live-from-start`). Returns a `VideoInfo` or a `PlaylistInfo` whose `kind` is `video`, `playlist` or `channel`.                                                                                 |
-| `download`     | Downloads into an absolute `workDir` with a format selector and output template, reports `ProgressEvent`s through `onProgress`, and resolves with each final file and its parsed `.info.json` (both must lie inside `workDir`).                                                           |
-| `ffprobe`      | A file's container, duration and typed streams (with pixel format and color transfer).                                                                                                                                                                                                    |
-| `transcodeHls` | Runs ffmpeg into fragmented-MP4 HLS (`index.m3u8`, `init.mp4`, `seg-00001.m4s`…) in a working directory: H.264 (libx264 or NVENC, at most 1080 lines, HDR tone-mapped), a copied H.264 video, or audio only, with AAC; reports progress from `-progress`. `hlsArgs` builds its arguments. |
+| Export                | What it does                                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `probe`               | `yt-dlp --dump-single-json` (`flat: true` adds `--flat-playlist`, `liveFromStart: true` `--live-from-start`). Returns a `VideoInfo` or a `PlaylistInfo` whose `kind` is `video`, `playlist` or `channel`.                                                                                                                                                                            |
+| `download`            | Downloads into an absolute `workDir` with a format selector and output template, reports `ProgressEvent`s through `onProgress`, and resolves with each final file and its parsed `.info.json` (both must lie inside `workDir`).                                                                                                                                                      |
+| `pickSubtitles`       | The tracks a video's subtitles are fetched from, for a profile's languages: the video's own subtitles in a language or a variant of it, else (automatic captions on) YouTube's `<lang>-orig`, the captions of what is spoken, stored as `<lang>`; never a machine translation (`tlang`), which YouTube rate-limits hard. `picksExpired` says when a track's signed link has run out. |
+| `fetchSubtitleTracks` | Fetches the picked tracks from the `.info.json` a run just wrote: loads a copy cut down to them, without `webpage_url` (`--load-info-json`, `--ignore-errors`), so yt-dlp asks the site for nothing else. A refused track or failed run is returned as `failure` beside the tracks written.                                                                                          |
+| `fetchInfoFile`       | Writes a video's `.info.json` alone (`--skip-download --write-info-json`), for a later `fetchSubtitleTracks`.                                                                                                                                                                                                                                                                        |
+| `ffprobe`             | A file's container, duration and typed streams (with pixel format and color transfer).                                                                                                                                                                                                                                                                                               |
+| `transcodeHls`        | Runs ffmpeg into fragmented-MP4 HLS (`index.m3u8`, `init.mp4`, `seg-00001.m4s`…) in a working directory: H.264 (libx264 or NVENC, at most 1080 lines, HDR tone-mapped), a copied H.264 video, or audio only, with AAC; reports progress from `-progress`. `hlsArgs` builds its arguments.                                                                                            |
 
 Every call takes `binary` (the server passes `YTDLP_PATH`; this package reads no environment
 itself), `jsRuntime` (an absolute path to Node, passed as `--js-runtimes node:<path>` so yt-dlp
@@ -33,13 +36,15 @@ ones (`-ia FILE`), and many of its options run programs or reach files, so no bl
 complete. `normalizeExtraArgs` matches each token exactly: `--name`, `--name=value`,
 `--name value`, or one of a few whole short spellings such as `-x`. It checks each value against
 that flag's pattern and re-emits everything as `--name` or `--name=value`, so yt-dlp only ever
-sees spellings the wrapper wrote. Anything else fails as `invalid_arguments` before anything
+sees spellings the wrapper wrote. Subtitle flags (`--write-subs`, `--sub-langs`, `--embed-subs` and
+the like) are refused, as a profile's own Subtitles setting: the server fetches subtitles apart from
+the media; so is `--extractor-args`, whose one allowed value served them (`RETIRED_FLAGS`). `withoutRetiredFlags` drops them from what a profile saved before. Anything else fails as `invalid_arguments` before anything
 spawns, including a bare `--` or a positional argument. The flags that pace a download are
 bounded too (`--limit-rate` at least 100K, retries at most 50 and never `infinite`, sleeps and
 `--socket-timeout` at most 300 s, and no `--throttled-rate`, whose re-extraction loop sleeps
 again on every pass), so no profile can crawl a download along until the fetch times out. The basic set covers rate limits,
 retries and sleeps, playlist selection and filters, format sorting and remuxing, audio
-extraction, subtitles, thumbnails, metadata, chapters, SponsorBlock and filename sanitising. To
+extraction, subtitle pacing, thumbnails, metadata, chapters, SponsorBlock and filename sanitising. To
 allow another flag, add a row to the table. Never add one that takes a path, a URL, a binary, or
 arguments for another program (`--exec`, `-o`, `--cookies`, `--downloader`, `--ffmpeg-location`,
 `--postprocessor-args`, `--proxy` and the like).

@@ -110,40 +110,4 @@ describe("storage settings", () => {
     expect(c.worker).not.toHaveProperty("cookiesFile");
     expect(c.storage.kind).toBe("s3");
   });
-
-  it("reads the subtitle settings: English with automatic captions by default, empty turns them off", () => {
-    expect(loadConfig({ ...base, ...s3 }).worker.subtitles).toEqual({
-      langs: "en.*",
-      automatic: true,
-    });
-    expect(
-      loadConfig({ ...base, ...s3, UROBOROS_AUTO_SUBTITLES: "false" }).worker.subtitles.automatic,
-    ).toBe(false);
-    // compose passes an empty value when it is unset.
-    expect(
-      loadConfig({ ...base, ...s3, UROBOROS_AUTO_SUBTITLES: "" }).worker.subtitles.automatic,
-    ).toBe(true);
-    expect(
-      loadConfig({ ...base, ...s3, UROBOROS_SUBTITLE_LANGS: "" }).worker.subtitles.langs,
-    ).toBeNull();
-    expect(
-      loadConfig({
-        ...base,
-        ...s3,
-        UROBOROS_SUBTITLE_LANGS: "de,fr",
-        UROBOROS_AUTO_SUBTITLES: "true",
-      }).worker.subtitles,
-    ).toEqual({ langs: "de,fr", automatic: true });
-    expect(() => loadConfig({ ...base, ...s3, UROBOROS_SUBTITLE_LANGS: "en; rm" })).toThrow(
-      /UROBOROS_SUBTITLE_LANGS/,
-    );
-    // Room for the ",-.*-orig" automatic captions add, within yt-dlp's 200 characters.
-    expect(
-      loadConfig({ ...base, ...s3, UROBOROS_SUBTITLE_LANGS: "x".repeat(190) }).worker.subtitles
-        .langs,
-    ).toHaveLength(190);
-    expect(() => loadConfig({ ...base, ...s3, UROBOROS_SUBTITLE_LANGS: "x".repeat(191) })).toThrow(
-      /UROBOROS_SUBTITLE_LANGS/,
-    );
-  });
 });

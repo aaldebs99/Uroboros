@@ -86,10 +86,9 @@ x-server-env: &server-env
   # How long a starting replica retries an unreachable Postgres, in seconds (default 0: until it
   # answers). It waits for Postgres to be healthy anyway, so this only matters on a restart.
   UROBOROS_DB_STARTUP_GRACE_SECS: ${UROBOROS_DB_STARTUP_GRACE_SECS:-}
-  # The download jobs: scratch space, parallel downloads per replica (default 4), and the subtitles
-  # saved with each download (yt-dlp --sub-langs; an explicitly empty value saves none). Unset,
-  # scratch is .uroboros-work in the library with filesystem storage (finished files are moved into
-  # place, never copied) and the tmpfs below with S3.
+  # The download jobs: scratch space and parallel downloads per replica (default 4). Unset, scratch
+  # is .uroboros-work in the library with filesystem storage (finished files are moved into place,
+  # never copied) and the tmpfs below with S3. Subtitles are each format profile's own setting.
   UROBOROS_WORK_DIR: ${UROBOROS_WORK_DIR:-}
   UROBOROS_WORKER_CONCURRENCY: ${UROBOROS_WORKER_CONCURRENCY:-}
   # Streams (docs/streams.md): pulls each replica runs at once (default 4; 0: none here), the
@@ -102,8 +101,6 @@ x-server-env: &server-env
   # characters (openssl rand -hex 32 makes a strong one). Unset, saving logins is off; changing it
   # voids saved ones.
   UROBOROS_SECRETS_KEY: ${UROBOROS_SECRETS_KEY:-}
-  UROBOROS_SUBTITLE_LANGS: ${UROBOROS_SUBTITLE_LANGS-en.*}
-  UROBOROS_AUTO_SUBTITLES: ${UROBOROS_AUTO_SUBTITLES:-}
 
 services:
   postgres:

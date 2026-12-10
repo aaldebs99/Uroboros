@@ -36,6 +36,10 @@ export interface SubtitlesJob {
   renditionId: string;
   url: string;
   userId: string;
+  /** The fetch's profile's languages; absent in a job from before profiles had them (English). */
+  subtitles?: { languages: string[]; automatic: boolean };
+  /** The profile's pacing of requests and subtitles (`--sleep-requests`, `--sleep-subtitles`). */
+  pacing?: string[];
 }
 
 /** Fetch one video in one profile revision; every download waiting on `fetchKey` is settled. */
