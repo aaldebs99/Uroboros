@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.2.2](https://github.com/aaldebs99/Uroboros/compare/0.2.1...0.2.2) (2026-12-10)
+
+
+### Features
+
+* **npm:** update package @tanstack/react-router (1.170.46 → 1.171.0) ([3321a94](https://github.com/aaldebs99/Uroboros/commit/3321a94fc5a61a6fed51d7c6d89a5f8a128595ac))
+* **ytdlp:** record a live broadcast from its start, and stop it keeping its file ([2c7725c](https://github.com/aaldebs99/Uroboros/commit/2c7725cc29edc527c4b611f0ef0343bff39a3c70))
+* **downloads:** a live link downloads its broadcast from the start ([d4041d1](https://github.com/aaldebs99/Uroboros/commit/d4041d16fd0cddc786e3a416ee81180f7eeb451a))
+* **web:** Download VOD on a live stream, and live links on Downloads ([1b51b54](https://github.com/aaldebs99/Uroboros/commit/1b51b546954e35452d2282ac7cbb6f6e77f33ce7))
+* **web:** Download VOD on the right of the stream's channel row ([97aea1f](https://github.com/aaldebs99/Uroboros/commit/97aea1f4b8ac4e083b96763358a1dd0170a81f5d))
+* **web:** Download VOD as an icon, its name in a tooltip ([9136f05](https://github.com/aaldebs99/Uroboros/commit/9136f05631174c0a31f642191aad3a2b781dd271))
+* **streams:** Download VOD grays out while its broadcast's VOD is downloading ([26f36d7](https://github.com/aaldebs99/Uroboros/commit/26f36d7ac65d8955f7d60d58681e8bf45385c729))
+* **ytdlp:** pick a video's spoken captions and fetch them apart from its media ([13a5153](https://github.com/aaldebs99/Uroboros/commit/13a5153238c4c3019ea195628c034d95eb827b0f))
+* **profiles:** each profile chooses its subtitles, fetched apart from the media ([7e219ad](https://github.com/aaldebs99/Uroboros/commit/7e219adb172a87024dc6854859c1e0ebf7d74bed))
+* **web:** a profile's subtitles, languages picked by name ([7bc3c41](https://github.com/aaldebs99/Uroboros/commit/7bc3c41c71dec87f95b4e837b997f8936b08abfa))
+
+
+### Bug Fixes
+
+* **streams:** a live part ends on a short piece, as Apple's player requires ([be58111](https://github.com/aaldebs99/Uroboros/commit/be58111813c743dbe5bbe13d50348347937d7b8f))
+* **streams:** Apple's player keeps one low-latency hold-back for its whole playback ([6c9da01](https://github.com/aaldebs99/Uroboros/commit/6c9da01801c80c180ef5bcdd8038d26ea373f147))
+* **streams:** a piece is looked for only once its row says it is stored ([d2ccfa2](https://github.com/aaldebs99/Uroboros/commit/d2ccfa278d52a65d9b1a3d00211fddae07887102))
+* **streams:** after a short piece, hint the next part's first ([742f1f1](https://github.com/aaldebs99/Uroboros/commit/742f1f1ee0fdbbded03542d2dcd25d3cc6f8ca64))
+* **downloads:** a retried download held for its broadcast's end is fetched anew ([0c08cea](https://github.com/aaldebs99/Uroboros/commit/0c08cea574c6fbea9ef7ad4c229a7d317fdd7a71))
+* **downloads:** a stopped recording isn't taken for its broadcast's VOD ([60bd8ba](https://github.com/aaldebs99/Uroboros/commit/60bd8ba4dbf02958698e0d1553f1431da5c6efc6))
+* instance management misnomer ([1e37456](https://github.com/aaldebs99/Uroboros/commit/1e37456b51896e0580f4ec24ff12dcdd2ecea41c))
+* **npm:** update package @fontsource-variable/roboto (5.3.0 → 5.3.1) ([4d4c1d7](https://github.com/aaldebs99/Uroboros/commit/4d4c1d7a74c4edae984b0f07640485c206d6d64b))
+* **npm:** update package @tanstack/react-query (5.108.5 → 5.108.6) ([17f3ce5](https://github.com/aaldebs99/Uroboros/commit/17f3ce55810940d70d2e480247db41ee2822e923))
+* **downloads:** a held subtitle job per choice, a limit on its details, none lost to a shutdown ([b9cb8c6](https://github.com/aaldebs99/Uroboros/commit/b9cb8c61769eefb93079bfd3f331952bb77e5ce4))
+* chip remove buttons a full touch target, extractor args refused as not allowed ([6a13d56](https://github.com/aaldebs99/Uroboros/commit/6a13d567fd0909f7ac14f24ad20cd39fabd7cf4b))
+* **npm:** update package radix-ui (1.8.2 → 1.8.3) ([a3fc748](https://github.com/aaldebs99/Uroboros/commit/a3fc748d395c6ae99087f6260da27a8c8edc8f8f))
+
+
+### Documentation
+
+* update readme ([2054a60](https://github.com/aaldebs99/Uroboros/commit/2054a6024855090fc69fb09d862e1548191ca03d))
+* subtitles per profile, fetched from the spoken track ([961535c](https://github.com/aaldebs99/Uroboros/commit/961535cd1dd612815f5cd73b3a5b494fa93b6fd5))
+
+
+### Tests
+
+* **contract:** a download's end wait in the event fixture ([fafa96d](https://github.com/aaldebs99/Uroboros/commit/fafa96d12c79c20a771fa982c9c4b66ff6a29552))
+* live recording tests wait for the fake yt-dlp, not the clock ([5bc1251](https://github.com/aaldebs99/Uroboros/commit/5bc12516129bb377a9cab192b804aea5cd593ccb))
+* **server:** ride out a loaded CI runner in five tests ([a85409b](https://github.com/aaldebs99/Uroboros/commit/a85409b414d0c50fa00ed61e164d08e9ce628bc5))
+* **server:** wait 15 s for what comes on a loaded runner, 20 s for a live pull's restart ([315f5c1](https://github.com/aaldebs99/Uroboros/commit/315f5c15763539cadc3263b7dd014f584a168926))
 ## [0.2.1](https://github.com/aaldebs99/Uroboros/compare/0.2.0...0.2.1) (2026-12-08)
 
 
