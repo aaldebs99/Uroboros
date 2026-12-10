@@ -161,12 +161,14 @@ apart from its videos. They are fetched apart from the media anyway (a fetch's s
 [library.md](library.md#subtitles-and-chapters)), so a limit on them never costs the video: the
 video is stored at once, with whatever tracks came before the limit; while that cooldown lasts,
 fetches ask for none (a video with no track its profile wants holds nothing back); and each such
-video gets a `subtitles` job on the probe queue (key `subtitles:<media id>`,
-`src/worker/subtitlesJob.ts`) for just after the cooldown. The job carries the fetch's choice and
-pacing (one queued before profiles had subtitles fetches English with automatic captions); it asks
-for the video's details anew (`fetchInfoFile`, signed in as the fetch's earliest waiter), picks the
+video gets a `subtitles` job on the probe queue for just after the cooldown, one per choice of
+languages (key `subtitles:<media id>:<languages>:<auto|own>`, `src/worker/subtitlesJob.ts`), so two
+profiles' languages wait apart. The job carries the fetch's choice and pacing (one queued before
+profiles had subtitles fetches English with automatic captions); it asks for the video's details
+anew (`fetchInfoFile`, at most 2 minutes, signed in as the fetch's earliest waiter), picks the
 tracks still missing from them as the fetch would, fetches them from those details, and stores and
-indexes them. A limit on the details is the site's (`site` cooldown), one on a track the
+indexes them. A shutdown that cuts a fetch's subtitles short stores the video all the same and
+queues their job at once, telling nobody, rather than download the video again elsewhere. A limit on the details is the site's (`site` cooldown), one on a track the
 subtitles'. yt-dlp asks YouTube for subtitles while impersonating a browser, through curl_cffi,
 which the image carries beside it (`scripts/image/requirements.txt`). Without it yt-dlp warns that
 no impersonate target is available and asks as a plain client, which YouTube answered with a 429

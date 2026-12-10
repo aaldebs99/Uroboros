@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { fixture, type Scenario, type Step } from "@uroboros/ytdlp/testing";
+import { fixture, readWhenWritten, type Scenario, type Step } from "@uroboros/ytdlp/testing";
+import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signedIn, type SignedIn } from "../../test/auth.ts";
 import { seededDefault } from "../../test/downloads.ts";
+import { listedNotices } from "../../test/notices.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import { queueDownload } from "../downloads/dispatch.ts";
@@ -247,6 +250,33 @@ describe("subtitles and chapters", () => {
     expect(
       await testDb.db.selectFrom("jobs").select("id").where("name", "=", "subtitles").execute(),
     ).toEqual([]);
+  });
+
+  it("stores the video when a shutdown cuts its subtitles short, leaving them to their job", async () => {
+    const u = await user();
+    const data = await queued("subcut-1", [u]);
+    const started = join(h.workDir, `subcut-${randomUUID()}`);
+    const scenario = await downloadScenario(await clipInfo((raw) => (raw.subtitles = ENGLISH)), [
+      { writeFile: started, content: "asking" },
+      { hang: true },
+    ]);
+    const cancels = createCancelRegistry();
+    const running = fetchProcessor(await h.deps(scenario), cancels)(job(data));
+    await readWhenWritten(started);
+    cancels.abortAll();
+    // The video was in: no second download for it on another replica.
+    await running;
+    expect((await states("subcut-1"))[0]?.state).toBe("done");
+    const later = await testDb.db
+      .selectFrom("jobs")
+      .select("data")
+      .where("name", "=", "subtitles")
+      .where(sql<boolean>`data->>'url' = ${data.url}`)
+      .execute();
+    expect(later).toHaveLength(1);
+    expect(later[0]?.data).toMatchObject({ subtitles: { languages: ["en"], automatic: true } });
+    // No site is limiting them, so nobody is told one is.
+    expect(await listedNotices(testDb.db, u.userId)).toEqual([]);
   });
 
   it("still succeeds when a subtitle cannot be stored", async () => {

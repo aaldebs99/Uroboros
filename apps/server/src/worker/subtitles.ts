@@ -14,10 +14,11 @@ export const SUBTITLE_FAILED = "Unable to download video subtitles";
 
 /**
  * How a fetch's subtitles went: `fetched` with the video, `none` (none wanted, or the site refused
- * them for a reason other than a rate limit), or `held`: a rate limit kept them back, and they are
- * fetched after the cooldown (docs/downloads.md "Rate limits").
+ * them for a reason other than a rate limit), `held`: a rate limit kept them back, and they are
+ * fetched after the cooldown (docs/downloads.md "Rate limits"), or `later`: a shutdown cut them
+ * short, and their job fetches them at once, telling nobody.
  */
-export type SubtitleOutcome = "fetched" | "none" | "held";
+export type SubtitleOutcome = "fetched" | "none" | "held" | "later";
 
 /** A subtitle file a run wrote: the language it is stored under, and whether it is automatic. */
 export interface FoundSubtitle {

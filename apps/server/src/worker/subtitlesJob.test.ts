@@ -13,7 +13,8 @@ import { workerHarness } from "../../test/workerDeps.ts";
 import type { SubtitlesJob } from "../downloads/queues.ts";
 import { activeCooldown } from "../downloads/rateLimits.ts";
 import { RequeueError } from "../jobs/errors.ts";
-import { subtitlesProcessor } from "./subtitlesJob.ts";
+import { DEFAULT_SUBTITLE_CHOICE, fetchPicked } from "./subtitleStep.ts";
+import { queueHeldSubtitles, subtitlesProcessor } from "./subtitlesJob.ts";
 
 let testDb: TestDb;
 let h: Awaited<ReturnType<typeof workerHarness>>;
@@ -242,6 +243,50 @@ describe("subtitles a rate limit held back", () => {
       .execute();
     await run(data, await subtitlesScenario());
     expect(await h.lastArgvs()).toHaveLength(1);
+  });
+
+  it("wait for each profile's languages apart: one job per choice, however often it is asked for", async () => {
+    const data = await held("sj9.example");
+    const until = new Date(Date.now() + 60_000);
+    const deps = await h.deps({ steps: [] });
+    const german = { ...data, subtitles: { languages: ["de"], automatic: false } };
+    await queueHeldSubtitles(deps, german, until);
+    await queueHeldSubtitles(
+      deps,
+      { ...data, subtitles: { languages: ["en"], automatic: true } },
+      until,
+    );
+    await queueHeldSubtitles(deps, german, until);
+    const jobs = await testDb.db
+      .selectFrom("jobs")
+      .select("data")
+      .where("name", "=", "subtitles")
+      .where(sql<boolean>`data->>'mediaId' = ${data.mediaId}`)
+      .execute();
+    expect(jobs.map((j) => (j.data as SubtitlesJob).subtitles?.languages).sort()).toEqual([
+      ["de"],
+      ["en"],
+    ]);
+  });
+
+  it("give up on a video's details that never come, rather than hold a slot", async () => {
+    const data = await held("sj10.example");
+    const deps = await h.deps({ steps: [{ hang: true }] });
+    const scratch = join(h.workDir, `sj10-${randomUUID()}`);
+    await mkdir(scratch, { recursive: true });
+    const got = await fetchPicked(deps, {
+      url: data.url,
+      info: null,
+      infoJsonPath: null,
+      choice: DEFAULT_SUBTITLE_CHOICE,
+      have: [],
+      dir: scratch,
+      logins: [],
+      pacing: [],
+      infoTimeoutMs: 300,
+    });
+    expect(got.failure?.kind).toBe("timed_out");
+    await rm(scratch, { recursive: true });
   });
 
   it("are dropped with the video", async () => {

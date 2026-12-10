@@ -159,7 +159,9 @@ const mediaIdOf = async (videoId: string) =>
 const subtitleJobs = (videoId: string) =>
   testDb.db
     .selectFrom("jobs as j")
-    .innerJoin("media as m", (on) => on.on(sql<boolean>`j.key = 'subtitles:' || m.id::text`))
+    .innerJoin("media as m", (on) =>
+      on.on(sql<boolean>`j.key LIKE 'subtitles:' || m.id::text || ':%'`),
+    )
     .select([
       "j.queue",
       "j.name",

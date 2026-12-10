@@ -148,8 +148,10 @@ export async function afterAnswered(
   await clearRateLimit(deps.db, site, "site");
   if (subtitles === "fetched") await clearRateLimit(deps.db, site, "subtitles");
   const choice = subtitleChoiceOf(data.args);
-  if (subtitles !== "held" || heldUntil === null || choice === null) return;
-  await tellHeldSubtitles(deps, data, rendition.id);
+  const waiting = subtitles === "held" || subtitles === "later";
+  if (!waiting || heldUntil === null || choice === null) return;
+  // A rate limit is told of; a shutdown's cut, fetched again at once, isn't.
+  if (subtitles === "held") await tellHeldSubtitles(deps, data, rendition.id);
   const first = await deps.db
     .selectFrom("downloads")
     .select("user_id")

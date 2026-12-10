@@ -19,6 +19,7 @@ import { subtitleChoiceOf, subtitlePacing } from "../downloads/profiles.ts";
 import type { FetchJob } from "../downloads/queues.ts";
 import { activeCooldown, noteRateLimitLogged, siteOf } from "../downloads/rateLimits.ts";
 import type { WorkerDeps } from "./deps.ts";
+import { ShutdownAbort } from "./fetchStops.ts";
 import { SUBTITLE_FAILED, type FoundSubtitle, type SubtitleOutcome } from "./subtitles.ts";
 
 /**
@@ -27,6 +28,9 @@ import { SUBTITLE_FAILED, type FoundSubtitle, type SubtitleOutcome } from "./sub
  * own subtitles in a language, else the captions of what is spoken in it, never a translation)
  * and fetched from those details, so the site is asked for the tracks alone.
  */
+
+/** How long the video's details may take before the subtitles go without (a probe's limit). */
+const INFO_TIMEOUT_MS = 120_000;
 
 /** What a download queued before profiles had subtitles fetches: English, automatic captions too. */
 export const DEFAULT_SUBTITLE_CHOICE: SubtitleChoice = {
@@ -87,6 +91,8 @@ export async function fetchPicked(
     logins: readonly SiteLoginSecret[];
     pacing: readonly string[];
     signal?: AbortSignal | undefined;
+    /** The details' run's limit (`INFO_TIMEOUT_MS`). */
+    infoTimeoutMs?: number;
   },
 ): Promise<PickedSubtitles> {
   const options = { ...runOptions(deps, i.logins), ...(i.signal ? { signal: i.signal } : {}) };
@@ -99,7 +105,13 @@ export async function fetchPicked(
     try {
       // Only its pacing of requests: the details are pages, not subtitles.
       const extraArgs = i.pacing.filter((a) => a.startsWith("--sleep-requests"));
-      ({ info, infoJsonPath } = await fetchInfoFile(i.url, { ...options, workDir, extraArgs }));
+      const timeoutMs = i.infoTimeoutMs ?? INFO_TIMEOUT_MS;
+      ({ info, infoJsonPath } = await fetchInfoFile(i.url, {
+        ...options,
+        workDir,
+        extraArgs,
+        timeoutMs,
+      }));
     } catch (err) {
       if (!(err instanceof YtDlpError) || i.signal?.aborted === true) throw err;
       return { picks: [], found: [], failure: err };
@@ -138,7 +150,8 @@ const NONE: SubtitleStep = { outcome: "none", found: [], heldUntil: null, limitE
  * A fetch's subtitles, after its media run and before it stores the file (whose `.info.json`
  * they are picked from): `none` when the profile wants none or the video has none it lacks;
  * `held` while the site's subtitles cool down, or when the site rate-limits them now (starting
- * that cooldown); else `fetched`. Any other failure stores the video without them.
+ * that cooldown); `later` when a shutdown cuts them short; else `fetched`. Any other failure
+ * stores the video without them.
  */
 export async function subtitleStep(
   deps: WorkerDeps,
@@ -188,6 +201,11 @@ export async function subtitleStep(
       limitEventId: logged.eventId,
     };
   } catch (err) {
+    // The video is in: a shutdown stores it and leaves its subtitles to their job, rather than
+    // send it back to the queue to be downloaded again.
+    if (run.signal.reason instanceof ShutdownAbort) {
+      return { ...NONE, outcome: "later", heldUntil: new Date() };
+    }
     // The video is what was asked for: subtitles that can't be had don't cost it.
     if (run.signal.aborted) throw err;
     deps.logger.warn({ err, fetchKey: data.fetchKey }, "fetching subtitles failed");

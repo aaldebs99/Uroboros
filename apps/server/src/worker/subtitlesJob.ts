@@ -1,4 +1,4 @@
-import type { YtDlpError } from "@uroboros/ytdlp";
+import type { SubtitleChoice, YtDlpError } from "@uroboros/ytdlp";
 import type { SubtitlesJob } from "../downloads/queues.ts";
 import {
   activeCooldown,
@@ -15,8 +15,14 @@ import { openScratch } from "./scratch.ts";
 import { DEFAULT_SUBTITLE_CHOICE, fetchPicked, limitScope, storedLangs } from "./subtitleStep.ts";
 import { storeSubtitles } from "./subtitles.ts";
 
-/** One subtitles job per media: a second ask while one waits adds none. */
-export const subtitlesJobKey = (mediaId: string): string => `subtitles:${mediaId}`;
+/**
+ * One subtitles job per media and choice: a second ask for the same languages while one waits adds
+ * none, while another profile's languages wait in a job of their own.
+ */
+export function subtitlesJobKey(mediaId: string, choice: SubtitleChoice): string {
+  const languages = [...choice.languages].sort().join(",");
+  return `subtitles:${mediaId}:${languages}:${choice.automatic ? "auto" : "own"}`;
+}
 
 /** Failures other than a rate limit: tried this many times, this far apart. */
 const ATTEMPTS = 2;
@@ -29,7 +35,7 @@ export async function queueHeldSubtitles(
   until: Date,
 ): Promise<void> {
   await deps.queues.probe.add("subtitles", data, {
-    key: subtitlesJobKey(data.mediaId),
+    key: subtitlesJobKey(data.mediaId, data.subtitles ?? DEFAULT_SUBTITLE_CHOICE),
     delayMs: requeueDelay(until),
     attempts: ATTEMPTS,
     backoff: { type: "fixed", delayMs: RETRY_AFTER_MS },
