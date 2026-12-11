@@ -105,7 +105,14 @@ The web's **search palette** (Ctrl+K or ⌘K anywhere, or the phone's search but
 YouTube for …" ([downloads.md](downloads.md#flow)), whose results download from the palette one by
 one; a link the library doesn't have offers "Download this link" (the default profile), "Choose
 a format…" (the Download a link dialog, with the link filled in), or "Stream this link" (watched
-without saving it, at the best quality available, [streams.md](streams.md)).
+without saving it, at the best quality available, [streams.md](streams.md)). The arrow keys go
+round the list, from the last row to the first and back. On a YouTube result, Ctrl+S (⌘S on a Mac)
+streams it, Ctrl+D downloads it as Enter does, and Ctrl+O opens it on YouTube; a pointer has a
+Stream, a Download and an Open on YouTube button on each result, whose tooltips name those keys.
+With a link the library doesn't have, Ctrl+S streams it and Ctrl+D downloads it, whichever of its
+rows is highlighted, and the highlighted one shows its key. The palette takes these keys from the
+browser (save, bookmark, open a file) only where they act; elsewhere they are the browser's
+(`src/search/paletteKeys.ts`).
 
 ## Videos and audio
 

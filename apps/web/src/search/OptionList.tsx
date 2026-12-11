@@ -9,6 +9,13 @@ import type { ResultState } from "./useYouTubeSearch";
 /** The id of an option's row, for the field's `aria-activedescendant`. */
 export const optionId = (listId: string, option: PaletteOption) => `${listId}-${option.key}`;
 
+/** The keys that act on a row (paletteKeys.ts), for assistive tech; the rest have none. */
+const KEYS: Partial<Record<PaletteOption["kind"], string>> = {
+  result: "Control+S Control+D Control+O Meta+S Meta+D Meta+O",
+  download: "Control+D Meta+D",
+  stream: "Control+S Meta+S",
+};
+
 /** Scrolls `box` just enough to show `item`. */
 function scrollToShow(box: HTMLElement, item: HTMLElement): void {
   const bottom = item.offsetTop + item.offsetHeight;
@@ -37,6 +44,8 @@ export function OptionList({
   states,
   downloading,
   streaming,
+  streamingUrl,
+  onStream,
 }: {
   listId: string;
   sections: PaletteSection[];
@@ -49,6 +58,10 @@ export function OptionList({
   downloading: boolean;
   /** "Stream this link" is under way. */
   streaming: boolean;
+  /** The link a stream is starting for, while it is. */
+  streamingUrl: string | null;
+  /** A YouTube result's Stream button. */
+  onStream: (url: string) => void;
 }) {
   let index = 0;
   const row = (o: PaletteOption) => {
@@ -59,16 +72,21 @@ export function OptionList({
         id={optionId(listId, o)}
         role="option"
         aria-selected={i === active}
+        aria-keyshortcuts={KEYS[o.kind]}
         className={cn(
           "flex min-h-11 cursor-pointer items-center gap-3 px-4 py-1.5 text-sm",
+          // On a phone a YouTube result's buttons go under its words, beside the thumbnail.
+          o.kind === "result" && "max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)] max-md:gap-y-0",
           i === active && "bg-accent",
         )}
         // Keeps the focus in the field, where the arrow keys and typing work.
         onMouseDown={(event) => {
           event.preventDefault();
         }}
-        onMouseEnter={() => {
-          onActive(i);
+        // A moving pointer, not one the list scrolled a row under (an arrow's jump round the list
+        // would otherwise hand the highlight to whatever row slid beneath a still mouse).
+        onPointerMove={() => {
+          if (i !== active) onActive(i);
         }}
         onClick={() => {
           onChoose(o);
@@ -76,8 +94,14 @@ export function OptionList({
       >
         <PaletteRow
           option={o}
+          active={i === active}
           state={o.kind === "result" ? states.get(o.result.id) : undefined}
           pending={(o.kind === "download" && downloading) || (o.kind === "stream" && streaming)}
+          streaming={o.kind === "result" && streamingUrl === o.result.url}
+          onStream={onStream}
+          onDownload={() => {
+            onChoose(o);
+          }}
         />
       </li>
     );
