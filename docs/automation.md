@@ -415,7 +415,8 @@ The leader runs the reaper every 15 minutes (`src/storage/reaper.ts`), mark and 
 4. Trashed files are deleted, then their trash rows; a failed delete stays for the next pass. A key
    some row uses again (a video's keys repeat when it comes back) is only dropped from the
    trash, and a new file never takes a key still in the trash. On the filesystem backend a delete
-   also removes the folders it leaves empty, never the root.
+   also removes the folders it leaves empty, never a top-level one
+   ([downloads.md](downloads.md#storage)).
 
 The 24 hours are an undo window: queueing a removed video again within it links the stored file
 at once. Removing an entry by hand frees its file the same way.

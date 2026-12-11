@@ -430,7 +430,12 @@ which its pending delete would take: a rendition fetched again within the reaper
   exist (compose's `rustfs-init` creates it).
 - **filesystem**: the keys as relative paths under `UROBOROS_STORAGE_ROOT`, on a volume the
   replicas share. Writes go to a temp file and are renamed into place, and a delete removes the
-  folders it leaves empty. Earlier releases named files from each video's details
+  folders it leaves empty, never a top-level one (`media/`, `.streams/`, `.transcodes/`). Those
+  would otherwise come back with whichever replica writes next, and over NFS a replica that found
+  one missing keeps missing it, and every file under it, for up to a minute (its client's negative
+  lookup cache): the first stream or playback after a quiet spell would be 404 there. An earlier
+  release's top-level channel folder stays too, empty. Earlier releases named files from each
+  video's details
   (`UROBOROS_STORAGE_LAYOUT`); a library from one keeps those files where they are, since every
   row stores its file's path, and only new files take the keys above. A video fetched again
   stores its thumbnail, `.info.json` and subtitles under those keys, and its old ones go to the
