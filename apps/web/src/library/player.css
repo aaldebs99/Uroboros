@@ -16,6 +16,25 @@
   row-gap: 0;
 }
 
+/*
+ * The skin floats the bar in from the picture's edges (half a spacing, two from a 42rem player),
+ * and a click in that margin landed on the video, whose tap pauses it. The bar is one taps leave
+ * alone (`data-interactive`), so its hit area reaches the edges, under its buttons, and goes with
+ * it when the controls hide.
+ */
+.uro-player .video-controls-content::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(var(--media-spacing) * -0.5) calc(var(--media-spacing) * -0.5);
+}
+
+@container media-root (width >= 42rem) {
+  .uro-player .video-controls-content::after {
+    inset: 0 calc(var(--media-spacing) * -2) calc(var(--media-spacing) * -2);
+  }
+}
+
 .uro-player .video-time-slider-group {
   flex: 0 0 100%;
   order: -1;

@@ -140,6 +140,43 @@ describe("player.css against the Neutral video skin", () => {
     },
   );
 
+  // The skin floats the control bar half a spacing in from the picture's edges (two from a 42rem
+  // player). A click in that margin fell through to the video, whose tap pauses. The bar is
+  // `data-interactive`, which taps leave alone, so its hit area reaches the edges by those offsets.
+  describe("leaves no margin around the control bar for a click to pause through", () => {
+    const at = (n: string) => `calc\\(var\\(--media-spacing\\) \\* ${n}\\)`;
+
+    it("floats the bar where the skin does", () => {
+      expect(skinCss).toMatch(
+        new RegExp(
+          `\\.video-controls-content \\{\\s*inset-inline: ${at("\\.5")};\\s*bottom: ${at("\\.5")};`,
+        ),
+      );
+      expect(skinCss).toMatch(
+        new RegExp(
+          `@container media-root \\(width >= 42rem\\) \\{\\s*:where\\([^)]*\\) \\.video-controls-content \\{\\s*inset-inline: ${at("2")};\\s*bottom: ${at("2")};`,
+        ),
+      );
+    });
+
+    it.each(["dev", "default"] as const)("the bar is one taps leave alone (%s build)", (build) => {
+      expect(liveFile(build, "ui/controls/content.js")).toContain('"data-interactive": ""');
+    });
+
+    it("reaches the picture's edges from the bar", () => {
+      expect(ourCss).toMatch(
+        new RegExp(
+          `\\.uro-player \\.video-controls-content::after \\{[^}]*z-index: -1;[^}]*inset: 0 ${at("-0\\.5")} ${at("-0\\.5")};`,
+        ),
+      );
+      expect(ourCss).toMatch(
+        new RegExp(
+          `@container media-root \\(width >= 42rem\\) \\{\\s*\\.uro-player \\.video-controls-content::after \\{[^}]*inset: 0 ${at("-2")} ${at("-2")};`,
+        ),
+      );
+    });
+  });
+
   // QualityMenu dresses itself in the skin's menu classes, so it looks like the skin's own.
   it("dresses the Quality menu only in class names the shipped skin still has", () => {
     const used = [...new Set(qualityMenu.match(/media-[a-z-]+/g) ?? [])];
