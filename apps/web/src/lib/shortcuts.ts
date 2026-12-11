@@ -1,20 +1,30 @@
 import { useEffect } from "react";
 
-/** Ctrl+K, or ⌘K on a Mac: opens the search palette, or closes it again. */
-export function isPaletteShortcut(event: KeyboardEvent): boolean {
+/** Ctrl or ⌘ with `letter` (either case), and neither Shift nor Alt. */
+export function modKey(
+  event: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "key">,
+  letter: string,
+): boolean {
   return (
     (event.ctrlKey || event.metaKey) &&
     !event.altKey &&
     !event.shiftKey &&
-    !event.repeat &&
-    event.key.toLowerCase() === "k"
+    event.key.toLowerCase() === letter.toLowerCase()
   );
+}
+
+/** Ctrl+K, or ⌘K on a Mac: opens the search palette, or closes it again. */
+export function isPaletteShortcut(event: KeyboardEvent): boolean {
+  return modKey(event, "k") && !event.repeat;
 }
 
 const onMac = () => /Mac|iPhone|iPad/.test(navigator.userAgent);
 
-/** The shortcut as this platform's keyboard writes it, for the hint in the top bar's search. */
-export const paletteHint = () => (onMac() ? "⌘K" : "Ctrl K");
+/** Ctrl or ⌘ with `letter`, as this platform's keyboard writes it: "Ctrl S", or "⌘S" on a Mac. */
+export const keyHint = (letter: string) => (onMac() ? `⌘${letter}` : `Ctrl ${letter}`);
+
+/** The palette's shortcut, for the hint in the top bar's search. */
+export const paletteHint = () => keyHint("K");
 
 /** A dialog, drawer or confirmation is open: the shortcut leaves it alone. */
 const dialogOpen = () =>

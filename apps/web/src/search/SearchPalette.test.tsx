@@ -1,122 +1,21 @@
-import type { DownloadRequest, LibraryPageEntry, PreviewEntry } from "@uroboros/contract";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import type { LibraryPageEntry } from "@uroboros/contract";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createAppRouter } from "../router";
-import { fakeApi, type Handler } from "../test/fakeApi";
 import { streamView } from "../test/streams";
-
-const REQUEST = "0190a3f2-7c1e-7000-8000-0000000000b1";
-const VIEW = "0190a3f2-7c1e-7000-8000-0000000000d1";
-const BUNNY = "https://youtu.be/aqz-KE-bpKQ";
-
-/** A library page's entry. */
-const entry = (n: number, title: string): LibraryPageEntry => ({
-  id: `0190a3f2-7c1e-7000-8000-${String(n).padStart(12, "0")}`,
-  mediaId: `0190a3f2-7c1e-7000-9000-${String(n).padStart(12, "0")}`,
-  title,
-  channel: "Blender",
-  uploadDate: "2008-05-20",
-  duration: 596,
-  thumbnailUrl: null,
-  previewUrl: null,
-  hasVideo: false,
-  profileName: "Best up to 1080p (MP4)",
-  origin: "download",
-  sizeBytes: 1024,
-  container: "mp4",
-  addedAt: "2026-11-22T10:00:00.000Z",
-  progress: null,
-  tags: [],
-  kept: false,
-  subscription: null,
-  channelKey: null,
-  webpageUrl: null,
-  sponsorSegmentsRefetchable: false,
-  playlistIds: [],
-});
-
-const result = (id: string, title: string): PreviewEntry => ({
-  id,
-  extractor: "Youtube",
-  url: `https://www.youtube.com/watch?v=${id}`,
-  title,
-  duration: 465,
-  uploader: "Blender Studio",
-  thumbnailUrl: null,
-});
-
-function request(over: Partial<DownloadRequest>): DownloadRequest {
-  return {
-    id: REQUEST,
-    url: "https://www.youtube.com/results?search_query=spring&sp=EgIQAQ%3D%3D",
-    profileId: "0190a3f2-7c1e-7000-8000-0000000000a1",
-    state: "probing",
-    kind: null,
-    title: null,
-    groups: [],
-    errorKind: null,
-    errorMessage: null,
-    stderrTail: [],
-    retryAt: null,
-    selected: null,
-    createdAt: "2026-11-23T04:00:00.000Z",
-    ...over,
-  };
-}
-
-const page = (entries: LibraryPageEntry[]) => Response.json({ entries, nextCursor: null });
-
-/** The library answers words with `byWords` and links with `byLink`; the page's own list is empty. */
-function setup(
-  library: { byWords?: LibraryPageEntry[]; byLink?: LibraryPageEntry[] } = {},
-  routes: Record<string, Handler> = {},
-) {
-  const calls = fakeApi({
-    "GET /api/info": () =>
-      Response.json({ name: "uroboros", version: "0.0.0", publicBaseUrl: null }),
-    "GET /api/me": () =>
-      Response.json({
-        id: "0190a3f2-7c1e-7000-8000-000000000001",
-        displayName: "Alice",
-        email: null,
-        role: "member",
-        method: "local",
-        isBootstrap: false,
-      }),
-    "GET /api/me/push": () =>
-      Response.json({ enabled: false, publicKey: null, devices: [], maxDevices: 10 }),
-    "GET /api/format-profiles": () => Response.json([]),
-    "GET /api/library": (_init, url) => {
-      if (url.searchParams.has("url")) return page(library.byLink ?? []);
-      if (url.searchParams.has("q")) return page(library.byWords ?? []);
-      return page([]);
-    },
-    ...routes,
-  });
-  const router = createAppRouter(createMemoryHistory({ initialEntries: ["/"] }));
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  return { calls, router };
-}
-
-async function openPalette() {
-  await screen.findByRole("navigation", { name: "Primary" });
-  await userEvent.keyboard("{Control>}k{/Control}");
-  return screen.findByRole("combobox", { name: "Search your library or paste a link" });
-}
-
-const options = () =>
-  within(screen.getByRole("listbox", { name: "Results" }))
-    .queryAllByRole("option")
-    .map((o) => o.textContent);
+import {
+  BUNNY,
+  entry,
+  openPalette,
+  options,
+  page,
+  REQUEST,
+  request,
+  result,
+  setup,
+  VIEW,
+} from "../test/searchPalette";
 
 afterEach(() => {
   localStorage.clear();

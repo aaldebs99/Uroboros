@@ -11,6 +11,7 @@ import { useStartDownload } from "@/downloads/useStartDownload";
 import { YtDlpDetails } from "@/downloads/YtDlpDetails";
 
 import { OptionList, optionId, useKeepInView } from "./OptionList";
+import { type KeyAction, paletteKeyAction } from "./paletteKeys";
 import { asLink, type PaletteOption, paletteSections } from "./paletteOptions";
 import { useYouTubeSearch } from "./useYouTubeSearch";
 
@@ -119,6 +120,8 @@ function useStartStream(close: () => void) {
       begin.mutate(url);
     },
     pending: begin.isPending,
+    /** The link being started, while it is. */
+    url: begin.isPending ? begin.variables : null,
     error: begin.error === null ? null : streamError(begin.error),
     clear: () => {
       begin.reset();
@@ -171,6 +174,56 @@ function useChoose(
   };
 }
 
+/** What a key of the palette's own does (paletteKeys.ts). */
+function useKeyAction(
+  choose: (o: PaletteOption) => void,
+  stream: ReturnType<typeof useStartStream>,
+) {
+  return (action: KeyAction) => {
+    switch (action.kind) {
+      case "stream":
+        if (!stream.pending) stream.start(action.url);
+        return;
+      case "download":
+        choose(action.option);
+        return;
+      case "open":
+        window.open(action.url, "_blank", "noopener,noreferrer");
+        return;
+    }
+  };
+}
+
+/**
+ * The field's keys: the palette's own (Ctrl or ⌘ with S, D or O), kept from the browser; the
+ * arrows, round from the last row to the first and back; Enter, choosing the active row.
+ */
+function onPaletteKey(
+  event: KeyboardEvent<HTMLInputElement>,
+  p: {
+    options: readonly PaletteOption[];
+    at: number;
+    setActive: (index: number) => void;
+    choose: (o: PaletteOption) => void;
+    act: (action: KeyAction) => void;
+  },
+) {
+  const current = p.options[p.at];
+  const action = paletteKeyAction(event.nativeEvent, current, p.options);
+  if (action !== null) {
+    event.preventDefault();
+    // A held key repeats: it acts once.
+    if (!event.repeat) p.act(action);
+  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const n = p.options.length;
+    if (n > 0) p.setActive((p.at + (event.key === "ArrowDown" ? 1 : -1) + n) % n);
+  } else if (event.key === "Enter" && current !== undefined) {
+    event.preventDefault();
+    p.choose(current);
+  }
+}
+
 function Palette({
   onClose,
   onChooseFormat,
@@ -189,6 +242,7 @@ function Palette({
   const download = useStartDownload(onClose);
   const stream = useStartStream(onClose);
   const choose = useChoose(onClose, onChooseFormat, youtube, download, stream);
+  const act = useKeyAction(choose, stream);
   const mine = youtube.query === typed;
   const sections = paletteSections({
     typed,
@@ -203,14 +257,7 @@ function Palette({
   useKeepInView(box, activeId);
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      setActive(Math.min(Math.max(at + step, 0), Math.max(options.length - 1, 0)));
-    } else if (event.key === "Enter" && current !== undefined) {
-      event.preventDefault();
-      choose(current);
-    }
+    onPaletteKey(event, { options, at, setActive, choose, act });
   };
 
   return (
@@ -249,6 +296,10 @@ function Palette({
           states={youtube.states}
           downloading={download.pending}
           streaming={stream.pending}
+          streamingUrl={stream.url}
+          onStream={(url) => {
+            if (!stream.pending) stream.start(url);
+          }}
         />
         {mine ? <YouTubeNote youtube={youtube} /> : null}
         <Failure message={download.error} lines={download.ytdlp} />

@@ -7,7 +7,8 @@ the source offers, or to the audio alone, while it plays ([Switching quality](#s
 The link is checked first ([Checking a link](#checking-a-link)): a live stream is watched, its
 channel saved or not, and a saved channel is checked in the background so its person hears when it
 goes live ([Channels](#channels)). Or they paste the link into the Ctrl+K palette and pick "Stream
-this link". A link typed without a scheme is read as https, as a download's is (`WebLink`). The
+this link", or stream one of the palette's YouTube results (its Stream button, or Ctrl+S;
+[library.md](library.md#search)). A link typed without a scheme is read as https, as a download's is (`WebLink`). The
 stream's page (`/stream/<id>`) plays it as soon as its first part is stored. Nothing is kept once
 nobody watches.
 
