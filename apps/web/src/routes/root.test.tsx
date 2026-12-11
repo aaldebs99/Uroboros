@@ -274,6 +274,8 @@ describe("app shell", () => {
         .map((link) => link.textContent),
     ).toEqual(["Library", "Downloads", "Streams", "You"]);
     expect(within(tabs).getByRole("button", { name: "Add" })).toBeInTheDocument();
+    // Fixed across the window like the top bar, it keeps its place while a dialog is open too.
+    expect(tabs).toHaveClass("right-scroll-bar-position");
   });
 
   it("adds a video from the phone's + sheet: Download a link, Stream one, or Upload a video", async () => {
@@ -299,6 +301,8 @@ describe("app shell", () => {
     const header = screen.getByRole("banner");
     await userEvent.click(within(header).getByRole("button", { name: "Add" }));
     const menu = await screen.findByRole("menu", { name: "Add" });
+    // A menu leaves the page's scrolling alone: its scrollbar stays, so nothing moves.
+    expect(document.body).not.toHaveAttribute("data-scroll-locked");
     expect(
       within(menu)
         .getAllByRole("menuitem")
@@ -306,6 +310,12 @@ describe("app shell", () => {
     ).toEqual(["Download", "Stream", "Upload"]);
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Download" }));
     expect(await screen.findByRole("dialog", { name: "Download a link" })).toBeInTheDocument();
+    // A dialog freezes the page, its scrollbar hidden. The fixed top bar keeps its place through
+    // the class the lock pulls back by the scrollbar's width (a Radix upgrade renaming it fails).
+    expect(document.body).toHaveAttribute("data-scroll-locked");
+    expect(header).toHaveClass("right-scroll-bar-position");
+    const lockStyles = [...document.head.querySelectorAll("style")].map((s) => s.textContent);
+    expect(lockStyles.some((css) => css.includes(".right-scroll-bar-position {"))).toBe(true);
   });
 
   it("opens Stream a link from the Add menu", async () => {

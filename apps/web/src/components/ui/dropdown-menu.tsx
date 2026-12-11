@@ -4,7 +4,17 @@ import type * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-const DropdownMenu = DropdownMenuPrimitive.Root;
+/**
+ * A menu leaves the page alone: it isn't modal, so the page keeps its scrollbar and scrolls while
+ * it is open (it follows its trigger), and a click outside closes it. A modal one locked the
+ * page's scrolling, hiding the scrollbar, and the fixed top bar jumped into its place.
+ */
+function DropdownMenu({
+  modal = false,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
+  return <DropdownMenuPrimitive.Root modal={modal} {...props} />;
+}
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
 const DropdownMenuSub = DropdownMenuPrimitive.Sub;
 const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup;

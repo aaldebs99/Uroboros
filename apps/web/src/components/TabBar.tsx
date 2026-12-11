@@ -3,6 +3,8 @@ import { Download, Library, Plus, Radio, UserRound, type LucideIcon } from "luci
 
 import { AddMenu } from "@/components/AddMenu";
 import { Button } from "@/components/ui/button";
+import { KEEP_PLACE_WHEN_LOCKED } from "@/lib/scrollLock";
+import { cn } from "@/lib/utils";
 
 type Tab = {
   to: "/" | "/downloads" | "/streams" | "/account";
@@ -49,7 +51,10 @@ export function TabBar({
   return (
     <nav
       aria-label="Tabs"
-      className="fixed inset-x-0 bottom-0 z-30 flex h-[calc(3.625rem+env(safe-area-inset-bottom))] items-stretch border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+      className={cn(
+        "fixed inset-x-0 bottom-0 z-30 flex h-[calc(3.625rem+env(safe-area-inset-bottom))] items-stretch border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden",
+        KEEP_PLACE_WHEN_LOCKED,
+      )}
     >
       {LEFT.map((tab) => (
         <TabLink key={tab.to} tab={tab} />

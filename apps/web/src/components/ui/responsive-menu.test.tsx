@@ -70,4 +70,20 @@ describe("ResponsiveMenu from md up (a dropdown)", () => {
     expect(link).toHaveAttribute("target", "_blank");
     expect(link.previousElementSibling).toHaveAttribute("role", "separator");
   });
+
+  // A menu isn't modal: the page keeps its scrollbar and scrolls (a locked one hid the scrollbar,
+  // and the fixed top bar jumped into its place).
+  it("leaves the page's scrolling alone while open, and closes on Escape", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    await renderMenu();
+    expect(await screen.findByRole("menu", { name: "More actions" })).toBeInTheDocument();
+    expect(document.body).not.toHaveAttribute("data-scroll-locked");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
 });

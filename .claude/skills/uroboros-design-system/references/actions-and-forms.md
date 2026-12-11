@@ -114,6 +114,10 @@ Radix `DropdownMenu` (`components/ui/dropdown-menu.tsx`):
 - The current item is `bg-accent text-primary` with a trailing `Check`.
 - Groups are split by a hairline separator.
 - A destructive item is `text-destructive`.
+- A menu isn't modal (the wrapper's `modal={false}`): the page keeps its scrollbar and scrolls
+  while one is open, and a click outside closes it. Dialogs and sheets do lock the page, hiding
+  its scrollbar, so a bar fixed across the window's width takes `KEEP_PLACE_WHEN_LOCKED`
+  (`lib/scrollLock.ts`) or it jumps into the scrollbar's place.
 - On phones the same actions open as a bottom sheet: see [phone](phone.md).
 
 ## Checkboxes, radios and switches
