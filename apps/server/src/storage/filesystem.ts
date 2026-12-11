@@ -18,9 +18,15 @@ function isCrossDevice(err: unknown): boolean {
   return (err as { code?: string }).code === "EXDEV";
 }
 
-/** Removes `dir` and its parents while they are empty, stopping at `base` (never removed). */
+/**
+ * Removes `dir` and its parents while they are empty, never a top-level folder (`media/`,
+ * `.streams/`, `.transcodes/`) or `base`. Those are made again by whichever replica writes next, and
+ * over a shared filesystem (NFS) a replica that found one missing keeps missing it, and every file
+ * under it, for up to a minute after (its client's negative lookup cache): a new stream's or
+ * playback's files would be 404 there.
+ */
 async function pruneEmpty(base: string, dir: string): Promise<void> {
-  for (let d = dir; d.startsWith(base + sep); d = dirname(d)) {
+  for (let d = dir; d.startsWith(base + sep) && dirname(d) !== base; d = dirname(d)) {
     try {
       await rmdir(d);
     } catch (err) {
@@ -153,7 +159,7 @@ export function createFilesystemStore(root: string): MediaStore {
     async delete(key) {
       const path = pathOf(key);
       await rm(path, { force: true });
-      // A folder emptied by the delete goes too (`media/<id>/`, or an earlier release's folders).
+      // A folder emptied by the delete goes too (`media/<id>/`), short of the top-level one.
       await pruneEmpty(base, dirname(path));
     },
     downloadUrl() {

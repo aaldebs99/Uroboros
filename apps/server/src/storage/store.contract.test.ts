@@ -199,16 +199,25 @@ describe.each(backends)("MediaStore (%s)", (kind, make) => {
   });
 
   if (kind === "filesystem") {
-    it("removes folders a delete leaves empty, never the root", async () => {
+    it("removes folders a delete leaves empty, never a top-level one", async () => {
       const root = config.kind === "filesystem" ? config.root : "";
       await store.put("a/b/c.txt", await source("c"), "text/plain");
       await store.put("a/other.txt", await source("o"), "text/plain");
       await store.delete("a/b/c.txt");
       expect(await readdir(join(root, "a"))).toEqual(["other.txt"]);
       await store.delete("a/other.txt");
-      expect(await readdir(root)).not.toContain("a");
+      expect(await readdir(join(root, "a"))).toEqual([]);
       await store.delete("a/gone.txt");
-      expect(await readdir(root)).toBeDefined();
+      expect(await readdir(root)).toContain("a");
+    });
+
+    // Over NFS, a replica that found `.streams/` missing would miss the next stream's files for up
+    // to a minute after another replica made the folder again.
+    it("keeps the top-level folder when its last prefix goes", async () => {
+      const root = config.kind === "filesystem" ? config.root : "";
+      await store.putBytes(".streams/s1/init-0.mp4", Buffer.from("init"), "video/mp4");
+      await store.deletePrefix(".streams/s1/");
+      expect(await readdir(join(root, ".streams"))).toEqual([]);
     });
 
     it("moves a file on its own disk by renaming it, never copying it", async () => {
