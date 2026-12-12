@@ -16,6 +16,7 @@ import { PLAYER_BLEED, PlayerPlaceholder } from "@/library/playerFrame";
 import { Suggestions } from "@/library/Suggestions";
 import { WatchBack } from "@/library/WatchBack";
 import { useStartDownload } from "@/downloads/useStartDownload";
+import { VOD_UNDER_WAY } from "@/streamChannels/downloadVod";
 
 import { type StreamChange, useSettled, useStreamChange } from "./streamChange";
 import {
@@ -128,12 +129,6 @@ function OtherBrowser({ view, codec }: { view: StreamView; codec: StreamVideoCod
     </Notice>
   );
 }
-
-/** Why Download VOD is grayed out: the person's download of the broadcast is under way. */
-const VOD_UNDER_WAY = {
-  downloading: "Already downloading this broadcast's VOD",
-  waiting: "Waiting for the broadcast to end to download its VOD",
-} as const satisfies Record<NonNullable<StreamView["vod"]>, string>;
 
 /**
  * Download VOD on a live broadcast (docs/downloads.md "Live links"): the whole broadcast, from its

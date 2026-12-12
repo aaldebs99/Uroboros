@@ -10,11 +10,14 @@ import { ResponsiveMenu, type MenuAction } from "@/components/ui/responsive-menu
 import { tileMeta, tileTitle } from "@/library/VideoTile";
 import { cn } from "@/lib/utils";
 
+import { vodAction } from "./downloadVod";
 import { checksLine, liveBadge } from "./format";
 
 /** What a tile's menu does; the page owns the requests, the edit dialog and the confirmation. */
 export interface ChannelActions {
   watch: (ch: StreamChannel) => void;
+  /** Download VOD, while it is live (`downloadVod.ts`). */
+  downloadVod: (ch: StreamChannel) => void;
   check: (ch: StreamChannel) => void;
   edit: (ch: StreamChannel) => void;
   remove: (ch: StreamChannel) => void;
@@ -33,6 +36,7 @@ function menuFor(ch: StreamChannel, actions: ChannelActions): MenuAction[] {
         actions.watch(ch);
       },
     },
+    ...vodAction(ch, actions.downloadVod),
     {
       label: "Check now",
       icon: RefreshCw,

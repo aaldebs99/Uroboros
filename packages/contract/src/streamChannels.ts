@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { StreamErrorKind, StreamVideoCodec } from "./streams.ts";
+import { StreamErrorKind, StreamVideoCodec, VodUnderWay } from "./streams.ts";
 
 /**
  * Stream channels (docs/streams.md#channels): a pasted link checked before it is watched, and the
@@ -94,6 +94,11 @@ export const StreamChannel = z
       releaseAt: z.iso.datetime().nullable(),
       checkedAt: z.iso.datetime().nullable(),
     }),
+    /**
+     * Whether the caller's download of its broadcast is under way, as a stream's `vod` says:
+     * Download VOD (its ⋮, or its stream's page) pastes its live link. Null when none is.
+     */
+    vod: VodUnderWay.nullable(),
     /** Background checks failed in a row, and the last one's error. */
     failures: z.number().int().nonnegative(),
     error: z.string().nullable(),

@@ -3,7 +3,7 @@ import { signedIn, type SignedIn } from "../../test/auth.ts";
 import { seededDefault } from "../../test/downloads.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { queueDownload } from "./dispatch.ts";
-import { vodUnderWay } from "./live.ts";
+import { vodsUnderWay, vodUnderWay } from "./live.ts";
 
 /**
  * Whether a person's download of a live broadcast is under way (docs/downloads.md "Live links"),
@@ -100,5 +100,17 @@ describe("vodUnderWay", () => {
     const shared = channel();
     await request(ann, shared, "probing");
     expect(await vodUnderWay(t.db, ben.userId, shared)).toBeNull();
+  });
+});
+
+describe("vodsUnderWay", () => {
+  it("answers for several links at once, leaving out those with none under way", async () => {
+    const [probing, waiting, quiet] = [channel(), channel(), channel()];
+    await request(ann, probing, "probing");
+    await request(ann, waiting, "waiting");
+    await request(ben, quiet, "probing");
+    const vods = await vodsUnderWay(t.db, ann.userId, [probing, waiting, quiet]);
+    expect(Object.fromEntries(vods)).toEqual({ [probing]: "downloading", [waiting]: "waiting" });
+    expect(await vodsUnderWay(t.db, ann.userId, [])).toEqual(new Map());
   });
 });

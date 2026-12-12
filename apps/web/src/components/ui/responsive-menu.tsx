@@ -1,5 +1,5 @@
 import { Check, type LucideIcon } from "lucide-react";
-import { Fragment, type ReactElement, useRef, useState } from "react";
+import { Fragment, type ReactElement, useId, useRef, useState } from "react";
 
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/media";
 import { cn } from "@/lib/utils";
@@ -20,6 +20,10 @@ export type MenuAction = {
   destructive?: boolean;
   /** A hairline above the row, starting a group. */
   separated?: boolean;
+  /** A row that can't be picked now: grayed out, `note` under its label saying why. */
+  disabled?: boolean;
+  /** A muted line under the label, read as the row's description. */
+  note?: string;
 } & (
   | {
       onSelect: () => void;
@@ -37,7 +41,24 @@ export type MenuAction = {
 );
 
 const sheetRow =
-  "flex h-12 w-full items-center gap-4 px-5 text-left text-sm outline-none hover:bg-raised focus-visible:bg-raised";
+  "flex min-h-12 w-full items-center gap-4 px-5 py-1.5 text-left text-sm outline-none hover:bg-raised focus-visible:bg-raised disabled:pointer-events-none disabled:opacity-45";
+
+/** A row's label, and its note on a muted line under it (`id`, the row's description). */
+function RowText({ label, note, id }: { label: string; note: string | undefined; id: string }) {
+  if (note === undefined) return label;
+  return (
+    <span className="grid">
+      {label}
+      <span id={id} className="text-xs text-muted-foreground">
+        {note}
+      </span>
+    </span>
+  );
+}
+
+/** A row with a note is named by its label alone, and described by the note. */
+const described = (label: string, note: string | undefined, id: string) =>
+  note === undefined ? {} : { "aria-label": label, "aria-describedby": id };
 
 const linkTarget = (external = false) =>
   external ? { target: "_blank", rel: "noreferrer" } : { download: true };
@@ -46,11 +67,12 @@ type Pick = (onSelect: () => void) => () => void;
 
 /** A dropdown row. A toggle hands focus back to the trigger; any other pick may open a dialog. */
 function DropdownRow({ action, pick }: { action: MenuAction; pick: Pick }) {
-  const { label, icon: Icon, destructive = false } = action;
+  const { label, icon: Icon, destructive = false, note } = action;
+  const noteId = useId();
   const body = (
     <>
       <Icon aria-hidden />
-      {label}
+      <RowText label={label} note={note} id={noteId} />
     </>
   );
   if (action.href !== undefined) {
@@ -70,7 +92,12 @@ function DropdownRow({ action, pick }: { action: MenuAction; pick: Pick }) {
     );
   }
   return (
-    <DropdownMenuItem destructive={destructive} onSelect={pick(action.onSelect)}>
+    <DropdownMenuItem
+      destructive={destructive}
+      disabled={action.disabled}
+      onSelect={pick(action.onSelect)}
+      {...described(label, note, noteId)}
+    >
       {body}
     </DropdownMenuItem>
   );
@@ -78,13 +105,14 @@ function DropdownRow({ action, pick }: { action: MenuAction; pick: Pick }) {
 
 /** A bottom sheet row; a toggle says whether it is on (`aria-pressed`) and shows a check. */
 function SheetRow({ action, pick, close }: { action: MenuAction; pick: Pick; close: () => void }) {
-  const { label, icon: Icon, destructive = false } = action;
+  const { label, icon: Icon, destructive = false, note } = action;
+  const noteId = useId();
   const on = action.checked === true;
   const className = cn(sheetRow, destructive && "text-destructive", on && "bg-accent text-primary");
   const body = (
     <>
       <Icon className="size-5.5" aria-hidden />
-      {label}
+      <RowText label={label} note={note} id={noteId} />
       {on ? <Check className="ml-auto size-5.5" aria-hidden /> : null}
     </>
   );
@@ -101,6 +129,8 @@ function SheetRow({ action, pick, close }: { action: MenuAction; pick: Pick; clo
       type="button"
       className={className}
       aria-pressed={action.checked}
+      disabled={action.disabled}
+      {...described(label, note, noteId)}
       onClick={() => {
         close();
         run();

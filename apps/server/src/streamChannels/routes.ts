@@ -11,6 +11,7 @@ import {
 import { ApiError } from "../api/errors.ts";
 import { currentPrincipal } from "../api/principal.ts";
 import { serve } from "../downloads/libraryRoutes.ts";
+import { vodsUnderWay, vodUnderWay } from "../downloads/live.ts";
 import { contentTypeOf } from "../storage/contentType.ts";
 import { checkChannel, type CheckRow, ownCheck } from "../streams/checks.ts";
 import { need, present, type StreamContext } from "../streams/context.ts";
@@ -150,8 +151,18 @@ export function registerStreamChannelRoutes(
 ): void {
   app.openapi(routes.list, async (c) => {
     const ctx = need(context);
-    const rows = await listChannels(ctx.db, currentPrincipal(c).userId);
-    return c.json(rows.map(toStreamChannel), 200);
+    const { userId } = currentPrincipal(c);
+    const rows = await listChannels(ctx.db, userId);
+    // Whether a download of each one's broadcast is under way (Download VOD pastes its live link).
+    const vods = await vodsUnderWay(
+      ctx.db,
+      userId,
+      rows.map((r) => r.live_url),
+    );
+    return c.json(
+      rows.map((r) => toStreamChannel(r, vods.get(r.live_url) ?? null)),
+      200,
+    );
   });
 
   app.openapi(routes.save, async (c) => {
@@ -165,18 +176,15 @@ export function registerStreamChannelRoutes(
     const id = await saveChannel(ctx.db, userId, found, { ...given, live });
     // A channel live or scheduled as it is saved is checked at once, for its thumbnail.
     if (live.state === "live" || live.state === "upcoming") await checkLiveNow(ctx.queues.live, id);
-    return c.json(toStreamChannel(await ownChannel(ctx.db, userId, id)), 201);
+    const row = await ownChannel(ctx.db, userId, id);
+    return c.json(toStreamChannel(row, await vodUnderWay(ctx.db, userId, row.live_url)), 201);
   });
 
   app.openapi(routes.edit, async (c) => {
     const ctx = need(context);
-    const row = await editChannel(
-      ctx.db,
-      currentPrincipal(c).userId,
-      c.req.valid("param").id,
-      c.req.valid("json"),
-    );
-    return c.json(toStreamChannel(row), 200);
+    const { userId } = currentPrincipal(c);
+    const row = await editChannel(ctx.db, userId, c.req.valid("param").id, c.req.valid("json"));
+    return c.json(toStreamChannel(row, await vodUnderWay(ctx.db, userId, row.live_url)), 200);
   });
 
   app.openapi(routes.remove, async (c) => {

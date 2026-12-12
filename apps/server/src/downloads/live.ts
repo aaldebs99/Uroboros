@@ -1,4 +1,4 @@
-import type { DownloadRequest } from "@uroboros/contract";
+import type { DownloadRequest, VodUnderWay } from "@uroboros/contract";
 import type { Kysely } from "kysely";
 import { ApiError } from "../api/errors.ts";
 import type { Principal } from "../api/principal.ts";
@@ -55,21 +55,38 @@ export async function vodUnderWay(
   db: Kysely<Database>,
   userId: string,
   url: string,
-): Promise<"downloading" | "waiting" | null> {
+): Promise<VodUnderWay | null> {
+  return (await vodsUnderWay(db, userId, [url])).get(url) ?? null;
+}
+
+/**
+ * `vodUnderWay` for several links at once (a person's saved channels' live links), in one query:
+ * each link with a download under way, by link; a link with none is left out.
+ */
+export async function vodsUnderWay(
+  db: Kysely<Database>,
+  userId: string,
+  urls: readonly string[],
+): Promise<Map<string, VodUnderWay>> {
+  const vods = new Map<string, VodUnderWay>();
+  if (urls.length === 0) return vods;
   const rows = await db
     .selectFrom("download_requests as r")
     .leftJoin("downloads as d", (j) =>
       j.onRef("d.request_id", "=", "r.id").on("d.state", "in", ["queued", "running"]),
     )
-    .select(["r.state", "d.id as download", "d.end_wait_since"])
+    .select(["r.url", "r.state", "d.id as download", "d.end_wait_since"])
     .where("r.user_id", "=", userId)
-    .where("r.url", "=", url)
+    .where("r.url", "in", urls)
     .where("r.intent", "=", "download")
     .execute();
-  const downloading = rows.some(
-    (r) => r.state === "probing" || (r.download !== null && r.end_wait_since === null),
-  );
-  if (downloading) return "downloading";
-  const waiting = rows.some((r) => r.state === "waiting" || r.end_wait_since !== null);
-  return waiting ? "waiting" : null;
+  for (const r of rows) {
+    // Downloading outweighs waiting: a request may wait while another of the link's records.
+    if (r.state === "probing" || (r.download !== null && r.end_wait_since === null)) {
+      vods.set(r.url, "downloading");
+    } else if (!vods.has(r.url) && (r.state === "waiting" || r.end_wait_since !== null)) {
+      vods.set(r.url, "waiting");
+    }
+  }
+  return vods;
 }

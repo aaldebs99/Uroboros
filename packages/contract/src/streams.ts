@@ -97,6 +97,14 @@ export type StreamErrorKind = z.infer<typeof StreamErrorKind>;
 /** Seconds on the stream's timeline. */
 const Span = z.object({ startS: z.number(), endS: z.number() });
 
+/**
+ * Whether a person's download of a live broadcast (Download VOD, on its stream's page or a live
+ * channel's ⋮; docs/downloads.md "Live links") is under way: `downloading` while it is looked at,
+ * queued or recorded, `waiting` while it waits for the broadcast to end.
+ */
+export const VodUnderWay = z.enum(["downloading", "waiting"]).openapi("VodUnderWay");
+export type VodUnderWay = z.infer<typeof VodUnderWay>;
+
 /** One person's stream: GET keeps it alive, DELETE leaves it. */
 export const StreamView = z
   .object({
@@ -144,12 +152,8 @@ export const StreamView = z
     error: z
       .object({ kind: StreamErrorKind, message: z.string(), stderrTail: z.array(z.string()) })
       .nullable(),
-    /**
-     * A live broadcast's: whether the caller's download of it (Download VOD; docs/downloads.md
-     * "Live links") is under way: `downloading` while it is looked at, queued or recorded,
-     * `waiting` while it waits for the broadcast to end; null when none is.
-     */
-    vod: z.enum(["downloading", "waiting"]).nullable(),
+    /** A live broadcast's: whether the caller's download of it is under way; null when none is. */
+    vod: VodUnderWay.nullable(),
   })
   .openapi("StreamView");
 export type StreamView = z.infer<typeof StreamView>;

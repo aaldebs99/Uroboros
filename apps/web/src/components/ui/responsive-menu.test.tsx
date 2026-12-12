@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Eye, ExternalLink, Pin } from "lucide-react";
+import { Download, Eye, ExternalLink, Pin } from "lucide-react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Button } from "./button";
@@ -19,16 +19,27 @@ const actions: MenuAction[] = [
   },
 ];
 
-function renderMenu() {
+function renderMenu(rows: MenuAction[] = actions) {
   render(
     <ResponsiveMenu
       title="More actions"
-      actions={actions}
+      actions={rows}
       trigger={<Button aria-label="More actions">⋮</Button>}
     />,
   );
   return userEvent.click(screen.getByRole("button", { name: "More actions" }));
 }
+
+/** A row that can't be picked now, saying why under its label. */
+const unavailable = (onSelect: () => void): MenuAction[] => [
+  {
+    label: "Download VOD",
+    icon: Download,
+    disabled: true,
+    note: "Already downloading this broadcast's VOD",
+    onSelect,
+  },
+];
 
 describe("ResponsiveMenu on a phone (a bottom sheet)", () => {
   it("says which toggle rows are on", async () => {
@@ -46,6 +57,34 @@ describe("ResponsiveMenu on a phone (a bottom sheet)", () => {
     expect(link).toHaveAttribute("href", "https://example.com/v");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).not.toHaveAttribute("download");
+  });
+});
+
+describe("a row that can't be picked now", () => {
+  it("is disabled on a phone, saying why under its label", async () => {
+    const onSelect = vi.fn();
+    await renderMenu(unavailable(onSelect));
+    const row = screen.getByRole("button", { name: "Download VOD" });
+    expect(row).toBeDisabled();
+    expect(row).toHaveAccessibleDescription("Already downloading this broadcast's VOD");
+    expect(row).toHaveTextContent("Already downloading this broadcast's VOD");
+  });
+
+  it("is disabled in the dropdown, saying why under its label", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const onSelect = vi.fn();
+    await renderMenu(unavailable(onSelect));
+    const row = await screen.findByRole("menuitem", { name: "Download VOD" });
+    expect(row).toHaveAttribute("aria-disabled", "true");
+    expect(row).toHaveAccessibleDescription("Already downloading this broadcast's VOD");
+    await userEvent.click(row, { pointerEventsCheck: 0 });
+    expect(onSelect).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });
 

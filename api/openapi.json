@@ -4780,6 +4780,9 @@
           },
           "site": {
             "type": "string"
+          },
+          "vod": {
+            "$ref": "#/components/schemas/VodUnderWay"
           }
         },
         "required": [
@@ -4791,6 +4794,7 @@
           "notify",
           "showInLibrary",
           "live",
+          "vod",
           "failures",
           "error",
           "createdAt"
@@ -5218,13 +5222,7 @@
             "type": "integer"
           },
           "vod": {
-            "enum": [
-              "downloading",
-              "waiting",
-              null
-            ],
-            "nullable": true,
-            "type": "string"
+            "$ref": "#/components/schemas/VodUnderWay"
           }
         },
         "required": [
@@ -5858,6 +5856,15 @@
           "vp9",
           "h265",
           "h264",
+          null
+        ],
+        "nullable": true,
+        "type": "string"
+      },
+      "VodUnderWay": {
+        "enum": [
+          "downloading",
+          "waiting",
           null
         ],
         "nullable": true,

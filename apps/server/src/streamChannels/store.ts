@@ -1,4 +1,9 @@
-import type { NewStreamChannel, StreamChannel, StreamChannelEdit } from "@uroboros/contract";
+import type {
+  NewStreamChannel,
+  StreamChannel,
+  StreamChannelEdit,
+  VodUnderWay,
+} from "@uroboros/contract";
 import { sql, type Kysely, type Transaction } from "kysely";
 import { ApiError } from "../api/errors.ts";
 import type { Database } from "../db/schema.ts";
@@ -143,7 +148,8 @@ function thumbnailUrl(row: ChannelRow): string | null {
   return `/api/stream-channels/${row.id}/thumbnail?v=${String(row.live_thumbnail_at.getTime())}`;
 }
 
-export function toStreamChannel(row: ChannelRow): StreamChannel {
+/** A channel as the api gives it, with whether its person's download of its broadcast is under way. */
+export function toStreamChannel(row: ChannelRow, vod: VodUnderWay | null): StreamChannel {
   return {
     id: row.id,
     name: row.name,
@@ -160,6 +166,7 @@ export function toStreamChannel(row: ChannelRow): StreamChannel {
       releaseAt: iso(row.release_at),
       checkedAt: iso(row.last_checked_at),
     },
+    vod,
     failures: row.failures,
     error: row.last_error_message,
     createdAt: row.created_at.toISOString(),

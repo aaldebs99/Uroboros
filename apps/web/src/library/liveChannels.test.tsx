@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { Toaster } from "@/components/ui/sonner";
 import { fakeApi } from "@/test/fakeApi";
 import { renderInRouter } from "@/test/render";
 import { streamChannel } from "@/test/streams";
@@ -58,8 +59,26 @@ function serveLive(channels: StreamChannel[], entries: unknown[] = [entry]) {
     "GET /api/stream-channels": () => Response.json(channels),
     [`PATCH /api/stream-channels/${ON_AIR}`]: () =>
       Response.json({ ...onAir, showInLibrary: false }),
+    "POST /api/downloads": () => Response.json(probing(onAir.liveUrl), { status: 202 }),
   });
 }
+
+/** The download request a pasted link makes, still being looked at. */
+const probing = (url: string) => ({
+  id: "0190a3f2-7c1e-7000-8000-0000000000f1",
+  url,
+  profileId: "0190a3f2-7c1e-7000-8000-0000000000a1",
+  state: "probing",
+  kind: null,
+  title: null,
+  groups: [],
+  errorKind: null,
+  errorMessage: null,
+  stderrTail: [],
+  retryAt: null,
+  selected: null,
+  createdAt: "2026-12-12T18:00:00.000Z",
+});
 
 describe("saved channels live now, in the Library", () => {
   it("come first, before the videos, and watch the stream", async () => {
@@ -127,5 +146,35 @@ describe("saved channels live now, in the Library", () => {
     await waitFor(() => {
       expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ showInLibrary: false });
     });
+  });
+
+  it("record the broadcast from their menu, as the stream's page does (Download VOD)", async () => {
+    const calls = serveLive([onAir]);
+    await renderInRouter(
+      <>
+        <LibraryPage />
+        <Toaster />
+      </>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for On air" }));
+    await userEvent.click(await screen.findByText("Download VOD"));
+    await waitFor(() => {
+      const posted = calls.find((c) => c.method === "POST" && c.path === "/api/downloads");
+      expect(posted?.body).toEqual({ url: onAir.liveUrl });
+    });
+    expect(await screen.findByText("Added, checking the link")).toBeInTheDocument();
+    // The channels are asked again, so the row grays out while it downloads.
+    await waitFor(() => {
+      expect(calls.filter((c) => c.path === "/api/stream-channels")).toHaveLength(2);
+    });
+  });
+
+  it("gray out Download VOD in their menu while it's under way, saying why", async () => {
+    serveLive([{ ...onAir, vod: "waiting" }]);
+    await renderInRouter(<LibraryPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for On air" }));
+    const row = screen.getByRole("button", { name: "Download VOD" });
+    expect(row).toBeDisabled();
+    expect(row).toHaveAccessibleDescription("Waiting for the broadcast to end to download its VOD");
   });
 });

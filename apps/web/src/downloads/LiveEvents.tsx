@@ -61,6 +61,8 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             void client.invalidateQueries({ queryKey: downloadKeys.batches });
             refreshActivityHolding(client, event.download.id);
             if (event.download.state === "done") void refreshLibraryLists(client);
+            // A recording started or over: a live channel's Download VOD grays out or comes back.
+            void client.invalidateQueries({ queryKey: streamChannelsKey });
             return;
           case "removed":
             applyDownloadChange(client, lists, { removed: event.id });
@@ -82,6 +84,7 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             void client.invalidateQueries({ queryKey: downloadKeys.ready, exact: true });
             // A live link that started or stopped waiting for its broadcast to end.
             void client.invalidateQueries({ queryKey: downloadKeys.broadcasts });
+            void client.invalidateQueries({ queryKey: streamChannelsKey });
             // A playlist queued, or its rest cancelled together, which says so once for them all.
             for (const queryKey of [lists.list, lists.active, downloadKeys.batches]) {
               void client.invalidateQueries({ queryKey });

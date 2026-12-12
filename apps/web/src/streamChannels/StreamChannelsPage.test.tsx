@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { Toaster } from "@/components/ui/sonner";
 import { createAppRouter } from "@/router";
 import { fakeApi, type Handler } from "@/test/fakeApi";
 import { renderInRouter } from "@/test/render";
@@ -140,6 +141,80 @@ describe("StreamChannelsPage", () => {
     await waitFor(() => {
       expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/check"))).toBe(true);
     });
+  });
+
+  it("downloads a live channel's VOD from its menu, and offers it only while it's live", async () => {
+    const calls = fakeApi({
+      "GET /api/stream-channels": () => Response.json([live, streamChannel()]),
+      "POST /api/downloads": () =>
+        Response.json(
+          {
+            id: "0190a3f2-7c1e-7000-8000-0000000000f1",
+            url: live.liveUrl,
+            profileId: "0190a3f2-7c1e-7000-8000-0000000000a1",
+            state: "waiting",
+            kind: "video",
+            title: "Playing now",
+            groups: [],
+            errorKind: null,
+            errorMessage: null,
+            stderrTail: [],
+            retryAt: null,
+            selected: null,
+            createdAt: "2026-12-12T18:00:00.000Z",
+          },
+          { status: 202 },
+        ),
+    });
+    await renderInRouter(
+      <>
+        <StreamChannelsPage />
+        <Toaster />
+      </>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for Somebody" }));
+    expect(screen.queryByText("Download VOD")).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await openMenu("On air", "Download VOD");
+    await waitFor(() => {
+      const posted = calls.find((c) => c.method === "POST" && c.path === "/api/downloads");
+      expect(posted?.body).toEqual({ url: live.liveUrl });
+    });
+    expect(await screen.findByText("Waiting for the broadcast to end")).toBeInTheDocument();
+  });
+
+  it("says why it can't download a channel's VOD", async () => {
+    fakeApi({
+      "GET /api/stream-channels": () => Response.json([live]),
+      // Its link failed as it was pasted.
+      "POST /api/downloads": () =>
+        Response.json(
+          {
+            id: "0190a3f2-7c1e-7000-8000-0000000000f1",
+            url: live.liveUrl,
+            profileId: "0190a3f2-7c1e-7000-8000-0000000000a1",
+            state: "failed",
+            kind: null,
+            title: null,
+            groups: [],
+            errorKind: null,
+            errorMessage: "The broadcast left no VOD",
+            stderrTail: [],
+            retryAt: null,
+            selected: null,
+            createdAt: "2026-12-12T18:00:00.000Z",
+          },
+          { status: 202 },
+        ),
+    });
+    await renderInRouter(
+      <>
+        <StreamChannelsPage />
+        <Toaster />
+      </>,
+    );
+    await openMenu("On air", "Download VOD");
+    expect(await screen.findByText("The broadcast left no VOD")).toBeInTheDocument();
   });
 
   it("changes one's name, rate and place in the Library in Edit, and has no quality to pick", async () => {

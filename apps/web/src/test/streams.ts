@@ -64,6 +64,7 @@ export function streamChannel(over: Partial<StreamChannel> = {}): StreamChannel 
       releaseAt: null,
       checkedAt: "2026-11-30T18:00:00.000Z",
     },
+    vod: null,
     failures: 0,
     error: null,
     createdAt: "2026-11-30T17:00:00.000Z",
