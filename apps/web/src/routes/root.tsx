@@ -19,6 +19,7 @@ import { PublicLayout } from "@/sharing/PublicLayout";
 import { UserMenu } from "@/auth/UserMenu";
 import { LiveEventsProvider } from "@/downloads/LiveEvents";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/media";
+import { KEEP_PLACE_WHEN_LOCKED } from "@/lib/scrollLock";
 import { usePaletteShortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { isWatchPage } from "@/nav";
@@ -99,7 +100,12 @@ function ShellFrame({ me }: { me: Me }) {
         watching ? null : mini ? "md:pl-18" : "md:pl-60",
       )}
     >
-      <header className="fixed inset-x-0 top-0 z-30 flex h-12 items-center gap-2 bg-background px-3 md:h-14 md:gap-4 md:px-4">
+      <header
+        className={cn(
+          "fixed inset-x-0 top-0 z-30 flex h-12 items-center gap-2 bg-background px-3 md:h-14 md:gap-4 md:px-4",
+          KEEP_PLACE_WHEN_LOCKED,
+        )}
+      >
         <div className="flex shrink-0 items-center gap-2 md:w-52">
           {/* The menu: the drawer's button on phones, and on a watch page at every size. On a
               phone a finger also drags the drawer in from anywhere. */}
