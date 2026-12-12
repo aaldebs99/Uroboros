@@ -243,6 +243,19 @@ left). A stopped one nobody keeps is reaped as any rendition without entries. A 
 against its owner's active downloads while it runs. A shutdown cuts it as any fetch (back to the
 queue, no attempt spent), and the next run records again from the start, fetching the past anew.
 
+**Details.** yt-dlp writes a video's details (its `.info.json`) before it fetches a byte, so a
+recording's are its broadcast's as the recording began: its length and chapters so far, a live
+title ending in the time it was asked, and on Twitch no thumbnail, which it makes only once the
+broadcast is over. Once a recording ends, or is stopped, the fetch asks its site for the details
+again (`finishedDetails` in `src/worker/filedDetails.ts`: `--skip-download`, with its thumbnail,
+signed in as the fetch is) and files the media from that answer, which its subtitles are picked
+from too. Its length is its file's, which is what was recorded, and its chapters are those that
+begin before the file ends, the last ending there; a live title loses the time
+(`broadcastTitle`). When the site can't answer (a failure, a rate limit, two minutes gone, a
+shutdown) or answers for another video (the link a channel's, live again with a new broadcast),
+the details it began with stand, held to the same length and chapters; a recording
+still without a thumbnail gets a frame of the file ([library.md](library.md#subtitles-and-chapters)).
+
 **When it can't be fetched from its start.** A site that keeps no VOD or rewind of the broadcast
 (Kick never does; a Twitch channel whose VODs are off, or whose VOD isn't made yet) fails the
 probe (`notFromStart`); and yt-dlp sometimes answers a live Twitch channel with another, finished

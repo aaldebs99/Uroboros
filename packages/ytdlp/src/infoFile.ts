@@ -14,9 +14,14 @@ import {
 } from "./process.ts";
 import { secretsOf, withRunFiles } from "./runFiles.ts";
 
+/** The thumbnail as the downloads write it: converted to JPEG (`downloads/profiles.ts`). */
+const THUMBNAIL_ARGS = ["--write-thumbnail", "--convert-thumbnails", "jpg"];
+
 export interface InfoFileOptions extends YtDlpOptions {
   /** The job's scratch directory (absolute): yt-dlp's working directory and output home. */
   workDir: string;
+  /** Also write the video's thumbnail, as a JPEG beside the details. */
+  thumbnail?: boolean;
 }
 
 export interface InfoFile {
@@ -24,12 +29,16 @@ export interface InfoFile {
   info: VideoInfo;
   /** The `.info.json` itself, for a later run to load (`fetchSubtitleTracks`). */
   infoJsonPath: string;
+  /** The thumbnail yt-dlp wrote, when asked for one and the video has one; else null. */
+  thumbnailPath: string | null;
 }
 
 /**
  * Asks the site for a video's details alone (`--skip-download --write-info-json`, nothing else
  * fetched), into `options.workDir`: what a subtitle job reads to pick the tracks it then fetches
- * from them (docs/downloads.md "Rate limits"). `extraArgs` are only ever a profile's pacing.
+ * from them (docs/downloads.md "Rate limits"), and what a finished live recording is filed from,
+ * its thumbnail too (`thumbnail`; docs/downloads.md "Live links"). `extraArgs` are only ever a
+ * profile's pacing.
  */
 export async function fetchInfoFile(url: string, options: InfoFileOptions): Promise<InfoFile> {
   const target = checkUrl(url);
@@ -44,6 +53,7 @@ export async function fetchInfoFile(url: string, options: InfoFileOptions): Prom
     DEFAULT_OUTPUT_TEMPLATE,
     "--paths",
     options.workDir,
+    ...(options.thumbnail === true ? THUMBNAIL_ARGS : []),
     ...runtimeArgs(options.jsRuntime),
   ];
   const result = await withRunFiles(options, (files) =>
@@ -77,5 +87,10 @@ export async function fetchInfoFile(url: string, options: InfoFileOptions): Prom
       cause,
     });
   }
-  return { info, infoJsonPath };
+  const thumbName = options.thumbnail === true ? names.find((n) => n.endsWith(".jpg")) : undefined;
+  return {
+    info,
+    infoJsonPath,
+    thumbnailPath: thumbName === undefined ? null : join(options.workDir, thumbName),
+  };
 }

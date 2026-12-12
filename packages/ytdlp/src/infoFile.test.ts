@@ -38,6 +38,36 @@ describe("fetchInfoFile", () => {
     expect(argv.at(-1)).toBe(URL);
   });
 
+  it("writes the video's thumbnail beside its details when asked", async () => {
+    const run = await fake({
+      steps: [
+        { writeFile: "clip.info.json", content: await fixture("info-clip.json") },
+        { writeFile: "clip.jpg", content: "jpeg" },
+      ],
+    });
+    const result = await fetchInfoFile(URL, {
+      ...run.options,
+      workDir: run.workDir,
+      thumbnail: true,
+    });
+    expect(result.thumbnailPath).toBe(join(run.workDir, "clip.jpg"));
+    expect(await run.argv()).toEqual(
+      expect.arrayContaining(["--write-thumbnail", "--convert-thumbnails", "jpg"]),
+    );
+  });
+
+  it("asks for no thumbnail unless told to", async () => {
+    const run = await fake({
+      steps: [
+        { writeFile: "clip.info.json", content: await fixture("info-clip.json") },
+        { writeFile: "clip.jpg", content: "jpeg" },
+      ],
+    });
+    const result = await fetchInfoFile(URL, { ...run.options, workDir: run.workDir });
+    expect(result.thumbnailPath).toBe(null);
+    expect((await run.argv()).join(" ")).not.toContain("thumbnail");
+  });
+
   it("fails as any run does, a rate limit included", async () => {
     const run = await fake({
       steps: [{ stderr: "ERROR: [youtube] clip: HTTP Error 429: Too Many Requests\n" }],

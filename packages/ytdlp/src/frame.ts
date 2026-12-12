@@ -19,8 +19,16 @@ export interface FrameOptions {
 }
 
 /**
- * One frame of a video (or a URL's) as a JPEG, from ffmpeg's stdout: an uploaded video's thumbnail
- * when its person sent none (docs/uploads.md).
+ * Where a video's thumbnail frame comes from: a tenth of the way in, but no later than a minute
+ * (the start when its length is unknown).
+ */
+export const frameAt = (duration: number | null): number =>
+  duration === null ? 0 : Math.min(duration * 0.1, 60);
+
+/**
+ * One frame of a video (or a URL's) as a JPEG, from ffmpeg's stdout: the thumbnail of an uploaded
+ * video whose person sent none (docs/uploads.md), or of a downloaded one its site gave none
+ * (docs/library.md).
  */
 export async function grabFrame(input: string, o: FrameOptions): Promise<Buffer> {
   const maxBytes = o.maxBytes ?? 10 * 1024 * 1024;

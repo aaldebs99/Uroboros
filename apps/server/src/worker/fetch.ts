@@ -31,6 +31,13 @@ import {
 import { subtitleStep } from "./subtitleStep.ts";
 import { storeSubtitles, type FoundSubtitle } from "./subtitles.ts";
 import { queuePreview } from "../previews/queue.ts";
+import {
+  filedInfo,
+  finishedDetails,
+  frameThumbnail,
+  ownDetails,
+  type FiledDetails,
+} from "./filedDetails.ts";
 
 const ACTIVE = ["queued", "running"] as const;
 const DOWNLOAD_TIMEOUT_MS = 6 * 60 * 60 * 1000;
@@ -152,13 +159,6 @@ export async function settleDone(
   return true;
 }
 
-async function exists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
-}
-
 async function put(deps: WorkerDeps, key: string, file: string, ext: string): Promise<number> {
   try {
     // Scratch on the library's disk makes this a rename (docs/downloads.md "Scratch space").
@@ -187,37 +187,57 @@ export async function freeKey(deps: Pick<WorkerDeps, "db">, key: string): Promis
   }
 }
 
+async function exists(path: string): Promise<boolean> {
+  return access(path).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** What a run stored: the file, the details its media is filed from, and whether it was a recording. */
+interface Stored {
+  file: DownloadedFile;
+  details: FiledDetails;
+  recorded: boolean;
+}
+
 /**
  * Stores the downloaded file, its sidecars and the subtitles fetched for it (`subtitles`), and
- * records the rendition under `revision`.
+ * records the rendition under `revision`. A video its site gave no thumbnail gets a frame of it.
  */
 async function store(
   deps: WorkerDeps,
   data: FetchJob,
-  file: DownloadedFile,
+  { file, details, recorded }: Stored,
   revision: string,
   subtitles: readonly FoundSubtitle[],
+  signal: AbortSignal,
 ): Promise<{ id: string; media_id: string }> {
   const probed = await ffprobe(file.path, {
     binary: deps.ffprobe.binary,
     ...(deps.ffprobe.env === undefined ? {} : { env: deps.ffprobe.env }),
   });
   const ext = extname(file.path).slice(1).toLowerCase();
-  const info = file.info;
+  const info = filedInfo(details.info, probed.duration, recorded);
   const mediaId = await upsertMedia(
     deps.db,
     { extractor: data.extractor, videoId: data.videoId },
     info,
   );
+  // Before the file moves into the library: a frame is taken from it where it is.
+  const thumbnail =
+    details.thumbnailPath ??
+    (await frameThumbnail(deps, file.path, probed, `${file.path}.frame.jpg`, signal));
   const key = await freeKey(deps, renditionKey(mediaId, data.profileId, revision, ext));
   const size = await put(deps, key, file.path, ext);
-  const thumbnail = file.path.slice(0, -extname(file.path).length) + ".jpg";
-  const thumbnailKey = (await exists(thumbnail)) ? sidecarKey(mediaId, "thumbnail", "jpg") : null;
+  const thumbnailKey = thumbnail === null ? null : sidecarKey(mediaId, "thumbnail", "jpg");
   const thumbnailBytes =
-    thumbnailKey === null ? null : await put(deps, thumbnailKey, thumbnail, "jpg");
-  const infoPath = join(file.path, "..", file.infoJsonPath.split("/").at(-1) ?? "");
-  const infoKey = (await exists(infoPath)) ? sidecarKey(mediaId, "info", "json") : null;
-  const infoBytes = infoKey === null ? null : await put(deps, infoKey, infoPath, "json");
+    thumbnail === null || thumbnailKey === null
+      ? null
+      : await put(deps, thumbnailKey, thumbnail, "jpg");
+  const infoKey = (await exists(details.infoJsonPath)) ? sidecarKey(mediaId, "info", "json") : null;
+  const infoBytes =
+    infoKey === null ? null : await put(deps, infoKey, details.infoJsonPath, "json");
   await upsertMedia(deps.db, { extractor: data.extractor, videoId: data.videoId }, info, {
     thumbnail: { key: thumbnailKey, bytes: thumbnailBytes },
     info: { key: infoKey, bytes: infoBytes },
@@ -340,16 +360,23 @@ async function downloadAndSettle(
   const file = result.files[0];
   if (file === undefined) throw new StorageError("yt-dlp finished without a file");
   progress({ phase: "storing" });
+  // A recording's details are the broadcast's as it began: asked again now it's over.
+  const own = await ownDetails(file);
+  const details = run.live
+    ? await finishedDetails(deps, data.url, own, join(scratch, "details"), { logins, signal })
+    : own;
   // Before the store moves the .info.json away: the tracks are picked and fetched from it.
   const title = await fetchTitle(deps, data.fetchKey);
-  const subtitles = await subtitleStep(deps, data, file, join(scratch, "subs"), {
+  const picked = { ...file, info: details.info, infoJsonPath: details.infoJsonPath };
+  const subtitles = await subtitleStep(deps, data, picked, join(scratch, "subs"), {
     logins,
     signal,
     title,
   });
   // A recording stopped early is a part of its broadcast, kept apart from its VOD (fetchLive.ts).
   const revision = result.stoppedEarly ? stoppedRevision(data.revision) : data.revision;
-  const rendition = await store(deps, data, file, revision, subtitles.found);
+  const stored = { file, details, recorded: run.live };
+  const rendition = await store(deps, data, stored, revision, subtitles.found, signal);
   if (!(await settleDone(deps, data, rendition))) {
     throw new StorageError("the rendition was not recorded");
   }

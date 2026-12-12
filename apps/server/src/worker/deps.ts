@@ -30,8 +30,8 @@ export interface WorkerDeps extends DownloadContext {
   };
   ffprobe: { binary: string; env?: Record<string, string> };
   /**
-   * The image's own ffmpeg (yt-dlp's build, never the transcoder's), for an upload's frame
-   * (docs/uploads.md).
+   * The image's own ffmpeg (yt-dlp's build, never the transcoder's), for the frame that is the
+   * thumbnail of an upload (docs/uploads.md) or a download (docs/library.md) without one.
    */
   ffmpeg: { binary: string; env?: Record<string, string> };
   /** The process's push service, for the `notify` consumer. */

@@ -20,7 +20,7 @@ export {
 } from "./errors.ts";
 export { ALLOWED_FLAGS, normalizeExtraArgs, RETIRED_FLAGS, withoutRetiredFlags } from "./flags.ts";
 export { ffprobe, MediaInfo, MediaStream, type FfprobeOptions } from "./ffprobe.ts";
-export { grabFrame, type FrameOptions } from "./frame.ts";
+export { frameAt, grabFrame, type FrameOptions } from "./frame.ts";
 export {
   AUDIO_PREROLL_SECONDS,
   sessionArgs,
