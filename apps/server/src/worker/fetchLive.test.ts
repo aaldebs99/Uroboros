@@ -50,13 +50,21 @@ const rowsOf = (videoId: string) =>
 const member = { userId: "", role: "member" as const, via: "session" as const };
 
 describe("a live recording", () => {
-  /** Records `videoId` for its waiters until stopped, as Stop on the Downloads page does. */
-  async function recordAndStop(data: FetchJob): Promise<void> {
+  /**
+   * Records `videoId` for its waiters until stopped, as Stop on the Downloads page does; the
+   * recording's details, asked again once it stops, are `details` (by default, none: the site
+   * fails to say).
+   */
+  async function recordAndStop(
+    data: FetchJob,
+    details: { steps: Step[]; exitCode?: number } = { steps: [], exitCode: 1 },
+  ): Promise<void> {
     // yt-dlp, interrupted, finishes the file it has: the clip's whole download.
     const finished = await downloadScenario();
     const scenario: Scenario = {
       steps: [LIVE, { writeFile: "clip.mp4.part", content: "so far" }, { hang: true }],
       onSigint: { steps: finished.steps },
+      variants: [{ whenArg: "--skip-download", ...details }],
     };
     const cancels = createCancelRegistry();
     const running = fetchProcessor(await h.deps(scenario), cancels)(fetchJob(data));
@@ -88,6 +96,68 @@ describe("a live recording", () => {
     const [row] = await rowsOf("live-stop");
     expect(row?.state).toBe("done");
     expect(row?.rendition_id).not.toBeNull();
+  });
+
+  const mediaOf = (videoId: string) =>
+    t.db
+      .selectFrom("media")
+      .select(["title", "duration", "chapters", "thumbnail_bytes", "info_bytes"])
+      .where("video_id", "=", videoId)
+      .executeTakeFirstOrThrow();
+
+  it("files it from its details asked again once it stops, at its file's length", async () => {
+    const data = await queuedFetch(t.db, "live-details", [ann]);
+    // The site's answer now: the broadcast as it stands, longer than the 3 s file, with a thumbnail.
+    const asked = JSON.stringify({
+      ...(JSON.parse(await fixture("info-clip.json")) as object),
+      title: "Golf, then Hunt",
+      duration: 40,
+      live_status: "is_live",
+      chapters: [
+        { start_time: 0, end_time: 2, title: "Golf" },
+        { start_time: 2, end_time: 30, title: "Hunt" },
+        { start_time: 30, end_time: 40, title: "Chat" },
+      ],
+    });
+    await recordAndStop(data, {
+      steps: [
+        { writeFile: "clip.info.json", content: asked },
+        { writeFile: "clip.jpg", content: "the broadcast's thumbnail" },
+      ],
+    });
+    expect(await mediaOf("live-details")).toEqual({
+      title: "Golf, then Hunt",
+      // ffprobe's length of the file (ffprobe-clip.json), not the site's 40 s.
+      duration: 3,
+      chapters: [
+        { start: 0, end: 2, title: "Golf" },
+        { start: 2, end: 3, title: "Hunt" },
+      ],
+      // BIGINT columns, read as text.
+      thumbnail_bytes: String("the broadcast's thumbnail".length),
+      info_bytes: String(Buffer.byteLength(asked)),
+    });
+    // The second start of yt-dlp asked for the details alone, with the thumbnail.
+    expect((await h.lastArgvs())[1]).toEqual(
+      expect.arrayContaining(["--skip-download", "--write-info-json", "--write-thumbnail"]),
+    );
+  });
+
+  it("files it with the details it began with when its site can't say, at its file's length", async () => {
+    const data = await queuedFetch(t.db, "live-own", [ann]);
+    await recordAndStop(data, {
+      steps: [{ stderr: "ERROR: [twitch:vod] v1: Unable to download JSON metadata\n" }],
+      exitCode: 1,
+    });
+    const [row] = await rowsOf("live-own");
+    expect(row?.state).toBe("done");
+    expect(await mediaOf("live-own")).toMatchObject({
+      title: "clip",
+      duration: 3,
+      chapters: [],
+      // The clip's own thumbnail, "jpeg" (downloadScenario).
+      thumbnail_bytes: "4",
+    });
   });
 
   it("keeps a stopped recording apart from the VOD: a later download records it anew", async () => {

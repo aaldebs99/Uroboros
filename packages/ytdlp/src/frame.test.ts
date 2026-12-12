@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { YtDlpError } from "./errors.ts";
-import { grabFrame } from "./frame.ts";
+import { frameAt, grabFrame } from "./frame.ts";
 import { FakeRun } from "./testFake.ts";
 
 const runs: FakeRun[] = [];
@@ -57,5 +57,13 @@ describe("grabFrame", () => {
     await expect(
       grabFrame("/m.mp4", { ...big.options, atSeconds: 0, maxBytes: 16 }),
     ).rejects.toThrow(/too large/);
+  });
+});
+
+describe("frameAt", () => {
+  it("takes a thumbnail's frame a tenth of the way in, no later than a minute", () => {
+    expect(frameAt(30)).toBe(3);
+    expect(frameAt(36_945)).toBe(60);
+    expect(frameAt(null)).toBe(0);
   });
 });

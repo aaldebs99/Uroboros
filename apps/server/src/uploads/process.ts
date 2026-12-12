@@ -1,4 +1,4 @@
-import { ffprobe, grabFrame } from "@uroboros/ytdlp";
+import { ffprobe, frameAt, grabFrame } from "@uroboros/ytdlp";
 import { sql } from "kysely";
 import { publishDownloadEvent } from "../downloads/events.ts";
 import type { UploadJob } from "../downloads/queues.ts";
@@ -34,10 +34,6 @@ const CONTAINERS = new Set(["mov", "mp4", "matroska", "webm", "avi"]);
 /** A container ffprobe named (`mov,mp4,m4a,3gp,3g2,mj2`) is one of those. */
 const allowedContainer = (name: string | null) =>
   name !== null && name.split(",").some((n) => CONTAINERS.has(n));
-
-/** The frame comes from a tenth of the way in, but no later than a minute. */
-const FRAME_AT = (duration: number | null) =>
-  duration === null ? 0 : Math.min(duration * 0.1, 60);
 
 class NoVideo extends UnrecoverableError {}
 class ShutdownCut extends Error {}
@@ -223,7 +219,7 @@ async function frame(
       binary: deps.ffmpeg.binary,
       ...env(deps.ffmpeg.env),
       signal,
-      atSeconds: FRAME_AT(duration),
+      atSeconds: frameAt(duration),
       formats: UPLOAD_FORMATS,
     });
     const key = uploadThumbnailKey(row.media_id, "jpg");

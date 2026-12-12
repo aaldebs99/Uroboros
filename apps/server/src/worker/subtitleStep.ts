@@ -29,8 +29,11 @@ import { SUBTITLE_FAILED, type FoundSubtitle, type SubtitleOutcome } from "./sub
  * and fetched from those details, so the site is asked for the tracks alone.
  */
 
-/** How long the video's details may take before the subtitles go without (a probe's limit). */
-const INFO_TIMEOUT_MS = 120_000;
+/**
+ * How long the video's details may take before the subtitles go without (a probe's limit), or a
+ * finished recording keeps the details it began with (`filedDetails.ts`).
+ */
+export const INFO_TIMEOUT_MS = 120_000;
 
 /** What a download queued before profiles had subtitles fetches: English, automatic captions too. */
 export const DEFAULT_SUBTITLE_CHOICE: SubtitleChoice = {

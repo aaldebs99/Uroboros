@@ -1,5 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { FakeRun, type Scenario } from "@uroboros/ytdlp/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signedIn, type SignedIn } from "../../test/auth.ts";
 import { TestDb } from "../../test/testDb.ts";
@@ -335,5 +336,57 @@ describe("cancel races", () => {
     await queued("race-c", [b]);
     registry.cancel(data.fetchKey);
     await expect(running).rejects.toThrow(/still waits/);
+  });
+});
+
+describe("a video its site gave no thumbnail or length", () => {
+  const JPEG = Buffer.from("ffd8ffe000104a464946", "hex");
+  const ffmpegs: FakeRun[] = [];
+  afterAll(async () => {
+    await Promise.all(ffmpegs.splice(0).map((r) => r.close()));
+  });
+
+  /** Deps whose yt-dlp writes the clip and its details but no thumbnail, and whose ffmpeg runs `ffmpeg`. */
+  async function depsWith(ffmpeg: Scenario) {
+    const download = await downloadScenario();
+    const steps = download.steps.filter((s) => !("writeFile" in s && s.writeFile === "clip.jpg"));
+    const run = await FakeRun.create(ffmpeg);
+    ffmpegs.push(run);
+    return {
+      deps: { ...(await h.deps({ ...download, steps })), ffmpeg: run.options },
+      ffmpeg: run,
+    };
+  }
+
+  const mediaOf = (videoId: string) =>
+    testDb.db
+      .selectFrom("media")
+      .select(["duration", "thumbnail_key", "thumbnail_bytes"])
+      .where("video_id", "=", videoId)
+      .executeTakeFirstOrThrow();
+
+  it("takes a frame a tenth of the way in as its thumbnail, and its file's length", async () => {
+    const data = await queued("frame-1", [await user()]);
+    const { deps, ffmpeg } = await depsWith({ steps: [{ stdoutBase64: JPEG.toString("base64") }] });
+    await fetchProcessor(deps, createCancelRegistry())(job(data));
+    const media = await mediaOf("frame-1");
+    // The clip's details (info-clip.json) give no length; ffprobe's is 3 s.
+    expect(media).toMatchObject({ duration: 3, thumbnail_bytes: String(JPEG.length) });
+    expect(media.thumbnail_key).toMatch(/\/thumbnail\.jpg$/);
+    const argv = await ffmpeg.argv();
+    expect(argv.slice(argv.indexOf("-ss"), argv.indexOf("-ss") + 2)).toEqual(["-ss", "0.300"]);
+    // Not a recording: yt-dlp ran once, the details never asked again.
+    expect(await h.lastArgvs()).toHaveLength(1);
+  });
+
+  it("is stored without a thumbnail when no frame can be taken", async () => {
+    const data = await queued("frame-2", [await user()]);
+    const { deps } = await depsWith({
+      steps: [{ stderr: "Invalid data found when processing input\n" }],
+      exitCode: 1,
+    });
+    await fetchProcessor(deps, createCancelRegistry())(job(data));
+    expect((await states("frame-2")).map((s) => s.state)).toEqual(["done"]);
+    expect(await mediaOf("frame-2")).toMatchObject({ thumbnail_key: null, thumbnail_bytes: null });
   });
 });

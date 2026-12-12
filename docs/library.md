@@ -517,7 +517,14 @@ details again first. The profile's own pacing (`--sleep-requests`, `--sleep-subt
 these runs too. Subtitles are the video's, whichever profile fetched them, so changing a
 profile's applies to later downloads and leaves its revision (and its files) alone. Each `.vtt` is stored beside the file (`media/<id>/subs/<lang>.vtt`;
 one that cannot be stored is skipped) and recorded in `subtitles`. Chapters come from
-the `.info.json` into `media.chapters`.
+the `.info.json` into `media.chapters` (a live recording's from its site's details once it is
+over, cut at the file's end: [downloads.md](downloads.md#live-links)).
+
+**Thumbnail and length.** A video keeps its site's thumbnail and length. One its site gave no
+thumbnail (a link to a bare file, or a broadcast whose site makes it later) gets a frame of the
+video as its thumbnail, a tenth of the way in and no later than a minute (`frameThumbnail` in
+`src/worker/filedDetails.ts`, as an upload without one does); a file with no picture gets none.
+One its site gave no length takes its file's, as ffprobe reads it.
 
 **Captions for search.** Search reads the captions into `caption_segments` (`src/library/vtt.ts`,
 `src/library/captionIndex.ts`) as each download stores them, from the files yt-dlp just wrote:
