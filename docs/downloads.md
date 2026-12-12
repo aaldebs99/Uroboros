@@ -252,7 +252,8 @@ signed in as the fetch is) and files the media from that answer, which its subti
 from too. Its length is its file's, which is what was recorded, and its chapters are those that
 begin before the file ends, the last ending there; a live title loses the time
 (`broadcastTitle`). When the site can't answer (a failure, a rate limit, two minutes gone, a
-shutdown), the details it began with stand, held to the same length and chapters; a recording
+shutdown) or answers for another video (the link a channel's, live again with a new broadcast),
+the details it began with stand, held to the same length and chapters; a recording
 still without a thumbnail gets a frame of the file ([library.md](library.md#subtitles-and-chapters)).
 
 **When it can't be fetched from its start.** A site that keeps no VOD or rewind of the broadcast

@@ -48,7 +48,7 @@ export async function ownDetails(file: DownloadedFile): Promise<FiledDetails> {
  * A live recording's details, asked of its site again now it is over (or stopped): yt-dlp wrote the
  * run's as the recording began, with the broadcast's length and chapters so far and, on Twitch, no
  * thumbnail yet. The run's own stand when the site can't answer (a failure, a rate limit, a
- * shutdown cutting it short); a cancel throws.
+ * shutdown cutting it short) or answers for another video; a cancel throws.
  */
 export async function finishedDetails(
   deps: WorkerDeps,
@@ -69,6 +69,14 @@ export async function finishedDetails(
       workDir: dir,
       thumbnail: true,
     });
+    // The link may name another video by now (a channel live with a new broadcast).
+    if (got.info.id !== own.info.id) {
+      deps.logger.warn(
+        { url, asked: got.info.id, recorded: own.info.id },
+        "a recording's details came back for another video; filing its own",
+      );
+      return own;
+    }
     return {
       info: got.info,
       infoJsonPath: got.infoJsonPath,
@@ -121,7 +129,8 @@ export function filedInfo(
 /**
  * A frame of the stored video as its thumbnail, written to `out`, for a video its site gave none:
  * null for a file with no picture (sound alone, or a cover image), and null (logged) when ffmpeg
- * can't take one, as the video is stored all the same.
+ * can't take one or a shutdown cuts it short, as the video is stored all the same rather than
+ * downloaded again. A cancel (or a lost job) throws, so nothing is stored.
  */
 export async function frameThumbnail(
   deps: WorkerDeps,
@@ -141,6 +150,7 @@ export async function frameThumbnail(
     await writeFile(out, bytes);
     return out;
   } catch (err) {
+    if (signal.aborted && !(signal.reason instanceof ShutdownAbort)) throw err;
     deps.logger.warn({ err, input }, "no frame for a video's thumbnail");
     return null;
   }

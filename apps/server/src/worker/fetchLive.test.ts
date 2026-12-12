@@ -160,6 +160,28 @@ describe("a live recording", () => {
     });
   });
 
+  it("files it with its own details when the site answers for another video", async () => {
+    const data = await queuedFetch(t.db, "live-other", [ann]);
+    // Asked again, the link names another video now (a channel live with a new broadcast, say).
+    const other = JSON.stringify({
+      ...(JSON.parse(await fixture("info-clip.json")) as object),
+      id: "another-broadcast",
+      title: "The next broadcast",
+    });
+    await recordAndStop(data, {
+      steps: [
+        { writeFile: "next.info.json", content: other },
+        { writeFile: "next.jpg", content: "the next broadcast's thumbnail" },
+      ],
+    });
+    expect(await mediaOf("live-other")).toMatchObject({
+      title: "clip",
+      duration: 3,
+      // The clip's own thumbnail, "jpeg" (downloadScenario).
+      thumbnail_bytes: "4",
+    });
+  });
+
   it("keeps a stopped recording apart from the VOD: a later download records it anew", async () => {
     const first = await queuedFetch(t.db, "live-again", [ann]);
     await recordAndStop(first);
