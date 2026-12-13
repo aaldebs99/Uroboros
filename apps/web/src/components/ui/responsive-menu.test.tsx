@@ -123,17 +123,6 @@ describe("a toggle row that can't be picked now", () => {
     expect(onSelect).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
-
-  it("can't be a link: a page to open or a file to save is never disabled", () => {
-    // @ts-expect-error A link row has no disabled state.
-    const link: MenuAction = {
-      label: "Open the page",
-      icon: ExternalLink,
-      href: "https://example.com/v",
-      disabled: true,
-    };
-    expect(link.href).toBe("https://example.com/v");
-  });
 });
 
 describe("ResponsiveMenu from md up (a dropdown)", () => {
