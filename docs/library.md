@@ -253,8 +253,9 @@ and a bottom sheet on phones) also holds Mark as watched and Mark as unwatched (
 video over, below), the current one checked, Keep (below), Edit details on a video of the
 person's own (below), Open on original site and, last in danger text, Remove (which asks first);
 the row beside it has Clip (below), Save, Save to playlist and Share. A library tile's ⋮ menu
-(`VideoTile.tsx`) has Save and Save to playlist, then the same rows (`entryMenu.ts`), Edit details
-opening as the item loads. When the browser
+(`EntryMenu.tsx`) has Save and Save to playlist, then the same rows (`entryMenu.ts`), Edit details
+opening as the item loads. Each video in the suggestions beside the player ("From your library",
+on a stream's page too) has that same ⋮, at its row's top right (bottom right on a phone). When the browser
 cannot play the file (MKV, or a codec it lacks), it plays a compatible HLS copy made on demand
 instead ([transcoding.md](transcoding.md)). The page starts where the person left off, or at `?t=<seconds>`
 (a search match's moment) when the address has it; the next video of a queue never carries it.

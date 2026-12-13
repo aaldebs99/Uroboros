@@ -1,4 +1,5 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { fakeApi } from "@/test/fakeApi";
@@ -37,5 +38,54 @@ describe("Suggestions", () => {
     });
     await renderInRouter(<Suggestions />);
     expect(within(await screen.findByRole("list")).getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  /** The suggestions beside `itemFixture` playing: Sintel, and the API's other answers. */
+  async function besidePlaying(routes: Parameters<typeof fakeApi>[0] = {}) {
+    const sintel = { ...itemFixture, id: "0190a3f2-7c1e-7000-8000-0000000000d0", title: "Sintel" };
+    const calls = fakeApi({
+      "GET /api/library": () => Response.json({ entries: [itemFixture, sintel], nextCursor: null }),
+      ...routes,
+    });
+    await renderInRouter(<Suggestions currentId={itemFixture.id} />);
+    const row = (await screen.findAllByRole("listitem"))[0] as HTMLElement;
+    return { calls, sintel, row };
+  }
+
+  it("has each video's ⋮, the library tile's rows, beside its row's link", async () => {
+    const { row } = await besidePlaying();
+    const link = within(row).getByRole("link", { name: /Sintel/ });
+    const trigger = within(row).getByRole("button", { name: "Actions for Sintel" });
+    // A button can't sit in a link: it is the row's other child, over its corner.
+    expect(link.contains(trigger)).toBe(false);
+    // Top right of the row from md up, bottom right on a phone.
+    expect(trigger).toHaveClass("absolute", "right-0", "md:top-0", "max-md:bottom-0");
+    await userEvent.click(trigger);
+    for (const name of ["Save", "Save to playlist", "Mark as watched", "Remove"]) {
+      expect(screen.getByRole(name === "Save" ? "link" : "button", { name })).toBeInTheDocument();
+    }
+  });
+
+  it("removes one after asking", async () => {
+    const { calls, sintel, row } = await besidePlaying({
+      "DELETE /api/library/0190a3f2-7c1e-7000-8000-0000000000d0": () =>
+        new Response(null, { status: 204 }),
+    });
+    await userEvent.click(within(row).getByRole("button", { name: "Actions for Sintel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await waitFor(() => {
+      expect(
+        calls.some((c) => c.method === "DELETE" && c.path === `/api/library/${sintel.id}`),
+      ).toBe(true);
+    });
+  });
+
+  it("saves one to a playlist", async () => {
+    const { row } = await besidePlaying({ "GET /api/playlists": () => Response.json([]) });
+    await userEvent.click(within(row).getByRole("button", { name: "Actions for Sintel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save to playlist" }));
+    const dialog = await screen.findByRole("dialog", { name: "Save to playlist" });
+    expect(dialog).toHaveAccessibleDescription("Sintel");
   });
 });
