@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.2.3](https://github.com/aaldebs99/Uroboros/compare/0.2.2...0.2.3) (2026-12-13)
+
+
+### Features
+
+* **search:** stream, download and open YouTube results by key, with a Stream button ([c7b5f76](https://github.com/aaldebs99/Uroboros/commit/c7b5f76c285bf83d972da53e7b0c93494c533fa0))
+* **npm:** update package lucide-react (1.88.0 → 1.89.0) ([087632e](https://github.com/aaldebs99/Uroboros/commit/087632ebdeee5cf04f84f85d7ef393ea550dd4da))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1185.0 → 3.1187.0) ([8fb9a26](https://github.com/aaldebs99/Uroboros/commit/8fb9a26dab317a42dff381e2fb1aac05400e86df))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1187.0 → 3.1188.0) ([50a9113](https://github.com/aaldebs99/Uroboros/commit/50a911345ca36b9805a52cafc7d06c62a5917a10))
+* **streams:** Download VOD in a live channel's ⋮, on the Library and Streams ([722b810](https://github.com/aaldebs99/Uroboros/commit/722b810c63a026a798523450c1aebed9ea480e13))
+
+
+### Bug Fixes
+
+* **storage:** keep the top-level folders, so no replica misses a new stream's files ([5f49168](https://github.com/aaldebs99/Uroboros/commit/5f49168dbc86e515726f63b13eebc0282dd759ff))
+* **npm:** update package radix-ui (1.8.3 → 1.8.4) ([858ef13](https://github.com/aaldebs99/Uroboros/commit/858ef13b32188d18899fc56b7d26f8fd24ab9327))
+* **npm:** update package hono (4.13.23 → 4.13.24) ([7b2b219](https://github.com/aaldebs99/Uroboros/commit/7b2b219a76e85d958d41ab7c344ba51b7d122110))
+* **npm:** update package @tanstack/react-query (5.108.6 → 5.108.7) ([2f4c17a](https://github.com/aaldebs99/Uroboros/commit/2f4c17a777b32b211dbffdd261924e57c3afbf79))
+* **npm:** update package tsdown (0.23.8 → 0.23.9) ([901af5d](https://github.com/aaldebs99/Uroboros/commit/901af5dcc75ca5d90d37efc6a77c048b0142374f))
+* **npm:** update package jose (6.3.0 → 6.3.1) ([4419313](https://github.com/aaldebs99/Uroboros/commit/4419313a5a433db8e66353bf76bf8a0ed11ca4bd))
+* **npm:** update package vite (8.4.1 → 8.4.2) ([536f4d0](https://github.com/aaldebs99/Uroboros/commit/536f4d08dd2e38eb70894074fca3aa749c9edfeb))
+* **player:** a click just under the control bar no longer pauses the video ([d7e82b5](https://github.com/aaldebs99/Uroboros/commit/d7e82b545fe7c3f5aecffbc817bf1f0aabc62f00))
+* **web:** menus leave the page scrolling, and dialogs no longer shift the top bar ([6568cdb](https://github.com/aaldebs99/Uroboros/commit/6568cdbedef0110a8f0b977dc382061a6a674c65))
+* **downloads:** file a recording from its finished broadcast, not from when it began ([ff3d88d](https://github.com/aaldebs99/Uroboros/commit/ff3d88d6903d5c6956be5616ebefa91b35bb484d))
+* **downloads:** keep a recording's own details when asked for another video, and a cancel during its frame ([67c3c76](https://github.com/aaldebs99/Uroboros/commit/67c3c76436a5bcc1939dc96061d38ce74d517adb))
+* **streams:** gray out Download VOD while it is asked for, and refresh channels only while one is live ([397f3d4](https://github.com/aaldebs99/Uroboros/commit/397f3d44cb8b5d9bb0b4a92a34708de57b99b288))
+
+
+### Documentation
+
+* **automation:** the reaper's deletes keep the top-level folders too ([67946af](https://github.com/aaldebs99/Uroboros/commit/67946af172bb8b84525ed196b17a1f1ed74496c2))
+
+
+### Tests
+
+* **web:** drop the type-only check of a disabled link row, which the ratchet counts as a suppression ([9397150](https://github.com/aaldebs99/Uroboros/commit/9397150d6d5b5c399600b41c8e6f3eef0b6fb0f7))
 ## [0.2.2](https://github.com/aaldebs99/Uroboros/compare/0.2.1...0.2.2) (2026-12-10)
 
 
