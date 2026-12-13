@@ -134,6 +134,31 @@ describe("a person's channels", () => {
     expect(list.map((c) => c.name)).toEqual(["My zzz", "My aaa"]);
   });
 
+  it("says whether the caller's download of each one's broadcast is under way", async () => {
+    const me = await user();
+    const recorded = await saved(me, "recorded", { outcome: "live", pending: pending("r") });
+    await saved(me, "quiet", { outcome: "live", pending: pending("q") });
+    expect(recorded.vod).toBeNull();
+    // Download VOD, from the stream's page or a channel's ⋮, pastes the channel's live link.
+    expect((await send(me, "POST", "/api/downloads", { url: recorded.liveUrl })).status).toBe(202);
+    // Someone else's download of it is theirs.
+    const other = await user();
+    expect(
+      (await send(other, "POST", "/api/downloads", { url: "https://www.twitch.tv/quiet" })).status,
+    ).toBe(202);
+    const list = z
+      .array(StreamChannel)
+      .parse(await (await send(me, "GET", "/api/stream-channels")).json());
+    expect(Object.fromEntries(list.map((c) => [c.name, c.vod]))).toEqual({
+      "My recorded": "downloading",
+      "My quiet": null,
+    });
+    const edited = await send(me, "PATCH", `/api/stream-channels/${recorded.id}`, {
+      notify: false,
+    });
+    expect(StreamChannel.parse(await edited.json()).vod).toBe("downloading");
+  });
+
   it("changes a channel's name, rate and notifications; Off checks it never", async () => {
     const me = await user();
     const ch = await saved(me, "edited");

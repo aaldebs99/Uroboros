@@ -6,7 +6,7 @@ import {
   type StreamRequest,
   StreamView,
 } from "@uroboros/contract";
-import { useQuery } from "@tanstack/react-query";
+import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 
 import { smoothVideoCodecs } from "@/stream/videoCodecs";
@@ -16,6 +16,18 @@ import { deleteJson, getJson, patchJson, postJson, postNoContent } from "./clien
 /** Stream channels (docs/streams.md#channels): links checked before they are watched, and saved channels. */
 
 export const streamChannelsKey = ["api", "stream-channels"] as const;
+
+/**
+ * Asks for the saved channels again as a download or a request moves on, so a live channel's
+ * Download VOD grays out or comes back (its `vod`): only while one of them is live, as nothing
+ * else in the list can change with a download.
+ */
+export function refreshLiveChannels(client: QueryClient): void {
+  const channels = client.getQueryData<StreamChannel[]>(streamChannelsKey);
+  if (channels?.some((ch) => ch.live.state === "live") === true) {
+    void client.invalidateQueries({ queryKey: streamChannelsKey });
+  }
+}
 const checkKey = (id: string) => ["api", "stream-checks", id] as const;
 
 /** How often a link's check is asked about while it runs: a quarter second, as a stream starting is. */

@@ -13,17 +13,19 @@ import { tileMeta, tileTitle } from "@/library/VideoTile";
 import { cn } from "@/lib/utils";
 
 import { liveLine } from "./format";
+import { useDownloadVod, vodAction } from "./downloadVod";
 import { ChannelThumbnail } from "./StreamChannelTile";
 
 /**
  * A saved channel live now, first in the Library's grid (docs/streams.md#channels): a video tile
  * whose thumbnail is the broadcast's image (or the channel's initial) with LIVE in the corner, then
  * the channel's avatar, the broadcast's title, the channel, the site and since when, and ⋮ (Watch,
- * Hide from Library). The thumbnail and the title watch it.
+ * Download VOD, Hide from Library). The thumbnail and the title watch it.
  */
 export function LiveTile({ channel: ch }: { channel: StreamChannel }) {
   const client = useQueryClient();
   const navigate = useNavigate();
+  const vod = useDownloadVod();
   const watch = { to: "/streams/$channelId/watch", params: { channelId: ch.id } } as const;
   const hide = () => {
     editChannel(ch.id, { showInLibrary: false })
@@ -67,6 +69,7 @@ export function LiveTile({ channel: ch }: { channel: StreamChannel }) {
                 void navigate(watch);
               },
             },
+            ...vodAction(ch, vod),
             { label: "Hide from Library", icon: EyeOff, onSelect: hide },
           ]}
           trigger={

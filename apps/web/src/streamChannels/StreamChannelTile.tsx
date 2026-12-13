@@ -10,9 +10,13 @@ import { ResponsiveMenu, type MenuAction } from "@/components/ui/responsive-menu
 import { tileMeta, tileTitle } from "@/library/VideoTile";
 import { cn } from "@/lib/utils";
 
+import { type DownloadVod, useDownloadVod, vodAction } from "./downloadVod";
 import { checksLine, liveBadge } from "./format";
 
-/** What a tile's menu does; the page owns the requests, the edit dialog and the confirmation. */
+/**
+ * What a tile's menu does; the page owns the requests, the edit dialog and the confirmation. Download
+ * VOD is the tile's own (`downloadVod.ts`), so asking for one channel's grays out its row alone.
+ */
 export interface ChannelActions {
   watch: (ch: StreamChannel) => void;
   check: (ch: StreamChannel) => void;
@@ -24,7 +28,7 @@ export interface ChannelActions {
 const watchLink = (ch: StreamChannel) =>
   ({ to: "/streams/$channelId/watch", params: { channelId: ch.id } }) as const;
 
-function menuFor(ch: StreamChannel, actions: ChannelActions): MenuAction[] {
+function menuFor(ch: StreamChannel, actions: ChannelActions, vod: DownloadVod): MenuAction[] {
   return [
     {
       label: "Watch",
@@ -33,6 +37,7 @@ function menuFor(ch: StreamChannel, actions: ChannelActions): MenuAction[] {
         actions.watch(ch);
       },
     },
+    ...vodAction(ch, vod),
     {
       label: "Check now",
       icon: RefreshCw,
@@ -128,6 +133,7 @@ export function StreamChannelTile({
   actions: ChannelActions;
 }) {
   const title = ch.live.state === "offline" ? null : ch.live.title;
+  const vod = useDownloadVod();
   return (
     <li className="grid content-start gap-3 max-md:gap-2.5">
       {/* The thumbnail watches it too. The name is the link keyboards and screen readers use, so
@@ -158,7 +164,7 @@ export function StreamChannelTile({
         </div>
         <ResponsiveMenu
           title={ch.name}
-          actions={menuFor(ch, actions)}
+          actions={menuFor(ch, actions, vod)}
           trigger={
             <Button
               variant="ghost"

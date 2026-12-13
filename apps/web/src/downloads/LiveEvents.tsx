@@ -8,7 +8,7 @@ import { itemKey, refreshLibraryLists } from "@/api/library";
 import { followLiveEvents } from "@/api/liveEvents";
 import { noticesKey } from "@/api/notices";
 import { previewsKey } from "@/api/previews";
-import { streamChannelsKey } from "@/api/streamChannels";
+import { refreshLiveChannels, streamChannelsKey } from "@/api/streamChannels";
 import { refreshActivityHolding } from "@/api/subscriptions";
 import { notify } from "@/components/ui/sonner";
 
@@ -61,6 +61,7 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             void client.invalidateQueries({ queryKey: downloadKeys.batches });
             refreshActivityHolding(client, event.download.id);
             if (event.download.state === "done") void refreshLibraryLists(client);
+            refreshLiveChannels(client);
             return;
           case "removed":
             applyDownloadChange(client, lists, { removed: event.id });
@@ -82,6 +83,7 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             void client.invalidateQueries({ queryKey: downloadKeys.ready, exact: true });
             // A live link that started or stopped waiting for its broadcast to end.
             void client.invalidateQueries({ queryKey: downloadKeys.broadcasts });
+            refreshLiveChannels(client);
             // A playlist queued, or its rest cancelled together, which says so once for them all.
             for (const queryKey of [lists.list, lists.active, downloadKeys.batches]) {
               void client.invalidateQueries({ queryKey });

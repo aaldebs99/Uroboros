@@ -570,13 +570,13 @@ has it already under any of its keys, or the check found none). A channel live a
 that broadcast as told, and one live or scheduled as it is saved is checked at once (for its
 thumbnail). The page shows them as tiles, as the Library shows videos, live first: each tile's
 thumbnail is the broadcast's image (below) or else the channel's initial, with what its last check
-saw in the corner; its thumbnail and its name watch it, and its menu has Watch, Check now, Edit and
-Remove.
+saw in the corner; its thumbnail and its name watch it, and its menu has Watch, Download VOD
+while it is live ([Download VOD](#download-vod)), Check now, Edit and Remove.
 
 **In the Library.** A channel live now also comes first on Library › Videos
 ([library.md](library.md#videos-and-audio)), as a video tile: the broadcast's image (or the initial)
 with LIVE in the corner, the broadcast's title, the channel, and "Twitch · started 1 hour ago"; it
-watches the stream, and its menu has Watch and Hide from Library. A channel's Edit has "Show in
+watches the stream, and its menu has Watch, Download VOD and Hide from Library. A channel's Edit has "Show in
 Library while it's live" (`show_in_library`, on unless turned off), which Hide from Library turns
 off.
 
@@ -690,6 +690,15 @@ download of the broadcast is under way, its tooltip saying why: the view's `vod`
 `src/downloads/live.ts`, their requests for the stream's link) is `downloading` while one is looked
 at, queued or recording, and `waiting` while one waits for the broadcast to end. Once it is done,
 stopped or cancelled, it can be asked for again.
+
+A saved channel live now has it in its ⋮ too, on Streams and atop the Library
+(`apps/web/src/streamChannels/downloadVod.ts`): it pastes the channel's live link, the one a
+watch of it plays, and toasts what that came to, a failure included. Each channel carries the same
+`vod` for its live link (`vodsUnderWay`, one query for the whole list), which grays the row out
+with the reason on a line under it. The row is grayed out too from the moment it is picked until
+the list says so, each tile following its own request. While one of the channels is live, the list
+is asked again as a download or a request moves on (`refreshLiveChannels`), so the row comes back
+once the recording is over.
 
 ## Saving later
 

@@ -114,6 +114,9 @@ Radix `DropdownMenu` (`components/ui/dropdown-menu.tsx`):
 - The current item is `bg-accent text-primary` with a trailing `Check`.
 - Groups are split by a hairline separator.
 - A destructive item is `text-destructive`.
+- An item that can't be picked now is grayed out (`disabled`, 45%) with why on a muted 12px line
+  under its label (`note`), which describes it to screen readers: a tooltip would never show on a
+  phone's sheet. Its label stays its name.
 - A menu isn't modal (the wrapper's `modal={false}`): the page keeps its scrollbar and scrolls
   while one is open, and a click outside closes it. Dialogs and sheets do lock the page, hiding
   its scrollbar, so a bar fixed across the window's width takes `KEEP_PLACE_WHEN_LOCKED`
