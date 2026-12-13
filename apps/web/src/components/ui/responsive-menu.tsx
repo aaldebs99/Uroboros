@@ -20,8 +20,6 @@ export type MenuAction = {
   destructive?: boolean;
   /** A hairline above the row, starting a group. */
   separated?: boolean;
-  /** A row that can't be picked now: grayed out, `note` under its label saying why. */
-  disabled?: boolean;
   /** A muted line under the label, read as the row's description. */
   note?: string;
 } & (
@@ -29,6 +27,8 @@ export type MenuAction = {
       onSelect: () => void;
       /** A row that is on or off: the current item's accent and a trailing check while on. */
       checked?: boolean;
+      /** A row that can't be picked now: grayed out, `note` under its label saying why. */
+      disabled?: boolean;
       href?: never;
     }
   | {
@@ -37,6 +37,8 @@ export type MenuAction = {
       external?: boolean;
       onSelect?: never;
       checked?: never;
+      /** A link is always there to follow. */
+      disabled?: never;
     }
 );
 
@@ -77,7 +79,7 @@ function DropdownRow({ action, pick }: { action: MenuAction; pick: Pick }) {
   );
   if (action.href !== undefined) {
     return (
-      <DropdownMenuItem destructive={destructive} asChild>
+      <DropdownMenuItem destructive={destructive} asChild {...described(label, note, noteId)}>
         <a href={action.href} {...linkTarget(action.external)}>
           {body}
         </a>
@@ -86,7 +88,12 @@ function DropdownRow({ action, pick }: { action: MenuAction; pick: Pick }) {
   }
   if (action.checked !== undefined) {
     return (
-      <DropdownMenuCheckboxItem checked={action.checked} onSelect={action.onSelect}>
+      <DropdownMenuCheckboxItem
+        checked={action.checked}
+        disabled={action.disabled}
+        onSelect={action.onSelect}
+        {...described(label, note, noteId)}
+      >
         {body}
       </DropdownMenuCheckboxItem>
     );
@@ -118,7 +125,13 @@ function SheetRow({ action, pick, close }: { action: MenuAction; pick: Pick; clo
   );
   if (action.href !== undefined) {
     return (
-      <a href={action.href} {...linkTarget(action.external)} className={className} onClick={close}>
+      <a
+        href={action.href}
+        {...linkTarget(action.external)}
+        {...described(label, note, noteId)}
+        className={className}
+        onClick={close}
+      >
         {body}
       </a>
     );

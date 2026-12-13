@@ -88,6 +88,54 @@ describe("a row that can't be picked now", () => {
   });
 });
 
+describe("a toggle row that can't be picked now", () => {
+  const toggle = (onSelect: () => void): MenuAction[] => [
+    {
+      label: "Pinned",
+      icon: Pin,
+      checked: false,
+      disabled: true,
+      note: "Pin limit reached",
+      onSelect,
+    },
+  ];
+
+  it("is disabled on a phone, saying why", async () => {
+    await renderMenu(toggle(vi.fn()));
+    const row = screen.getByRole("button", { name: "Pinned" });
+    expect(row).toBeDisabled();
+    expect(row).toHaveAccessibleDescription("Pin limit reached");
+  });
+
+  it("is disabled in the dropdown, saying why, and doesn't toggle", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const onSelect = vi.fn();
+    await renderMenu(toggle(onSelect));
+    const row = await screen.findByRole("menuitemcheckbox", { name: "Pinned" });
+    expect(row).toHaveAttribute("aria-disabled", "true");
+    expect(row).toHaveAccessibleDescription("Pin limit reached");
+    await userEvent.click(row, { pointerEventsCheck: 0 });
+    expect(onSelect).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("can't be a link: a page to open or a file to save is never disabled", () => {
+    // @ts-expect-error A link row has no disabled state.
+    const link: MenuAction = {
+      label: "Open the page",
+      icon: ExternalLink,
+      href: "https://example.com/v",
+      disabled: true,
+    };
+    expect(link.href).toBe("https://example.com/v");
+  });
+});
+
 describe("ResponsiveMenu from md up (a dropdown)", () => {
   it("makes toggle rows checkbox items, and puts a hairline before a separated row", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({

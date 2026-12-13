@@ -20,7 +20,6 @@ import { TileSkeleton } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/sonner";
 import { tileGrid } from "@/library/VideoTile";
 
-import { useDownloadVod } from "./downloadVod";
 import { EditChannelDialog } from "./EditChannelDialog";
 import { type ChannelActions, StreamChannelTile } from "./StreamChannelTile";
 import { useLookAtChannels } from "./useLookAtChannels";
@@ -28,15 +27,11 @@ import { useLookAtChannels } from "./useLookAtChannels";
 /** After Check now, when to look again: a check that changed nothing sends no nudge. */
 const RECHECK_AFTER_MS = 5000;
 
-/**
- * The tile actions: watching, downloading a live one's VOD, checking now, editing and removing, each
- * refreshing the list.
- */
+/** The tile actions: watching, checking now, editing and removing, each refreshing the list. */
 function useChannelActions(): ChannelActions & { dialogs: ReactNode } {
   const client = useQueryClient();
   const navigate = useNavigate();
   const confirm = useConfirm();
-  const downloadVod = useDownloadVod();
   const [editing, setEditing] = useState<StreamChannel | null>(null);
   const refresh = () => client.invalidateQueries({ queryKey: streamChannelsKey });
   const run = (work: Promise<unknown>, done: string) => {
@@ -53,7 +48,6 @@ function useChannelActions(): ChannelActions & { dialogs: ReactNode } {
     watch: (ch) => {
       void navigate({ to: "/streams/$channelId/watch", params: { channelId: ch.id } });
     },
-    downloadVod,
     check: (ch) => {
       run(checkChannelNow(ch.id), `Checking ${ch.name}.`);
       setTimeout(() => {

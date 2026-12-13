@@ -169,6 +169,24 @@ describe("saved channels live now, in the Library", () => {
     });
   });
 
+  it("gray out Download VOD while it is being asked for, before the channels say so", async () => {
+    let answer: (r: Response) => void = () => undefined;
+    fakeApi({
+      "GET /api/library": () => Response.json({ entries: [entry], nextCursor: null }),
+      "GET /api/stream-channels": () => Response.json([onAir]),
+      "POST /api/downloads": () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await renderInRouter(<LibraryPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for On air" }));
+    await userEvent.click(await screen.findByText("Download VOD"));
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for On air" }));
+    expect(screen.getByRole("button", { name: "Download VOD" })).toBeDisabled();
+    answer(Response.json(probing(onAir.liveUrl), { status: 202 }));
+  });
+
   it("gray out Download VOD in their menu while it's under way, saying why", async () => {
     serveLive([{ ...onAir, vod: "waiting" }]);
     await renderInRouter(<LibraryPage />);

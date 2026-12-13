@@ -216,8 +216,9 @@ videos, as a video tile that opens its stream.
   image).
 - Below: the avatar, the broadcast's title (else the channel's name), the channel's name muted, then
   "Twitch · started 1 hour ago" muted.
-- ⋮ holds Watch and Hide from Library. Streams (`/streams`) uses the same thumbnail on its own
-  tiles.
+- ⋮ holds Watch, Download VOD (grayed out, with why under it, while it is being asked for or
+  the download is under way) and Hide from Library. Streams (`/streams`) uses the same thumbnail
+  on its own tiles, whose ⋮ has Download VOD too while the channel is live.
 
 ## Clip tile
 

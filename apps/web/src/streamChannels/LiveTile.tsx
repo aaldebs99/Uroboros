@@ -25,7 +25,7 @@ import { ChannelThumbnail } from "./StreamChannelTile";
 export function LiveTile({ channel: ch }: { channel: StreamChannel }) {
   const client = useQueryClient();
   const navigate = useNavigate();
-  const downloadVod = useDownloadVod();
+  const vod = useDownloadVod();
   const watch = { to: "/streams/$channelId/watch", params: { channelId: ch.id } } as const;
   const hide = () => {
     editChannel(ch.id, { showInLibrary: false })
@@ -69,7 +69,7 @@ export function LiveTile({ channel: ch }: { channel: StreamChannel }) {
                 void navigate(watch);
               },
             },
-            ...vodAction(ch, downloadVod),
+            ...vodAction(ch, vod),
             { label: "Hide from Library", icon: EyeOff, onSelect: hide },
           ]}
           trigger={

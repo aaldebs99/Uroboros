@@ -183,6 +183,27 @@ describe("StreamChannelsPage", () => {
     expect(await screen.findByText("Waiting for the broadcast to end")).toBeInTheDocument();
   });
 
+  it("grays out Download VOD only on the channel whose VOD is being asked for", async () => {
+    const other = streamChannel({
+      id: "0190a3f2-7c1e-7000-8000-0000000000e3",
+      name: "Also on",
+      liveUrl: "https://www.twitch.tv/alsoon",
+      live: { ...streamChannel().live, state: "live", title: "Playing too" },
+    });
+    fakeApi({
+      "GET /api/stream-channels": () => Response.json([live, other]),
+      // Never answered while the test looks.
+      "POST /api/downloads": () => new Promise<Response>(() => undefined),
+    });
+    await renderInRouter(<StreamChannelsPage />);
+    await openMenu("On air", "Download VOD");
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for On air" }));
+    expect(screen.getByRole("button", { name: "Download VOD" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for Also on" }));
+    expect(screen.getByRole("button", { name: "Download VOD" })).toBeEnabled();
+  });
+
   it("says why it can't download a channel's VOD", async () => {
     fakeApi({
       "GET /api/stream-channels": () => Response.json([live]),

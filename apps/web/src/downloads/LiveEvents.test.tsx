@@ -5,12 +5,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { downloadKeys } from "@/api/downloads";
 import { exportsKey } from "@/api/exports";
+import { streamChannelsKey } from "@/api/streamChannels";
 import { subscriptionKeys } from "@/api/subscriptions";
 import { itemKey, useLibraryPages } from "@/api/library";
 import { followLiveEvents, type LiveMessage } from "@/api/liveEvents";
 import { Toaster } from "@/components/ui/sonner";
 import { downloadFixture } from "@/test/activity";
 import { fakeApi } from "@/test/fakeApi";
+import { streamChannel } from "@/test/streams";
 import { itemFixture } from "@/test/subscriptions";
 
 import { LiveEventsProvider } from "./LiveEvents";
@@ -91,6 +93,30 @@ describe("LiveEventsProvider", () => {
       event: { type: "state", download: downloadFixture({ state: "done" }) },
     });
     expect(client.getQueryState(downloadKeys.batches)?.isInvalidated).toBe(true);
+  });
+
+  // A live channel's Download VOD grays out while its person's download is under way.
+  it("fetches the saved channels again as a download or a request moves on, only while one is live", () => {
+    const { client, deliver } = renderLive();
+    const offline = streamChannel();
+    const live = streamChannel({
+      id: "0190a3f2-7c1e-7000-8000-0000000000e2",
+      live: { ...streamChannel().live, state: "live" },
+    });
+    const state = {
+      kind: "event",
+      event: { type: "state", download: downloadFixture({ state: "done" }) },
+    } as const;
+    client.setQueryData(streamChannelsKey, [offline]);
+    deliver(state);
+    deliver({ kind: "event", event: { type: "requests" } });
+    expect(client.getQueryState(streamChannelsKey)?.isInvalidated).toBe(false);
+    client.setQueryData(streamChannelsKey, [offline, live]);
+    deliver(state);
+    expect(client.getQueryState(streamChannelsKey)?.isInvalidated).toBe(true);
+    client.setQueryData(streamChannelsKey, [live]);
+    deliver({ kind: "event", event: { type: "requests" } });
+    expect(client.getQueryState(streamChannelsKey)?.isInvalidated).toBe(true);
   });
 
   it("fetches a subscription's activity again when one of its downloads changes state", () => {

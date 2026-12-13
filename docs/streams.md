@@ -695,8 +695,10 @@ A saved channel live now has it in its ⋮ too, on Streams and atop the Library
 (`apps/web/src/streamChannels/downloadVod.ts`): it pastes the channel's live link, the one a
 watch of it plays, and toasts what that came to, a failure included. Each channel carries the same
 `vod` for its live link (`vodsUnderWay`, one query for the whole list), which grays the row out
-with the reason on a line under it; the list is asked again as the download or its request moves
-on, so the row comes back once the recording is over.
+with the reason on a line under it. The row is grayed out too from the moment it is picked until
+the list says so, each tile following its own request. While one of the channels is live, the list
+is asked again as a download or a request moves on (`refreshLiveChannels`), so the row comes back
+once the recording is over.
 
 ## Saving later
 
