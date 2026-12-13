@@ -11,11 +11,12 @@ import { videos } from "./useEntryBulkActions";
 /**
  * A library grid's dialogs: one tile's Edit details, the selection's Edit, and Save to playlist for
  * one tile or the selection, each over the entries as the grid has them now (one removed meanwhile
- * leaves it). Saving the selection's Edit leaves select mode.
+ * leaves it). Saving the selection's Edit leaves select mode. A list with no `selection` (the
+ * suggestions beside the player) has one video's alone.
  */
 export function useGridDialogs(
   entries: readonly LibraryPageEntry[],
-  selection: Selection,
+  selection?: Selection,
 ): {
   edit: (entryId: string) => void;
   editPicked: () => void;
@@ -28,7 +29,7 @@ export function useGridDialogs(
   /** The entries being saved to playlists, from a tile's ⋮ or the selection. */
   const [saving, setSaving] = useState<string[] | null>(null);
   const saved = saving === null ? [] : entries.filter((e) => saving.includes(e.id));
-  const picked = entries.filter((e) => selection.has(e.id));
+  const picked = selection === undefined ? [] : entries.filter((e) => selection.has(e.id));
   const [first] = saved;
   return {
     edit: setEditing,
@@ -53,7 +54,7 @@ export function useGridDialogs(
             onOpenChange={setEditingPicked}
             onSaved={() => {
               setEditingPicked(false);
-              selection.stop();
+              selection?.stop();
             }}
           />
         ) : null}

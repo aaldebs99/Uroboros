@@ -1,18 +1,14 @@
 import type { LibraryEntry, LibraryPageEntry } from "@uroboros/contract";
 import { Link } from "@tanstack/react-router";
-import { Download, Film, ListPlus, MoreVertical } from "lucide-react";
+import { Film } from "lucide-react";
 
-import { entrySaveLink } from "@/api/library";
 import { Avatar } from "@/components/Avatar";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import { type MenuAction, ResponsiveMenu } from "@/components/ui/responsive-menu";
 import { SelectableRow } from "@/components/ui/selectable-row";
 import { formatBytes, formatDuration } from "@/downloads/format";
 
-import { useEntryActions } from "./entryMenu";
+import { EntryMenu } from "./EntryMenu";
 import { MatchLine } from "./MatchLine";
-import { saveAction } from "./saveInWindow";
 import { PreviewSurface } from "./ThumbnailPreview";
 
 const added = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
@@ -116,9 +112,8 @@ function SelectableTile({
 
 /**
  * A bare tile: the thumbnail, then the avatar, a two-line title, the meta line (and, with a search,
- * where it matched) and ⋮. Its ⋮ has Save and Save to playlist, then every row the watch page's ⋮
- * has (`useEntryActions`): it is the person's own entry, so Edit details and Remove too. In select
- * mode (`select`) it is a checkbox instead (`SelectableTile`).
+ * where it matched) and ⋮ (`EntryMenu`). In select mode (`select`) it is a checkbox instead
+ * (`SelectableTile`).
  */
 export function EntryTile({
   entry,
@@ -133,16 +128,7 @@ export function EntryTile({
   onSaveToPlaylist: () => void;
   select?: { checked: boolean; onChange: (on: boolean) => void } | undefined;
 }) {
-  const [first, ...rest] = useEntryActions({ ...entry, sharedBy: null }, { onEdit, onRemove });
   if (select !== undefined) return <SelectableTile entry={entry} select={select} />;
-  const actions: MenuAction[] = [
-    saveAction("Save", Download, `/api/library/${entry.id}/file`, (token) =>
-      entrySaveLink(entry.id, token),
-    ),
-    { label: "Save to playlist", icon: ListPlus, onSelect: onSaveToPlaylist },
-    ...(first === undefined ? [] : [{ ...first, separated: true }]),
-    ...rest,
-  ];
   return (
     <li className="grid gap-3 max-md:gap-2.5">
       {/* The thumbnail opens the video too. The title is the link keyboards and screen readers
@@ -186,19 +172,12 @@ export function EntryTile({
             <MatchLine entryId={entry.id} match={entry.match} className={cn("mt-1", tileMeta)} />
           )}
         </div>
-        <ResponsiveMenu
-          title={`Actions for ${entry.title}`}
-          actions={actions}
-          trigger={
-            <Button
-              variant="ghost"
-              size="icon"
-              className="-mr-2 shrink-0"
-              aria-label={`Actions for ${entry.title}`}
-            >
-              <MoreVertical className="size-5" />
-            </Button>
-          }
+        <EntryMenu
+          entry={entry}
+          onRemove={onRemove}
+          onEdit={onEdit}
+          onSaveToPlaylist={onSaveToPlaylist}
+          className="-mr-2"
         />
       </div>
     </li>

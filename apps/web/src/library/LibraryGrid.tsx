@@ -1,17 +1,13 @@
-import type { LibraryEntry } from "@uroboros/contract";
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { errorText } from "@/api/client";
-import { useLibraryPages, useRemoveEntry, type LibraryFilters } from "@/api/library";
+import { useLibraryPages, type LibraryFilters } from "@/api/library";
 import { Button } from "@/components/ui/button";
-import { useConfirm } from "@/components/ui/confirm";
 import { SelectionBar } from "@/components/ui/selection-bar";
 import { TileSkeleton } from "@/components/ui/skeleton";
-import { notify } from "@/components/ui/sonner";
 import { useSelection } from "@/lib/useSelection";
 
-import { removeDescription } from "./removeText";
+import { useConfirmRemove } from "./useConfirmRemove";
 import { useEntryBulkActions } from "./useEntryBulkActions";
 import { useGridDialogs } from "./useGridDialogs";
 import { EntryTile, tileGrid } from "./VideoTile";
@@ -52,9 +48,7 @@ export function LibraryGrid({
   lead?: readonly ReactNode[];
 }) {
   const pages = useLibraryPages(filters, enabled);
-  const client = useQueryClient();
-  const remove = useRemoveEntry();
-  const confirm = useConfirm();
+  const remove = useConfirmRemove();
   const entries = pages.data?.pages.flatMap((p) => p.entries) ?? [];
   const selection = useSelection(entries.map((e) => e.id));
   const dialogs = useGridDialogs(entries, selection);
@@ -68,24 +62,6 @@ export function LibraryGrid({
     if (pages.hasNextPage && !pages.isFetchingNextPage) void pages.fetchNextPage();
   };
   const sentinel = useLoadMore(more, pages.hasNextPage);
-  const onRemove = (entry: LibraryEntry) => {
-    confirm.ask({
-      title: `Remove "${entry.title}"?`,
-      description: removeDescription(entry.origin),
-      confirmLabel: "Remove",
-      destructive: true,
-      onConfirm: () => {
-        remove.mutate(entry.id, {
-          onSuccess: () => {
-            void client.invalidateQueries({ queryKey: ["api", "library"] });
-          },
-          onError: (err) => {
-            notify.error(errorText(err));
-          },
-        });
-      },
-    });
-  };
   if (pages.isError) return <p className="text-destructive">{errorText(pages.error)}</p>;
   if (pages.isPending) {
     return (
@@ -123,7 +99,7 @@ export function LibraryGrid({
             key={e.id}
             entry={e}
             onRemove={() => {
-              onRemove(e);
+              remove.ask(e);
             }}
             onSaveToPlaylist={() => {
               dialogs.save([e.id]);
@@ -151,7 +127,7 @@ export function LibraryGrid({
           </Button>
         </div>
       ) : null}
-      {confirm.dialog}
+      {remove.dialog}
       {bulk.dialog}
       {dialogs.dialogs}
     </>

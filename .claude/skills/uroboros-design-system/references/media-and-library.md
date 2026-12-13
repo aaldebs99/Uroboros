@@ -115,7 +115,11 @@ A bare tile with no card: the thumbnail, and the details under it beside a chann
 - The suggestions are "From your library" rows, one per row however wide the column (beside the
   player, or under the details on a narrow page): the thumbnail takes 40% of the row (never under
   168px, a phone's; at most 320px when stacked under the details, `@6xl:max-w-none` beside the
-  player), and the title, channel and when it was added fill the rest beside it.
+  player), and the title, channel and when it was added fill the rest beside it. Each row has the
+  library tile's ⋮ (`EntryMenu`) beside its link, not in it: at the row's top right from `md` up,
+  the title keeping clear of it (`md:pr-9`), and at its bottom right on a phone (44px), the channel
+  and "added" lines keeping clear of it (`max-md:pr-10`). The row stays lit while the ⋮ is pointed
+  at.
 
 ## Player
 
