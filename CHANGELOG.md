@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.2.4](https://github.com/aaldebs99/Uroboros/compare/0.2.3...0.2.4) (2026-12-15)
+
+
+### Features
+
+* **web:** a ⋮ on each video in the suggestions beside the player ([882a3aa](https://github.com/aaldebs99/Uroboros/commit/882a3aa146c89dd2c24e8b28b966298015f53af9))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1188.0 → 3.1189.0) ([450e13a](https://github.com/aaldebs99/Uroboros/commit/450e13a439b33d17c26dfb93cdc3c3fa630ae11b))
+* **npm:** update package @videojs/react (10.8.0 → 10.9.0) ([7983c18](https://github.com/aaldebs99/Uroboros/commit/7983c188103535d053e89efdb28ecb4054369e96))
+* **npm:** update package @videojs/hlsjs-video (10.8.0 → 10.9.0) ([e87d69d](https://github.com/aaldebs99/Uroboros/commit/e87d69df4c07ca63e6f5751b526ae3df26e2ab50))
+* **npm:** update package lucide-react (1.89.0 → 1.90.0) ([9f3ba1f](https://github.com/aaldebs99/Uroboros/commit/9f3ba1f67f21bbdfa18e15a9bc130b370f59ae7a))
+* **npm:** update package eslint (10.16.0 → 10.17.0) ([8c5ce06](https://github.com/aaldebs99/Uroboros/commit/8c5ce0603c6fc1fdba875cae80b8d0a61534cba3))
+* **npm:** update package lucide-react (1.90.0 → 1.91.0) ([4dd128a](https://github.com/aaldebs99/Uroboros/commit/4dd128aa592b83f53b3925f59f7b27ab1e15f825))
+
+
+### Bug Fixes
+
+* **npm:** update package @testing-library/user-event (14.6.14 → 14.6.15) ([09ad847](https://github.com/aaldebs99/Uroboros/commit/09ad84767f0b4e42438580c09cfd0f4cc28f709e))
+* **npm:** update package tsdown (0.23.9 → 0.23.10) ([a906e99](https://github.com/aaldebs99/Uroboros/commit/a906e99c68478062d502e2a99b019c06fdf6d7da))
+* **npm:** update package hono (4.13.24 → 4.13.26) ([3850fe9](https://github.com/aaldebs99/Uroboros/commit/3850fe922f62f774b7ab75e75c4eadd82007ec13))
 ## [0.2.3](https://github.com/aaldebs99/Uroboros/compare/0.2.2...0.2.3) (2026-12-13)
 
 
