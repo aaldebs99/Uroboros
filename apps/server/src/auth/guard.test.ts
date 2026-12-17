@@ -2,6 +2,8 @@ import type { OpenAPIHono } from "@hono/zod-openapi";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signedIn } from "../../test/auth.ts";
+import { EVENTUALLY_MS, eventually } from "../../test/eventually.ts";
+import { holdRowLock, within } from "../../test/rowLock.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
 import { currentPrincipal } from "../api/principal.ts";
@@ -173,6 +175,40 @@ describe("the API guard", () => {
       headers: { cookie: `uroboros_session=${expired.token}` },
     });
     expect(res.status).toBe(401);
+  });
+
+  it("answers while its session's last-seen write waits, and the write lands after", async () => {
+    const s = await signedIn(testDb.db, { username: "ivy" });
+    const hash = digest(s.token);
+    const due = new Date(Date.now() - 120_000);
+    await testDb.db
+      .updateTable("auth_sessions")
+      .set({ last_seen_at: due })
+      .where("token_hash", "=", hash)
+      .execute();
+    // The row lock stands in for a disk that stops flushing: the write waits, reads don't.
+    const release = await holdRowLock(testDb.db, (trx) =>
+      trx
+        .selectFrom("auth_sessions")
+        .select("token_hash")
+        .where("token_hash", "=", hash)
+        .forUpdate()
+        .execute(),
+    );
+    const answered = await within(
+      Promise.resolve(req("/api/test/whoami", { headers: s.headers })).then((r) => r.status),
+      EVENTUALLY_MS,
+    );
+    await release();
+    expect(answered).toBe(200);
+    await eventually(async () => {
+      const row = await testDb.db
+        .selectFrom("auth_sessions")
+        .select("last_seen_at")
+        .where("token_hash", "=", hash)
+        .executeTakeFirstOrThrow();
+      expect(row.last_seen_at.getTime()).toBeGreaterThan(due.getTime());
+    });
   });
 
   it("lets only an MCP token under the MCP path, and keeps it there", async () => {

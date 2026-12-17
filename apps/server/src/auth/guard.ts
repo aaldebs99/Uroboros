@@ -3,9 +3,11 @@ import type { Context, MiddlewareHandler } from "hono";
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
+import type { Touches } from "../shared/touches.ts";
 import { CSRF_HEADER, csrfCookie, sessionCookie } from "./cookies.ts";
 import { isSecretShape, safeEqual } from "./secrets.ts";
-import { resolveSession } from "./sessions.ts";
+import { markSeen, resolveSession } from "./sessions.ts";
+import { markUsed } from "./tokens.ts";
 
 export type Role = "admin" | "member";
 
@@ -42,7 +44,16 @@ export type ResolveToken = (
   tokenId: string;
   scopes: readonly TokenScope[];
   readOnly: boolean;
+  /** `last_used_at` is due a write, which the guard starts without waiting for it. */
+  usedDue?: boolean;
 } | null>;
+
+export interface GuardDeps {
+  db: Kysely<Database>;
+  resolveToken: ResolveToken;
+  /** Where the last-seen writes go on, beside the requests (`shared/touches.ts`). */
+  touches: Touches;
+}
 
 /** Routes anyone may call. */
 const PUBLIC_EXACT = new Set([
@@ -126,10 +137,7 @@ function bearer(header: string | undefined): string | null | undefined {
  * Resolves the caller of every `/api` route outside the public list: the session cookie first,
  * then `Authorization: Bearer`. Cookie writes need the CSRF header; tokens never do.
  */
-export function authGuard(deps: {
-  db: Kysely<Database>;
-  resolveToken: ResolveToken;
-}): MiddlewareHandler {
+export function authGuard(deps: GuardDeps): MiddlewareHandler {
   return async (c, next) => {
     if (isPublic(c.req.path)) {
       await next();
@@ -137,18 +145,24 @@ export function authGuard(deps: {
     }
     const principal = isMcpPath(c.req.path)
       ? await fromMcpToken(c, deps)
-      : ((await fromSession(c, deps.db)) ?? (await fromToken(c, deps)));
+      : ((await fromSession(c, deps)) ?? (await fromToken(c, deps)));
     c.set("principal", principal);
     await next();
   };
 }
 
-/** The session cookie's principal (CSRF-checked for writes), or null when there is no live session. */
-async function fromSession(c: Context, db: Kysely<Database>): Promise<Principal | null> {
+/**
+ * The session cookie's principal (CSRF-checked for writes), or null when there is no live session.
+ * Its last-seen write goes on beside the request, which never waits for it.
+ */
+async function fromSession(c: Context, deps: GuardDeps): Promise<Principal | null> {
   const cookie = sessionCookie(c);
   if (cookie === undefined) return null;
-  const session = await resolveSession(db, cookie);
+  const session = await resolveSession(deps.db, cookie);
   if (session === null) return null;
+  if (session.seenDue) {
+    deps.touches.start(`session:${session.sessionId}`, () => markSeen(deps.db, session.tokenHash));
+  }
   if (!SAFE_METHODS.has(c.req.method)) {
     const header = c.req.header(CSRF_HEADER) ?? "";
     const echoed = csrfCookie(c) ?? "";
@@ -165,10 +179,7 @@ async function fromSession(c: Context, db: Kysely<Database>): Promise<Principal 
 }
 
 /** The bearer token's principal; throws 401 without a usable token, 403 on a token-refused route. */
-async function fromToken(
-  c: Context,
-  deps: { db: Kysely<Database>; resolveToken: ResolveToken },
-): Promise<Principal> {
+async function fromToken(c: Context, deps: GuardDeps): Promise<Principal> {
   const secret = bearer(c.req.header("authorization"));
   if (secret === undefined || secret === null || !isSecretShape(secret)) {
     throw new ApiError("unauthorized", "sign in required");
@@ -177,6 +188,10 @@ async function fromToken(
     throw new ApiError("forbidden", "an API token cannot be used here; sign in in the browser");
   }
   const owner = await deps.resolveToken(deps.db, secret);
+  if (owner?.usedDue === true) {
+    const { tokenId } = owner;
+    deps.touches.start(`token:${tokenId}`, () => markUsed(deps.db, tokenId));
+  }
   const role = owner === null ? null : await activeRole(deps.db, owner.userId);
   if (owner === null || role === null) throw new ApiError("unauthorized", "sign in required");
   const token = { id: owner.tokenId, scopes: owner.scopes, readOnly: owner.readOnly };
@@ -188,10 +203,7 @@ async function fromToken(
  * The MCP server is for tools holding a token, never for a browser's session; a 401 there says
  * how to authenticate, so a client does not go looking for an OAuth server that isn't there.
  */
-async function fromMcpToken(
-  c: Context,
-  deps: { db: Kysely<Database>; resolveToken: ResolveToken },
-): Promise<Principal> {
+async function fromMcpToken(c: Context, deps: GuardDeps): Promise<Principal> {
   try {
     return await fromToken(c, deps);
   } catch (err) {

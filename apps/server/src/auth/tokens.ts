@@ -29,15 +29,24 @@ export const resolveToken: ResolveToken = async (db, secret) => {
     .where("token_hash", "=", hash)
     .executeTakeFirst();
   if (row === undefined) return null;
-  if (row.last_used_at === null || Date.now() - row.last_used_at.getTime() > USED_THROTTLE_MS) {
-    await db
-      .updateTable("api_tokens")
-      .set({ last_used_at: new Date() })
-      .where("id", "=", row.id)
-      .execute();
-  }
-  return { userId: row.user_id, tokenId: row.id, scopes: row.scopes, readOnly: row.read_only };
+  return {
+    userId: row.user_id,
+    tokenId: row.id,
+    scopes: row.scopes,
+    readOnly: row.read_only,
+    usedDue:
+      row.last_used_at === null || Date.now() - row.last_used_at.getTime() > USED_THROTTLE_MS,
+  };
 };
+
+/** Records that the token was just used (its "last used"). */
+export async function markUsed(db: Kysely<Database>, tokenId: string): Promise<void> {
+  await db
+    .updateTable("api_tokens")
+    .set({ last_used_at: new Date() })
+    .where("id", "=", tokenId)
+    .execute();
+}
 
 const COLUMNS = ["id", "name", "scopes", "read_only", "created_at", "last_used_at"] as const;
 

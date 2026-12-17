@@ -80,7 +80,10 @@ A session is a random 32-byte token in the `uroboros_session` cookie (`HttpOnly`
 `SameSite=Strict`, `Path=/`, `Secure` when the public URL is https or the sign-in itself came over
 https, by its own scheme or a trusted proxy's `X-Forwarded-Proto`); only its SHA-256 is stored, in
 Postgres, so any replica can resolve it. Lifetime is fixed at `UROBOROS_SESSION_TTL_HOURS` (720),
-with no sliding expiry. `last_seen_at` is written at most once a minute. Every non-GET request that
+with no sliding expiry. `last_seen_at` is written at most once a minute, beside the request
+(`shared/touches.ts`): a request never waits for it, so a database whose writes stall (a disk
+that stops flushing) still answers reads, and a replica has at most one such write under way per
+session. An API token's `last_used_at` is written the same way. Every non-GET request that
 uses the cookie must send `X-Uroboros-CSRF` equal to the readable `uroboros_csrf` cookie and to the
 session's stored value, or it gets 403. Disabling or revoking a user stops their sessions and
 tokens on the next request. The leader deletes expired sessions and pending sign-ins hourly.

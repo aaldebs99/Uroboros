@@ -4,6 +4,8 @@ import { sql } from "kysely";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
+import { EVENTUALLY_MS, eventually } from "../../test/eventually.ts";
+import { holdRowLock, within } from "../../test/rowLock.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
 import { MAX_TOKENS_PER_USER } from "./tokens.ts";
@@ -54,18 +56,57 @@ describe("API tokens", () => {
     const me = await app.request("/api/me", { headers: bearer(made.secret) });
     expect(me.status).toBe(200);
     expect(await me.json()).toMatchObject({ id: u.userId });
-    const row = await testDb.db
-      .selectFrom("api_tokens")
-      .select("last_used_at")
-      .where("id", "=", made.token.id)
-      .executeTakeFirstOrThrow();
-    expect(row.last_used_at).not.toBeNull();
+    // Written beside the request, so it lands just after the answer.
+    await eventually(async () => {
+      const row = await testDb.db
+        .selectFrom("api_tokens")
+        .select("last_used_at")
+        .where("id", "=", made.token.id)
+        .executeTakeFirstOrThrow();
+      expect(row.last_used_at).not.toBeNull();
+    });
 
     const del = await asUser(app, u).request(`/api/me/tokens/${made.token.id}`, {
       method: "DELETE",
     });
     expect(del.status).toBe(204);
     expect((await app.request("/api/me", { headers: bearer(made.secret) })).status).toBe(401);
+  });
+
+  it("answers while its last-used write waits, and the write lands after", async () => {
+    const u = await signedIn(testDb.db, { username: "tok-stalled" });
+    const made = NewApiToken.parse(await (await create(u, "stalled")).json());
+    const due = new Date(Date.now() - 120_000);
+    await testDb.db
+      .updateTable("api_tokens")
+      .set({ last_used_at: due })
+      .where("id", "=", made.token.id)
+      .execute();
+    // The row lock stands in for a disk that stops flushing: the write waits, reads don't.
+    const release = await holdRowLock(testDb.db, (trx) =>
+      trx
+        .selectFrom("api_tokens")
+        .select("id")
+        .where("id", "=", made.token.id)
+        .forUpdate()
+        .execute(),
+    );
+    const answered = await within(
+      Promise.resolve(app.request("/api/me", { headers: bearer(made.secret) })).then(
+        (r) => r.status,
+      ),
+      EVENTUALLY_MS,
+    );
+    await release();
+    expect(answered).toBe(200);
+    await eventually(async () => {
+      const row = await testDb.db
+        .selectFrom("api_tokens")
+        .select("last_used_at")
+        .where("id", "=", made.token.id)
+        .executeTakeFirstOrThrow();
+      expect(row.last_used_at?.getTime()).toBeGreaterThan(due.getTime());
+    });
   });
 
   it("refuses a duplicate name (409) and a token beyond the cap (422)", async () => {
