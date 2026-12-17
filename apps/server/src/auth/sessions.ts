@@ -18,6 +18,8 @@ export interface ResolvedSession {
   userId: string;
   role: "admin" | "member";
   csrf: string;
+  /** `last_seen_at` is due a write (`markSeen`), which the caller starts without waiting for it. */
+  seenDue: boolean;
 }
 
 /** The id a session is shown and revoked by: not the token, nor enough of its hash to matter. */
@@ -62,20 +64,23 @@ export async function resolveSession(
     .where("u.revoked_at", "is", null)
     .executeTakeFirst();
   if (row === undefined) return null;
-  if (Date.now() - row.last_seen_at.getTime() > SEEN_THROTTLE_MS) {
-    await db
-      .updateTable("auth_sessions")
-      .set({ last_seen_at: new Date() })
-      .where("token_hash", "=", tokenHash)
-      .execute();
-  }
   return {
     sessionId: sessionIdOf(tokenHash),
     tokenHash,
     userId: row.user_id,
     role: row.role,
     csrf: row.csrf,
+    seenDue: Date.now() - row.last_seen_at.getTime() > SEEN_THROTTLE_MS,
   };
+}
+
+/** Records that the session was just used (the sessions list's "last seen"). */
+export async function markSeen(db: Kysely<Database>, tokenHash: Buffer): Promise<void> {
+  await db
+    .updateTable("auth_sessions")
+    .set({ last_seen_at: new Date() })
+    .where("token_hash", "=", tokenHash)
+    .execute();
 }
 
 export async function deleteSession(db: Kysely<Database>, tokenHash: Buffer): Promise<void> {

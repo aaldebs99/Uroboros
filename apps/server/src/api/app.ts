@@ -55,6 +55,7 @@ import { oidcEndSessionUrl, registerOidcRoutes } from "../auth/oidc/routes.ts";
 import type { OidcProvider } from "../auth/oidc/provider.ts";
 import { registerSessionRoutes } from "../auth/sessionRoutes.ts";
 import { registerTokenRoutes, resolveToken } from "../auth/tokens.ts";
+import { createTouches } from "../shared/touches.ts";
 import type { Database } from "../db/schema.ts";
 import { disabledPush, type PushService } from "../push/service.ts";
 import { registerDocs } from "./docs.ts";
@@ -313,7 +314,11 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   });
   app.use(
     "/api/*",
-    authGuard({ db: deps.db, resolveToken: deps.auth?.resolveToken ?? resolveToken }),
+    authGuard({
+      db: deps.db,
+      resolveToken: deps.auth?.resolveToken ?? resolveToken,
+      touches: createTouches(logger, "last seen"),
+    }),
   );
 
   app.onError(errorHandler(logger));
