@@ -18,7 +18,7 @@
     "@uroboros/ytdlp": "workspace:*",
     "cron-parser": "5.10.7",
     "hono": "4.13.27",
-    "kysely": "0.29.9",
+    "kysely": "0.29.10",
     "openid-client": "6.9.1",
     "pg": "8.23.1",
     "pino": "10.4.0",
