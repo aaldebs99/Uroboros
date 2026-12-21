@@ -28,7 +28,7 @@ export function QualityMenu({
         <QualityIcon className="media-menu-trigger-item-icon" />
         Quality
         <span className="media-menu-hint">
-          <span className="media-menu-hint-label">{current}</span>
+          <span className="media-menu-hint-label uro-quality-hint">{current}</span>
           <ChevronIcon className="media-menu-forward-chevron" />
         </span>
       </Menu.Trigger>

@@ -93,7 +93,7 @@ export function WatchPlayer({
           ? null
           : {
               value: choice.quality,
-              options: qualityChoices(item.qualities),
+              options: qualityChoices(item),
               onChange: (q) => {
                 setChoice((c) => ({ ...c, quality: q as Quality, start: position.current }));
               },
