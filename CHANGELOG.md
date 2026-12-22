@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.2.5](https://github.com/aaldebs99/Uroboros/compare/0.2.4...0.2.5) (2026-12-22)
+
+
+### Features
+
+* **npm:** update aws-sdk-js-v3 monorepo (3.1189.0 → 3.1190.0) ([d38b3ac](https://github.com/aaldebs99/Uroboros/commit/d38b3ac637d5ee19b9d24d109dec7602de8f2cb9))
+* **npm:** update package lucide-react (1.91.0 → 1.92.0) ([7ef4e2b](https://github.com/aaldebs99/Uroboros/commit/7ef4e2b5d037b5ad94ac73e1a4d7303e1e899d3f))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1190.0 → 3.1191.0) ([be41d7f](https://github.com/aaldebs99/Uroboros/commit/be41d7f06e177623d1694ad2f3a6dd02a825089e))
+* **npm:** update package tw-animate-css (1.4.0 → 1.5.0) ([ce04f56](https://github.com/aaldebs99/Uroboros/commit/ce04f56ccbe55dfeeeb667b151f70d287ba35099))
+* **npm:** update package lucide-react (1.92.0 → 1.93.0) ([cb2d1e0](https://github.com/aaldebs99/Uroboros/commit/cb2d1e074664f82fd85d4eb56f6c62cf8b0b3bb6))
+* **npm:** update package radix-ui (1.8.4 → 1.9.0) ([36bf69f](https://github.com/aaldebs99/Uroboros/commit/36bf69f23fef805dada9b1845e6fdbd983ddff09))
+* **npm:** update package lucide-react (1.93.0 → 1.94.0) ([e3b2344](https://github.com/aaldebs99/Uroboros/commit/e3b2344896b6ac0074aca53977a85b6f4f2fa1f9))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1191.0 → 3.1193.0) ([f3e5838](https://github.com/aaldebs99/Uroboros/commit/f3e5838f12ca2d3f6e8ffcb97c6a7716ca8665c4))
+* **npm:** update package @videojs/hlsjs-video (10.9.0 → 10.10.0) ([2f70456](https://github.com/aaldebs99/Uroboros/commit/2f70456a8521eee60bc2818fda1f7d97c8233474))
+* **npm:** update package @videojs/react (10.9.0 → 10.10.0) ([40dfa04](https://github.com/aaldebs99/Uroboros/commit/40dfa04ec0cb4f29382933fb55168b2e5cd4cf66))
+* **web:** the Quality menu's Original names its resolution ([5baf83e](https://github.com/aaldebs99/Uroboros/commit/5baf83eb2ece0e39df60ed74df44eb1ec4a4fdd7))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1193.0 → 3.1194.0) ([802c3b0](https://github.com/aaldebs99/Uroboros/commit/802c3b0f2a2fbd2b8b3d7c2044dca5b6de4b6988))
+
+
+### Bug Fixes
+
+* **npm:** update package tsx (4.23.15 → 4.23.16) ([48983ce](https://github.com/aaldebs99/Uroboros/commit/48983ce9a6f64102f9305adef4dc70149cf010e6))
+* **npm:** update package @hono/node-server (2.1.11 → 2.1.12) ([e5354ef](https://github.com/aaldebs99/Uroboros/commit/e5354efee42bfa178c73fdf2c10275d17c315609))
+* **npm:** update package vite (8.4.2 → 8.4.3) ([061f02f](https://github.com/aaldebs99/Uroboros/commit/061f02fbbf5ea5cab11aea8026ed583435f583df))
+* **npm:** update package hono (4.13.26 → 4.13.27) ([def0935](https://github.com/aaldebs99/Uroboros/commit/def09358d284df8fcf4249615f4fdc8188a06eb6))
+* **auth:** a request never waits on its session's last-seen write ([9373ae7](https://github.com/aaldebs99/Uroboros/commit/9373ae7a8ad2f8357941cdacf91e92158c9aa2c8))
+* **npm:** update package @types/react (19.3.3 → 19.3.4) ([6a186d1](https://github.com/aaldebs99/Uroboros/commit/6a186d14841e4234be56a9adb2246f5708dc2aec))
+* **deps:** update dependency urllib3 (2.8.0 → 2.8.1) ([46f84d1](https://github.com/aaldebs99/Uroboros/commit/46f84d1869a2c76df9de5f6db21b0da8ba8b4ce3))
+* **npm:** update package @hono/node-server (2.1.12 → 2.1.13) ([c7084f0](https://github.com/aaldebs99/Uroboros/commit/c7084f0bc2eddf3974bb2ad4a7b89b97cd176cb3))
+* **npm:** update package vite (8.4.3 → 8.4.4) ([f10fa17](https://github.com/aaldebs99/Uroboros/commit/f10fa17a77175cd7dcf6e7c89832ceb5b0c125fd))
+* **npm:** update package tailwind-merge (3.7.2 → 3.7.3) ([7d0c1f0](https://github.com/aaldebs99/Uroboros/commit/7d0c1f060a7cdc683c1d8ce445946173ab7b8e41))
+* **npm:** update package kysely (0.29.9 → 0.29.10) ([ea27f4e](https://github.com/aaldebs99/Uroboros/commit/ea27f4e6b7e09d4d39df36be512e92e577034fae))
+* **npm:** update package @tanstack/react-query (5.108.7 → 5.108.8) ([2bc097d](https://github.com/aaldebs99/Uroboros/commit/2bc097d6fadfdb97980fbad8c9d56f9a1fc9e1f8))
+* **npm:** update package radix-ui (1.9.0 → 1.9.1) ([794a523](https://github.com/aaldebs99/Uroboros/commit/794a523f9f21c5bc578456a372e513e5dea4c5ba))
+* **npm:** update package @tanstack/react-query (5.108.8 → 5.108.9) ([345b544](https://github.com/aaldebs99/Uroboros/commit/345b544803077fdfdad55a18d78d5d9c50866fb4))
+* **npm:** update package tsdown (0.23.10 → 0.23.11) ([4a02b80](https://github.com/aaldebs99/Uroboros/commit/4a02b8068637f9e33f58010d8c775fe418e9d6ca))
+
+
+### Build System
+
+* **image:** Update image tools ([c839b84](https://github.com/aaldebs99/Uroboros/commit/c839b84c2d22bbd6ebe0e7ce2fd83eafcb395b34))
 ## [0.2.4](https://github.com/aaldebs99/Uroboros/compare/0.2.3...0.2.4) (2026-12-15)
 
 
