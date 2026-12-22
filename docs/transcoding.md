@@ -31,7 +31,9 @@ stopped, transcoding the video.
 
 The player's settings menu has a **Quality** submenu:
 
-- **Original**: direct play, or the smallest change that plays.
+- **Original**: direct play, or the smallest change that plays. It names the video's size by its
+  short side, as the rungs go: "Original (1080p)", with 2160 and 4320 called "4K" and "8K"
+  (`library/quality.ts`), or just "Original" while the size isn't known.
 - **2160p, 1440p, 1080p, 720p, 480p and 360p**, up to the video's short side and the server's
   tallest encode (`UROBOROS_TRANSCODE_MAX_HEIGHT`, 2160 by default), so a vertical video gets the
   same rungs. Each rung has a bitrate cap: 20, 12, 8, 4, 1.5 and 0.8 Mb/s.

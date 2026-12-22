@@ -574,3 +574,14 @@ html:has(.uro-player[data-uro-fill]) {
   perspective: none !important;
   will-change: auto !important;
 }
+
+/*
+ * The skin cuts a menu row's hint at 24 spacings, which ends Original's size short ("Original
+ * (108…"). The Quality row's hint gets room for the longest, "Original (1440p)", and never shrinks
+ * below its text: the skin sizes the menu to whole pixels (`--media-menu-width`), a fraction short
+ * of what the text measures, which alone was enough for an ellipsis.
+ */
+.uro-player .media-menu-hint-label.uro-quality-hint {
+  flex-shrink: 0;
+  max-width: calc(var(--media-spacing) * 36);
+}

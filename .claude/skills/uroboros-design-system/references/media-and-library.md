@@ -162,10 +162,11 @@ custom properties (accent, radius, font) and, for the timeline only, `library/pl
   video's title; **Show full video** (the icon buttons' fill, labeled, with `Film`) stands where
   Clip was.
 - The settings menu's **Quality** submenu is ours (`library/QualityMenu.tsx`, in the slot the
-  patch adds): Original, then the rungs a video offers, in the skin's own menu classes
-  (`playerSkin.test.ts` checks they exist). Under the player, one muted 12px line says how it plays
-  ("Direct play", "Direct stream", "Transcoding to 720p · NVIDIA GPU"; `PlaybackStatus.tsx`); while
-  a session waits or starts, the player's frame says so in muted text, never a fake percentage.
+  patch adds): Original with the video's size ("Original (1080p)", "Original (4K)"), then the
+  rungs a video offers, in the skin's own menu classes (`playerSkin.test.ts` checks they exist).
+  Under the player, one muted 12px line says how it plays ("Direct play", "Direct stream",
+  "Transcoding to 720p · NVIDIA GPU"; `PlaybackStatus.tsx`); while a session waits or starts, the
+  player's frame says so in muted text, never a fake percentage.
 - `player.css` targets the skin's own class names; `playerSkin.test.ts` fails when an upgrade
   renames one. Keep new styling to the public custom properties where they reach.
 - Shortcuts: Space and `k` play and pause, `j`/`l` seek 10 s, the arrows 5 s (`PlayerHotkeys`), `,`
