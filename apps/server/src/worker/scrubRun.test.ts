@@ -137,15 +137,26 @@ describe("making a video's scrub previews", () => {
     expect(await ffmpegRun.argvs()).toEqual([]);
   });
 
-  it("marks them failed on the last attempt, keeping the hover preview it made", async () => {
+  it("leaves them to a job of their own when a run that made the hover preview fails at them", async () => {
+    // The job's attempts may have gone on the hover preview: the backfill queues the scrub
+    // previews alone, with attempts of their own.
     const id = await storedVideo();
     const { deps } = await depsFor(withScrub(PREVIEW, { failStills: true }));
     await expect(previewProcessor(deps).process(job(id))).rejects.toThrow("stills failed");
     const row = await mediaOf(id);
     expect(row.preview_key).toBe(previewKey(id));
     expect(row.preview_failed_at).toBeNull();
-    expect(row.scrub_failed_at).not.toBeNull();
+    expect(row.scrub_failed_at).toBeNull();
     expect(await scrubOf(id)).toBeUndefined();
+  });
+
+  it("marks them failed on the last attempt of a job for them alone", async () => {
+    const id = await withPreview();
+    const { deps } = await depsFor(withScrub(PREVIEW, { failStills: true }));
+    await expect(previewProcessor(deps).process(job(id))).rejects.toThrow("stills failed");
+    const row = await mediaOf(id);
+    expect(row.preview_key).toBe(previewKey(id));
+    expect(row.scrub_failed_at).not.toBeNull();
   });
 
   it("leaves them to the next attempt while one is left", async () => {

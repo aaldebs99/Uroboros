@@ -111,11 +111,12 @@ describe("sweepPreviews", () => {
     const due = await media({ preview: true });
     const done = await media({ preview: true, scrubbed: true });
     const failed = await media({ preview: true, scrubFailed: true });
+    // Nobody has it any more: the reaper will take its preview, so no scrub previews either.
+    const orphaned = await media({ preview: true, orphaned: true });
     await sweepPreviews(h.ctx);
     const ids = await queued();
     expect(ids.has(due)).toBe(true);
-    expect(ids.has(done)).toBe(false);
-    expect(ids.has(failed)).toBe(false);
+    for (const skipped of [done, failed, orphaned]) expect(ids.has(skipped)).toBe(false);
   });
 
   it("fills a pass with previews before scrub previews", async () => {

@@ -36,8 +36,8 @@ const notScrubbed = (eb: MediaRef) =>
 /**
  * The leader's backfill of hover previews (docs/library.md "Hover previews"): queues the media
  * with a stored video and no preview, none failed for good, and none already queued; then, in what
- * is left of the pass, those with a preview but no scrub previews (none failed for good), whose
- * job makes only those. While previews are stalled (no replica makes them) it queues none, and
+ * is left of the pass, those with a preview but no scrub previews (none failed for good, and still
+ * a stored video someone has), whose job makes only those. While previews are stalled (no replica makes them) it queues none, and
  * warns once how to fix it.
  */
 export async function sweepPreviews(ctx: DownloadContext): Promise<number> {
@@ -70,6 +70,9 @@ export async function sweepPreviews(ctx: DownloadContext): Promise<number> {
           .select("m.id")
           .where("m.preview_key", "is not", null)
           .where("m.scrub_failed_at", "is", null)
+          // Nobody's any more: the reaper takes the hover preview, and nothing is lost by
+          // waiting, since a video added again is unmarked and found then.
+          .where(hasStoredVideo)
           .where(notScrubbed)
           .where(notQueued)
           .orderBy("m.created_at", "desc")

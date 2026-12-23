@@ -121,7 +121,8 @@ async function makeDue(
 /**
  * What a failed run throws: a cut for shutdown goes back to the queue, and waiting out the site's
  * cooldown is no failure, on the last attempt either. Otherwise the last attempt marks what failed
- * (the hover preview, or its scrub previews alone), and a hover preview's people hear of it.
+ * (the hover preview, or the scrub previews of a job for them alone, or that can never be made),
+ * and a hover preview's people hear of it.
  */
 async function failure(
   deps: WorkerDeps,
@@ -133,8 +134,12 @@ async function failure(
   if (shutdown) return new RequeueError(SHUTDOWN_REQUEUE_DELAY_MS, { cause: err });
   if (job.signal.aborted || err instanceof RequeueError) return err;
   const last = err instanceof UnrecoverableError || job.attemptsMade + 1 >= job.opts.attempts;
-  if (last && run.stage === "scrub") await failScrub(deps, run.mediaId, err);
-  else if (last) await failPreview(deps, run.mediaId, err);
+  if (last && run.stage === "scrub") {
+    // A run that made the hover preview too may have spent its attempts on that: the backfill
+    // queues the scrub previews alone, with attempts of their own.
+    if (!run.previewing || err instanceof UnrecoverableError)
+      await failScrub(deps, run.mediaId, err);
+  } else if (last) await failPreview(deps, run.mediaId, err);
   if (run.previewing) await tell(deps, run.mediaId);
   return err;
 }

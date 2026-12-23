@@ -450,8 +450,10 @@ failed, show the time alone.
   the CPU, in two runs (the stills, then the grids, so the stills can be counted). A new hover
   preview gets them at once, from the clip the job just made; a video that has its preview already
   gets them alone, from the stored one. The leader's backfill (`src/previews/sweep.ts`) queues
-  those in what each pass leaves after hover previews. Two attempts; one that fails for good sets
-  `media.scrub_failed_at`, and the hover preview stands. The bell never lists them, and
+  those in what each pass leaves after hover previews. A job for them alone has two attempts, and
+  one that fails for good (or can never make them) sets `media.scrub_failed_at`; the hover preview
+  stands. A job that made the hover preview too and then fails at them leaves them to a job of
+  their own, its attempts perhaps spent on the hover preview. The bell never lists them, and
   `UROBOROS_GENERATE_PREVIEWS=false` makes none.
 - **Serving.** `scrubUrl` on a `LibraryItem` is `GET /api/library/{id}/scrub.vtt`, the WebVTT
   index built from the row, each cue `scrub/<n>#xywh=x,y,w,h` relative to it, and
