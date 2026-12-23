@@ -360,7 +360,8 @@ unwatched); the item page resumes where the person left off.
 A video's tile plays the whole video, smaller, while it is hovered with a mouse (after 300 ms), or
 after a press and hold of 200 ms on a touch screen. It starts at the beginning, muted, with captions
 on, and has its own controls: a scrub bar along the bottom, a sound button in the top right and a
-captions button below it. What it plays is, best first:
+captions button below it (beside it on a preview under 13rem wide, as a suggestion's row beside the
+player, where a column would reach the scrub bar). What it plays is, best first:
 
 1. **The stored preview**, which the server makes once per media: the whole video at 480p with its
    sound, so it starts at once, plays the same for every file the library holds and seeks anywhere.

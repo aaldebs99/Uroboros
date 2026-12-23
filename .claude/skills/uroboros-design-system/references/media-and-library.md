@@ -68,7 +68,8 @@ A bare tile with no card: the thumbnail, and the details under it beside a chann
   with captions on, covers the picture (`object-cover`) and fades in over 150 ms once it plays (no
   fade with reduced motion), under the duration badge. Its controls sit over it: a sound button
   (`VolumeX`/`Volume2`) and, below it, a captions button (`Captions`/`CaptionsOff`, only with
-  subtitles) in the top right, each a 32px `bg-overlay` circle with a 44px hit area and
+  subtitles) in the top right (side by side on a preview under 13rem wide, a suggestion's row:
+  `@container/preview`), each a 32px `bg-overlay` circle with a 44px hit area and
   `aria-pressed`, and a scrub bar that takes the watched bar's place while it plays: a 2rem band
   along the bottom with the bar raised inside it (`px-3 pb-2.5`; the watched bar's 4px track,
   6px with a 12px `bg-primary` knob while hovered or dragged, played in `bg-primary`), pressed to

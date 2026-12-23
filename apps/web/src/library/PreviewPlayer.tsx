@@ -110,7 +110,12 @@ function PreviewOf({ item, quiet, onEnded }: Ending & { item: LibraryItem }) {
 export function PreviewPlayer({ entryId, quiet, onEnded }: Ending & { entryId: string }) {
   const item = useItem(entryId).data;
   return (
-    <div data-preview aria-hidden className="pointer-events-none absolute inset-0">
+    // A container, so short previews (the suggestions' rows) lay their buttons out in a row.
+    <div
+      data-preview
+      aria-hidden
+      className="pointer-events-none absolute inset-0 @container/preview"
+    >
       {item === undefined ? null : <PreviewOf item={item} quiet={quiet} onEnded={onEnded} />}
     </div>
   );
