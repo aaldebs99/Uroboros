@@ -31,6 +31,7 @@ import { setKept } from "./kept.ts";
 import { saveProgress, setWatched } from "./progress.ts";
 import { requestQuietRefresh, requestSkipsRefetch } from "./skipRefetch.ts";
 import { replaceTags } from "./tags.ts";
+import { registerScrubRoutes } from "../previews/scrubRoutes.ts";
 
 const json = <S extends z.ZodType>(schema: S, description: string) => ({
   description,
@@ -224,6 +225,7 @@ export function registerItemRoutes(
   app.openapi(itemRoute, async (c) =>
     c.json(await getItem(db, currentPrincipal(c).userId, c.req.valid("param").id, maxShort), 200),
   );
+  registerScrubRoutes(app, db, store);
 
   app.openapi(streamRoute, async (c) => {
     const s = needStore(store);

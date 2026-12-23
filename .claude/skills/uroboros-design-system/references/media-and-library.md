@@ -63,20 +63,22 @@ A bare tile with no card: the thumbnail, and the details under it beside a chann
 - The watched bar (a 4px `bg-primary` bar on a `bg-white/35` track along the thumbnail's bottom
   edge) appears only once watch progress is tracked.
 - **Hover preview** (`PreviewSurface` in `library/ThumbnailPreview.tsx`, `VideoThumbnail`'s
-  `preview`, `PreviewPlayer.tsx`): a grid tile's thumbnail plays the whole video at 480p once a
-  mouse rests on it for 300 ms, or after a press and hold on a phone. It starts muted with
-  captions on, covers the picture (`object-cover`) and fades in over 150 ms once it plays (no fade
-  with reduced motion), under the duration badge. Its controls sit over it: a sound button
+  `preview`, `PreviewPlayer.tsx`): a grid tile's or a suggestion's thumbnail plays the whole video
+  at 480p once a mouse rests on it for 300 ms, or after a press and hold on a phone. It starts muted
+  with captions on, covers the picture (`object-cover`) and fades in over 150 ms once it plays (no
+  fade with reduced motion), under the duration badge. Its controls sit over it: a sound button
   (`VolumeX`/`Volume2`) and, below it, a captions button (`Captions`/`CaptionsOff`, only with
-  subtitles) in the top right, each a 32px `bg-overlay` circle with a 44px hit area and
+  subtitles) in the top right (side by side on a preview under 13rem wide, a suggestion's row:
+  `@container/preview`), each a 32px `bg-overlay` circle with a 44px hit area and
   `aria-pressed`, and a scrub bar that takes the watched bar's place while it plays: a 2rem band
   along the bottom with the bar raised inside it (`px-3 pb-2.5`; the watched bar's 4px track,
   6px with a 12px `bg-primary` knob while hovered or dragged, played in `bg-primary`), pressed to
   seek and dragged to scrub. A press on a control never opens
   the video. It stops at the end, when the mouse leaves, another tile starts
   one, the tile scrolls away or a touch lands elsewhere. One plays at a time. It is never the
-  player, so it reports no progress. The rows (suggestions, Up next, the playlist editor, the
-  palette) have none: a hover there means picking. Sound alone (`hasVideo` false) has none.
+  player, so it reports no progress. A suggestion's (`quiet`) always starts muted, beside the
+  playing video, whatever sound earlier previews had. The other rows (Up next, the playlist editor,
+  the palette) have none: a hover there means picking. Sound alone (`hasVideo` false) has none.
 
 ## Watch page
 
@@ -115,8 +117,9 @@ A bare tile with no card: the thumbnail, and the details under it beside a chann
 - The suggestions are "From your library" rows, one per row however wide the column (beside the
   player, or under the details on a narrow page): the thumbnail takes 40% of the row (never under
   168px, a phone's; at most 320px when stacked under the details, `@6xl:max-w-none` beside the
-  player), and the title, channel and when it was added fill the rest beside it. Each row has the
-  library tile's ⋮ (`EntryMenu`) beside its link, not in it: at the row's top right from `md` up,
+  player), and the title, channel and when it was added fill the rest beside it. The thumbnail
+  plays the [hover preview](#video-tile), starting muted. Each row has the library tile's ⋮
+  (`EntryMenu`) beside its link, not in it: at the row's top right from `md` up,
   the title keeping clear of it (`md:pr-9`), and at its bottom right on a phone (44px), the channel
   and "added" lines keeping clear of it (`max-md:pr-10`). The row stays lit while the ⋮ is pointed
   at.
@@ -136,6 +139,10 @@ custom properties (accent, radius, font) and, for the timeline only, `library/pl
   color comes from data rather than a token: the viewer's own (Settings › SponsorBlock), the
   SponsorBlock extension's until they choose (`DEFAULT_SPONSORBLOCK_COLORS` in the contract), set
   on the skin as `--uro-sb-<category>`.
+- **Scrub previews**: the time slider's preview box (the skin's own, at most 192px wide) shows the
+  still under the pointer above the time and the chapter, from the item's `scrubUrl` (`ScrubTrack`
+  in `Player.tsx`; docs/library.md#scrub-previews). Without one it shows the time and the chapter
+  alone.
 - **The video's title** over the picture's top left: the skin's own line (`.media-title`, filled
   from `VideoPlayer`'s `title`), white over a shade from the top, one line ending in an ellipsis,
   coming and going with the controls, fullscreen too. It sits under our corner overlays

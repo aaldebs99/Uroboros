@@ -242,8 +242,10 @@ on the GPU when the replica has one, starting from the first pipeline its sessio
 broken on that kind of source. A preview whose GPU run fails before encoding anything moves on
 through the chain to the CPU for itself alone, marking nothing failed, so a passing failure
 (playback holding every encoder session, say) never costs playback the GPU; one that fails partway
-fails that attempt, as a copy does, rather than encoding the whole video again.
-`UROBOROS_GENERATE_PREVIEWS=false` turns them off. A video whose preview isn't made yet, and whose
+fails that attempt, as a copy does, rather than encoding the whole video again. The same job then
+makes the video's [scrub previews](library.md#scrub-previews) from the hover preview, on the CPU
+(decoding 480p costs little), for videos already stored too. `UROBOROS_GENERATE_PREVIEWS=false`
+turns both off. A video whose preview isn't made yet, and whose
 original the browser can't play, previews through a live 480p session of its own, stopped as soon
 as the preview stops.
 

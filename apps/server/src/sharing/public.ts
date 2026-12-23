@@ -19,6 +19,7 @@ import { describeTarget } from "./targets.ts";
 import { playbackFacts } from "../transcode/itemFacts.ts";
 import { platformName } from "../library/platform.ts";
 import { thumbnailUrl } from "../library/thumbnailUrl.ts";
+import { scrubUrlOf } from "../previews/scrubRoutes.ts";
 
 type Db = Kysely<Database>;
 
@@ -130,7 +131,7 @@ export async function publicItem(
 ): Promise<PublicItem> {
   const e = await linkEntry(db, code, entryId);
   const base = itemBase(code, entryId);
-  const [extra, subs, sponsorBlock] = await Promise.all([
+  const [extra, subs, sponsorBlock, scrubUrl] = await Promise.all([
     db
       .selectFrom("media as m")
       .innerJoin("renditions as r", "r.media_id", "m.id")
@@ -161,6 +162,7 @@ export async function publicItem(
       .orderBy("lang")
       .execute(),
     sponsorBlockOf(db, e.user_id),
+    scrubUrlOf(db, e.media_id, base),
   ]);
   const chapters = Chapters.safeParse(extra.chapters);
   return {
@@ -180,6 +182,7 @@ export async function publicItem(
     sponsorHighlight: extra.sponsor_highlight,
     subtitles: subs.map((s) => ({ ...s, url: `${base}/subtitles/${s.id}` })),
     streamUrl: `${base}/stream`,
+    scrubUrl,
     fileUrl: e.allow_download ? `${base}/file` : null,
     container: e.container,
     videoCodec: extra.video_codec,

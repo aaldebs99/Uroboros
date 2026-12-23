@@ -23,7 +23,15 @@ afterAll(async () => {
 
 /** A media with one rendition: a video unless `video` is false. */
 async function media(
-  over: { video?: boolean; orphaned?: boolean; preview?: boolean; failed?: boolean } = {},
+  over: {
+    video?: boolean;
+    orphaned?: boolean;
+    preview?: boolean;
+    failed?: boolean;
+    /** Its scrub previews are made, or failed for good. */
+    scrubbed?: boolean;
+    scrubFailed?: boolean;
+  } = {},
 ): Promise<string> {
   const me = await signedIn(t.db, { username: `ps${String(++n)}` });
   const e = await seedEntry(t.db, me.userId);
@@ -41,9 +49,24 @@ async function media(
     .set({
       preview_key: over.preview === true ? previewKey(e.mediaId) : null,
       preview_failed_at: over.failed === true ? new Date() : null,
+      scrub_failed_at: over.scrubFailed === true ? new Date() : null,
     })
     .where("id", "=", e.mediaId)
     .execute();
+  if (over.scrubbed === true) {
+    await t.db
+      .insertInto("scrub_previews")
+      .values({
+        media_id: e.mediaId,
+        every_seconds: 1,
+        frames: 1,
+        width: 2,
+        height: 2,
+        sheets: 1,
+        bytes: 1,
+      })
+      .execute();
+  }
   return e.mediaId;
 }
 
@@ -53,7 +76,7 @@ const queued = async () =>
 describe("sweepPreviews", () => {
   it("queues the stored videos with no preview, and nothing else", async () => {
     const due = await media();
-    const done = await media({ preview: true });
+    const done = await media({ preview: true, scrubbed: true });
     const failed = await media({ failed: true });
     const audio = await media({ video: false });
     const orphaned = await media({ orphaned: true });
@@ -68,10 +91,43 @@ describe("sweepPreviews", () => {
     expect(await sweepPreviews(h.ctx)).toBe(0);
   });
 
-  it("never queues a video that has its preview (a second profile of it, say)", async () => {
-    const done = await media({ preview: true });
+  it("never queues a video that has its preview and its scrub previews (a second profile of it, say)", async () => {
+    const done = await media({ preview: true, scrubbed: true });
+    const failed = await media({ preview: true, scrubFailed: true });
     await queuePreview(h.ctx, done);
-    expect((await queued()).has(done)).toBe(false);
+    await queuePreview(h.ctx, failed);
+    const ids = await queued();
+    expect(ids.has(done)).toBe(false);
+    expect(ids.has(failed)).toBe(false);
+  });
+
+  it("queues a video that has its preview but not its scrub previews, for them", async () => {
+    const stills = await media({ preview: true });
+    await queuePreview(h.ctx, stills);
+    expect((await queued()).has(stills)).toBe(true);
+  });
+
+  it("queues the videos with a preview and no scrub previews, none failed for good", async () => {
+    const due = await media({ preview: true });
+    const done = await media({ preview: true, scrubbed: true });
+    const failed = await media({ preview: true, scrubFailed: true });
+    // Nobody has it any more: the reaper will take its preview, so no scrub previews either.
+    const orphaned = await media({ preview: true, orphaned: true });
+    await sweepPreviews(h.ctx);
+    const ids = await queued();
+    expect(ids.has(due)).toBe(true);
+    for (const skipped of [done, failed, orphaned]) expect(ids.has(skipped)).toBe(false);
+  });
+
+  it("fills a pass with previews before scrub previews", async () => {
+    await t.db.deleteFrom("jobs").where("queue", "=", "preview").execute();
+    const stills = await media({ preview: true });
+    for (let i = 0; i < PREVIEW_SWEEP_BATCH; i++) await media();
+    expect(await sweepPreviews(h.ctx)).toBe(PREVIEW_SWEEP_BATCH);
+    expect((await queued()).has(stills)).toBe(false);
+    // The previews left fill less than a pass now, and the scrub previews take the rest.
+    await sweepPreviews(h.ctx);
+    expect((await queued()).has(stills)).toBe(true);
   });
 
   it("queues at most a batch per pass", async () => {

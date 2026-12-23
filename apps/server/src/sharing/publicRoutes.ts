@@ -9,6 +9,7 @@ import { needStore, serve } from "../downloads/libraryRoutes.ts";
 import { contentTypeOf } from "../storage/contentType.ts";
 import { sanitizeSegment, type MediaStore } from "../storage/index.ts";
 import { registerSessionScope, type SessionContext } from "../transcode/sessionRoutes.ts";
+import { registerPublicScrubRoutes } from "../previews/scrubRoutes.ts";
 import { registerClipPublicRoutes } from "./clipPublic.ts";
 import { itemBase, linkEntry, publicItem, publicShare } from "./public.ts";
 
@@ -185,5 +186,6 @@ export function registerPublicRoutes(
     },
     playback,
   );
+  registerPublicScrubRoutes(app, db, store);
   registerClipPublicRoutes(app, db, store, clips);
 }

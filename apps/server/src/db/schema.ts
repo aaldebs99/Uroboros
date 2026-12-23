@@ -136,6 +136,8 @@ export interface MediaTable {
   preview_bytes: FileBytes;
   /** When making the preview failed for good. */
   preview_failed_at: Timestamp | null;
+  /** When making its scrub previews failed for good (docs/library.md "Scrub previews"). */
+  scrub_failed_at: Timestamp | null;
   /** Who uploaded it, for an uploaded video (docs/uploads.md). */
   uploaded_by: string | null;
   chapters: ColumnType<unknown, string | undefined, string>;
@@ -404,6 +406,21 @@ export interface SiteLoginsTable {
   updated_at: Defaulted<Date>;
 }
 
+/**
+ * A media's scrub previews, once made (docs/library.md "Scrub previews"): its grids are
+ * `scrubSheetKey(media_id, 0 .. sheets - 1)`. No foreign key: the reaper trashes an orphan's grids.
+ */
+export interface ScrubPreviewsTable {
+  media_id: string;
+  every_seconds: number;
+  frames: number;
+  width: number;
+  height: number;
+  sheets: number;
+  bytes: ColumnType<string, number, number>;
+  created_at: Created;
+}
+
 export interface Database extends StreamsTables {
   push_devices: PushDevicesTable;
   vapid_keys: VapidKeysTable;
@@ -418,6 +435,7 @@ export interface Database extends StreamsTables {
   user_default_profiles: UserDefaultProfilesTable;
   hidden_profiles: HiddenProfilesTable;
   media: MediaTable;
+  scrub_previews: ScrubPreviewsTable;
   renditions: RenditionsTable;
   library_entries: LibraryEntriesTable;
   download_requests: DownloadRequestsTable;

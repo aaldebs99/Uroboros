@@ -43,6 +43,13 @@ export {
   type AudioExportPlan,
 } from "./exportAudioArgs.ts";
 export { previewArgs, previewCopyArgs, type PreviewCopy, type PreviewPlan } from "./previewArgs.ts";
+export {
+  scrubSheetFile,
+  scrubSheetsArgs,
+  scrubStillFiles,
+  scrubStillsArgs,
+  type ScrubPlan,
+} from "./scrubArgs.ts";
 export { checkEncoder, type EncoderCheck, type EncoderCheckOptions } from "./encoderCheck.ts";
 export { probeKeyframes, type KeyframeOptions } from "./keyframes.ts";
 export { pull, type PullEnd, type PullOptions } from "./pull.ts";

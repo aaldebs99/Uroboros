@@ -6,7 +6,8 @@ import type { DownloadQueues } from "../downloads/queues.ts";
 /**
  * Hover previews (docs/library.md "Hover previews"): one 480p copy of the whole video, with its
  * sound, per media, made by the `preview` job after a download or upload and by the leader's
- * backfill, stored under `.previews/` and served beside the thumbnail.
+ * backfill, stored under `.previews/` and served beside the thumbnail. The same job makes the
+ * video's scrub previews from it (docs/library.md "Scrub previews").
  */
 
 /** Where a media's preview is stored (UUID-named, so no other key is ever the same). */
@@ -41,9 +42,44 @@ export async function announcePreview(db: Kysely<Database>, mediaId: string): Pr
   if (events.length > 0) await publishDownloadEvents(db, events);
 }
 
+/** What a media's `preview` job has left to make. */
+export interface PreviewsDue {
+  /** The stored hover preview; null while it is still to make. */
+  previewKey: string | null;
+  /** Whether its scrub previews are still to make: none made, and none failed for good. */
+  scrub: boolean;
+}
+
+/** What `mediaId`'s job has to make; null for nothing, or no such media. */
+export async function previewsDue(
+  db: Kysely<Database>,
+  mediaId: string,
+): Promise<PreviewsDue | null> {
+  const media = await db
+    .selectFrom("media as m")
+    .select((eb) => [
+      "m.preview_key",
+      "m.scrub_failed_at",
+      eb
+        .exists(
+          eb
+            .selectFrom("scrub_previews as s")
+            .select("s.media_id")
+            .whereRef("s.media_id", "=", "m.id"),
+        )
+        .as("scrubbed"),
+    ])
+    .where("m.id", "=", mediaId)
+    .executeTakeFirst();
+  if (media === undefined) return null;
+  const scrub = !media.scrubbed && media.scrub_failed_at === null;
+  if (media.preview_key !== null && !scrub) return null;
+  return { previewKey: media.preview_key, scrub };
+}
+
 /**
- * Queues a media's preview and tells its people, unless it has one already or one is queued (a
- * second profile of a video, a fetch settling again).
+ * Queues a media's preview (or, when it has one, its scrub previews) and tells its people, unless
+ * both are made already or a job is queued (a second profile of a video, a fetch settling again).
  */
 export async function queuePreview(
   deps: { queues: Pick<DownloadQueues, "preview"> },
@@ -51,12 +87,8 @@ export async function queuePreview(
   tx?: Kysely<Database>,
 ): Promise<void> {
   const db = tx ?? deps.queues.preview.db;
-  const media = await db
-    .selectFrom("media")
-    .select("preview_key")
-    .where("id", "=", mediaId)
-    .executeTakeFirst();
-  if (media === undefined || media.preview_key !== null) return;
+  const due = await previewsDue(db, mediaId);
+  if (due === null) return;
   const added = await deps.queues.preview.add(
     "preview",
     { mediaId },
@@ -67,5 +99,6 @@ export async function queuePreview(
     },
     tx,
   );
-  if (added) await announcePreview(db, mediaId);
+  // The bell shows hover previews being made, never scrub previews alone.
+  if (added && due.previewKey === null) await announcePreview(db, mediaId);
 }

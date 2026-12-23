@@ -19,8 +19,9 @@ const thumb = "w-[40%] min-w-42 max-w-80 shrink-0 rounded-[0.5rem] @6xl:max-w-no
 /**
  * What to watch next, beside the player: for now the newest videos in the library, without the
  * one playing (`currentId`; none beside a stream). One per row, each one link across the whole
- * column: the thumbnail grows with it (`thumb`, capped when stacked under the details), and the
- * title, channel and when it was added fill the rest beside it. Over its corner, beside the link
+ * column: the thumbnail grows with it (`thumb`, capped when stacked under the details) and plays
+ * the video's hover preview as a library tile does, always starting muted beside the playing
+ * video, and the title, channel and when it was added fill the rest beside it. Over its corner, beside the link
  * rather than in it, the row has the video's ⋮ (`EntryMenu`, a library tile's): at its top right
  * from md up, its bottom right on a phone, the title or the lines under it keeping clear of it.
  */
@@ -59,7 +60,7 @@ export function Suggestions({ currentId }: { currentId?: string }) {
               params={{ entryId: e.id }}
               className="flex gap-3 rounded-[0.625rem] outline-none group-hover:bg-raised/60 focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45"
             >
-              <VideoThumbnail entry={e} className={thumb} />
+              <VideoThumbnail entry={e} className={thumb} preview quiet />
               <span className="grid min-w-0 flex-1 content-start gap-1 py-0.5 pr-1">
                 <span className="line-clamp-2 text-sm font-medium md:pr-9">{e.title}</span>
                 {e.channel === null ? null : (

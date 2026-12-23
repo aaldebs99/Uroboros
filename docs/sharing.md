@@ -138,6 +138,7 @@ its code itself and answers `X-Robots-Tag: noindex`:
 - `GET …/items/{id}`: one video with its chapters, subtitles, codecs and URLs, all under the link
   (`PublicItem`), and its SponsorBlock segments by the link owner's setting, whoever opens it
   ([automation.md](automation.md#sponsorblock)); `…/stream`, `…/thumbnail`, `…/subtitles/{subId}`,
+  the scrub previews' `…/scrub.vtt` and `…/scrub/{n}` ([library.md](library.md#scrub-previews)),
   `…/file` (the original file, segments and all; 404 unless downloads are allowed), and the playback sessions' `…/playback` and `…/playback/sessions/{sid}/…`, the same
   routes as a library entry's (`registerSessionScope`, [transcoding.md](transcoding.md)). A link
   plays on at most 3 screens at once.

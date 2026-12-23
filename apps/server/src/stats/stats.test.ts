@@ -20,7 +20,13 @@ async function stored(file: {
   bytes: number;
   container: string;
   audio?: boolean;
-  extras?: { thumbnail?: number | null; info?: number; preview?: number; subtitle?: number };
+  extras?: {
+    thumbnail?: number | null;
+    info?: number;
+    preview?: number;
+    scrub?: number;
+    subtitle?: number;
+  };
 }) {
   const profile = await seededDefault(t.db);
   const id = randomUUID();
@@ -40,6 +46,20 @@ async function stored(file: {
         : { preview_key: `${id}/p.mp4`, preview_bytes: extras.preview }),
     })
     .execute();
+  if (extras.scrub !== undefined) {
+    await t.db
+      .insertInto("scrub_previews")
+      .values({
+        media_id: id,
+        every_seconds: 10,
+        frames: 1,
+        width: 320,
+        height: 180,
+        sheets: 1,
+        bytes: extras.scrub,
+      })
+      .execute();
+  }
   if (extras.subtitle !== undefined) {
     await t.db
       .insertInto("subtitles")
@@ -93,7 +113,7 @@ beforeAll(async () => {
   shared = await stored({
     bytes: 100,
     container: "mp4",
-    extras: { thumbnail: 5, info: 3, preview: 4, subtitle: 1 },
+    extras: { thumbnail: 5, info: 3, preview: 4, scrub: 6, subtitle: 1 },
   });
   await entry(ann, shared, 3);
   await entry(ben, shared, 1);
@@ -182,13 +202,14 @@ describe("Admin › Stats", () => {
       files: 187,
       thumbnails: 7,
       info: 3,
-      previews: 4,
+      // The hover preview and its scrub previews.
+      previews: 4 + 6,
       subtitles: 1,
       exports: 20,
       uploads: 8,
       playback: 9,
     });
-    expect(storage.total).toBe(239);
+    expect(storage.total).toBe(239 + 6);
     expect(storage.unmeasured).toBe(1);
   });
 
@@ -196,7 +217,12 @@ describe("Admin › Stats", () => {
     const stats = await adminStats(t.db);
     const by = Object.fromEntries(stats.people.map((p) => [p.userId, p]));
     // Ann had the shared video first: it and its media's files are hers, as is her audio.
-    expect(by[ann.userId]).toMatchObject({ items: 2, videos: 1, audio: 1, bytes: 100 + 13 + 30 });
+    expect(by[ann.userId]).toMatchObject({
+      items: 2,
+      videos: 1,
+      audio: 1,
+      bytes: 100 + 13 + 6 + 30,
+    });
     // Ben: his own video, the copy he saved and the upload underway.
     expect(by[ben.userId]).toMatchObject({ items: 2, videos: 2, audio: 0, bytes: 50 + 20 + 8 });
     expect(by[root.userId]).toMatchObject({ items: 0, bytes: 0, displayName: "stroot" });
@@ -215,7 +241,7 @@ describe("Admin › Stats", () => {
       .execute();
     const by = Object.fromEntries((await adminStats(t.db)).people.map((p) => [p.userId, p]));
     expect(by[ann.userId]).toMatchObject({ items: 1, bytes: 30 });
-    expect(by[ben.userId]).toMatchObject({ items: 2, bytes: 78 + 113 });
+    expect(by[ben.userId]).toMatchObject({ items: 2, bytes: 78 + 113 + 6 });
   });
 
   it("counts a file two people's downloads brought together for whoever asked first", async () => {
@@ -255,7 +281,7 @@ describe("Admin › Stats", () => {
         .execute();
     }
     const by = Object.fromEntries((await adminStats(t.db)).people.map((p) => [p.userId, p]));
-    expect(by[ben.userId]?.bytes).toBe(78 + 113 + 1000);
+    expect(by[ben.userId]?.bytes).toBe(78 + 113 + 6 + 1000);
     expect(by[ann.userId]?.bytes).toBe(30);
   });
 

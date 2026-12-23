@@ -7,6 +7,7 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import type { Kysely, NotNull } from "kysely";
 import type { Database } from "../db/schema.ts";
+import { scrubSheetKey } from "../previews/scrub.ts";
 import { openScratch, type Scratch } from "../worker/scratch.ts";
 import { contentTypeOf } from "./contentType.ts";
 import type { MediaStore } from "./store.ts";
@@ -20,8 +21,8 @@ import type { MediaStore } from "./store.ts";
 
 /**
  * Every key a row points at, once, sorted: renditions, media's sidecars, subtitles, uploads being
- * filed, finished copies and live channels' thumbnails. A stream's parts and a playback session's
- * segments are short-lived and in no row.
+ * filed, finished copies, live channels' thumbnails and scrub previews' grids. A stream's parts and
+ * a playback session's segments are short-lived and in no row.
  */
 export async function referencedKeys(db: Kysely<Database>): Promise<string[]> {
   const rows = await db
@@ -75,7 +76,12 @@ export async function referencedKeys(db: Kysely<Database>): Promise<string[]> {
         .$narrowType<{ key: NotNull }>(),
     )
     .execute();
-  return rows.map((r) => r.key).sort();
+  // A row stands for its grids, 0 to `sheets - 1`.
+  const scrubs = await db.selectFrom("scrub_previews").select(["media_id", "sheets"]).execute();
+  const grids = scrubs.flatMap((s) =>
+    Array.from({ length: s.sheets }, (_, n) => scrubSheetKey(s.media_id, n)),
+  );
+  return [...rows.map((r) => r.key), ...grids].sort();
 }
 
 export interface CopyResult {

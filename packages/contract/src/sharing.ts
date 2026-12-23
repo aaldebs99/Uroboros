@@ -177,6 +177,8 @@ export const PublicItem = PublicListItem.extend({
   sponsorHighlight: z.number().nullable(),
   subtitles: z.array(SubtitleTrack),
   streamUrl: z.string(),
+  /** The scrub previews' WebVTT index, under the link; null until they are made. */
+  scrubUrl: z.string().nullable().default(null),
   /** Present only when the link allows downloads. */
   fileUrl: z.string().nullable(),
   container: z.string().nullable(),

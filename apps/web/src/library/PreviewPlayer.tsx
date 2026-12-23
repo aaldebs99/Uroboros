@@ -13,6 +13,8 @@ const PreviewHls = lazy(() => import("./PreviewHls"));
 interface Ending {
   /** Every source failed, or the video ended: the thumbnail comes back. */
   onEnded: () => void;
+  /** Starts muted whatever sound previews have (beside the player). */
+  quiet: boolean;
 }
 
 /**
@@ -21,6 +23,7 @@ interface Ending {
  */
 function PreviewSession({
   item,
+  quiet,
   onFailed,
   onEnded,
 }: Ending & { item: LibraryItem; onFailed: () => void }) {
@@ -67,6 +70,7 @@ function PreviewSession({
         src={session.masterUrl}
         native={hasNativeHls()}
         subtitles={item.subtitles}
+        quiet={quiet}
         onFailed={onFailed}
         onEnded={onEnded}
       />
@@ -75,7 +79,7 @@ function PreviewSession({
 }
 
 /** The best source that hasn't failed here: the stored preview, the original, a live session. */
-function PreviewOf({ item, onEnded }: Ending & { item: LibraryItem }) {
+function PreviewOf({ item, quiet, onEnded }: Ending & { item: LibraryItem }) {
   const sources = useMemo(() => previewSources(item, canPlayOriginal(item)), [item]);
   const [at, setAt] = useState(0);
   const next = useCallback(() => {
@@ -84,13 +88,14 @@ function PreviewOf({ item, onEnded }: Ending & { item: LibraryItem }) {
   const source = sources[at];
   if (source === undefined) return null;
   if (source.kind === "session") {
-    return <PreviewSession item={item} onFailed={next} onEnded={onEnded} />;
+    return <PreviewSession item={item} quiet={quiet} onFailed={next} onEnded={onEnded} />;
   }
   return (
     <PreviewFrame
       key={source.url}
       src={source.url}
       subtitles={item.subtitles}
+      quiet={quiet}
       onFailed={next}
       onEnded={onEnded}
     />
@@ -102,11 +107,16 @@ function PreviewOf({ item, onEnded }: Ending & { item: LibraryItem }) {
  * starts (the watch page reuses them), then the whole video at 480p over the thumbnail. Decorative
  * to assistive tech: the watch page is where the video is played.
  */
-export function PreviewPlayer({ entryId, onEnded }: Ending & { entryId: string }) {
+export function PreviewPlayer({ entryId, quiet, onEnded }: Ending & { entryId: string }) {
   const item = useItem(entryId).data;
   return (
-    <div data-preview aria-hidden className="pointer-events-none absolute inset-0">
-      {item === undefined ? null : <PreviewOf item={item} onEnded={onEnded} />}
+    // A container, so short previews (the suggestions' rows) lay their buttons out in a row.
+    <div
+      data-preview
+      aria-hidden
+      className="pointer-events-none absolute inset-0 @container/preview"
+    >
+      {item === undefined ? null : <PreviewOf item={item} quiet={quiet} onEnded={onEnded} />}
     </div>
   );
 }

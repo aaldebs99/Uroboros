@@ -27,6 +27,7 @@ export type PlayableItem = Pick<
   | "sponsorHighlight"
   | "subtitles"
   | "streamUrl"
+  | "scrubUrl"
   | "container"
   | "videoCodec"
   | "videoCodecs"
@@ -122,6 +123,7 @@ export function WatchPlayer({
     sponsorSegments: item.sponsorSegments,
     sponsorHighlight: item.sponsorHighlight,
     subtitles: item.subtitles,
+    scrubUrl: item.scrubUrl,
     settings,
     overlay,
     // A file with sound alone shows its thumbnail where the picture would be.

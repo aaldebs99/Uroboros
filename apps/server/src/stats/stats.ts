@@ -12,7 +12,7 @@ import type { Database } from "../db/schema.ts";
  * Admin › Stats (docs/library.md "Stats"): the stored media files, their containers, everything
  * stored by kind, and each person's library and storage. A file is stored once for everyone who
  * has it and counts for whoever's entry for it is oldest (of entries made together, whoever asked
- * first); its media's thumbnail, info file, preview and subtitles count for whoever's entry for that
+ * first); its media's thumbnail, info file, previews and subtitles count for whoever's entry for that
  * media is.
  */
 
@@ -26,11 +26,15 @@ const n = (v: string | number | null | undefined): number => Number(v ?? 0);
 const askedAt = sql`(SELECT min(d.created_at) FROM downloads d
   WHERE d.rendition_id = e.rendition_id AND d.user_id = e.user_id) NULLS LAST`;
 
-/** A media's own files beside its renditions: thumbnail, info file, preview and subtitles. */
+/**
+ * A media's own files beside its renditions: thumbnail, info file, preview with its scrub
+ * previews, and subtitles.
+ */
 const extrasOf = (media: string) => sql<string>`
   coalesce(${sql.ref(`${media}.thumbnail_bytes`)}, 0)
   + coalesce(${sql.ref(`${media}.info_bytes`)}, 0)
   + coalesce(${sql.ref(`${media}.preview_bytes`)}, 0)
+  + coalesce((SELECT sc.bytes FROM scrub_previews sc WHERE sc.media_id = ${sql.ref(`${media}.id`)}), 0)
   + coalesce((SELECT sum(s.size_bytes) FROM subtitles s WHERE s.media_id = ${sql.ref(`${media}.id`)}), 0)`;
 
 async function mediaFiles(db: Kysely<Database>): Promise<MediaFileCounts> {
@@ -60,7 +64,10 @@ async function storage(db: Kysely<Database>, files: number): Promise<StorageStat
       SELECT
         (SELECT sum(thumbnail_bytes) FROM media) AS thumbnails,
         (SELECT sum(info_bytes) FROM media) AS info,
-        (SELECT sum(preview_bytes) FROM media) AS previews,
+        -- Hover previews with their scrub previews; an orphaned row's go with the reaper's pass.
+        coalesce((SELECT sum(preview_bytes) FROM media), 0)
+          + coalesce((SELECT sum(sc.bytes) FROM scrub_previews sc
+              WHERE EXISTS (SELECT 1 FROM media m WHERE m.id = sc.media_id)), 0) AS previews,
         (SELECT sum(size_bytes) FROM subtitles) AS subtitles,
         (SELECT sum(size_bytes) FROM exports) AS exports,
         (SELECT sum(size_bytes) FROM upload_parts) AS uploads,

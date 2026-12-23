@@ -163,7 +163,9 @@ export interface PreviewControlsProps {
 export function PreviewControls(p: PreviewControlsProps) {
   return (
     <>
-      <div className="pointer-events-auto absolute top-1.5 right-1.5 z-10 grid gap-1.5">
+      {/* Side by side on a preview under 13rem wide (a suggestion's row), where a column would
+          reach down into the scrub bar's band. */}
+      <div className="pointer-events-auto absolute top-1.5 right-1.5 z-10 grid gap-1.5 @max-[13rem]/preview:grid-flow-col">
         <ControlButton label="Preview sound" pressed={!p.muted} onPress={p.onSound}>
           {p.muted ? (
             <VolumeX className="size-[1.125rem]" aria-hidden />

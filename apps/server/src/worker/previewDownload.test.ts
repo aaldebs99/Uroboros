@@ -6,6 +6,7 @@ import { signedIn } from "../../test/auth.ts";
 import { downloadScenario } from "../../test/fetchJobs.ts";
 import { seedEntry, seedProfileless } from "../../test/library.ts";
 import { holdSite, loggedLimits } from "../../test/rateLimits.ts";
+import { previewArgv, withScrub } from "../../test/scrubFake.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import type { PreviewJob } from "../downloads/queues.ts";
@@ -92,7 +93,7 @@ async function depsFor(site: Scenario, ffmpeg: Scenario, edit: (s: Stream[]) => 
   const probe = JSON.parse(await fixture("ffprobe-clip.json")) as { streams: Stream[] };
   video({ pix_fmt: "yuv420p" })(probe.streams);
   edit(probe.streams);
-  const session = await h.sessionDeps(ffmpeg, probe);
+  const session = await h.sessionDeps(withScrub(ffmpeg), probe);
   const ffmpegRun = h.runs.at(-2) as FakeRun;
   const ytdlp = (await h.deps(site)).ytdlp;
   const ytdlpRun = h.runs.at(-1) as FakeRun;
@@ -125,7 +126,7 @@ describe("downloading a hover preview from the video's site", () => {
     expect(after(site, "--format")).toBe("bv*+ba/b");
     expect(site).toContain("--format-sort=res:480,vcodec:h264,acodec:aac");
     expect(site).toContain("--no-playlist");
-    const args = await ffmpegRun.argv();
+    const args = await previewArgv(ffmpegRun);
     expect(after(args, "-i")).toMatch(downloaded(v.id));
     expect(after(args, "-c")).toBe("copy");
     expect(args).not.toContain("libx264");
@@ -147,7 +148,7 @@ describe("downloading a hover preview from the video's site", () => {
     const v = await storedVideo(pageOf(2));
     const { deps, ffmpegRun } = await depsFor(await downloadScenario(), WRITES_CLIP, edit);
     await previewProcessor(deps).process(job(v.id));
-    const args = await ffmpegRun.argv();
+    const args = await previewArgv(ffmpegRun);
     expect(after(args, "-i")).toMatch(downloaded(v.id));
     expect(after(args, "-c:v")).toBe("libx264");
     expect((await mediaOf(v.id)).preview_key).toBe(previewKey(v.id));
@@ -158,7 +159,7 @@ describe("downloading a hover preview from the video's site", () => {
     const gone = { steps: [{ stderr: "ERROR: [generic] x: Video unavailable\n" }], exitCode: 1 };
     const { deps, ffmpegRun } = await depsFor(gone, WRITES_CLIP);
     await previewProcessor(deps).process(job(v.id));
-    const args = await ffmpegRun.argv();
+    const args = await previewArgv(ffmpegRun);
     expect(after(args, "-i")).toBe(join(h.root, v.storageKey));
     expect(after(args, "-c:v")).toBe("libx264");
     expect((await mediaOf(v.id)).preview_key).toBe(previewKey(v.id));
@@ -235,7 +236,7 @@ describe("a hover preview encoded from the stored file instead", () => {
     const { deps, ffmpegRun, ytdlpRun } = await depsFor(await downloadScenario(), WRITES_CLIP);
     await previewProcessor({ ...deps, ...over }).process(job(v.id));
     expect(await started(ytdlpRun)).toBe(false);
-    expect(after(await ffmpegRun.argv(), "-i")).toBe(join(h.root, v.storageKey));
+    expect(after(await previewArgv(ffmpegRun), "-i")).toBe(join(h.root, v.storageKey));
     expect((await mediaOf(v.id)).preview_key).toBe(previewKey(v.id));
   }
 

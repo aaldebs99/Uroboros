@@ -469,10 +469,10 @@ their own setting ([automation.md](automation.md#sponsorblock)).
 
 `storage copy` (`src/storage/copyMain.ts`, `/app/storage.mjs` in the image) copies every file a
 row points at from the store this process's settings name to the store a settings file names,
-under the same keys: renditions, thumbnails, `.info.json` files, hover previews, subtitles,
-uploads being filed, saved copies and live channels' thumbnails (`referencedKeys`,
-`src/storage/copy.ts`). A stream's parts and playback segments are left, being short-lived and in
-no row. The settings file holds the target's lines as `.env` would (`UROBOROS_STORAGE=filesystem`
+under the same keys: renditions, thumbnails, `.info.json` files, hover previews and their scrub
+previews' grids, subtitles, uploads being filed, saved copies and live channels' thumbnails
+(`referencedKeys`, `src/storage/copy.ts`). A stream's parts and playback segments are left, being
+short-lived and in no row. The settings file holds the target's lines as `.env` would (`UROBOROS_STORAGE=filesystem`
 and `UROBOROS_STORAGE_ROOT`, or `UROBOROS_STORAGE=s3` and the `UROBOROS_S3_…` ones). A file the
 target already holds at the same size is left, so a second run copies only what came since; each
 copy is checked for its size. A file from S3 passes through the target's work dir, so on a

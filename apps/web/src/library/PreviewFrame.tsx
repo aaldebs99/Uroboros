@@ -44,6 +44,8 @@ export interface PreviewMediaProps {
 export interface PreviewFrameProps {
   src: string;
   subtitles: readonly SubtitleTrack[];
+  /** Starts muted whatever sound previews have (beside the player, where a video plays already). */
+  quiet?: boolean;
   /** The source failed to play: the preview tries its next one. */
   onFailed: () => void;
   /** The end: the thumbnail comes back. */
@@ -71,13 +73,14 @@ function timesOf(v: HTMLVideoElement): Times {
 
 /**
  * One source playing in a tile (docs/library.md "Hover previews"): the whole video from the start,
- * muted unless previews have sound on, with captions on in the remembered language and the
- * preview's controls once it plays. It wires no progress and never the player's remembered volume
- * or subtitle choice: a preview leaves no trace on the video.
+ * muted unless previews have sound on (always, when `quiet`), with captions on in the remembered
+ * language and the preview's controls once it plays. It wires no progress and never the player's
+ * remembered volume or subtitle choice: a preview leaves no trace on the video.
  */
 export function PreviewFrame({
   src,
   subtitles,
+  quiet = false,
   onFailed,
   onEnded,
   renderMedia = (props) => <video {...props} />,
@@ -90,11 +93,12 @@ export function PreviewFrame({
   const [times, setTimes] = useState<Times>({ at: 0, duration: 0, buffered: 0 });
   const picked = useMemo(() => pickPreviewSubtitle(subtitles, readSubtitleLang()), [subtitles]);
 
-  // Sound as previews have it; a browser refusing to start with sound gets it muted instead.
+  // Sound as previews have it (never beside the player); a browser refusing to start with sound
+  // gets it muted instead.
   useEffect(() => {
     const v = video.current;
     if (v === null) return;
-    v.muted = !previewSound();
+    v.muted = quiet || !previewSound();
     setMuted(v.muted);
     const started = typeof v.play === "function" ? v.play() : undefined;
     started?.catch(() => {
@@ -102,7 +106,7 @@ export function PreviewFrame({
       v.muted = true;
       void Promise.resolve(v.play()).catch(() => undefined);
     });
-  }, [src]);
+  }, [src, quiet]);
 
   // Captions across the middle, whatever side the file pins them to.
   useEffect(() => {

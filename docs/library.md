@@ -360,7 +360,8 @@ unwatched); the item page resumes where the person left off.
 A video's tile plays the whole video, smaller, while it is hovered with a mouse (after 300 ms), or
 after a press and hold of 200 ms on a touch screen. It starts at the beginning, muted, with captions
 on, and has its own controls: a scrub bar along the bottom, a sound button in the top right and a
-captions button below it. What it plays is, best first:
+captions button below it (beside it on a preview under 13rem wide, as a suggestion's row beside the
+player, where a column would reach the scrub bar). What it plays is, best first:
 
 1. **The stored preview**, which the server makes once per media: the whole video at 480p with its
    sound, so it starts at once, plays the same for every file the library holds and seeks anywhere.
@@ -411,7 +412,9 @@ A source that fails to play gives way to the next.
 
 **Sound.** Unmuting a preview carries over to the next ones in the tab until the page reloads; it
 is never stored, and never the player's remembered volume. A browser that refuses to start with
-sound gets the preview muted instead.
+sound gets the preview muted instead. A suggestion's preview beside the player always starts muted
+whatever the tab has, as the video it sits beside is playing; its sound button still unmutes it,
+and that carries over as anywhere.
 
 **Captions** show the remembered subtitle language (as the player picks it), else the first manual
 track, else the first; the captions button hides and shows them for that preview only, and never
@@ -425,8 +428,43 @@ the tile's edge, without opening the video.
 
 The preview is never the player: it reports no watch progress, however far it plays or seeks.
 While it plays, the scrub bar takes the watched bar's place. Grid tiles have it (the library,
-search, channels, playlists, a shared playlist and Shared › With me); the rows beside the player
-(where a hover means picking), the playlist editor, the search palette and public links don't.
+search, channels, playlists, a shared playlist and Shared › With me), and so do the suggestions
+beside the player (`Suggestions.tsx`, starting muted); the queue's rows beside the player (where a
+hover means picking), the playlist editor, the search palette and public links don't.
+
+## Scrub previews
+
+Hovering or dragging along the watch player's scrub bar shows a still of that moment in the
+preview box above it, beside the time and the chapter: the skin's time slider reads them from a
+`metadata` track labelled `thumbnails` (`ScrubTrack` in `library/Player.tsx`). Every video with a
+[hover preview](#hover-previews) gets them; sound alone, and a video whose preview is off or
+failed, show the time alone.
+
+- **What they are** (`src/previews/scrub.ts`): stills of the hover preview, 320 px on the long
+  side (never scaled up), one a second up to five minutes, then about 300 to a video, never further
+  apart than 10 s (an hour has 360). Each is the picture at the middle of the interval it stands
+  for. They are tiled 5 by 5 into JPEGs (a grid is about a quarter of a megabyte) stored at
+  `.previews/<media id>/scrub-<n>.jpg`, and a `scrub_previews` row records their interval, count,
+  size and grids. An hour of video takes about 4 MB, under 1% of its hover preview.
+- **Making them** (`src/worker/scrubRun.ts`): the `preview` job, with the transcoder's ffmpeg on
+  the CPU, in two runs (the stills, then the grids, so the stills can be counted). A new hover
+  preview gets them at once, from the clip the job just made; a video that has its preview already
+  gets them alone, from the stored one. The leader's backfill (`src/previews/sweep.ts`) queues
+  those in what each pass leaves after hover previews. A job for them alone has two attempts, and
+  one that fails for good (or can never make them) sets `media.scrub_failed_at`; the hover preview
+  stands. A job that made the hover preview too and then fails at them leaves them to a job of
+  their own, its attempts perhaps spent on the hover preview. The bell never lists them, and
+  `UROBOROS_GENERATE_PREVIEWS=false` makes none.
+- **Serving.** `scrubUrl` on a `LibraryItem` is `GET /api/library/{id}/scrub.vtt`, the WebVTT
+  index built from the row, each cue `scrub/<n>#xywh=x,y,w,h` relative to it, and
+  `GET /api/library/{id}/scrub/{n}` serves a grid; both answer to whoever sees the entry and are
+  cached for a day. A public link has the same two under its item
+  ([sharing.md](sharing.md#public-links)). The player loads the index once and a grid as the
+  pointer first reaches it. A saved clip played on its own ([sharing.md](sharing.md#clips)) shows
+  none, its timeline being the clip's, and neither do streams.
+- **Keeping them.** The reaper deletes the grids with their media, and those of a row whose media
+  is gone (the release before deletes media without knowing them); `storage copy` copies them, and
+  Admin › Stats counts them with the previews.
 
 ## Keep and retention
 
@@ -560,7 +598,7 @@ what it takes up:
   apart (no video stream is audio, as Library › Audio counts it), and by container (the file's
   extension, `unknown` when none was recorded), largest first.
 - **Storage**: everything stored, by kind: media files, thumbnails, `.info.json` files, hover
-  previews, subtitles, copies to save, uploads underway (the parts received) and the playback
+  previews with their scrub previews, subtitles, copies to save, uploads underway (the parts received) and the playback
   cache (a running session's segments), with how many files still wait to be measured. Keys in
   `storage_trash` (deleted within 15 minutes) and the thumbnail sent with an upload still underway
   are not counted.
@@ -574,8 +612,9 @@ what it takes up:
   add up to the total.
 
 Every stored file's size is recorded beside its key: `renditions.size_bytes`, the media's
-`thumbnail_bytes`, `info_bytes` and `preview_bytes`, `subtitles.size_bytes`, `exports.size_bytes`,
-`upload_parts.size_bytes` and `playback_segments.size_bytes`. The code that stores a file records
+`thumbnail_bytes`, `info_bytes` and `preview_bytes`, `scrub_previews.bytes` (all of a video's
+grids), `subtitles.size_bytes`, `exports.size_bytes`, `upload_parts.size_bytes` and
+`playback_segments.size_bytes`. The code that stores a file records
 the size `MediaStore.put` gives back (a segment's, a replaced thumbnail's: its byte length). A file
 without one (stored before sizes were recorded, or by the release before while both run) is
 measured by the leader with `MediaStore.stat`, up to 500 files a minute (`src/storage/measure.ts`);
