@@ -2,11 +2,8 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
   ffprobe,
-  meaningfulLine,
   previewArgs,
   previewCopyArgs,
-  progressSeconds,
-  spawnStream,
   type MediaInfo,
   type MediaStream,
   type Pipeline,
@@ -15,13 +12,15 @@ import {
 import { sql } from "kysely";
 import type { PreviewJob } from "../downloads/queues.ts";
 import { RequeueError, UnrecoverableError } from "../jobs/errors.ts";
-import type { Processor } from "../jobs/queues.ts";
-import { announcePreview, previewKey } from "../previews/queue.ts";
+import type { Job, Processor } from "../jobs/queues.ts";
+import { announcePreview, previewKey, previewsDue, type PreviewsDue } from "../previews/queue.ts";
 import { choosePipeline, pipelinesFor, sourceKey } from "../transcode/hwaccel.ts";
 import { h264Level, outputSize } from "../transcode/ladder.ts";
 import type { WorkerDeps } from "./deps.ts";
+import { env, RunFailed, runFfmpeg } from "./ffmpegRun.ts";
 import { downloadPreviewCopy, previewPage } from "./previewDownload.ts";
 import { openScratch, type Scratch } from "./scratch.ts";
+import { failScrub, makeScrub } from "./scrubRun.ts";
 import { readInput } from "./sessionSource.ts";
 
 /**
@@ -29,7 +28,9 @@ import { readInput } from "./sessionSource.ts";
  * video at 480p with its sound, and stores it beside the thumbnail. It comes from the video's site
  * (`UROBOROS_PREVIEW_METHOD=download`, `previewDownload.ts`), copied as it is when the site's copy
  * already is one; otherwise it is encoded with the transcoder's ffmpeg, from that copy or from the
- * stored file, on the replica's GPU when it has one (`encode`) and the CPU otherwise.
+ * stored file, on the replica's GPU when it has one (`encode`) and the CPU otherwise. Then it makes
+ * the video's scrub previews from that clip (`scrubRun.ts`); a video that has its hover preview
+ * already gets only those, from the stored one.
  */
 
 /** The preview's short side, and the most it may run at. */
@@ -45,8 +46,6 @@ const SHUTDOWN_REQUEUE_DELAY_MS = 1000;
 const HDR = new Set(["smpte2084", "arib-std-b67"]);
 
 class ShutdownCut extends Error {}
-
-const env = (e: Record<string, string> | undefined) => (e === undefined ? {} : { env: e });
 
 export interface PreviewProcessor {
   process: Processor<PreviewJob>;
@@ -65,27 +64,79 @@ export function previewProcessor(deps: WorkerDeps): PreviewProcessor {
       if (!deps.generatePreviews) return;
       const cut = new AbortController();
       running.add(cut);
-      const { mediaId } = job.data;
+      const run: JobRun = { mediaId: job.data.mediaId, stage: null, previewing: false };
       let scratch: Scratch | undefined;
       try {
+        const due = await previewsDue(deps.db, run.mediaId);
+        if (due === null) return;
+        run.previewing = due.previewKey === null;
         // A folder of this run's own: a run that lost the job may still be writing in its folder.
-        scratch = await openScratch(deps.workDir, `preview-${mediaId}`);
-        await makePreview(deps, mediaId, scratch.dir, AbortSignal.any([job.signal, cut.signal]));
+        scratch = await openScratch(deps.workDir, `preview-${run.mediaId}`);
+        await makeDue(deps, run, due, scratch.dir, AbortSignal.any([job.signal, cut.signal]));
       } catch (err) {
-        if (cut.signal.aborted) throw new RequeueError(SHUTDOWN_REQUEUE_DELAY_MS, { cause: err });
-        // Waiting out the site's cooldown is no failure, on the last attempt either.
-        if (job.signal.aborted || err instanceof RequeueError) throw err;
-        const last = err instanceof UnrecoverableError || job.attemptsMade + 1 >= job.opts.attempts;
-        if (last) await failPreview(deps, mediaId, err);
-        await tell(deps, mediaId);
-        throw err;
+        throw await failure(deps, job, run, cut.signal.aborted, err);
       } finally {
         running.delete(cut);
         await scratch?.dispose();
       }
-      await tell(deps, mediaId);
+      if (run.previewing) await tell(deps, run.mediaId);
     },
   };
+}
+
+/**
+ * One run of a media's job: what it was making when it stopped, and whether it makes the hover
+ * preview, whose people hear of it (never of a run of scrub previews alone).
+ */
+interface JobRun {
+  mediaId: string;
+  stage: "preview" | "scrub" | null;
+  previewing: boolean;
+}
+
+/**
+ * Makes what is due: the hover preview, then its scrub previews from the clip it just made; or,
+ * for a media that has its hover preview, the scrub previews alone, from the stored one.
+ */
+async function makeDue(
+  deps: WorkerDeps,
+  run: JobRun,
+  due: PreviewsDue,
+  dir: string,
+  signal: AbortSignal,
+): Promise<void> {
+  let clip: string | null;
+  if (due.previewKey === null) {
+    run.stage = "preview";
+    clip = await makePreview(deps, run.mediaId, dir, signal);
+  } else {
+    run.stage = "scrub";
+    clip = await readInput(deps, due.previewKey);
+  }
+  if (clip === null || !due.scrub) return;
+  run.stage = "scrub";
+  await makeScrub(deps, run.mediaId, clip, dir, signal);
+}
+
+/**
+ * What a failed run throws: a cut for shutdown goes back to the queue, and waiting out the site's
+ * cooldown is no failure, on the last attempt either. Otherwise the last attempt marks what failed
+ * (the hover preview, or its scrub previews alone), and a hover preview's people hear of it.
+ */
+async function failure(
+  deps: WorkerDeps,
+  job: Job<PreviewJob>,
+  run: JobRun,
+  shutdown: boolean,
+  err: unknown,
+): Promise<unknown> {
+  if (shutdown) return new RequeueError(SHUTDOWN_REQUEUE_DELAY_MS, { cause: err });
+  if (job.signal.aborted || err instanceof RequeueError) return err;
+  const last = err instanceof UnrecoverableError || job.attemptsMade + 1 >= job.opts.attempts;
+  if (last && run.stage === "scrub") await failScrub(deps, run.mediaId, err);
+  else if (last) await failPreview(deps, run.mediaId, err);
+  if (run.previewing) await tell(deps, run.mediaId);
+  return err;
 }
 
 /**
@@ -130,13 +181,22 @@ async function sourceOf(deps: WorkerDeps, mediaId: string) {
     .executeTakeFirst();
 }
 
-async function makePreview(deps: WorkerDeps, mediaId: string, dir: string, signal: AbortSignal) {
+/**
+ * Makes and stores the media's hover preview; the clip it made, for its scrub previews, or null
+ * when the media went meanwhile.
+ */
+async function makePreview(
+  deps: WorkerDeps,
+  mediaId: string,
+  dir: string,
+  signal: AbortSignal,
+): Promise<string | null> {
   const media = await deps.db
     .selectFrom("media")
-    .select(["id", "preview_key", "extractor", "webpage_url"])
+    .select(["id", "extractor", "webpage_url"])
     .where("id", "=", mediaId)
     .executeTakeFirst();
-  if (media === undefined || media.preview_key !== null) return;
+  if (media === undefined) return null;
   // Its people's bells show it being made.
   await tell(deps, mediaId);
   const source = await sourceOf(deps, mediaId);
@@ -156,7 +216,7 @@ async function makePreview(deps: WorkerDeps, mediaId: string, dir: string, signa
   if (copy === null || !(await fromCopy(run, copy))) {
     await fromStored(run, source.storage_key);
   }
-  await storePreview(deps, mediaId, output);
+  return (await storePreview(deps, mediaId, output)) ? output : null;
 }
 
 /** One preview being made: where it goes, and what cuts it short. */
@@ -281,39 +341,11 @@ function planFor(
   };
 }
 
-/** A failed ffmpeg run: ffmpeg's reason, and whether it had encoded anything first. */
-class RunFailed extends Error {
-  constructor(
-    reason: string,
-    readonly progressed: boolean,
-  ) {
-    super(reason);
-  }
-}
-
-/** One ffmpeg run, writing the clip to its output; RunFailed when it fails. */
-async function runFfmpeg(deps: WorkerDeps, args: string[], signal: AbortSignal): Promise<void> {
-  const t = deps.transcoder;
-  const proc = spawnStream({ binary: t.ffmpeg.binary, args, ...env(t.ffmpeg.env), signal });
-  // The clip goes to a file; stdout carries an encode's progress lines (none for a copy), and an
-  // unread pipe would block ffmpeg.
-  let progressed = false;
-  let pending = "";
-  for await (const chunk of proc.stdout) {
-    pending += chunk.toString("utf8");
-    const lines = pending.split("\n");
-    pending = lines.pop() ?? "";
-    progressed ||= lines.some((line) => (progressSeconds(line) ?? 0) > 0);
-  }
-  const exit = await proc.exited;
-  if (signal.aborted) throw signal.reason instanceof Error ? signal.reason : new Error("aborted");
-  if (exit.code !== 0 || exit.stopped) {
-    throw new RunFailed(meaningfulLine(exit.stderrTail) || "ffmpeg failed", progressed);
-  }
-}
-
-/** Stores the clip and records it; a media gone meanwhile takes the file back. */
-async function storePreview(deps: WorkerDeps, mediaId: string, output: string): Promise<void> {
+/**
+ * Stores the clip and records it; a media gone meanwhile takes the file back (false). A preview
+ * another run stored meanwhile stands, and this clip is as good for the scrub previews.
+ */
+async function storePreview(deps: WorkerDeps, mediaId: string, output: string): Promise<boolean> {
   const key = previewKey(mediaId);
   const { size } = await deps.store.put(key, output, "video/mp4");
   const done = await deps.db
@@ -322,11 +354,13 @@ async function storePreview(deps: WorkerDeps, mediaId: string, output: string): 
     .where("id", "=", mediaId)
     .where("preview_key", "is", null)
     .executeTakeFirst();
-  if (done.numUpdatedRows > 0n) return;
+  if (done.numUpdatedRows > 0n) return true;
   const still = await deps.db
     .selectFrom("media")
     .select("id")
     .where("id", "=", mediaId)
     .executeTakeFirst();
-  if (still === undefined) await deps.store.delete(key);
+  if (still !== undefined) return true;
+  await deps.store.delete(key);
+  return false;
 }

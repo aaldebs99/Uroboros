@@ -8,6 +8,7 @@ import { seedEntry } from "../../test/library.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { TestS3 } from "../../test/testS3.ts";
 import type { StorageConfig } from "./config.ts";
+import { scrubSheetKey } from "../previews/scrub.ts";
 import { copyStore, referencedKeys } from "./copy.ts";
 import { createStore, type MediaStore } from "./index.ts";
 
@@ -101,6 +102,18 @@ async function library(store: MediaStore): Promise<string[]> {
       finished_at: new Date(),
     })
     .execute();
+  await t.db
+    .insertInto("scrub_previews")
+    .values({
+      media_id: e.mediaId,
+      every_seconds: 10,
+      frames: 30,
+      width: 320,
+      height: 180,
+      sheets: 2,
+      bytes: 2,
+    })
+    .execute();
   const live = `.stream-channels/${randomUUID()}/live.jpg`;
   await t.db
     .insertInto("stream_channels")
@@ -123,6 +136,8 @@ async function library(store: MediaStore): Promise<string[]> {
     filing.thumbnail_key ?? "",
     copy,
     live,
+    scrubSheetKey(e.mediaId, 0),
+    scrubSheetKey(e.mediaId, 1),
   ];
   for (const key of keys) await put(store, key);
   // Short-lived files no row points at: a stream's parts, a playback session's segments.

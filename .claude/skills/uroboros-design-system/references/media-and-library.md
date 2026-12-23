@@ -139,6 +139,10 @@ custom properties (accent, radius, font) and, for the timeline only, `library/pl
   color comes from data rather than a token: the viewer's own (Settings › SponsorBlock), the
   SponsorBlock extension's until they choose (`DEFAULT_SPONSORBLOCK_COLORS` in the contract), set
   on the skin as `--uro-sb-<category>`.
+- **Scrub previews**: the time slider's preview box (the skin's own, at most 192px wide) shows the
+  still under the pointer above the time and the chapter, from the item's `scrubUrl` (`ScrubTrack`
+  in `Player.tsx`; docs/library.md#scrub-previews). Without one it shows the time and the chapter
+  alone.
 - **The video's title** over the picture's top left: the skin's own line (`.media-title`, filled
   from `VideoPlayer`'s `title`), white over a shade from the top, one line ending in an ellipsis,
   coming and going with the controls, fullscreen too. It sits under our corner overlays

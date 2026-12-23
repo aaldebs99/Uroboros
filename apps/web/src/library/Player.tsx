@@ -60,6 +60,11 @@ export interface PlayerProps {
   seek: { time: number; pause?: boolean } | null;
   /** Drawn on the timeline; the page also lists them. */
   chapters: Chapter[];
+  /**
+   * The scrub previews' WebVTT index (docs/library.md "Scrub previews"): the time slider's preview
+   * shows the still under the pointer. Null or absent for none.
+   */
+  scrubUrl?: string | null;
   /** SponsorBlock segments: drawn on the timeline and jumped over as playback reaches them. */
   sponsorSegments?: readonly SponsorSegment[];
   /** SponsorBlock's highlight, in seconds: marked on the timeline, with a Jump to highlight. */
@@ -143,6 +148,31 @@ function ChapterTrack({ chapters }: { chapters: Chapter[] }) {
   );
   useCreateTextTrack(track);
   return null;
+}
+
+/**
+ * The scrub previews' index as a track: the skin's time slider shows the still under the pointer
+ * (a `metadata` track labelled `thumbnails`, its cues pointing into grids relative to `src`).
+ */
+function ScrubTrack({ src }: { src: string }) {
+  // Stable across renders: a new track object each render would re-add the track in a loop.
+  const track = useMemo(() => ({ kind: "metadata" as const, label: "thumbnails", src }), [src]);
+  useCreateTextTrack(track);
+  return null;
+}
+
+/**
+ * The scrub previews, when the video has them: none for a saved clip on its own (`windowed`),
+ * whose timeline is the clip's, which the stills don't fit.
+ */
+function ScrubPreviews({
+  src,
+  windowed,
+}: {
+  src: string | null | undefined;
+  windowed: ClipRange | null;
+}) {
+  return typeof src === "string" && windowed === null ? <ScrubTrack src={src} /> : null;
 }
 
 /**
@@ -290,6 +320,7 @@ export function Player(p: PlayerProps) {
             <ClipSlots clip={clip} range={range}>
               {windowed === null ? null : <ClipWindow range={windowed} />}
               {chapters.length > 0 ? <ChapterTrack chapters={chapters} /> : null}
+              <ScrubPreviews src={p.scrubUrl} windowed={windowed} />
               {/* data-own-swipe: a sideways drag over the player is the player's, never the phone's
           navigation drawer (components/useDrawerDrag.ts). */}
               <NeutralVideoSkin

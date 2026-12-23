@@ -6,6 +6,7 @@ import { recordingLogger } from "../../test/apiConfig.ts";
 import { signedIn } from "../../test/auth.ts";
 import { testBus } from "../../test/bus.ts";
 import { seedEntry } from "../../test/library.ts";
+import { previewArgv, withScrub } from "../../test/scrubFake.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import type { PreviewJob } from "../downloads/queues.ts";
@@ -69,7 +70,7 @@ async function depsFor(
     streams: { codec_type: string }[];
   };
   if (silent) probe.streams = probe.streams.filter((s) => s.codec_type !== "audio");
-  const deps = await h.sessionDeps(ffmpeg, probe, transcoder);
+  const deps = await h.sessionDeps(withScrub(ffmpeg), probe, transcoder);
   const ffmpegRun = h.runs.at(-2) as FakeRun;
   return { deps, ffmpegRun };
 }
@@ -100,7 +101,7 @@ describe("making a hover preview", () => {
     expect(await mediaOf(id)).toEqual({ preview_key: previewKey(id), preview_failed_at: null });
     expect(await readFile(join(h.root, previewKey(id)), "utf8")).toBe("clip");
     expect(await previewBytes(id)).toBe(String("clip".length));
-    const args = await ffmpegRun.argv();
+    const args = await previewArgv(ffmpegRun);
     expect(args.filter((a) => a === "-i")).toHaveLength(1);
     expect(args).not.toContain("-ss");
     expect(args.flatMap((a, i) => (a === "-map" ? [args[i + 1]] : []))).toEqual(["0:0", "0:1"]);
@@ -128,17 +129,29 @@ describe("making a hover preview", () => {
       { silent: true },
     );
     await previewProcessor(deps).process(job(id));
-    const args = await ffmpegRun.argv();
+    const args = await previewArgv(ffmpegRun);
     expect(args.filter((a) => a === "-map")).toHaveLength(1);
     expect(args).toContain("-an");
   });
 
-  it("runs nothing for a media that already has its preview", async () => {
+  it("runs nothing for a media that already has its preview and its scrub previews", async () => {
     const id = await storedVideo();
     await t.db
       .updateTable("media")
       .set({ preview_key: previewKey(id) })
       .where("id", "=", id)
+      .execute();
+    await t.db
+      .insertInto("scrub_previews")
+      .values({
+        media_id: id,
+        every_seconds: 1,
+        frames: 1,
+        width: 2,
+        height: 2,
+        sheets: 1,
+        bytes: 1,
+      })
       .execute();
     const { deps, ffmpegRun } = await depsFor({ steps: [], exitCode: 1 });
     await previewProcessor(deps).process(job(id));
@@ -239,7 +252,7 @@ describe("making a hover preview on the replica's GPU", () => {
     const { deps, ffmpegRun } = await depsFor(stored, { transcoder: nvenc() });
     await previewProcessor(deps).process(job(id));
     expect(await mediaOf(id)).toEqual({ preview_key: previewKey(id), preview_failed_at: null });
-    const args = await ffmpegRun.argv();
+    const args = await previewArgv(ffmpegRun);
     expect(after(args, "-hwaccel")).toBe("cuda");
     expect(after(args, "-vf")).toContain("scale_cuda=");
     expect(after(args, "-c:v")).toBe("h264_nvenc");
@@ -251,7 +264,7 @@ describe("making a hover preview on the replica's GPU", () => {
       transcoder: { hwaccel: "vaapi", gpuWorks: true, vaapiDevice: "/dev/dri/renderD129" },
     });
     await previewProcessor(deps).process(job(id));
-    const args = await ffmpegRun.argv();
+    const args = await previewArgv(ffmpegRun);
     expect(after(args, "-init_hw_device")).toBe("vaapi=va:/dev/dri/renderD129");
     expect(after(args, "-c:v")).toBe("h264_vaapi");
   });
@@ -262,7 +275,7 @@ describe("making a hover preview on the replica's GPU", () => {
       transcoder: { hwaccel: "nvenc", gpuWorks: false },
     });
     await previewProcessor(deps).process(job(id));
-    const args = await ffmpegRun.argv();
+    const args = await previewArgv(ffmpegRun);
     expect(args).not.toContain("-hwaccel");
     expect(after(args, "-c:v")).toBe("libx264");
   });
@@ -282,7 +295,7 @@ describe("making a hover preview on the replica's GPU", () => {
     const { logger, lines } = recordingLogger();
     await previewProcessor({ ...deps, logger }).process(job(id));
     expect(await mediaOf(id)).toEqual({ preview_key: previewKey(id), preview_failed_at: null });
-    expect(after(await ffmpegRun.argv(), "-c:v")).toBe("libx264");
+    expect(after(await previewArgv(ffmpegRun), "-c:v")).toBe("libx264");
     expect(lines.filter((l) => l.level === 40).map((l) => [l.pipeline, l.mediaId])).toEqual([
       ["nvenc", id],
       ["nvenc-sw", id],
@@ -314,7 +327,7 @@ describe("making a hover preview on the replica's GPU", () => {
     await expect(previewProcessor({ ...deps, logger }).process(job(id, 2, 0))).rejects.toThrow(
       "Invalid data found",
     );
-    expect(after(await ffmpegRun.argv(), "-c:v")).toBe("h264_nvenc");
+    expect(after(await previewArgv(ffmpegRun), "-c:v")).toBe("h264_nvenc");
     expect(lines.filter((l) => l.msg === "a hover preview's GPU run failed")).toEqual([]);
     expect(await mediaOf(id)).toEqual({ preview_key: null, preview_failed_at: null });
   });
@@ -325,7 +338,7 @@ describe("making a hover preview on the replica's GPU", () => {
     memo.markFailed("nvenc", SOURCE);
     const { deps, ffmpegRun } = await depsFor(stored, { transcoder: nvenc(memo) });
     await previewProcessor(deps).process(job(id));
-    const args = await ffmpegRun.argv();
+    const args = await previewArgv(ffmpegRun);
     expect(args).not.toContain("-hwaccel");
     expect(after(args, "-vf")).toContain("hwupload_cuda");
     expect(after(args, "-c:v")).toBe("h264_nvenc");
@@ -351,7 +364,7 @@ describe("making a hover preview on the replica's GPU", () => {
       .toBe("h264_nvenc");
     previews.abortAll();
     await expect(run).rejects.toBeInstanceOf(RequeueError);
-    expect(after(await ffmpegRun.argv(), "-c:v")).toBe("h264_nvenc");
+    expect(after(await previewArgv(ffmpegRun), "-c:v")).toBe("h264_nvenc");
     expect(await mediaOf(id)).toEqual({ preview_key: null, preview_failed_at: null });
   });
 });

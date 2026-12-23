@@ -10,6 +10,7 @@ import { seededDefault } from "../../test/downloads.ts";
 import { eventually } from "../../test/eventually.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { queueDownload } from "../downloads/dispatch.ts";
+import { scrubSheetKey } from "../previews/scrub.ts";
 import { fetchKey } from "../downloads/fetchKey.ts";
 import type { ProfileRow } from "../downloads/profiles.ts";
 import { freeKey } from "../worker/fetch.ts";
@@ -69,6 +70,28 @@ async function stored(opts: { orphanedHoursAgo?: number; updatedHoursAgo?: numbe
 
 const exists = async (table: "renditions" | "media", id: string) =>
   (await t.db.selectFrom(table).select("id").where("id", "=", id).executeTakeFirst()) !== undefined;
+
+/** A media's scrub previews row, `sheets` grids of them. */
+const scrubbed = (mediaId: string, sheets: number) =>
+  t.db
+    .insertInto("scrub_previews")
+    .values({
+      media_id: mediaId,
+      every_seconds: 10,
+      frames: sheets * 25,
+      width: 320,
+      height: 180,
+      sheets,
+      bytes: sheets,
+    })
+    .execute();
+
+const scrubRow = (mediaId: string) =>
+  t.db
+    .selectFrom("scrub_previews")
+    .select("media_id")
+    .where("media_id", "=", mediaId)
+    .executeTakeFirst();
 
 async function entryOn(renditionId: string, mediaId: string) {
   const u = await signedIn(t.db, { username: `reap-${randomUUID().slice(0, 8)}` });
@@ -177,7 +200,7 @@ describe("the reaper", () => {
     }
   });
 
-  it("deletes media with no renditions, its sidecar keys and subtitles", async () => {
+  it("deletes media with no renditions, its sidecar keys, subtitles and scrub previews", async () => {
     const m = await t.db
       .insertInto("media")
       .values({
@@ -192,8 +215,11 @@ describe("the reaper", () => {
       `media/${m.id}/info.json`,
       `media/${m.id}/subs/en.vtt`,
       `.previews/${m.id}.mp4`,
+      scrubSheetKey(m.id, 0),
+      scrubSheetKey(m.id, 1),
     ];
     for (const k of keys) await store.put(k, src, "application/octet-stream");
+    await scrubbed(m.id, 2);
     await t.db
       .updateTable("media")
       .set({ thumbnail_key: keys[0], info_key: keys[1], preview_key: keys[3] })
@@ -205,8 +231,19 @@ describe("the reaper", () => {
       .execute();
     expect(await sweepMedia(t.db, DAY)).toBeGreaterThanOrEqual(1);
     expect(await exists("media", m.id)).toBe(false);
+    expect(await scrubRow(m.id)).toBeUndefined();
     await emptyTrash(t.db, store, logger);
     for (const k of keys) expect(await store.stat(k)).toBeNull();
+  });
+
+  it("trashes the scrub previews of a row whose media is gone (deleted by the release before)", async () => {
+    const gone = randomUUID();
+    const grids = [scrubSheetKey(gone, 0), scrubSheetKey(gone, 1)];
+    for (const k of grids) await store.put(k, src, "image/jpeg");
+    await scrubbed(gone, 2);
+    await reapOnce(t.db, store, logger);
+    expect(await scrubRow(gone)).toBeUndefined();
+    for (const k of grids) expect(await store.stat(k)).toBeNull();
   });
 
   it("empties the trash and retries a failed delete", async () => {

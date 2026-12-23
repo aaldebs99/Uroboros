@@ -12,6 +12,7 @@ import { sponsorBlockOf } from "./preferences.ts";
 import { refetchSource } from "./skipRefetch.ts";
 import { sponsorSegmentsFor } from "./sponsorSegments.ts";
 import { playbackFacts, type RenditionPlayback } from "../transcode/itemFacts.ts";
+import { scrubUrlOf } from "../previews/scrubRoutes.ts";
 
 const Chapters = z.array(Chapter);
 
@@ -62,7 +63,7 @@ export async function getItem(
         } & RenditionPlayback)
     | undefined;
   if (row === undefined) throw new ApiError("not_found", "no such library entry");
-  const [subs, sources, playlists, refetchable, sponsorBlock] = await Promise.all([
+  const [subs, sources, playlists, refetchable, sponsorBlock, scrubUrl] = await Promise.all([
     db
       .selectFrom("subtitles")
       .select(["id", "lang", "name", "automatic"])
@@ -74,6 +75,7 @@ export async function getItem(
     seen.own ? playlistsHolding(db, userId, entryId) : [],
     seen.own ? refetchSource(db, row.rendition_id).then((s) => s !== null) : false,
     sponsorBlockOf(db, userId),
+    scrubUrlOf(db, row.media_id, `/api/library/${entryId}`),
   ]);
   const chapters = Chapters.safeParse(row.chapters);
   return {
@@ -86,6 +88,7 @@ export async function getItem(
     sponsorSegmentsRefetchable: refetchable,
     subtitles: subs.map((s) => ({ ...s, url: `/api/library/${entryId}/subtitles/${s.id}` })),
     streamUrl: `/api/library/${entryId}/stream`,
+    scrubUrl,
     webpageUrl: row.webpage_url,
     sources,
     playlists,

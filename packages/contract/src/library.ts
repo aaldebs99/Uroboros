@@ -126,6 +126,12 @@ export const LibraryItem = LibraryEntry.extend({
   subtitles: z.array(SubtitleTrack),
   /** Inline, range-capable; may redirect to a presigned URL. */
   streamUrl: z.string(),
+  /**
+   * The scrub previews' WebVTT index (docs/library.md "Scrub previews"), for the player's scrub bar:
+   * each cue a still in a grid, by a URL relative to it; null until they are made (and from a
+   * replica of the release before, which knows none).
+   */
+  scrubUrl: z.string().nullable().default(null),
   webpageUrl: z.string().nullable(),
   /** The caller's YouTube playlists this video is in. */
   sources: z.array(z.object({ id: z.uuid(), title: z.string().nullable() })),

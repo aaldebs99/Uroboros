@@ -2,6 +2,7 @@ import { sql, type Kysely, type Transaction } from "kysely";
 import type { Logger } from "pino";
 import type { Database } from "../db/schema.ts";
 import { fetchKey } from "../downloads/fetchKey.ts";
+import { scrubPrefix } from "../previews/scrub.ts";
 import type { MediaStore } from "./store.ts";
 
 /**
@@ -130,13 +131,38 @@ async function sweepMediaOne(db: Kysely<Database>, id: string): Promise<boolean>
       .where("media_id", "=", id)
       .execute();
     await tx.deleteFrom("media").where("id", "=", id).execute();
+    await tx.deleteFrom("scrub_previews").where("media_id", "=", id).execute();
     const keys = [m.thumbnail_key, m.info_key, m.preview_key, ...subs.map((s) => s.storage_key)];
-    await trash(
-      tx,
-      keys.filter((k): k is string => k !== null),
-    );
+    // The scrub previews' folder whether or not a row says they were made: a run that stored
+    // its grids and lost the media before recording them leaves them there too.
+    await trash(tx, [...keys.filter((k): k is string => k !== null), scrubPrefix(id)]);
     return true;
   });
+}
+
+/**
+ * Trashes the scrub previews (docs/library.md "Scrub previews") of rows whose media is gone: the
+ * release before deletes media without knowing them, and a run can record them just as its media
+ * goes. Returns how many went.
+ */
+export async function sweepScrubOrphans(db: Kysely<Database>): Promise<number> {
+  const orphans = await db
+    .selectFrom("scrub_previews as s")
+    .select("s.media_id")
+    .where((eb) =>
+      eb.not(
+        eb.exists(eb.selectFrom("media as m").select("m.id").whereRef("m.id", "=", "s.media_id")),
+      ),
+    )
+    .limit(TRASH_BATCH)
+    .execute();
+  for (const { media_id } of orphans) {
+    await db.transaction().execute(async (tx) => {
+      await tx.deleteFrom("scrub_previews").where("media_id", "=", media_id).execute();
+      await trash(tx, [scrubPrefix(media_id)]);
+    });
+  }
+  return orphans.length;
 }
 
 /** Sweeps media with no renditions left, untouched for `graceMs`; returns how many went. */
@@ -201,7 +227,7 @@ export async function emptyTrash(
   return deleted;
 }
 
-/** One reaper pass: mark, sweep renditions and media, empty the trash. */
+/** One reaper pass: mark, sweep renditions, media and orphaned scrub previews, empty the trash. */
 export async function reapOnce(
   db: Kysely<Database>,
   store: MediaStore,
@@ -211,9 +237,10 @@ export async function reapOnce(
   const marks = await markOrphans(db);
   const renditions = await sweepRenditions(db, graceMs);
   const media = await sweepMedia(db, graceMs);
+  const scrubs = await sweepScrubOrphans(db);
   const files = await emptyTrash(db, store, logger);
-  if (renditions + media + files > 0) {
-    logger.info({ ...marks, renditions, media, files }, "the reaper freed storage");
+  if (renditions + media + scrubs + files > 0) {
+    logger.info({ ...marks, renditions, media, scrubs, files }, "the reaper freed storage");
   }
-  return { ...marks, renditions, media, files };
+  return { ...marks, renditions, media, scrubs, files };
 }

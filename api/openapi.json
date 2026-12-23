@@ -1966,6 +1966,11 @@
                 },
                 "type": "array"
               },
+              "scrubUrl": {
+                "default": null,
+                "nullable": true,
+                "type": "string"
+              },
               "sharedBy": {
                 "nullable": true,
                 "type": "string"
@@ -3347,6 +3352,11 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "scrubUrl": {
+                "default": null,
+                "nullable": true,
+                "type": "string"
               },
               "sponsorHighlight": {
                 "nullable": true,
@@ -9828,6 +9838,99 @@
         ]
       }
     },
+    "/api/library/{id}/scrub.vtt": {
+      "get": {
+        "description": "A `metadata` track labelled `thumbnails` for the player's scrub bar: each cue a still's place in a grid, `scrub/<n>#xywh=x,y,w,h`, relative to this URL (docs/library.md \"Scrub previews\").",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/vtt": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The index"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such entry, or no scrub previews yet"
+          }
+        },
+        "summary": "The video's scrub previews' index (WebVTT)",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/api/library/{id}/scrub/{sheet}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sheet",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The grid"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such entry or grid"
+          }
+        },
+        "summary": "One grid of the video's scrub previews (JPEG)",
+        "tags": [
+          "library"
+        ]
+      }
+    },
     "/api/library/{id}/skip-segments/refetch": {
       "post": {
         "parameters": [
@@ -12412,6 +12515,119 @@
         },
         "security": [],
         "summary": "init.mp4 or seg-N.m4s, made on demand if it isn't yet (the request waits)",
+        "tags": [
+          "public links"
+        ]
+      }
+    },
+    "/api/public/s/{code}/items/{id}/scrub.vtt": {
+      "get": {
+        "description": "A `metadata` track labelled `thumbnails` for the player's scrub bar: each cue a still's place in a grid, `scrub/<n>#xywh=x,y,w,h`, relative to this URL (docs/library.md \"Scrub previews\").",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/vtt": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The index"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such entry, or no scrub previews yet"
+          }
+        },
+        "security": [],
+        "summary": "The video's scrub previews' index (WebVTT)",
+        "tags": [
+          "public links"
+        ]
+      }
+    },
+    "/api/public/s/{code}/items/{id}/scrub/{sheet}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sheet",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The grid"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such entry or grid"
+          }
+        },
+        "security": [],
+        "summary": "One grid of the video's scrub previews (JPEG)",
         "tags": [
           "public links"
         ]
