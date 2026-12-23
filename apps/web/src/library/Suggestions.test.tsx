@@ -1,12 +1,17 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeApi } from "@/test/fakeApi";
 import { itemFixture } from "@/test/libraryItem";
 import { renderInRouter } from "@/test/render";
 
+import { setPreviewSound } from "./previewSound";
 import { Suggestions } from "./Suggestions";
+
+afterEach(() => {
+  setPreviewSound(false);
+});
 
 describe("Suggestions", () => {
   it("lists one video per row, its thumbnail growing with the row beside the title", async () => {
@@ -51,6 +56,27 @@ describe("Suggestions", () => {
     const row = (await screen.findAllByRole("listitem"))[0] as HTMLElement;
     return { calls, sintel, row };
   }
+
+  it("plays a row's hover preview, always starting muted beside the player", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    // Unmuted on an earlier preview in this tab: beside the player it still starts silent.
+    setPreviewSound(true);
+    const id = "0190a3f2-7c1e-7000-8000-0000000000d0";
+    const previewUrl = `/api/library/${id}/preview`;
+    const { row } = await besidePlaying({
+      [`GET /api/library/${id}`]: () =>
+        Response.json({ ...itemFixture, id, title: "Sintel", previewUrl }),
+    });
+    const thumbnail = within(row).getByRole("link", { name: /Sintel/ }).firstElementChild;
+    fireEvent.pointerEnter(thumbnail as HTMLElement, { pointerType: "mouse" });
+    const video = await waitFor(() => {
+      const v = row.querySelector<HTMLVideoElement>("video[data-preview-video]");
+      expect(v).not.toBeNull();
+      return v as HTMLVideoElement;
+    });
+    expect(video).toHaveAttribute("src", previewUrl);
+    expect(video.muted).toBe(true);
+  });
 
   it("has each video's ⋮, the library tile's rows, beside its row's link", async () => {
     const { row } = await besidePlaying();

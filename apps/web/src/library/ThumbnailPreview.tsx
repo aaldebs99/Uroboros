@@ -183,14 +183,17 @@ function usePreviewGesture(
  * A thumbnail's box that plays the video's preview (none when `entryId` is null: no preview here,
  * or no picture to preview). The preview goes first, so the box's positioned children (the
  * duration badge) stay above the picture, and its controls above them. While it plays the box
- * carries `data-previewing`, which hides the watched bar under the scrub bar.
+ * carries `data-previewing`, which hides the watched bar under the scrub bar. A `quiet` one (beside
+ * the player, where a video is already playing) always starts muted, whatever sound previews have.
  */
 export function PreviewSurface({
   entryId,
+  quiet = false,
   className,
   children,
 }: {
   entryId: string | null;
+  quiet?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -208,7 +211,9 @@ export function PreviewSurface({
         className,
       )}
     >
-      {entryId !== null && playing ? <PreviewPlayer entryId={entryId} onEnded={stop} /> : null}
+      {entryId !== null && playing ? (
+        <PreviewPlayer entryId={entryId} quiet={quiet} onEnded={stop} />
+      ) : null}
       {children}
     </div>
   );

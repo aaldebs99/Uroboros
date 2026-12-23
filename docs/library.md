@@ -411,7 +411,9 @@ A source that fails to play gives way to the next.
 
 **Sound.** Unmuting a preview carries over to the next ones in the tab until the page reloads; it
 is never stored, and never the player's remembered volume. A browser that refuses to start with
-sound gets the preview muted instead.
+sound gets the preview muted instead. A suggestion's preview beside the player always starts muted
+whatever the tab has, as the video it sits beside is playing; its sound button still unmutes it,
+and that carries over as anywhere.
 
 **Captions** show the remembered subtitle language (as the player picks it), else the first manual
 track, else the first; the captions button hides and shows them for that preview only, and never
@@ -425,8 +427,9 @@ the tile's edge, without opening the video.
 
 The preview is never the player: it reports no watch progress, however far it plays or seeks.
 While it plays, the scrub bar takes the watched bar's place. Grid tiles have it (the library,
-search, channels, playlists, a shared playlist and Shared › With me); the rows beside the player
-(where a hover means picking), the playlist editor, the search palette and public links don't.
+search, channels, playlists, a shared playlist and Shared › With me), and so do the suggestions
+beside the player (`Suggestions.tsx`, starting muted); the queue's rows beside the player (where a
+hover means picking), the playlist editor, the search palette and public links don't.
 
 ## Keep and retention
 

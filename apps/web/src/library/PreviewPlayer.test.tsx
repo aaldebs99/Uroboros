@@ -74,12 +74,12 @@ afterEach(() => {
 const flush = () => act(() => vi.advanceTimersByTimeAsync(0));
 
 /** A tile's thumbnail inside its link; returns a way to start and stop its preview. */
-function tile() {
+function tile({ quiet = false }: { quiet?: boolean } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <a href="#watch">
-        <PreviewSurface entryId={ITEM_ID} className="relative">
+        <PreviewSurface entryId={ITEM_ID} quiet={quiet} className="relative">
           <img alt="thumb" src="/thumb.jpg" />
         </PreviewSurface>
       </a>
@@ -150,6 +150,14 @@ describe("a tile's preview player", () => {
     await t.stop();
     await t.start();
     expect(video()?.muted).toBe(true);
+  });
+
+  it("starts muted where it is quiet (beside the player), even once previews have sound", async () => {
+    setPreviewSound(true);
+    serve({ previewUrl: STORED });
+    await tile({ quiet: true }).start();
+    expect(video()?.muted).toBe(true);
+    expect(button("Preview sound")).toHaveAttribute("aria-pressed", "false");
   });
 
   it("turns captions off and on without changing the player's remembered choice", async () => {

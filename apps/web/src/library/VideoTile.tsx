@@ -22,16 +22,20 @@ export function addedAgo(iso: string): string {
 /**
  * A video's 16:9 thumbnail with its duration badge and, once started, the watched bar. With
  * `preview`, it plays the video's hover preview while a mouse rests on it or after a press and hold
- * (`ThumbnailPreview.tsx`); the small rows leave it off, where a hover means picking.
+ * (`ThumbnailPreview.tsx`), starting muted whatever sound previews have when `quiet` (beside the
+ * player). The queue's and the playlist editor's small rows leave it off, where a hover means
+ * picking.
  */
 export function VideoThumbnail({
   entry,
   className,
   preview = false,
+  quiet = false,
 }: {
   entry: LibraryEntry;
   className?: string;
   preview?: boolean;
+  quiet?: boolean;
 }) {
   const watched = entry.progress;
   // No bar until started: a video started over (Mark as unwatched) has none either.
@@ -46,6 +50,7 @@ export function VideoThumbnail({
   return (
     <PreviewSurface
       entryId={preview && entry.hasVideo ? entry.id : null}
+      quiet={quiet}
       className={cn("relative aspect-video overflow-hidden bg-raised", className)}
     >
       {entry.thumbnailUrl === null ? (
