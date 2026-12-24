@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@hono/zod-openapi": "1.6.4",
+    "@hono/zod-openapi": "1.6.5",
     "hono": "4.13.27",
     "zod": "4.6.7"
   },
