@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.2.6](https://github.com/aaldebs99/Uroboros/compare/0.2.5...0.2.6) (2026-12-25)
+
+
+### Features
+
+* **web:** the suggestions beside the player play hover previews, starting muted ([cdd8bb8](https://github.com/aaldebs99/Uroboros/commit/cdd8bb89c43e0998b59b1e813cb7c840642e9282))
+* **web:** short hover previews put their buttons side by side ([383aac4](https://github.com/aaldebs99/Uroboros/commit/383aac44cd8dde49118e1aa9148fbfd150f47944))
+* scrub bar previews, from each video's hover preview ([1d0f640](https://github.com/aaldebs99/Uroboros/commit/1d0f640a1dbe97078e21f4e48d7d5d525d7d798f))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1194.0 → 3.1195.0) ([dd45599](https://github.com/aaldebs99/Uroboros/commit/dd455992fb550d3206880e9e7bd69d3c93926ca6))
+
+
+### Bug Fixes
+
+* **npm:** update testcontainers-node monorepo (12.2.2 → 12.2.3) ([b989af8](https://github.com/aaldebs99/Uroboros/commit/b989af8154779d219aab6fa30b95c4658fd45f9e))
+* scrub previews skip videos nobody has, and keep their own attempts ([123ee08](https://github.com/aaldebs99/Uroboros/commit/123ee08792441e648d0448292160df20fd23d472))
+* **npm:** update package @hono/zod-openapi (1.6.4 → 1.6.5) ([aa2a719](https://github.com/aaldebs99/Uroboros/commit/aa2a719f71049a2bb17045111177ef1d940ffbd7))
+* **npm:** update package vite (8.4.4 → 8.4.5) ([aa1ba1a](https://github.com/aaldebs99/Uroboros/commit/aa1ba1a7eda4b656c7b8cde3be365c0c79d0f748))
+* **npm:** update package globals (17.15.0 → 17.15.1) ([696f7b1](https://github.com/aaldebs99/Uroboros/commit/696f7b19b980fc4600b69e5e4dbb2d720811ad9d))
 ## [0.2.5](https://github.com/aaldebs99/Uroboros/compare/0.2.4...0.2.5) (2026-12-22)
 
 
