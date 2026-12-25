@@ -73,6 +73,7 @@ export const LOGIN_SITES = [
   "softwhiteunderbelly",
   "sonyliv",
   "soundcloud",
+  "spwn",
   "stacommu",
   "stageplus",
   "teachable",
