@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.7](https://github.com/aaldebs99/Uroboros/compare/0.2.6...0.2.7) (2026-12-25)
+
+
+### Bug Fixes
+
+* **downloads:** saved logins offer SPWN, which yt-dlp 2026.12.12 signs in to ([5874dc9](https://github.com/aaldebs99/Uroboros/commit/5874dc965c42940ecee580b6a7cc46d1b04a3441))
 ## [0.2.6](https://github.com/aaldebs99/Uroboros/compare/0.2.5...0.2.6) (2026-12-25)
 
 
