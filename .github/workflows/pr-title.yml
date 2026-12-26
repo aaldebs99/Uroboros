@@ -30,7 +30,7 @@ jobs:
     name: Conventional Commits
     # A draft's title has not had to settle yet; `ready_for_review` above re-runs the check.
     if: github.event.pull_request.draft == false
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - name: Validate the title
