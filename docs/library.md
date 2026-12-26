@@ -39,7 +39,10 @@ public links in [sharing.md](sharing.md).
 Each entry carries the caller's progress and tags, and the key of its channel page. For its
 tile's ⋮ menu it also carries its page on the original site (`webpageUrl`) and whether its
 SponsorBlock segments can be fetched again (`sponsorSegmentsRefetchable`, worked out for the whole
-page in one query, `src/library/menuFacts.ts`); through a share, never the latter.
+page in one query, `src/library/menuFacts.ts`); through a share, never the latter. Its file's
+SponsorBlock whole-video label (`sponsorLabel`: `sponsor`, `exclusive_access` or `selfpromo`, null
+for none) is the badge in its thumbnail's top-left corner
+([automation.md](automation.md#sponsorblock)), shared tiles and a public link's videos included.
 
 The web app fetches its lists again when a download of the caller's finishes or an upload of theirs
 is filed, over the live stream it already holds ([downloads.md](downloads.md#live-progress)), so a

@@ -28,7 +28,8 @@ skill, this skill wins. The existing files are listed in each reference.
    `text-success`, `text-warning`, `shadow-card`, `shadow-menu` and `bg-overlay`. Never use a hex
    value or a raw Tailwind color (`red-600`, `bg-black/75`). Tokens switch with the theme, so
    don't add `dark:` color pairs. The one exception is data: SponsorBlock's marks on the player's
-   timeline wear the colors the viewer picked ([media](references/media-and-library.md#player)).
+   timeline and its whole-video label badges wear the colors the viewer picked
+   ([media](references/media-and-library.md#player)), the badges' text black or white by contrast.
 2. **Blue is the accent, never a state.** Success is `success`, warnings are `warning` and
    failures are `destructive`. Every contract state has a tone in
    [feedback](references/feedback-and-containers.md#status-badges). Branch on contract enums

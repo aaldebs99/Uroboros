@@ -62,6 +62,15 @@ A bare tile with no card: the thumbnail, and the details under it beside a chann
 - ⋮ opens the menu (a bottom sheet on phones). The whole tile is never a button.
 - The watched bar (a 4px `bg-primary` bar on a `bg-white/35` track along the thumbnail's bottom
   edge) appears only once watch progress is tracked.
+- **SponsorBlock's whole-video label** (`sponsorLabel`; `SponsorLabel` in `library/SponsorLabel.tsx`)
+  sits in the thumbnail's top-left corner (`top-1.5 left-1.5`; the top right is the hover preview's
+  buttons'): a pill of a 14px icon (`CircleDollarSign` Sponsor, `KeyRound` Exclusive access,
+  `Megaphone` Self-promotion) and the name at 12px, on the viewer's color for the label, its text
+  black or white, whichever contrasts more (`readableOn`). Under 13rem wide (`@container/thumb`) it
+  is the icon alone, the name for screen readers; a public link's list row has the icon alone. It
+  stays over a playing hover preview, and select mode hides it (the checkbox's corner). On the
+  watch page and a public link's page the same pill, at 14px with a 16px icon, comes before the
+  title (`LabeledTitle`), the title wrapping beside it.
 - **Hover preview** (`PreviewSurface` in `library/ThumbnailPreview.tsx`, `VideoThumbnail`'s
   `preview`, `PreviewPlayer.tsx`): a grid tile's or a suggestion's thumbnail plays the whole video
   at 480p once a mouse rests on it for 300 ms, or after a press and hold on a phone. It starts muted
@@ -138,7 +147,8 @@ custom properties (accent, radius, font) and, for the timeline only, `library/pl
   where it only shows them, and the highlight a 4px full-strength mark. They are the one place a
   color comes from data rather than a token: the viewer's own (Settings › SponsorBlock), the
   SponsorBlock extension's until they choose (`DEFAULT_SPONSORBLOCK_COLORS` in the contract), set
-  on the skin as `--uro-sb-<category>`.
+  on the skin as `--uro-sb-<category>`. The whole-video label badges (above) are the one other
+  place.
 - **Scrub previews**: the time slider's preview box (the skin's own, at most 192px wide) shows the
   still under the pointer above the time and the chapter, from the item's `scrubUrl` (`ScrubTrack`
   in `Player.tsx`; docs/library.md#scrub-previews). Without one it shows the time and the chapter
