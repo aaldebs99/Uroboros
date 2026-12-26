@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.2.8](https://github.com/aaldebs99/Uroboros/compare/0.2.7...0.2.8) (2026-12-26)
+
+
+### Features
+
+* **server:** SponsorBlock's whole-video labels, kept on each file and re-checked for new videos ([5b193d1](https://github.com/aaldebs99/Uroboros/commit/5b193d1da19f7d96a744906090899f92c25bd06b))
+* **web:** SponsorBlock's whole-video labels on thumbnails and beside the title ([e163f6d](https://github.com/aaldebs99/Uroboros/commit/e163f6d0def56d96cac6ec2d3a200471a0c92364))
+
+
+### Bug Fixes
+
+* **server:** whole-video labels come from SponsorBlock's label endpoint ([8063635](https://github.com/aaldebs99/Uroboros/commit/8063635aeefb1a2cde79e99f0c1c746573a1522f))
+* **web:** library tiles say their SponsorBlock label to screen readers ([f37753d](https://github.com/aaldebs99/Uroboros/commit/f37753dad00239472a62d173ccc7da9b65afa883))
+
+
+### Documentation
+
+* SponsorBlock's whole-video labels and the re-check of new videos ([7206f58](https://github.com/aaldebs99/Uroboros/commit/7206f58ca18c6373461297b5aa29b7f164fa0749))
 ## [0.2.7](https://github.com/aaldebs99/Uroboros/compare/0.2.6...0.2.7) (2026-12-25)
 
 
