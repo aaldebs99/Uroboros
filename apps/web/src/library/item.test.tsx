@@ -52,6 +52,16 @@ describe("ItemPage", () => {
     expect(screen.getByRole("button", { name: "less" })).toBeInTheDocument();
   });
 
+  it("labels a video SponsorBlock labels as a whole beside its title", async () => {
+    fakeApi({
+      [`GET /api/library/${ID}`]: () => Response.json({ ...item, sponsorLabel: "selfpromo" }),
+    });
+    await renderInRouter(<ItemPage entryId={ID} />);
+    const heading = await screen.findByRole("heading", { name: "Big Buck Bunny" });
+    const pill = heading.parentElement?.querySelector('[data-sponsor-label="selfpromo"]');
+    expect(pill).toHaveTextContent("Self-promotion");
+  });
+
   it("plays from a search match's moment rather than where the person left off", async () => {
     fakeApi({ [`GET /api/library/${ID}`]: () => Response.json(item) });
     await renderInRouter(<ItemPage entryId={ID} startAt={754} />);

@@ -9,6 +9,7 @@ import { formatBytes, formatDuration } from "@/downloads/format";
 
 import { EntryMenu } from "./EntryMenu";
 import { MatchLine } from "./MatchLine";
+import { SponsorLabel } from "./SponsorLabel";
 import { PreviewSurface } from "./ThumbnailPreview";
 
 const added = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
@@ -20,22 +21,25 @@ export function addedAgo(iso: string): string {
 }
 
 /**
- * A video's 16:9 thumbnail with its duration badge and, once started, the watched bar. With
- * `preview`, it plays the video's hover preview while a mouse rests on it or after a press and hold
- * (`ThumbnailPreview.tsx`), starting muted whatever sound previews have when `quiet` (beside the
- * player). The queue's and the playlist editor's small rows leave it off, where a hover means
- * picking.
+ * A video's 16:9 thumbnail with its duration badge, SponsorBlock's whole-video label in the top-left
+ * corner (its icon alone under 13rem wide; none with `label` false, where a select box takes the
+ * corner) and, once started, the watched bar. With `preview`, it plays the video's hover preview
+ * while a mouse rests on it or after a press and hold (`ThumbnailPreview.tsx`), starting muted
+ * whatever sound previews have when `quiet` (beside the player). The queue's and the playlist
+ * editor's small rows leave it off, where a hover means picking.
  */
 export function VideoThumbnail({
   entry,
   className,
   preview = false,
   quiet = false,
+  label = true,
 }: {
   entry: LibraryEntry;
   className?: string;
   preview?: boolean;
   quiet?: boolean;
+  label?: boolean;
 }) {
   const watched = entry.progress;
   // No bar until started: a video started over (Mark as unwatched) has none either.
@@ -51,12 +55,15 @@ export function VideoThumbnail({
     <PreviewSurface
       entryId={preview && entry.hasVideo ? entry.id : null}
       quiet={quiet}
-      className={cn("relative aspect-video overflow-hidden bg-raised", className)}
+      className={cn("relative @container/thumb aspect-video overflow-hidden bg-raised", className)}
     >
       {entry.thumbnailUrl === null ? (
         <Film className="absolute inset-0 m-auto size-8 text-muted-foreground" aria-hidden />
       ) : (
         <img src={entry.thumbnailUrl} alt="" loading="lazy" className="size-full object-cover" />
+      )}
+      {!label || entry.sponsorLabel === null ? null : (
+        <SponsorLabel label={entry.sponsorLabel} className="absolute top-1.5 left-1.5" />
       )}
       {entry.duration === null ? null : (
         <span className="absolute right-1.5 bottom-1.5 rounded-[0.25rem] bg-overlay px-1 py-0.5 text-xs font-medium text-overlay-foreground tabular-nums">
@@ -102,7 +109,7 @@ function SelectableTile({
       className="relative -m-1.5 grid gap-3 rounded-[0.75rem] p-1.5 hover:bg-raised max-md:gap-2.5"
       checkboxClassName="absolute top-3.5 left-3.5 z-10 size-7 rounded-[0.5rem] bg-overlay"
     >
-      <VideoThumbnail entry={entry} className="rounded-[0.75rem]" />
+      <VideoThumbnail entry={entry} className="rounded-[0.75rem]" label={false} />
       <div className="flex gap-3">
         <Avatar name={entry.channel} />
         <div className="min-w-0 flex-1">

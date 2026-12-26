@@ -188,8 +188,11 @@ describe("Settings › SponsorBlock", () => {
     });
     expect(within(section).getByLabelText("Hook or greeting color")).toHaveValue("#395699");
     expect(within(section).getByLabelText("Highlight color")).toHaveValue("#ff1684");
-    // Ten in all: nine categories and the highlight. Nothing to reset yet.
-    expect(section.querySelectorAll('input[type="color"]')).toHaveLength(10);
+    // Exclusive Access is a whole-video label alone, so it has a row of its own.
+    expect(within(section).getByLabelText("Exclusive access color")).toHaveValue("#008a5c");
+    expect(within(section).getByText(/whole-video label alone/)).toBeInTheDocument();
+    // Eleven in all: nine categories, the highlight and Exclusive Access. Nothing to reset yet.
+    expect(section.querySelectorAll('input[type="color"]')).toHaveLength(11);
     expect(within(section).queryByRole("button", { name: "Use SponsorBlock's colors" })).toBeNull();
   });
 

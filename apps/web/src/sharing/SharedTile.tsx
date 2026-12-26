@@ -4,6 +4,7 @@ import { ListVideo } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
+import { SponsorLabel } from "../library/SponsorLabel";
 import { PreviewSurface } from "../library/ThumbnailPreview";
 import { tileMeta, tileTitle } from "../library/VideoTile";
 
@@ -21,7 +22,10 @@ function linkFor(share: SharedWithMe & { mine?: boolean }) {
   return { to: "/shared/$shareId", params: { shareId: share.shareId } } as const;
 }
 
-/** A shared video or playlist as a tile: its thumbnail, title, and who shared it. */
+/**
+ * A shared video or playlist as a tile: its thumbnail (a video's SponsorBlock whole-video label in
+ * its top-left corner), title, and who shared it.
+ */
 export function SharedTile({ share }: { share: SharedWithMe & { mine?: boolean } }) {
   const meta = [
     share.mine === true ? "yours" : `from ${share.owner}`,
@@ -35,7 +39,7 @@ export function SharedTile({ share }: { share: SharedWithMe & { mine?: boolean }
       >
         <PreviewSurface
           entryId={share.kind === "entry" && share.hasVideo ? share.id : null}
-          className="relative aspect-video overflow-hidden rounded-[0.75rem] bg-raised"
+          className="relative @container/thumb aspect-video overflow-hidden rounded-[0.75rem] bg-raised"
         >
           {share.thumbnailUrl === null ? (
             <ListVideo
@@ -49,6 +53,9 @@ export function SharedTile({ share }: { share: SharedWithMe & { mine?: boolean }
               loading="lazy"
               className="size-full object-cover"
             />
+          )}
+          {share.sponsorLabel === null ? null : (
+            <SponsorLabel label={share.sponsorLabel} className="absolute top-1.5 left-1.5" />
           )}
         </PreviewSurface>
         <span className={tileTitle}>{share.title}</span>

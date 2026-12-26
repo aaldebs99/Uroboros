@@ -25,6 +25,7 @@ export function entryFixture(over: Partial<LibraryPageEntry> = {}): LibraryPageE
     webpageUrl: null,
     sponsorSegmentsRefetchable: false,
     playlistIds: [],
+    sponsorLabel: null,
     ...over,
   };
 }

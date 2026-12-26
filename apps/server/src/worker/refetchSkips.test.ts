@@ -209,8 +209,8 @@ describe("refetching a video's SponsorBlock segments (docs/automation.md#sponsor
     const id = videoId();
     const e = await seedDownloadedEntry(testDb.db, u.userId, { videoId: id });
     const job = { data: { entryId: e.entryId, userId: u.userId } };
-    const labelled = { segments: [], highlight: null, label: "selfpromo" as const };
-    await refetchSkipsProcessor(await depsWith(fakeSponsorBlock({ [id]: labelled })))(job);
+    const labeled = { segments: [], highlight: null, label: "selfpromo" as const };
+    await refetchSkipsProcessor(await depsWith(fakeSponsorBlock({ [id]: labeled })))(job);
     expect(await labelOf(e.renditionId)).toBe("selfpromo");
     await refetchSkipsProcessor(await depsWith(fakeSponsorBlock({ [id]: [] })))(job);
     expect(await labelOf(e.renditionId)).toBeNull();
@@ -224,8 +224,8 @@ describe("refetching a video's SponsorBlock segments (docs/automation.md#sponsor
     const quiet = { data: { entryId: e.entryId, userId: u.userId, quiet: true } };
     const old = { segments: [{ start: 1, end: 2, category: "sponsor" as const }], highlight: 5 };
     await refetchSkipsProcessor(await depsWith(fakeSponsorBlock({ [id]: old })))(quiet);
-    const labelled = fakeSponsorBlock({ [id]: { ...old, label: "sponsor" } });
-    await refetchSkipsProcessor(await depsWith(labelled))(quiet);
+    const labeled = fakeSponsorBlock({ [id]: { ...old, label: "sponsor" } });
+    await refetchSkipsProcessor(await depsWith(labeled))(quiet);
     expect(await labelOf(e.renditionId)).toBe("sponsor");
     const mine = () => heard.filter((h) => (h as { entryId: string }).entryId === e.entryId);
     // The first changed nothing and said nothing; the label alone is a change the page hears of.

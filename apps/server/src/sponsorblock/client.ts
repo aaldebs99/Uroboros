@@ -127,7 +127,7 @@ function highlightOf(mine: readonly Answered[], duration: number | null): number
 
 /**
  * The whole-video label, picked as SponsorBlock's own label endpoint picks one: of the `full`
- * segments of a labelling category, those not voted down to -2, only the locked ones when any are,
+ * segments of a labeling category, those not voted down to -2, only the locked ones when any are,
  * and of those the first of Sponsor, Exclusive Access and Self-promotion.
  */
 function labelOf(mine: readonly Answered[]): SponsorBlockLabel | null {

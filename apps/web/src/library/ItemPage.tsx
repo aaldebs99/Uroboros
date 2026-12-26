@@ -22,6 +22,7 @@ import { useProgressReporter } from "./useProgressReporter";
 import { useQuietSkipsRefresh } from "./useQuietSkipsRefresh";
 import { type SavedClipView, useSavedClipView } from "./useSavedClipView";
 import { WatchBack } from "./WatchBack";
+import { LabeledTitle, SponsorLabel } from "./SponsorLabel";
 import { PlayerPlaceholder, WatchPlayer } from "./WatchPlayer";
 
 function Description({ text }: { text: string }) {
@@ -243,7 +244,14 @@ export function ItemPage({
             onEnded={onEnded}
           />
           <div className="grid gap-1">
-            <h1 className="text-xl font-bold">{it.title}</h1>
+            <LabeledTitle
+              title={it.title}
+              label={
+                it.sponsorLabel === null ? null : (
+                  <SponsorLabel label={it.sponsorLabel} size="title" />
+                )
+              }
+            />
             <ClipPlace range={viewing.range} />
           </div>
           <ItemActions

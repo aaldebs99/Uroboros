@@ -58,6 +58,7 @@ const tile = (over: Partial<LibraryPageEntry> = {}): LibraryPageEntry => ({
   webpageUrl: null,
   sponsorSegmentsRefetchable: false,
   playlistIds: [],
+  sponsorLabel: null,
   ...over,
 });
 

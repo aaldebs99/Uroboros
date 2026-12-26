@@ -105,6 +105,17 @@ describe("selecting videos in a library grid", () => {
     expect(screen.getByRole("button", { name: "Actions for Alpha" })).toBeInTheDocument();
   });
 
+  it("hides a tile's SponsorBlock label in select mode, where its checkbox sits", async () => {
+    const labeled = { ...alpha, sponsorLabel: "sponsor" as const };
+    await grid({
+      "GET /api/library": () => Response.json({ entries: [labeled, beta], nextCursor: null }),
+    });
+    expect(await screen.findByText("Sponsor")).toBeInTheDocument();
+    await pick();
+    expect(screen.getByRole("checkbox", { name: "Select Alpha" })).toBeInTheDocument();
+    expect(screen.queryByText("Sponsor")).not.toBeInTheDocument();
+  });
+
   it("over a library with more to load, counts only the picks and selects all shown", async () => {
     await grid({}, "next");
     await userEvent.click(await screen.findByRole("button", { name: "Select" }));
