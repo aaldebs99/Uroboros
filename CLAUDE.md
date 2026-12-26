@@ -238,8 +238,7 @@ downloader setting or fallback. Only the job consumers spawn yt-dlp and ffmpeg (
 handler); the HTTP side only checks profiles against `@uroboros/ytdlp/flags`. The image pins yt-dlp with hashes in `scripts/image/requirements.txt`, and the smoke test
 fails if any other downloader is on the image. Its ffmpeg is yt-dlp's GPL build, taken
 from the mirror image `ghcr.io/aaldebs99/ffmpeg-ytdlp` (built in the upstream-builder repo and
-public), pinned by tag and digest in
-the Dockerfile's `ffmpeg` stage and bumped by Renovate (`.renovaterc.json5`). Pulling it needs no
+public), pinned by tag and digest in the Dockerfile's `ffmpeg` stage and bumped by Renovate (`.renovaterc.json5`). Pulling it needs no
 login, so neither the `docker:*` tasks nor CI log in for it. The image ships the licences and notices under
 `/usr/share/licenses/ffmpeg/`; the source stays in the mirror (`/usr/src/ffmpeg-ytdlp/`), and
 `THIRD_PARTY.md` says what that means for distributing the image. Do not swap the build without
@@ -262,10 +261,10 @@ Pull request numbers in commits up to 0.2.8 are the old forge's and mean nothing
 
 The workflows run on GitHub's standard hosted runners, start from `permissions: {}` and give each job
 only what it needs. Every CI step is `run: mise run <task>`; the `CI` job and the PR title check are
-the required status checks. Pull requests are squash-merged, never merged or rebased, with the PR title as the
-commit's subject. That is why PR titles must be conventional commits (`pr-title.yml`), and
-release-please depends on it: it reads commits newest first and stops at the last release, so a
-merged branch's older commits would be left out.
+the required status checks. Pull requests are only ever squash-merged, with the PR title as the
+commit's subject, which is why it must be a conventional commit (`pr-title.yml`). release-please
+depends on the squash: it reads commits newest first and stops at the last release, so a merge
+commit's older branch commits would be left out.
 
 Releases are proposed, not pushed. On every push to main, `release-please.yml` works out the next
 version from the commits since the last release's tag and keeps one `chore(main): release X.Y.Z` PR up
