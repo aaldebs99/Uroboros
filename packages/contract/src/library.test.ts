@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { EntryDetailsBody, LibraryEntry, LibraryItem, LibraryPage, TagsBody } from "./index.ts";
+import {
+  EntryDetailsBody,
+  LibraryEntry,
+  LibraryItem,
+  LibraryPage,
+  SPONSORBLOCK_LABELS,
+  SponsorBlockLabel,
+  TagsBody,
+} from "./index.ts";
 
 describe("library contract", () => {
   it("normalizes tags and limits them", () => {
@@ -60,5 +68,12 @@ describe("library contract", () => {
     };
     // Keep shows, as it did before replicas said.
     expect(LibraryEntry.parse(entry).subscription?.hasRetention).toBe(true);
+    // An older replica knows no whole-video labels: the tile shows none.
+    expect(LibraryEntry.parse(entry).sponsorLabel).toBeNull();
+  });
+
+  it("takes SponsorBlock's three whole-video labels, in the order SponsorBlock ranks them", () => {
+    expect(SPONSORBLOCK_LABELS).toEqual(["sponsor", "exclusive_access", "selfpromo"]);
+    expect(SponsorBlockLabel.safeParse("intro").success).toBe(false);
   });
 });

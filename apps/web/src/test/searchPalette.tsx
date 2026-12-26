@@ -38,6 +38,7 @@ export const entry = (n: number, title: string): LibraryPageEntry => ({
   webpageUrl: null,
   sponsorSegmentsRefetchable: false,
   playlistIds: [],
+  sponsorLabel: null,
 });
 
 export const result = (id: string, title: string): PreviewEntry => ({

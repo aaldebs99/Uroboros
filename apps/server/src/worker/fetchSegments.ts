@@ -5,11 +5,11 @@ import type { SponsorBlockClient, SponsorBlockFindings } from "../sponsorblock/c
 /** SponsorBlock knows YouTube's videos alone. */
 const YOUTUBE = "youtube";
 
-/** Nothing from SponsorBlock: no segments and no highlight. */
-const NONE: SponsorBlockFindings = { segments: [], highlight: null };
+/** Nothing from SponsorBlock: no segments, no highlight and no label. */
+const NONE: SponsorBlockFindings = { segments: [], highlight: null, label: null };
 
 /**
- * The SponsorBlock segments and highlight a newly fetched file keeps
+ * The SponsorBlock segments, highlight and whole-video label a newly fetched file keeps
  * (docs/automation.md#sponsorblock): every category's segments, asked of SponsorBlock by the server
  * itself, for a YouTube video whose file keeps the video's own times, fitted to the file's length
  * (`duration`). Anything else keeps none, and so does a lookup that fails: the download stands, and

@@ -46,6 +46,7 @@ const COLORS = {
   interaction: "#cc00ff",
   music_offtopic: "#ff9900",
   poi_highlight: "#ff1684",
+  exclusive_access: "#008a5c",
 };
 
 /** Skipping Twitch's ads through TTV LOL PRO's two proxies. */
@@ -198,6 +199,18 @@ describe("a person's SponsorBlock colors (docs/automation.md#sponsorblock)", () 
     }
     const { hook: _hook, ...missing } = COLORS;
     expect((await patch(alice, { sponsorBlockColors: missing })).status).toBe(400);
+  });
+
+  it("keep the Exclusive Access label's color once changed, and read a page's patch without it as the extension's", async () => {
+    const gus = await signedIn(t.db, { username: "pfgus" });
+    await patch(gus, { sponsorBlockColors: { ...COLORS, exclusive_access: "#ABCDEF" } });
+    expect(await stored(gus)).toEqual({ exclusive_access: "#abcdef" });
+    expect((await read(gus)).sponsorBlockColors.exclusive_access).toBe("#abcdef");
+    // A page of the release before knows no such color: its patch still saves.
+    const { exclusive_access: _ea, ...older } = COLORS;
+    const res = await patch(gus, { sponsorBlockColors: { ...older, sponsor: "#010203" } });
+    expect(res.status).toBe(200);
+    expect(await stored(gus)).toEqual({ sponsor: "#010203" });
   });
 
   it("read a stored color they can't use as SponsorBlock's", async () => {

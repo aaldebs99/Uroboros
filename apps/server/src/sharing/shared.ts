@@ -34,6 +34,7 @@ export async function clipShared(db: Db, s: LiveClipShare): Promise<SharedWithMe
     owner: s.ownerName,
     sharedAt: s.sharedAt.toISOString(),
     expiresAt: s.expiresAt === null ? null : s.expiresAt.toISOString(),
+    sponsorLabel: facts.sponsorLabel,
   };
 }
 
@@ -65,6 +66,7 @@ export async function listSharedWithMe(
         owner: s.ownerName,
         sharedAt: s.sharedAt.toISOString(),
         expiresAt: s.expiresAt === null ? null : s.expiresAt.toISOString(),
+        sponsorLabel: facts.sponsorLabel,
       };
     }),
   );

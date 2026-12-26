@@ -370,6 +370,22 @@ describe("GET /api/library", () => {
     ]);
   });
 
+  it("gives each entry its file's SponsorBlock whole-video label, for the badge on its tile", async () => {
+    const gil = await signedIn(testDb.db, { username: "qgil" });
+    const ad = await add(gil, 1, { title: "Ad" });
+    await add(gil, 2, { title: "Plain" });
+    await testDb.db
+      .updateTable("renditions")
+      .set({ sponsor_label: "sponsor" })
+      .where("media_id", "=", ad.mediaId)
+      .execute();
+    const entries = (await page(gil, "?sort=title&order=asc")).entries;
+    expect(entries.map((e) => [e.title, e.sponsorLabel])).toEqual([
+      ["Ad", "sponsor"],
+      ["Plain", null],
+    ]);
+  });
+
   it("gives each entry its page on the original site, for its ⋮ menu's Open on original site", async () => {
     const fay = await signedIn(testDb.db, { username: "qfay" });
     await add(fay, 1, { webpage_url: "https://www.youtube.com/watch?v=one" });

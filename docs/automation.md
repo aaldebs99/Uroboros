@@ -221,8 +221,9 @@ highlight in, videos and audio alike (`sponsorBlockColors`; `user_preferences.sp
 keeps only the ones changed). Until they choose they are the SponsorBlock extension's own
 (`DEFAULT_SPONSORBLOCK_COLORS` in the contract): sponsor `#00d400`, intro `#00ffff`, outro
 `#0202ed`, self-promotion `#ffff00`, preview `#008fd6`, hook `#395699`, filler `#7300ff`,
-interaction `#cc00ff`, non-music `#ff9900` and the highlight `#ff1684`. A public link's viewer gets
-those. The page's Reset to defaults puts every choice and color back to these in one patch. The same preferences hold whether a person's Twitch live streams skip Twitch's ads (Settings ›
+interaction `#cc00ff`, non-music `#ff9900`, the highlight `#ff1684` and the Exclusive Access label
+`#008a5c` (below; a page or replica of the release before, which knows no such color, reads and
+saves it as that). A public link's viewer gets those. The page's Reset to defaults puts every choice and color back to these in one patch. The same preferences hold whether a person's Twitch live streams skip Twitch's ads (Settings ›
 Twitch ads, [streams](streams.md#twitch-ads)). Format profiles carry no categories, and no file is
 marked or cut for anyone:
 
@@ -270,6 +271,24 @@ marked or cut for anyone:
   and going with the controls (`apps/web/src/library/HighlightJump.tsx`). Enter does the same,
   in the player and page-wide like its other shortcuts, except on a focused button or link (which
   Enter presses), in a field, or while the focus is in a dialog, a menu or a list.
+- **The whole-video label** (SponsorBlock's `full` action, a segment at 0–0) says the video as a
+  whole is a sponsor's (`sponsor`), shows off something its creator got free access to
+  (`exclusive_access`, a label alone, no segment category), or is self-promotion (`selfpromo`). The
+  lookup asks SponsorBlock's label endpoint for it (`/api/videoLabels/<prefix>`, by the same hash
+  prefix, beside the segments), which picks one: of the labels not voted down to -2, only the
+  locked ones when there are any, then the first of Sponsor, Exclusive Access and Self-promotion.
+  The segments endpoint can't say: it keeps a single `full` segment of any category, by votes. A
+  lookup fails when either request does, so a refetch never puts half of what SponsorBlock has on
+  the file. The label is kept on the rendition (`renditions.sponsor_label`), the same for everyone
+  who has the file. Every list hands it out as `sponsorLabel` (library entries, items, shared and
+  group tiles, a public link's list and items), whatever the person's setting. The web app shows
+  it as a pill of its icon and name ("Sponsor", "Exclusive access", "Self-promotion") in the
+  top-left corner of the video's thumbnail wherever one is, the icon alone on a thumbnail under
+  13rem wide (`apps/web/src/library/SponsorLabel.tsx`), and before its title on the watch page and
+  a public link's page; a library tile, whose thumbnail screen readers skip, says it to them after
+  its title. It is filled with the person's own color for it (Sponsor's and Self-promotion's are
+  their bands' colors; a public link's viewer gets SponsorBlock's), in black or white, whichever
+  contrasts more. Select mode hides it, where the checkbox takes the corner.
 - **Files cut by their own profile keep none.** A profile whose extra arguments cut or trim the file
   (`--sponsorblock-remove`, `--remove-chapters`, `--download-sections`) moves its timeline, so
   SponsorBlock's times would point at the wrong moments in it: such a file stores no segments and
@@ -310,7 +329,16 @@ can't be fetched or one was asked for in the last hour. The hour is per file
 together queue one (`requestQuietRefresh`, `src/library/skipRefetch.ts`). The job puts what it
 finds on the file as Refetch does, but its `skips` event goes out only when the segments or the
 highlight changed, marked `quiet`: the page fetches the entry again and shows no toast. A failure
-is only logged.
+is only logged. A label counts as a change too.
+
+**New videos are asked about again.** People label and mark a video most in its first days, just
+when a subscription fetches it, so the general leader asks once more every day while a video is new
+(`src/sponsorblock/recheck.ts`, hourly): each YouTube file made in the last 7 days, of a video
+uploaded in the last 7 days or on a day nobody knows, that nobody's page asked about in the last 24
+hours. A pass takes up to 50, claims each file's turn as a page's quiet refresh does
+(`renditions.skips_refreshed_at`), and queues a quiet `skips` job as the file's first owner, which
+puts what it finds on the file for everyone. Old videos downloaded today have had their days, and
+are asked about at download alone.
 
 To save a file to a device without the segments its person skips, the item page's Save offers a
 copy re-encoded without them, cut exactly and in sync

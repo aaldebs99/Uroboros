@@ -105,6 +105,30 @@ describe("selecting videos in a library grid", () => {
     expect(screen.getByRole("button", { name: "Actions for Alpha" })).toBeInTheDocument();
   });
 
+  it("hides a tile's SponsorBlock label in select mode, where its checkbox sits", async () => {
+    const labeled = { ...alpha, sponsorLabel: "sponsor" as const };
+    await grid({
+      "GET /api/library": () => Response.json({ entries: [labeled, beta], nextCursor: null }),
+    });
+    await screen.findByText("2 videos");
+    expect(document.querySelector('[data-sponsor-label="sponsor"]')).toBeInTheDocument();
+    await pick();
+    expect(screen.getByRole("checkbox", { name: "Select Alpha" })).toBeInTheDocument();
+    expect(document.querySelector("[data-sponsor-label]")).not.toBeInTheDocument();
+  });
+
+  it("names a tile's SponsorBlock label for screen readers, whose thumbnail is hidden from them", async () => {
+    const labeled = { ...alpha, sponsorLabel: "selfpromo" as const };
+    await grid({
+      "GET /api/library": () => Response.json({ entries: [labeled, beta], nextCursor: null }),
+    });
+    await screen.findByText("2 videos");
+    const heard = screen
+      .getAllByText(/Self-promotion/)
+      .filter((e) => e.closest('[aria-hidden="true"]') === null);
+    expect(heard.map((e) => e.textContent)).toEqual(["SponsorBlock label: Self-promotion"]);
+  });
+
   it("over a library with more to load, counts only the picks and selects all shown", async () => {
     await grid({}, "next");
     await userEvent.click(await screen.findByRole("button", { name: "Select" }));

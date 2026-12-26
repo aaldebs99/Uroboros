@@ -44,6 +44,7 @@ export const itemFixture: LibraryItem = {
   ],
   streamUrl: `/api/library/${ID}/stream`,
   scrubUrl: null,
+  sponsorLabel: null,
   videoCodec: "h264",
   audioCodec: "aac",
   playbackUrl: `/api/library/${ID}/playback`,

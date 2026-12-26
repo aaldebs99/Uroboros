@@ -1,7 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import { ClipItem } from "./clipItem.ts";
 import { ClipRange } from "./clips.ts";
-import { SponsorSegment } from "./downloads.ts";
+import { SponsorBlockLabel, SponsorSegment } from "./downloads.ts";
 import { Chapter, SubtitleTrack } from "./library.ts";
 import { PlaybackFacts } from "./playback.ts";
 
@@ -112,6 +112,11 @@ export const SharedWithMe = z
     owner: z.string(),
     sharedAt: z.iso.datetime(),
     expiresAt: z.iso.datetime().nullable(),
+    /**
+     * A video's SponsorBlock whole-video label, as `LibraryEntry.sponsorLabel`; null for a playlist
+     * and a clip, and from a replica that doesn't say.
+     */
+    sponsorLabel: SponsorBlockLabel.nullable().default(null),
   })
   .openapi("SharedWithMe");
 export type SharedWithMe = z.infer<typeof SharedWithMe>;
@@ -148,6 +153,8 @@ export const PublicListItem = z
     duration: z.number().nullable(),
     uploadDate: z.string().nullable(),
     thumbnailUrl: z.string().nullable(),
+    /** SponsorBlock's whole-video label, as `LibraryEntry.sponsorLabel`. */
+    sponsorLabel: SponsorBlockLabel.nullable().default(null),
   })
   .openapi("PublicListItem");
 export type PublicListItem = z.infer<typeof PublicListItem>;

@@ -1,4 +1,4 @@
-import type { ShareKind } from "@uroboros/contract";
+import type { ShareKind, SponsorBlockLabel } from "@uroboros/contract";
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
@@ -20,6 +20,8 @@ export interface TargetFacts {
   count: number | null;
   /** The entry whose thumbnail stands for it, if any has one. */
   coverEntryId: string | null;
+  /** A video's SponsorBlock whole-video label; null for a playlist and a clip. */
+  sponsorLabel: SponsorBlockLabel | null;
 }
 
 /** The entry id in a library thumbnail URL (`/api/library/<id>/thumbnail?v=<version>`). */
@@ -52,6 +54,7 @@ export async function describeTarget(
         "m.thumbnail_key",
         "m.preview_key",
         "r.video_codec",
+        "r.sponsor_label",
       ])
       .where("e.id", "=", id)
       .where("e.user_id", "=", ownerId)
@@ -65,6 +68,7 @@ export async function describeTarget(
       hasVideo: row.video_codec !== null,
       count: null,
       coverEntryId: row.thumbnail_key === null ? null : id,
+      sponsorLabel: row.sponsor_label,
     };
   }
   if (kind === "clip") return clipFacts(db, ownerId, id);
@@ -80,5 +84,6 @@ export async function describeTarget(
     hasVideo: false,
     count: playlist.count,
     coverEntryId: coverOf(playlist.coverThumbnailUrl),
+    sponsorLabel: null,
   };
 }

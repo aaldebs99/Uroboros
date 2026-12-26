@@ -1,4 +1,9 @@
-import type { ClipRange, PublicItem, PublicListItem } from "@uroboros/contract";
+import {
+  DEFAULT_SPONSORBLOCK_COLORS,
+  type ClipRange,
+  type PublicItem,
+  type PublicListItem,
+} from "@uroboros/contract";
 import { Download, Link2Off, ListVideo } from "lucide-react";
 import { useState } from "react";
 
@@ -10,6 +15,7 @@ import { formatDuration } from "@/downloads/format";
 import { cn } from "@/lib/utils";
 
 import { SaveButton } from "../library/SaveButton";
+import { LabeledTitle, SponsorLabelPill } from "../library/SponsorLabel";
 import { PlayerPlaceholder, WatchPlayer } from "../library/WatchPlayer";
 import { ClipView } from "./ClipView";
 
@@ -18,7 +24,19 @@ const nothing = () => undefined;
 function Details({ item }: { item: PublicItem }) {
   return (
     <>
-      <h1 className="text-xl font-bold">{item.title}</h1>
+      <LabeledTitle
+        title={item.title}
+        label={
+          item.sponsorLabel === null ? null : (
+            // A stranger's page has no colors of its own: SponsorBlock's, as its timeline has.
+            <SponsorLabelPill
+              label={item.sponsorLabel}
+              colors={DEFAULT_SPONSORBLOCK_COLORS}
+              size="title"
+            />
+          )
+        }
+      />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">
           {[
@@ -84,6 +102,14 @@ function PlaylistList({
                     alt=""
                     loading="lazy"
                     className="size-full object-cover"
+                  />
+                )}
+                {it.sponsorLabel === null ? null : (
+                  <SponsorLabelPill
+                    label={it.sponsorLabel}
+                    colors={DEFAULT_SPONSORBLOCK_COLORS}
+                    size="icon"
+                    className="absolute top-1 left-1"
                   />
                 )}
               </span>

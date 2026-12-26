@@ -60,6 +60,7 @@ async function listItems(db: Db, code: string, ids: string[]): Promise<PublicLis
   const rows = await db
     .selectFrom("library_entries as e")
     .innerJoin("media as m", "m.id", "e.media_id")
+    .innerJoin("renditions as r", "r.id", "e.rendition_id")
     .leftJoin("media_edits as ed", (j) =>
       j.onRef("ed.media_id", "=", "e.media_id").onRef("ed.user_id", "=", "e.user_id"),
     )
@@ -74,6 +75,7 @@ async function listItems(db: Db, code: string, ids: string[]): Promise<PublicLis
       "m.duration",
       "m.upload_date",
       "m.thumbnail_key",
+      "r.sponsor_label",
     ])
     .where("e.id", "in", ids)
     .execute();
@@ -89,6 +91,7 @@ async function listItems(db: Db, code: string, ids: string[]): Promise<PublicLis
         duration: r.duration,
         uploadDate: dashed(r.upload_date),
         thumbnailUrl: thumbnailUrl(`${itemBase(code, id)}/thumbnail`, r.thumbnail_key),
+        sponsorLabel: r.sponsor_label,
       },
     ];
   });
@@ -144,6 +147,7 @@ export async function publicItem(
         "m.webpage_url",
         "r.skip_segments",
         "r.sponsor_highlight",
+        "r.sponsor_label",
         "r.video_codec",
         "r.audio_codec",
         "r.video_codecs",
@@ -172,6 +176,7 @@ export async function publicItem(
     duration: e.duration,
     uploadDate: dashed(e.upload_date),
     thumbnailUrl: thumbnailUrl(`${base}/thumbnail`, e.thumbnail_key),
+    sponsorLabel: extra.sponsor_label,
     description: extra.description,
     chapters: chapters.success ? chapters.data : [],
     sponsorSegments: sponsorSegmentsFor(

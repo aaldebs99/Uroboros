@@ -58,6 +58,8 @@ export async function clipFacts(
     hasVideo: row.video_codec !== null,
     count: null,
     coverEntryId: null,
+    // Cut from the video, a clip may be all of what made it an ad, or none of it.
+    sponsorLabel: null,
     entryId: row.entry_id,
     clip,
   };

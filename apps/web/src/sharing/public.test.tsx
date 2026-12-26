@@ -148,6 +148,39 @@ describe("a public link", () => {
     expect(await screen.findByRole("heading", { name: "Film 2" })).toBeInTheDocument();
   });
 
+  it("labels a video SponsorBlock labels as a whole, in the list and by its title, in SponsorBlock's colors", async () => {
+    const labeled = { ...listItem(2), sponsorLabel: "sponsor" };
+    const calls = fakeApi({
+      ...signedOut,
+      [`GET /api/public/s/${CODE}`]: () =>
+        Response.json({
+          kind: "playlist",
+          title: "Two films",
+          description: null,
+          allowDownload: false,
+          items: [listItem(1), labeled],
+        }),
+      [`GET ${base(1)}`]: () => Response.json(item(1)),
+      [`GET ${base(2)}`]: () => Response.json({ ...item(2), sponsorLabel: "sponsor" }),
+    });
+    await openLink();
+    const film2 = await screen.findByRole("button", { name: /Film 2/ });
+    // In the list, the icon alone: the row's thumbnail is small.
+    expect(film2.querySelector('[data-sponsor-label="sponsor"]')).toHaveStyle({
+      backgroundColor: "#00d400",
+    });
+    expect(
+      screen.getByRole("button", { name: /Film 1/ }).querySelector("[data-sponsor-label]"),
+    ).toBeNull();
+    await userEvent.click(film2);
+    const heading = await screen.findByRole("heading", { name: "Film 2" });
+    expect(
+      heading.parentElement?.querySelector('[data-sponsor-label="sponsor"]'),
+    ).toHaveTextContent("Sponsor");
+    // A stranger's page has no colors of its own to ask for.
+    expect(calls.some((c) => c.path === "/api/me/preferences")).toBe(false);
+  });
+
   it("a link turned off while watching shows the dead-link page", async () => {
     fakeApi({
       ...signedOut,

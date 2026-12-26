@@ -21,18 +21,24 @@ const SAVE_AFTER_MS = 400;
 const LABELS: Record<SponsorBlockColorKey, string> = {
   ...SPONSORBLOCK_LABELS,
   poi_highlight: "Highlight",
+  exclusive_access: "Exclusive access",
 };
 
-const HIGHLIGHT_LINE =
-  "The moment people marked as what the video is for: a mark on the timeline and a Jump to highlight button";
+/** The rows that are no segment category say what they color. */
+const LINES: Partial<Record<SponsorBlockColorKey, string>> = {
+  poi_highlight:
+    "The moment people marked as what the video is for: a mark on the timeline and a Jump to highlight button",
+  exclusive_access:
+    "A whole-video label alone, for a video showing off a product, service or place its creator got free access to: the badge on its thumbnail and beside its title",
+};
 
 const same = (a: SponsorBlockColors, b: SponsorBlockColors) =>
   SPONSORBLOCK_COLOR_KEYS.every((k) => a[k] === b[k]);
 
 /**
  * The colors part of Settings › SponsorBlock (docs/automation.md#sponsorblock): a native color
- * picker for each category's bands and for the highlight's mark, videos and audio alike, and a way
- * back to SponsorBlock's own. A change shows at once and is saved once the picking stops (or the
+ * picker for each category's bands, the highlight's mark and the Exclusive Access label's badge,
+ * videos and audio alike, and a way back to SponsorBlock's own. A change shows at once and is saved once the picking stops (or the
  * page is left).
  */
 export function SegmentColors({ current }: { current: SponsorBlockColors | undefined }) {
@@ -92,14 +98,16 @@ export function SegmentColors({ current }: { current: SponsorBlockColors | undef
     <section aria-label="Colors" className="grid gap-1">
       <h3 className="text-sm font-bold">Colors</h3>
       <p className="text-xs text-muted-foreground">
-        The colors of the bands and the highlight on the timeline, videos and audio alike.
+        The colors of the bands and the highlight on the timeline, videos and audio alike, and of
+        the badges on videos SponsorBlock labels as a whole (Sponsor and Self-promotion in their
+        bands&apos; colors).
       </p>
       <div className="mt-2">
         {SPONSORBLOCK_COLOR_KEYS.map((key) => (
           <SettingsRow
             key={key}
             label={LABELS[key]}
-            {...(key === "poi_highlight" ? { description: HIGHLIGHT_LINE } : {})}
+            {...(LINES[key] === undefined ? {} : { description: LINES[key] })}
           >
             <span className="flex items-center gap-3">
               <input

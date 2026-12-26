@@ -153,6 +153,23 @@ describe("what is shared with me", () => {
     expect(page.entries.map((x) => x.id)).toEqual([e.entryId]);
   });
 
+  it("labels a shared video SponsorBlock labels as a whole, and never a playlist", async () => {
+    const ad = await seedEntry(t.db, alice.userId, { title: "Ad" });
+    await t.db
+      .updateTable("renditions")
+      .set({ sponsor_label: "exclusive_access" })
+      .where("id", "=", ad.renditionId)
+      .execute();
+    await send(alice, "PUT", `/api/shares/entry/${ad.entryId}/people`, {
+      people: [{ kind: "user", id: bob.userId }],
+      expiresAt: null,
+    });
+    const { playlist } = await sharedPlaylist();
+    const shares = await withMe(bob);
+    expect(shares.find((x) => x.id === ad.entryId)?.sponsorLabel).toBe("exclusive_access");
+    expect(shares.find((x) => x.id === playlist.id)?.sponsorLabel).toBeNull();
+  });
+
   it("says whether a shared video has a picture to preview, and never a playlist", async () => {
     const film = await seedEntry(t.db, alice.userId, { title: "Film" });
     const podcast = await seedEntry(t.db, alice.userId, { title: "Podcast" });

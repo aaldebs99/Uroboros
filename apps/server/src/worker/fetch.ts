@@ -258,6 +258,7 @@ async function store(
       ...facts,
       skip_segments: JSON.stringify(sponsor.segments),
       sponsor_highlight: sponsor.highlight,
+      sponsor_label: sponsor.label,
     })
     .onConflict((oc) => oc.columns(["media_id", "profile_id", "profile_revision"]).doNothing())
     .execute();
