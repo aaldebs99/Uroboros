@@ -9,7 +9,7 @@ import { formatBytes, formatDuration } from "@/downloads/format";
 
 import { EntryMenu } from "./EntryMenu";
 import { MatchLine } from "./MatchLine";
-import { SponsorLabel } from "./SponsorLabel";
+import { SPONSOR_LABEL_NAMES, SponsorLabel } from "./SponsorLabel";
 import { PreviewSurface } from "./ThumbnailPreview";
 
 const added = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
@@ -167,6 +167,12 @@ export function EntryTile({
           >
             {entry.title}
           </Link>
+          {/* The thumbnail, and its label's badge, are hidden from screen readers: say it here. */}
+          {entry.sponsorLabel === null ? null : (
+            <span className="sr-only">
+              SponsorBlock label: {SPONSOR_LABEL_NAMES[entry.sponsorLabel]}
+            </span>
+          )}
           {entry.channel === null ? null : entry.channelKey === null ? (
             <p className={tileMeta}>{entry.channel}</p>
           ) : (

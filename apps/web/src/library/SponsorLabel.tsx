@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
 
 import { labelColor, readableOn } from "./sponsorLabelColors";
 
-const NAMES: Record<SponsorBlockLabel, string> = {
+/** Each whole-video label's name, as its pill says it. */
+export const SPONSOR_LABEL_NAMES: Record<SponsorBlockLabel, string> = {
   sponsor: "Sponsor",
   exclusive_access: "Exclusive access",
   selfpromo: "Self-promotion",
@@ -57,7 +58,7 @@ export function SponsorLabelPill({
   return (
     <span
       data-sponsor-label={label}
-      title={NAMES[label]}
+      title={SPONSOR_LABEL_NAMES[label]}
       // The one fill from data rather than a token, as the timeline's SponsorBlock bands are.
       style={{ backgroundColor: fill, color: readableOn(fill) }}
       className={cn(
@@ -67,7 +68,7 @@ export function SponsorLabelPill({
       )}
     >
       <Icon className={s.icon} aria-hidden />
-      <span className={s.name}>{NAMES[label]}</span>
+      <span className={s.name}>{SPONSOR_LABEL_NAMES[label]}</span>
     </span>
   );
 }
