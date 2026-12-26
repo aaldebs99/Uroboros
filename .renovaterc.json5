@@ -71,16 +71,12 @@
     { matchUpdateTypes: ["digest"], labels: ["type/digest"] },
 
     // ── 1. Semantic commits: `<type>(<scope>): update <topic> (v1 → v2)` ────────────────────
-    // Majors are breaking feats (`!`), minors feats, patch/digest fixes.
-    // release-please-config.json's changelog sections go by these types.
+    // Majors and minors are feats, patch/digest fixes: release-please-config.json's changelog
+    // sections go by these types. A major is never marked breaking (`!`): it breaks the
+    // dependency's API, not Uroboros's, and release-please would bump the minor for it. When one
+    // does break something for the people running Uroboros, add the `!` to the title at merge.
     {
-      matchUpdateTypes: ["major"],
-      semanticCommitType: "feat",
-      commitMessagePrefix: "{{semanticCommitType}}({{semanticCommitScope}})!:",
-      commitMessageExtra: "({{currentVersion}} → {{newVersion}})",
-    },
-    {
-      matchUpdateTypes: ["minor"],
+      matchUpdateTypes: ["major", "minor"],
       semanticCommitType: "feat",
       commitMessageExtra: "({{currentVersion}} → {{newVersion}})",
     },
@@ -95,7 +91,7 @@
       commitMessageExtra: "({{currentDigestShort}} → {{newDigestShort}})",
     },
     // Per-manager scopes. Tooling bumps (mise, CI actions) are chore/ci so they never read as
-    // product features or breaking changes; the `!` prefix is dropped for them too.
+    // product features.
     {
       matchManagers: ["npm"],
       semanticCommitScope: "npm",
@@ -111,14 +107,12 @@
       semanticCommitType: "ci",
       semanticCommitScope: "github-action",
       commitMessageTopic: "action {{depName}}",
-      commitMessagePrefix: "{{semanticCommitType}}({{semanticCommitScope}}):",
     },
     {
       matchManagers: ["mise"],
       semanticCommitType: "chore",
       semanticCommitScope: "mise",
       commitMessageTopic: "tool {{depName}}",
-      commitMessagePrefix: "{{semanticCommitType}}({{semanticCommitScope}}):",
     },
 
     // ── 2. Automerge (after the soak, and only on green CI) ──────────────────────────────────
@@ -169,7 +163,7 @@
       // (the pip_requirements manager below, which rewrites the hashes with the pin). A human
       // looks first: `mise run ci` builds the image (so the hashes must install) but never
       // runs it, and the release smoke test that does run yt-dlp only happens after merge.
-      // `build(image)`, never a `feat!`: a bundled tool's major is not a breaking change of
+      // `build(image)`, never a `feat`: a bundled tool's update is not a feature of
       // Uroboros. yt-dlp is the only downloader; no other is tracked.
       //
       // yt-dlp-ejs and curl-cffi move with it: yt-dlp pins its yt-dlp-ejs exactly and caps
@@ -188,7 +182,6 @@
       semanticCommitType: "build",
       semanticCommitScope: "image",
       commitMessageTopic: "tool {{depName}}",
-      commitMessagePrefix: "{{semanticCommitType}}({{semanticCommitScope}}):",
       automerge: false,
     },
     {
@@ -198,8 +191,8 @@
       // credentials. Its tags are
       // `autobuild-YYYY-MM-DD-HH-MM`, which no built-in scheme orders, hence the regex: year as
       // major, then month, day, hour and minute, compared as numbers (`revision` is the minute).
-      // Reviewed, like yt-dlp's pin: `build(image)`, never a `feat!`, as a bundled tool's major is
-      // not a breaking change of Uroboros.
+      // Reviewed, like yt-dlp's pin: `build(image)`, never a `feat`, as a bundled tool's update
+      // is not a feature of Uroboros.
       //
       // No soak here (`minimumReleaseAge: null`), and a schedule instead. The docker datasource
       // takes a release timestamp only from Docker Hub's `tag_last_pushed`, so on GHCR every tag
@@ -216,7 +209,6 @@
       semanticCommitType: "build",
       semanticCommitScope: "image",
       commitMessageTopic: "tool ffmpeg",
-      commitMessagePrefix: "{{semanticCommitType}}({{semanticCommitScope}}):",
       minimumReleaseAge: null,
       schedule: ["* * 4-31 * *"],
       automerge: false,
@@ -243,7 +235,7 @@
     },
     {
       // jellyfin-ffmpeg, the transcoder (Dockerfile, custom manager below): reviewed like the
-      // download ffmpeg, `build(image)`, never a `feat!`; the soak applies (GitHub releases carry
+      // download ffmpeg, `build(image)`, never a `feat`; the soak applies (GitHub releases carry
       // their dates). A new major also renames the package (jellyfin-ffmpeg8), which the
       // Dockerfile's URL and the smoke test name, so it needs a hand anyway.
       description: "jellyfin-ffmpeg, reviewed",
@@ -251,7 +243,6 @@
       semanticCommitType: "build",
       semanticCommitScope: "image",
       commitMessageTopic: "tool jellyfin-ffmpeg",
-      commitMessagePrefix: "{{semanticCommitType}}({{semanticCommitScope}}):",
       automerge: false,
     },
     {
@@ -281,7 +272,6 @@
       groupName: "renovate",
       semanticCommitType: "ci",
       semanticCommitScope: "renovate",
-      commitMessagePrefix: "{{semanticCommitType}}({{semanticCommitScope}}):",
       automerge: true,
     },
 
