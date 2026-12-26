@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+#
+# release-please, on every push to main. It keeps one release PR open (`chore(main): release
+# X.Y.Z`) with the next version and its CHANGELOG section, worked out from the conventional commits
+# since the last release's tag. Merging that PR makes the next run here tag main and publish the
+# GitHub release, and that event starts release.yml, which builds, smoke-tests and pushes the image.
+#
+# release-please-config.json has the rules: bare version tags (`0.3.11`, never `v0.3.11`), what
+# bumps what before 1.0, the files the version is stamped into (package.json,
+# apps/server/package.json, which the server reports, and api/openapi.json, which `check:gen` then
+# compares with it), and the changelog's sections. A commit type whose section is not hidden cuts a
+# release, so the tooling types stay hidden. .release-please-manifest.json holds the last released
+# version; only release PRs change it.
+#
+# RELEASE_PLEASE_TOKEN is a fine-grained personal access token for this repository with Contents,
+# Pull requests and Issues read and write. The job's own token would not do: GitHub starts no
+# workflows for what that token creates, so the release PR would get no CI and the release would
+# build no image.
+#
+# This is not a CI gate: `mise run ci` and ci:parity do not know about it.
+name: Release Please
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release-please-${{ github.ref }}
+  # Never cancel: a half-created release is far worse than a redundant run.
+  cancel-in-progress: false
+
+# Nothing: every call is made with RELEASE_PLEASE_TOKEN.
+permissions: {}
+
+jobs:
+  release-please:
+    name: Release PR and release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require the token
+        env:
+          RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          set -eu
+          : "${RELEASE_PLEASE_TOKEN:?the RELEASE_PLEASE_TOKEN repository secret is not set}"
+
+      - name: Run release-please
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          target-branch: main

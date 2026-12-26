@@ -55,9 +55,8 @@ Uroboros filled with sample content; the docs show the rest.
 
 ## Pull requests and issues
 
-**This GitHub repository is a public mirror.** Uroboros is developed on a private forge, and every push
-there is copied here, which would replace anything merged on GitHub, so pull requests are turned off. Bug
-reports and ideas are welcome as [issues](https://github.com/aaldebs99/Uroboros/issues).
+Bug reports and ideas are welcome as [issues](https://github.com/aaldebs99/Uroboros/issues). Pull
+requests are open to collaborators only for now.
 
 ## Under the hood
 
@@ -89,7 +88,8 @@ several of them can run side by side. It is built from:
   Renovate validator, lockfile, audit and licence checks, OpenAPI drift, the
   image build, and forward-only [ratchets](docs/ratchets.md).
 - **Automation**: [Renovate](.renovaterc.json5) waits 3 days before adopting any release and
-  automerges only on green CI; [git-cliff](cliff.toml) drives the changelog and the release PR.
+  automerges only on green CI;
+  [release-please](release-please-config.json) drives the changelog and the release PR.
 - **Licences**: Uroboros is MIT. The image bundles other software, ffmpeg (GPL) among it; see
   [THIRD_PARTY.md](THIRD_PARTY.md).
 
@@ -348,37 +348,26 @@ a dev-only `admin` / `admin` unless you set them.
 
 ## CI and releases
 
-The repository is hosted on a private, self-hosted Gitea and mirrored to
-https://github.com/aaldebs99/Uroboros, and the workflows in `.github/workflows` run on the
-forge's Actions runners (Actions are off on the mirror). `ci.yml` runs every gate as one
-`mise run <task>` step, and its `CI` job is the required status check. `pr-title.yml` requires a
-conventional-commit PR title. Its `mirror` job copies `main` and its tags to the GitHub mirror
-once every gate has passed, among them `ratchet:forge-host`, which reads the whole history for
-the forge's domain.
+The workflows in `.github/workflows` run on GitHub's standard hosted runners. `ci.yml` runs every
+gate as one `mise run <task>` step, and its `CI` job is a required status check. `pr-title.yml`
+requires a conventional-commit PR title: pull requests are squash-merged with the title as the
+commit's subject, and the versions and the changelog come from those subjects.
 
-Releases come from a PR. On every push to main, `release-pr.yml` proposes the next version as a
-`chore(release): X.Y.Z` PR from the `release/next` branch, with the version stamped into
-`apps/server/package.json`, `package.json` and `api/openapi.json`, and the changelog
-section prepended. Merging it publishes the release, and `release.yml` then builds the image,
-smoke-tests it, and pushes `:X.Y.Z`, `:X.Y` and `:latest` to both `<REGISTRY>/aaldebs99/uroboros`
-and `ghcr.io/aaldebs99/uroboros`, one build with one digest. Pushes to main publish `:main` to
-both. `renovate.yml` runs a self-hosted Renovate every 5 hours.
+Releases come from a PR. On every push to main, `release-please.yml` runs
+[release-please](https://github.com/googleapis/release-please), which keeps a
+`chore(main): release X.Y.Z` PR up to date with the next version stamped into `package.json`,
+`apps/server/package.json` and `api/openapi.json`, and with the new changelog section. Merging it
+publishes the release, and `release.yml` then builds the image, smoke-tests it, and pushes `:X.Y.Z`,
+`:X.Y` and `:latest` to `ghcr.io/aaldebs99/uroboros`. Pushes to main publish `:main` there.
 
-The repository needs these Actions variables and secrets:
+Dependency updates come from the [Renovate GitHub app](https://github.com/apps/renovate), with its
+rules in `.renovaterc.json5`.
 
-| Name                        | Kind     | For                                                                                                        |
-| --------------------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
-| `REGISTRY`                  | variable | The forge's registry host the images are pushed to (kept out of the repository).                           |
-| `REGISTRY_TOKEN`            | secret   | An access token of the `aaldebs99` account scoped `write:package`, which `release.yml` pushes with.        |
-| `GHCR_TOKEN`                | secret   | A GitHub personal access token (classic) of `aaldebs99` scoped `write:packages`, for the GHCR copy.        |
-| `GH_MIRROR_TOKEN`           | secret   | A GitHub token with Contents and Workflows write on the mirror, which `ci.yml`'s `mirror` job pushes with. |
-| `RELEASE_PLEASE_TOKEN`      | secret   | The release bot's token, scoped `write:repository`, `write:issue` and `read:user`.                         |
-| `RENOVATE_TOKEN`            | secret   | The Renovate bot's token, scoped `write:repository`, `write:issue`, `read:user` and `read:organization`.   |
-| `RENOVATE_GITHUB_COM_TOKEN` | secret   | A github.com token with no scopes, so Renovate can look up GitHub-hosted dependencies.                     |
-
-The bots must be ordinary accounts with write access: anything a workflow's own token creates
-fires no workflow events, so a release PR opened with it would show no checks and a release
-created with it would build no images.
+The repository needs one Actions secret, `RELEASE_PLEASE_TOKEN`: a fine-grained personal access
+token for this repository with Contents, Pull requests and Issues read and write. GitHub starts no
+workflows for what a workflow's own token creates, so a release PR opened with that one would show no
+checks, and its release would build no image. Images are pushed with the workflow's own token, which
+the `uroboros` package's settings must give the Write role (Manage Actions access).
 
 ## Layout
 
@@ -391,7 +380,6 @@ migrations/                              forward-only SQL migrations
 api/openapi.json                         generated, committed
 compose.yaml, compose.dev.yaml           local stack and its hot-reload overlay
 scripts/image/                           image tooling and the image smoke test
-scripts/release/                         release PR and release cut
 .mise/config.toml                        tool pins and every task
 ```
 

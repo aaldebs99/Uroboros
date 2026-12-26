@@ -27,10 +27,7 @@ shellcheck = "0.11.0"
 actionlint = "1.7.12"
 # Fully-qualified so mise never falls back to the registry's `cargo:zizmor` source build.
 "aqua:zizmorcore/zizmor" = "1.30.1"
-# Renders CHANGELOG.md from conventional commits (cliff.toml). `mise run changelog`.
-git-cliff = "2.14.2"
-# JSON for scripts/release/ and `check:licenses`. release-pr.yml installs only git-cliff and jq,
-# from the lock, by name.
+# JSON for `check:licenses`.
 jq = "1.8.2"
 
 [env]
@@ -70,7 +67,7 @@ package_manager = "aube"
 # .git-blame-ignore-revs, and installs the workspace dependencies so the toolchain works
 # immediately. All three are idempotent.
 #
-# Skipped in CI (`CI` or `GITHUB_ACTIONS` set — Gitea's runners set GITHUB_ACTIONS too):
+# Skipped in CI (`CI` or `GITHUB_ACTIONS` set):
 # git hooks are meaningless there, and the tasks that need node_modules depend on `install`.
 #
 # `[hooks]`, not `[settings]`: mise only warns "unknown field" for `settings.postinstall` and
@@ -134,10 +131,6 @@ description = "Validate .renovaterc.json5 with Renovate's own validator (CI gate
 # JS RegExp and stops checking regexes the way Renovate runs them.
 run = "pnpm dlx --allow-build re2 --package renovate@44.167.5 renovate-config-validator --strict --no-global .renovaterc.json5"
 
-[tasks.changelog]
-description = "Render CHANGELOG.md from conventional commits (git-cliff, cliff.toml)"
-run = "git-cliff --output CHANGELOG.md"
-
 # ── Ratchets (see docs/ratchets.md) ───────────────────────────────────────────────────────────
 # Each ratchet only tightens: exception lists live in tools/ratchet/frozen.json as frozen
 # numbers, and a number that improved without being lowered ("slack") fails just like a
@@ -163,11 +156,6 @@ description = "Ratchet: hard-coded px values in apps/web/src (CSS, TS, TSX) may 
 depends = ["install"]
 run = "pnpm exec ratchet pixels"
 
-[tasks."ratchet:forge-host"]
-description = "Ratchet: no file names the forge's domain; the repo is mirrored to GitHub (CI gate)"
-depends = ["install"]
-run = "pnpm exec ratchet forge-host"
-
 [tasks."ratchet:pins"]
 description = "Ratchet: node/pnpm pins and the 3-day supply-chain soak agree across files (CI gate)"
 depends = ["install"]
@@ -186,7 +174,6 @@ depends = [
   "ratchet:suppressions",
   "ratchet:pixels",
   "ratchet:pins",
-  "ratchet:forge-host",
 ]
 
 # ── The gate list ─────────────────────────────────────────────────────────────────────────────
@@ -401,7 +388,7 @@ run = "pnpm vitest run --coverage"
 description = "Everything CI runs. If this passes locally it passes in CI."
 # THIS LIST IS THE PARITY SOURCE: `ci:parity` requires it to equal the set of `mise run <task>`
 # steps in .github/workflows/ci.yml, in both directions. Add a gate in both places or neither.
-# release.yml, release-pr.yml and renovate.yml are not gates and are not compared.
+# release.yml and release-please.yml are not gates and are not compared.
 #
 # Ordered cheap-first so a human reading output sees fast failures first, but mise runs `depends`
 # IN PARALLEL (default `--jobs` 4), so the order is a scheduling hint, not a sequence. Shared
@@ -418,7 +405,6 @@ depends = [
   "ratchet:complexity",
   "ratchet:pins",
   "ratchet:pixels",
-  "ratchet:forge-host",
   "ci:parity",
   "ratchet:test",
   "check:lock",

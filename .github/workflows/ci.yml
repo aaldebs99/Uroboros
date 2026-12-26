@@ -1,9 +1,6 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
 #
-# CI. Portable: runs unchanged on GitHub Actions and on Gitea Actions (act-based runners).
-# No `permissions:` blocks: Gitea ignores the field and warns about it on every run;
-# capabilities come from the forge's Authorized Integrations (zizmor's audit of the field is
-# off in .github/zizmor.yml for the same reason).
+# CI, on GitHub's standard hosted runners (4 CPUs and 16 GB for a public repository).
 #
 # EVERY GATE IS A ONE-LINE MISE TASK STEP. The commands live in .mise/config.toml, nowhere else,
 # and the set of tasks this file runs must equal `[tasks.ci].depends` there. The `ci:parity` task
@@ -22,11 +19,6 @@
 #           public GHCR image, so a fork's pull request builds it too). The smoke test runs on
 #           release, in release.yml, before any tag is pushed.
 #   ci      one stable name to mark as the required status check in branch protection
-#   mirror  on a push to main, copies main and its tags to the GitHub mirror once `ci` passed
-#
-# Runner labels are the Gitea runner's (see .github/actionlint.yaml); `-dind` ones carry a Docker
-# daemon. Every timeout carries 90 extra minutes: the runner holds job pods Pending under the
-# scheduler's pod caps, and that wait counts against timeout-minutes.
 name: CI
 
 on:
@@ -41,19 +33,20 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Nothing by default; each job names what it needs.
+permissions: {}
+
 jobs:
   static:
     name: Static checks
-    # big, not small: lint:renovate installs and runs renovate, which a small runner kills
-    # (exit 137).
-    runs-on: big
-    timeout-minutes: 105
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The whole history: ratchet:forge-host reads every commit, and refuses a shallow clone.
-          fetch-depth: 0
           persist-credentials: false
       - name: Setup mise
         uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
@@ -61,10 +54,6 @@ jobs:
           # Pin mise itself too, so a mise release can't change CI behaviour without a commit.
           # Renovate's github-actions manager tracks this input.
           version: 2026.9.14
-          # mise-action exports this as MISE_GITHUB_TOKEN for api.github.com. On a non-GitHub
-          # forge the job token is that forge's and would 401 there, so send none: installs come
-          # from the URLs pinned in .mise/mise.lock and do not need the API.
-          github_token: ${{ github.server_url == 'https://github.com' && github.token || '' }}
       - run: mise run fmt:check
       - run: mise run lint:workflows
       - run: mise run lint:shell
@@ -74,15 +63,15 @@ jobs:
       - run: mise run ratchet:complexity
       - run: mise run ratchet:pins
       - run: mise run ratchet:pixels
-      - run: mise run ratchet:forge-host
       - run: mise run ci:parity
       - run: mise run ratchet:test
 
   node:
     name: TypeScript
-    # Docker for the Postgres and RustFS the server tests run against.
-    runs-on: big-dind
-    timeout-minutes: 120
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,16 +81,14 @@ jobs:
         uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         with:
           version: 2026.9.14
-          github_token: ${{ github.server_url == 'https://github.com' && github.token || '' }}
       - run: mise run check:lock
       - run: mise run check:audit
       - run: mise run check:licenses
       - run: mise run check:gen
       - run: mise run lint
       - run: mise run check:types
-      # Postgres and RustFS started here rather than by testcontainers: the job's Docker daemon
-      # starts empty, and pulls into it are retried here (they can fail with containerd
-      # ingest-lock errors). The suite's global setup builds its migrated template on
+      # Postgres and RustFS started here rather than by testcontainers, so that a failed pull is
+      # retried: the job's Docker daemon starts empty. The suite's global setup builds its migrated template on
       # this server (UROBOROS_TEST_DATABASE_URL) and every test clones it, and skips starting
       # containers of its own. The images are compose.yaml's pins (exact tag and digest), which a
       # laptop run's global setup starts too.
@@ -142,10 +129,12 @@ jobs:
 
   images:
     name: Images
-    # Docker for the builds. Nothing is pushed and no registry is logged in to: the Dockerfile's
-    # ffmpeg stage pulls a public GHCR image. release.yml publishes.
-    runs-on: big-dind
-    timeout-minutes: 120
+    # Nothing is pushed and no registry is logged in to: the Dockerfile's ffmpeg stage pulls a
+    # public GHCR image. release.yml publishes.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -155,25 +144,17 @@ jobs:
         uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         with:
           version: 2026.9.14
-          github_token: ${{ github.server_url == 'https://github.com' && github.token || '' }}
-      # big-dind mounts the runner's registry logins read-only at $DOCKER_CONFIG, where the build
-      # also keeps its state; build from a fresh writable config directory, as release.yml does.
-      - name: Writable Docker config
-        run: |
-          set -eu
-          mkdir -p "${RUNNER_TEMP}/docker-config"
-          echo "DOCKER_CONFIG=${RUNNER_TEMP}/docker-config" >> "$GITHUB_ENV"
       - run: mise run docker:build
 
   # The single required status check. `if: always()` so it reports (red) even when a dependency
-  # failed or was cancelled: a skipped required check reads as "pending" forever on some forges,
-  # and as "passed" on others.
+  # failed or was cancelled: GitHub counts a skipped required check as passed.
   ci:
     name: CI
     needs: [static, node, images]
     if: always()
-    runs-on: small
-    timeout-minutes: 95
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
     steps:
       - name: All jobs succeeded
         env:
@@ -188,55 +169,3 @@ jobs:
               exit 1
             fi
           done
-
-  # Copies main and its release tags to the GitHub mirror (https://github.com/aaldebs99/Uroboros),
-  # and only once every gate passed: ratchet:forge-host reads the whole history for the forge's
-  # domain, so nothing it would refuse reaches GitHub, where a pushed commit stays reachable. Not a
-  # gate (it runs no mise task). Without the GH_MIRROR_TOKEN secret (a GitHub token with Contents
-  # and Workflows write on the mirror; Gitea refuses secret names starting with GITHUB_) it says so
-  # and does nothing. The push is never forced, so the mirror's history only grows; a run that finds
-  # the mirror already holding this commit (a newer run went first) stops there.
-  mirror:
-    name: Mirror to GitHub
-    needs: [ci]
-    # A push to main, or a manual run on main (to fill the mirror, or to catch up after a red run).
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    runs-on: small
-    timeout-minutes: 100
-    steps:
-      - name: Check for the mirror token
-        id: token
-        env:
-          GH_MIRROR_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
-        run: |
-          if [ -n "${GH_MIRROR_TOKEN}" ]; then
-            echo "push=true" >> "${GITHUB_OUTPUT}"
-          else
-            echo "::notice::GH_MIRROR_TOKEN is not set: not mirroring to GitHub."
-          fi
-      - name: Checkout
-        if: steps.token.outputs.push == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Push main and its tags
-        if: steps.token.outputs.push == 'true'
-        env:
-          GH_MIRROR_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
-        run: |
-          set -eu
-          remote="https://x-access-token:${GH_MIRROR_TOKEN}@github.com/aaldebs99/Uroboros.git"
-          if git fetch -q "${remote}" main 2>/dev/null && git merge-base --is-ancestor HEAD FETCH_HEAD; then
-            echo "the mirror already has $(git rev-parse --short HEAD)"
-            exit 0
-          fi
-          git push "${remote}" "HEAD:refs/heads/main"
-          # Only tags on main's history, which the gates just read.
-          set --
-          for tag in $(git tag --merged HEAD); do
-            set -- "$@" "refs/tags/${tag}"
-          done
-          if [ "$#" -gt 0 ]; then
-            git push "${remote}" "$@"
-          fi

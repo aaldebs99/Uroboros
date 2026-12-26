@@ -14,12 +14,11 @@ step) and run through mise:
 | `mise run ratchet:suppressions` | per-file lint-suppression count may only fall               |
 | `mise run ratchet:pixels`       | no hard-coded pixel values in the web UI (sizes are rem)    |
 | `mise run ratchet:pins`         | toolchain pins and the supply-chain soak agree across files |
-| `mise run ratchet:forge-host`   | no file or commit names the forge's domain (it's mirrored)  |
-| `mise run ratchet`              | all six                                                     |
+| `mise run ratchet`              | all five                                                    |
 | `mise run ratchet:test`         | the ratchets' own unit tests                                |
 | `mise run ci:parity`            | `ci.yml` and `[tasks.ci].depends` run the same set of tasks |
 
-The CLI is `ratchet <lines|complexity|suppressions|pixels|pins|forge-host|ci-parity|all>` (`pnpm exec ratchet ...`
+The CLI is `ratchet <lines|complexity|suppressions|pixels|pins|ci-parity|all>` (`pnpm exec ratchet ...`
 from the repo root). Exit codes are the same for all of them: `0` pass, `1` violation, `2` layout or
 tool error (a missing file, an unparseable config). A layout error is never treated as a pass.
 
@@ -149,32 +148,6 @@ The `Dockerfile` is mandatory: a missing file (a symlink to one counts), or a mi
 ("node", "pnpm") for this reason. If a pin turns up in a new file, add it to
 `tools/ratchet/src/pins.ts` and to the matching group in `.renovaterc.json5`.
 
-## `ratchet:forge-host`
-
-- **Checks:** no line of a listed file names the forge's domain. The repository lives on a
-  self-hosted forge and is mirrored to GitHub, and the forge's domain stays private. The gate cannot
-  write that domain down either, so it learns the forge's host when it runs: from
-  `GITHUB_SERVER_URL` (the forge's Actions runners set it to the instance's URL), else from the
-  `origin` remote (`https://…`, `ssh://…` or `user@host:path`). It searches for the host's
-  distinctive label (`duckforge` of `code.duckforge.net`, the label before a public suffix such as
-  `.net` or `.co.uk`), in any case and with dots and dashes also matched as underscores, so other
-  hosts of the same domain and the domain spelled into a variable name are caught. Files with a
-  NUL byte are skipped as binary. It also reads the history (`forgeHistory.ts`), because the
-  mirror carries all of it: every commit reachable from HEAD whose diff adds or removes such a
-  line (`git log -G`), whose author, committer or message names the domain (Gitea's
-  `Reviewed-on:` links, noreply addresses of web merges and bots), and every tag's tagger and
-  message. A shallow clone is a layout error (exit 2), so CI's static job checks out with
-  `fetch-depth: 0`. The failure lists `path:line`, `commit <sha>: <field>` or `tag <name>`, never
-  the domain.
-- **Passes without checking**, with a note, when the host is GitHub's (a clone of the mirror, or
-  a run there), when neither source names a host, or when the host has no label of at least four
-  characters to search for (an IP address, `localhost`).
-- **Why:** `ci.yml`'s `mirror` job pushes to GitHub only after every gate passed, so this gate is
-  what keeps the domain off GitHub, where a pushed commit stays reachable. A commit that names it
-  stops at the forge, and taking it out means rewriting main there.
-- **Updating:** there is nothing to freeze and no marker. Say "the forge", use the `REGISTRY`
-  variable, or a placeholder such as `forge.example`.
-
 ## `ci:parity`
 
 - **Checks:** the set of tasks that `.github/workflows/ci.yml` runs as `mise run` steps equals
@@ -185,8 +158,8 @@ The `Dockerfile` is mandatory: a missing file (a symlink to one counts), or a mi
   tasks or a multi-line `run: |` body, is a layout error too, because a line parser cannot tell
   whether it runs a gate. Every job holding a gate step must be in the `ci` job's `needs` (the
   `ci` job is the required status check), and `continue-on-error` may not appear anywhere, because
-  either lets a gate fail while the check stays green. Only `ci.yml` is read; the release,
-  release-pr and renovate workflows are not gates.
+  either lets a gate fail while the check stays green. Only `ci.yml` is read; the release and
+  release-please workflows are not gates.
 - **Why:** `mise run ci` promises "if this passes locally it passes in CI". A gate added to only one
   side breaks that promise without anyone noticing.
 - **Updating:** a new gate is a new task, one step in `ci.yml`, and one entry in `depends`, all
