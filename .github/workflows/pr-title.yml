@@ -3,8 +3,8 @@
 # Validate the PR title against Conventional Commits.
 #
 # The title is what lands as the squash-merge subject (and what a reader sees in the PR list), and
-# git-cliff (cliff.toml) builds CHANGELOG.md from conventional commit subjects — a title that does
-# not parse is dropped from the changelog.
+# release-please builds the version bump and CHANGELOG.md from conventional commit subjects: a
+# change whose title does not parse is dropped from both.
 #
 # Runs on `pull_request`, not `pull_request_target`: it needs no secrets and no checkout. The
 # title is attacker-controlled text, so it reaches the script only through an env var, never by
@@ -22,13 +22,16 @@ concurrency:
   group: pr-title-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+# The title comes with the event; nothing reads the repository.
+permissions: {}
+
 jobs:
   lint:
     name: Conventional Commits
     # A draft's title has not had to settle yet; `ready_for_review` above re-runs the check.
     if: github.event.pull_request.draft == false
-    runs-on: small
-    timeout-minutes: 95
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - name: Validate the title
         shell: bash
@@ -37,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          # The types cliff.toml renders changelog sections for, plus `chore` and `revert`.
+          # The types in release-please-config.json's `changelog-sections`.
           types='feat|fix|perf|refactor|revert|docs|style|test|build|ci|chore|deps'
 
           # Scope is optional and unconstrained (`fix(ui,api):` is fine); `!` marks breaking.

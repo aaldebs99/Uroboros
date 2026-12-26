@@ -71,8 +71,7 @@ COPY migrations migrations
 
 # --- ffmpeg: yt-dlp's static GPL ffmpeg and ffprobe, from the mirror image built in the
 # upstream-builder repository (apps/ffmpeg-ytdlp), pinned by tag and digest. This is its public
-# copy on GHCR, so building needs no login (the forge's registry holds the same build). The image is
-# FROM scratch and holds
+# copy on GHCR, so building needs no login. The image is FROM scratch and holds
 # /usr/local/bin/{ffmpeg,ffprobe}, their licences and notices under /usr/share/licenses/ffmpeg/
 # and the complete corresponding source in /usr/src/ffmpeg-ytdlp/, which the image does not copy:
 # it stays in this pinned image (THIRD_PARTY.md). Renovate bumps the tag and digest together

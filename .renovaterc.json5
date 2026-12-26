@@ -1,7 +1,7 @@
 {
   // Renovate policy for Uroboros. STANDALONE on purpose: no `local>` / `github>` preset
-  // extends beyond Renovate's own built-ins, so a fork works on any forge without access to
-  // anyone else's shared-config repo. Everything a shared preset would carry is vendored below.
+  // extends beyond Renovate's own built-ins, so a fork works without access to anyone else's
+  // shared-config repo. Everything a shared preset would carry is vendored below.
   //
   // RULE ORDER MATTERS: packageRules are applied top to bottom and a LATER matching rule wins
   // for every key it sets. The layout is therefore:
@@ -28,11 +28,9 @@
   // automergeType "pr" (not "branch"): CI runs on `pull_request`, so a bare renovate/* branch
   // never gets checks and a branch automerge would wait forever.
   //
-  // platformAutomerge false: Renovate defaults it to TRUE, which asks the forge to "merge when
-  // checks succeed" in the same call that opens the PR. Some forges (Gitea among them) treat a base
-  // branch without a protected-branch rule as "checks passed" without reading a single status
-  // and merge within seconds, CI still pending. With it false, Renovate itself verifies the
-  // statuses on every platform.
+  // platformAutomerge false: Renovate defaults it to TRUE, which hands the merge to GitHub's
+  // auto-merge, and that waits only for the checks main's ruleset requires. With it false, Renovate
+  // itself reads every status as green first.
   automergeType: "pr",
   platformAutomerge: false,
 
@@ -42,9 +40,9 @@
   // so automerge never fires. A behind-but-clean branch still merges fine.
   rebaseWhen: "conflicted",
 
-  // No cap on new or open PRs (config:recommended sets 2 an hour and 10 open). Renovate runs every
-  // 5 hours (renovate.yml), so the hourly cap meant a few PRs a day and a queue that never
-  // drained; the soak below and automerge on green CI are what pace updates here.
+  // No cap on new or open PRs (config:recommended sets 2 an hour and 10 open). The hourly cap
+  // once meant a few PRs a day and a queue that never drained; the soak below and automerge on green
+  // CI are what pace updates here.
   prHourlyLimit: 0,
   prConcurrentLimit: 0,
 
@@ -73,8 +71,8 @@
     { matchUpdateTypes: ["digest"], labels: ["type/digest"] },
 
     // ── 1. Semantic commits: `<type>(<scope>): update <topic> (v1 → v2)` ────────────────────
-    // Majors are breaking feats (`!`), minors feats, patch/digest fixes. cliff.toml groups the
-    // changelog on exactly these types.
+    // Majors are breaking feats (`!`), minors feats, patch/digest fixes.
+    // release-please-config.json's changelog sections go by these types.
     {
       matchUpdateTypes: ["major"],
       semanticCommitType: "feat",
@@ -197,7 +195,7 @@
       // The image's ffmpeg: the mirror image built in the upstream-builder repository from yt-dlp's
       // static GPL build, the Dockerfile's `FROM <image>:<tag>@<digest> AS ffmpeg` (the dockerfile
       // manager moves tag and digest together). It is the public GHCR copy, looked up without
-      // credentials (the forge's registry holds the same build). Its tags are
+      // credentials. Its tags are
       // `autobuild-YYYY-MM-DD-HH-MM`, which no built-in scheme orders, hence the regex: year as
       // major, then month, day, hour and minute, compared as numbers (`revision` is the minute).
       // Reviewed, like yt-dlp's pin: `build(image)`, never a `feat!`, as a bundled tool's major is
@@ -205,8 +203,8 @@
       //
       // No soak here (`minimumReleaseAge: null`), and a schedule instead. The docker datasource
       // takes a release timestamp only from Docker Hub's `tag_last_pushed`, so on GHCR every tag
-      // and every digest-only rebuild would stay pending forever under the top-level soak (as for
-      // Renovate's own GHCR image below). The soak exists for exposure to third-party releases; the mirror
+      // and every digest-only rebuild would stay pending forever under the top-level soak.
+      // The soak exists for exposure to third-party releases; the mirror
       // is the owner's own repackaging, and upstream-builder has no soak of its own. What enforces
       // one is this window and the human-reviewed PR: upstream-builder mirrors on the 1st, so a PR
       // opened on the 4th or later comes at least 3 days after the upstream build, whose date the
@@ -271,32 +269,20 @@
     },
 
     {
-      // The image .github/workflows/renovate.yml runs (github-actions manager, docker datasource)
-      // and the validator `mise run lint:renovate` pins (customManager below) are one release
-      // train; one PR moves both, so the config is validated by the version that runs it once the
-      // PR lands. Renovate ships minors weekly and they are as safe as its patches, so minor,
-      // patch and digest updates merge themselves (`lint:renovate` still gates the config). A
-      // major is where config keys get removed; it does not match this rule, so it arrives as a
-      // reviewed PR. `ci(renovate)`, never a `feat`/`fix`: a tooling bump must not cut a release
-      // (scripts/release/propose.sh releases on feat, fix, perf, revert, deps or a breaking change).
-      description: "Renovate: workflow image and config validator together, self-merging",
-      matchDepNames: ["renovate", "ghcr.io/renovatebot/renovate"],
-      matchUpdateTypes: ["minor", "patch", "digest"],
+      // The validator `mise run lint:renovate` pins (customManager below). Renovate itself runs as
+      // the hosted GitHub app, which keeps its own version current. Renovate ships minors weekly and
+      // they are as safe as its patches, so minor and patch updates merge themselves
+      // (`lint:renovate` still gates the config). A major is where config keys get removed; it does
+      // not match this rule, so it arrives as a reviewed PR. `ci(renovate)`, never a `feat`/`fix`: a
+      // tooling bump must not cut a release (release-please-config.json).
+      description: "Renovate's config validator, self-merging",
+      matchDepNames: ["renovate"],
+      matchUpdateTypes: ["minor", "patch"],
       groupName: "renovate",
       semanticCommitType: "ci",
       semanticCommitScope: "renovate",
       commitMessagePrefix: "{{semanticCommitType}}({{semanticCommitScope}}):",
       automerge: true,
-    },
-    {
-      // GHCR returns no release timestamps, so under the soak (and Renovate's default
-      // minimumReleaseAgeBehaviour "timestamp-required") every update of the GHCR image would be
-      // held forever. Look the image up on Docker Hub instead, where Renovate publishes the same
-      // multi-arch index under the same digest and every tag carries its push time, so the image
-      // soaks and moves with the validator. The workflow still pulls from GHCR.
-      description: "Renovate's GHCR image: versions, digests and timestamps from Docker Hub's copy",
-      matchDepNames: ["ghcr.io/renovatebot/renovate"],
-      overridePackageName: "renovate/renovate",
     },
 
     // ── 4. Manager-specific fixes ─────────────────────────────────────────────────────────────

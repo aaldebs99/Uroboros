@@ -7,7 +7,7 @@
 # Generated OpenAPI document; a formatter must never touch it.
 api/openapi.json
 
-# git-cliff prepends to this on every release.
+# release-please adds to this on every release.
 CHANGELOG.md
 
 # Lockfiles: mise and pnpm rewrite these wholesale.
