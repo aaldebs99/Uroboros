@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import {
   SPONSORBLOCK_CATEGORIES,
-  SPONSORBLOCK_LABELS,
   SponsorBlockCategory,
   SponsorBlockLabel,
 } from "@uroboros/contract";
@@ -54,8 +53,6 @@ export interface SponsorBlockClient {
 
 /** SponsorBlock's highlight category, asked for beside the segments with its own action. */
 const HIGHLIGHT = "poi_highlight";
-/** The one whole-video label category that is no segment category: asked for beside them. */
-const EXCLUSIVE_ACCESS = "exclusive_access";
 
 const Answer = z.array(
   z.object({
@@ -67,7 +64,6 @@ const Answer = z.array(
         actionType: z.string().optional(),
         videoDuration: z.number().nullish(),
         votes: z.number().optional(),
-        locked: z.number().optional(),
       }),
     ),
   }),
@@ -126,18 +122,39 @@ function highlightOf(mine: readonly Answered[], duration: number | null): number
 }
 
 /**
- * The whole-video label, picked as SponsorBlock's own label endpoint picks one: of the `full`
- * segments of a labeling category, those not voted down to -2, only the locked ones when any are,
- * and of those the first of Sponsor, Exclusive Access and Self-promotion.
+ * The label endpoint's answer: for each video of the prefix that has one, its whole-video label,
+ * already picked (Sponsor, then Exclusive Access, then Self-promotion, of those not voted down, the
+ * locked ones first). The segments endpoint can't say: it keeps one `full` segment of any category.
  */
-function labelOf(mine: readonly Answered[]): SponsorBlockLabel | null {
-  const full = mine.flatMap((s) => {
-    const known = SponsorBlockLabel.safeParse(s.category);
-    const counted = s.actionType === "full" && (s.votes ?? 0) > -2;
-    return known.success && counted ? [{ label: known.data, locked: (s.locked ?? 0) > 0 }] : [];
-  });
-  const kept = full.some((s) => s.locked) ? full.filter((s) => s.locked) : full;
-  return SPONSORBLOCK_LABELS.find((l) => kept.some((s) => s.label === l)) ?? null;
+const Labels = z.array(
+  z.object({ videoID: z.string(), segments: z.array(z.object({ category: z.string() })) }),
+);
+
+/** The video's label in the label endpoint's answer (null for 404), or null. */
+function labelOf(body: unknown, videoId: string): SponsorBlockLabel | null {
+  if (body === null) return null;
+  const answer = Labels.safeParse(body);
+  if (!answer.success) throw new SponsorBlockError("SponsorBlock's labels were unreadable");
+  const mine = answer.data.find((v) => v.videoID === videoId)?.segments[0]?.category;
+  const known = SponsorBlockLabel.safeParse(mine);
+  return known.success ? known.data : null;
+}
+
+/** GETs `url` as JSON: null for a 404 (SponsorBlock has nothing); throws `SponsorBlockError`. */
+async function ask(url: URL, signal: AbortSignal): Promise<unknown> {
+  let res: Response;
+  try {
+    res = await fetch(url, { signal, headers: { accept: "application/json" } });
+  } catch (err) {
+    throw new SponsorBlockError("SponsorBlock didn't answer", { cause: err });
+  }
+  if (res.status === 404) return null;
+  if (!res.ok) throw new SponsorBlockError(`SponsorBlock answered ${String(res.status)}`);
+  try {
+    return await res.json();
+  } catch (err) {
+    throw new SponsorBlockError("SponsorBlock's answer was unreadable", { cause: err });
+  }
 }
 
 export function sponsorBlockClient(opts: {
@@ -150,31 +167,21 @@ export function sponsorBlockClient(opts: {
       const prefix = createHash("sha256").update(videoId).digest("hex").slice(0, 4);
       const url = new URL(`/api/skipSegments/${prefix}`, opts.baseUrl);
       url.searchParams.set("service", "YouTube");
-      url.searchParams.set(
-        "categories",
-        JSON.stringify([...SPONSORBLOCK_CATEGORIES, HIGHLIGHT, EXCLUSIVE_ACCESS]),
-      );
-      url.searchParams.set("actionTypes", JSON.stringify(["skip", "poi", "full"]));
+      url.searchParams.set("categories", JSON.stringify([...SPONSORBLOCK_CATEGORIES, HIGHLIGHT]));
+      url.searchParams.set("actionTypes", JSON.stringify(["skip", "poi"]));
+      const labelsUrl = new URL(`/api/videoLabels/${prefix}`, opts.baseUrl);
+      labelsUrl.searchParams.set("service", "YouTube");
       const timeout = AbortSignal.timeout(timeoutMs);
-      let res: Response;
-      try {
-        res = await fetch(url, {
-          signal: signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
-          headers: { accept: "application/json" },
-        });
-      } catch (err) {
-        throw new SponsorBlockError("SponsorBlock didn't answer", { cause: err });
-      }
-      if (res.status === 404) return { segments: [], highlight: null, label: null };
-      if (!res.ok) throw new SponsorBlockError(`SponsorBlock answered ${String(res.status)}`);
-      const body: unknown = await res.json().catch(() => null);
-      const answer = Answer.safeParse(body);
+      const both = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
+      // Both or neither: a refetch puts all it finds on the file, so half would lose the other half.
+      const [body, labels] = await Promise.all([ask(url, both), ask(labelsUrl, both)]);
+      const answer = Answer.safeParse(body ?? []);
       if (!answer.success) throw new SponsorBlockError("SponsorBlock's answer was unreadable");
       const mine = answer.data.find((v) => v.videoID === videoId)?.segments ?? [];
       return {
         segments: segmentsOf(mine, duration),
         highlight: highlightOf(mine, duration),
-        label: labelOf(mine),
+        label: labelOf(labels, videoId),
       };
     },
   };

@@ -21,12 +21,14 @@ export interface StubAnswer {
 }
 
 /**
- * SponsorBlock's API on 127.0.0.1, so no test reaches the real one: answers each request with the
- * next queued answer (the last repeats; 404 when none is queued) and records it.
+ * SponsorBlock's API on 127.0.0.1, so no test reaches the real one: answers each segments request
+ * with the next queued answer (the last repeats; 404 when none is queued), each label request
+ * (`/api/videoLabels/…`) with its own answer (404 until `labels` sets one), and records them all.
  */
 export class SponsorBlockStub {
   readonly asked: StubAsk[] = [];
   private answers: StubAnswer[] = [];
+  private labelAnswer: StubAnswer = { status: 404 };
   private server: Server | null = null;
   private port = 0;
 
@@ -35,7 +37,11 @@ export class SponsorBlockStub {
     stub.server = createServer((req, res) => {
       const url = new URL(req.url ?? "/", "http://stub");
       stub.asked.push({ path: url.pathname, query: url.searchParams });
-      const answer = stub.answers.length > 1 ? stub.answers.shift() : stub.answers[0];
+      const answer = url.pathname.startsWith("/api/videoLabels/")
+        ? stub.labelAnswer
+        : stub.answers.length > 1
+          ? stub.answers.shift()
+          : stub.answers[0];
       const send = () => {
         res.writeHead(answer?.status ?? 404, { "content-type": "application/json" });
         res.end(answer?.body === undefined ? "" : JSON.stringify(answer.body));
@@ -52,9 +58,15 @@ export class SponsorBlockStub {
     return `http://127.0.0.1:${String(this.port)}`;
   }
 
-  /** Sets the answers for the next requests, in order. */
+  /** Sets the answers for the next segments requests, in order, and takes any label away. */
   answer(...answers: StubAnswer[]): void {
     this.answers = answers;
+    this.labelAnswer = { status: 404 };
+  }
+
+  /** Sets the answer to every label request, until the next `answer`. */
+  labels(answer: StubAnswer): void {
+    this.labelAnswer = answer;
   }
 
   async close(): Promise<void> {

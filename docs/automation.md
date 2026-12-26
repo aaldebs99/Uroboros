@@ -273,19 +273,22 @@ marked or cut for anyone:
   Enter presses), in a field, or while the focus is in a dialog, a menu or a list.
 - **The whole-video label** (SponsorBlock's `full` action, a segment at 0–0) says the video as a
   whole is a sponsor's (`sponsor`), shows off something its creator got free access to
-  (`exclusive_access`, a label alone, no segment category), or is self-promotion (`selfpromo`). It
-  comes with the segments (the lookup asks for the `full` action and `exclusive_access` too) and is
-  kept on the rendition (`renditions.sponsor_label`), the same for everyone who has the file. One
-  is kept, picked as SponsorBlock's own label endpoint picks it: of the labels not voted down to
-  -2, only the locked ones when there are any, then the first of Sponsor, Exclusive Access and
-  Self-promotion. Every list hands it out as `sponsorLabel` (library entries, items, shared and
+  (`exclusive_access`, a label alone, no segment category), or is self-promotion (`selfpromo`). The
+  lookup asks SponsorBlock's label endpoint for it (`/api/videoLabels/<prefix>`, by the same hash
+  prefix, beside the segments), which picks one: of the labels not voted down to -2, only the
+  locked ones when there are any, then the first of Sponsor, Exclusive Access and Self-promotion.
+  The segments endpoint can't say: it keeps a single `full` segment of any category, by votes. A
+  lookup fails when either request does, so a refetch never puts half of what SponsorBlock has on
+  the file. The label is kept on the rendition (`renditions.sponsor_label`), the same for everyone
+  who has the file. Every list hands it out as `sponsorLabel` (library entries, items, shared and
   group tiles, a public link's list and items), whatever the person's setting. The web app shows
   it as a pill of its icon and name ("Sponsor", "Exclusive access", "Self-promotion") in the
   top-left corner of the video's thumbnail wherever one is, the icon alone on a thumbnail under
   13rem wide (`apps/web/src/library/SponsorLabel.tsx`), and before its title on the watch page and
-  a public link's page. It is filled with the person's own color for it (Sponsor's and
-  Self-promotion's are their bands' colors; a public link's viewer gets SponsorBlock's), in black or
-  white, whichever contrasts more. Select mode hides it, where the checkbox takes the corner.
+  a public link's page; a library tile, whose thumbnail screen readers skip, says it to them after
+  its title. It is filled with the person's own color for it (Sponsor's and Self-promotion's are
+  their bands' colors; a public link's viewer gets SponsorBlock's), in black or white, whichever
+  contrasts more. Select mode hides it, where the checkbox takes the corner.
 - **Files cut by their own profile keep none.** A profile whose extra arguments cut or trim the file
   (`--sponsorblock-remove`, `--remove-chapters`, `--download-sections`) moves its timeline, so
   SponsorBlock's times would point at the wrong moments in it: such a file stores no segments and

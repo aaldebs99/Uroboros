@@ -37,10 +37,15 @@ const highlightFor = async (duration: number | null) =>
   (await sponsorBlockClient({ baseUrl: stub.baseUrl }).lookUp(VIDEO, duration)).highlight;
 
 describe("asking SponsorBlock for a video's segments (docs/automation.md#sponsorblock)", () => {
-  it("asks by the hash prefix, for the nine categories' skips, the highlight and whole-video labels", async () => {
+  it("asks by the hash prefix, for the nine categories' skips and the highlight, and for its label", async () => {
     stub.answer({ status: 200, body: [entry(VIDEO, [seg([1, 2], "sponsor")])] });
+    const before = stub.asked.length;
     await sponsorBlockClient({ baseUrl: stub.baseUrl }).lookUp(VIDEO, null);
-    const ask = stub.asked.at(-1);
+    const asks = stub.asked.slice(before);
+    const labels = asks.find((a) => a.path.startsWith("/api/videoLabels/"));
+    expect(labels?.path).toBe(`/api/videoLabels/${prefix}`);
+    expect(labels?.query.get("service")).toBe("YouTube");
+    const ask = asks.find((a) => a.path.startsWith("/api/skipSegments/"));
     expect(ask?.path).toBe(`/api/skipSegments/${prefix}`);
     expect(ask?.query.get("service")).toBe("YouTube");
     expect(JSON.parse(ask?.query.get("categories") ?? "[]")).toEqual([
@@ -54,9 +59,8 @@ describe("asking SponsorBlock for a video's segments (docs/automation.md#sponsor
       "interaction",
       "music_offtopic",
       "poi_highlight",
-      "exclusive_access",
     ]);
-    expect(JSON.parse(ask?.query.get("actionTypes") ?? "[]")).toEqual(["skip", "poi", "full"]);
+    expect(JSON.parse(ask?.query.get("actionTypes") ?? "[]")).toEqual(["skip", "poi"]);
   });
 
   it("keeps only the asked video's segments: the prefix matches others too", async () => {
@@ -222,49 +226,68 @@ describe("SponsorBlock's highlight (docs/automation.md#sponsorblock)", () => {
   });
 });
 
-/** A whole-video label as SponsorBlock answers one: a `full` segment at 0–0. */
-const label = (category: string, more: { votes?: number; locked?: number } = {}) => ({
-  ...seg([0, 0], category, "full"),
-  ...more,
+/** SponsorBlock's label endpoint's answer: the label it picked for each video of the prefix. */
+const labeled = (...videos: [string, string][]) => ({
+  status: 200,
+  body: videos.map(([videoID, category]) => ({ videoID, segments: [{ category }] })),
 });
 
-/** The whole-video label SponsorBlock's answer comes to. */
-const labelOf = async (segments: unknown[]) => {
-  stub.answer({ status: 200, body: [entry(VIDEO, segments)] });
-  return (await sponsorBlockClient({ baseUrl: stub.baseUrl }).lookUp(VIDEO, 300)).label;
-};
+/** The whole-video label SponsorBlock's answers come to. */
+const labelOf = async () =>
+  (await sponsorBlockClient({ baseUrl: stub.baseUrl }).lookUp(VIDEO, 300)).label;
 
 describe("SponsorBlock's whole-video label (docs/automation.md#sponsorblock)", () => {
-  it("is the category a full-video segment labels the video with, and adds no segment", async () => {
-    stub.answer({
-      status: 200,
-      body: [entry(VIDEO, [label("sponsor"), seg([10, 20], "intro")])],
-    });
+  it("is the one its label endpoint picked for the video, beside the segments", async () => {
+    stub.answer({ status: 200, body: [entry(VIDEO, [seg([10, 20], "intro")])] });
+    stub.labels(labeled(["someoneElse", "selfpromo"], [VIDEO, "sponsor"]));
     expect(await sponsorBlockClient({ baseUrl: stub.baseUrl }).lookUp(VIDEO, 300)).toEqual({
       segments: [{ start: 10, end: 20, category: "intro" }],
       highlight: null,
       label: "sponsor",
     });
-    expect(await labelOf([label("exclusive_access")])).toBe("exclusive_access");
-    expect(await labelOf([label("selfpromo")])).toBe("selfpromo");
+    stub.labels(labeled([VIDEO, "exclusive_access"]));
+    expect(await labelOf()).toBe("exclusive_access");
   });
 
-  it("is null without one, and ignores a category that can't label a whole video", async () => {
-    expect(await labelOf([seg([10, 20], "sponsor")])).toBeNull();
-    expect(await labelOf([label("intro")])).toBeNull();
+  it("is there when the video has no segments at all", async () => {
+    stub.answer({ status: 404 });
+    stub.labels(labeled([VIDEO, "selfpromo"]));
+    expect(await sponsorBlockClient({ baseUrl: stub.baseUrl }).lookUp(VIDEO, 300)).toEqual({
+      segments: [],
+      highlight: null,
+      label: "selfpromo",
+    });
   });
 
-  it("ranks Sponsor over Exclusive Access over Self-promotion, as SponsorBlock does", async () => {
-    expect(await labelOf([label("selfpromo"), label("exclusive_access"), label("sponsor")])).toBe(
-      "sponsor",
-    );
-    expect(await labelOf([label("selfpromo"), label("exclusive_access")])).toBe("exclusive_access");
+  it("is null without one: none for the prefix, only other videos', or a category it can't be", async () => {
+    stub.answer({ status: 200, body: [] });
+    expect(await labelOf()).toBeNull();
+    stub.labels(labeled(["someoneElse", "sponsor"]));
+    expect(await labelOf()).toBeNull();
+    stub.labels(labeled([VIDEO, "intro"]));
+    expect(await labelOf()).toBeNull();
   });
 
-  it("drops a label voted down to -2, and keeps only locked ones when there are any", async () => {
-    expect(await labelOf([label("sponsor", { votes: -2 }), label("selfpromo")])).toBe("selfpromo");
-    expect(await labelOf([label("sponsor", { votes: -2 })])).toBeNull();
-    expect(await labelOf([label("sponsor", { votes: -1 })])).toBe("sponsor");
-    expect(await labelOf([label("sponsor"), label("selfpromo", { locked: 1 })])).toBe("selfpromo");
+  it("ignores a full-video segment among the segments, whose pick the label endpoint makes", async () => {
+    stub.answer({ status: 200, body: [entry(VIDEO, [seg([0, 0], "selfpromo", "full")])] });
+    stub.labels(labeled([VIDEO, "sponsor"]));
+    expect(await sponsorBlockClient({ baseUrl: stub.baseUrl }).lookUp(VIDEO, 300)).toEqual({
+      segments: [],
+      highlight: null,
+      label: "sponsor",
+    });
+  });
+
+  it("fails the lookup when the label endpoint fails, so a refetch keeps what the file had", async () => {
+    stub.answer({ status: 200, body: [entry(VIDEO, [seg([10, 20], "intro")])] });
+    stub.labels({ status: 500, body: "oops" });
+    await expect(labelOf()).rejects.toThrow(SponsorBlockError);
+    stub.labels({ status: 200, body: { not: "a list" } });
+    await expect(labelOf()).rejects.toThrow(SponsorBlockError);
+  });
+
+  it("fails on a segments answer that isn't JSON at all", async () => {
+    stub.answer({ status: 200, body: undefined });
+    await expect(labelOf()).rejects.toThrow(SponsorBlockError);
   });
 });

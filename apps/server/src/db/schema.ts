@@ -171,7 +171,10 @@ export interface RenditionsTable {
   sponsor_highlight: ColumnType<number | null, number | null | undefined, number | null>;
   /** SponsorBlock's whole-video label (`SponsorBlockLabel`); null when it has none. */
   sponsor_label: SponsorBlockLabel | null;
-  /** When its owner's opening it last asked for a quiet SponsorBlock refresh (once an hour at most). */
+  /**
+   * When a quiet SponsorBlock refresh was last asked for: by its owner's opening it (once an hour at
+   * most) or by the leader's daily re-check of new videos (sponsorblock/recheck.ts).
+   */
   skips_refreshed_at: Timestamp | null;
   orphaned_at: Timestamp | null;
   created_at: Created;
