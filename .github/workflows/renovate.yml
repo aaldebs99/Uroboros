@@ -56,7 +56,7 @@ jobs:
     runs-on: medium
     timeout-minutes: 150
     container:
-      image: ghcr.io/renovatebot/renovate:44.167.5@sha256:c33150ec6407624a9399a2d827fd125becafdbe4519d7584488cbdd17f99081e
+      image: ghcr.io/renovatebot/renovate:45.49.9@sha256:34ebc93c3327b7828fcf63664a5ca040c03cb32d97d49c6093716f862915735f
     env:
       RENOVATE_PLATFORM: gitea
       # The server root. Renovate appends /api/v1 itself (and strips it if given).
