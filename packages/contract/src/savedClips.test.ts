@@ -27,6 +27,7 @@ const entry = {
   kept: false,
   subscription: null,
   channelKey: null,
+  sponsorLabel: null,
 };
 
 describe("saved clips", () => {

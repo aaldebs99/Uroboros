@@ -8,6 +8,7 @@ import { reconcileSessions, SESSION_DUTY_EVERY_MS } from "../transcode/sessionDu
 import { sweepUploads, UPLOAD_SWEEP_EVERY_MS } from "../uploads/sweep.ts";
 import { EXPORT_SWEEP_EVERY_MS, sweepExports } from "../exports/sweep.ts";
 import { PREVIEW_SWEEP_EVERY_MS, sweepPreviews } from "../previews/sweep.ts";
+import { RECHECK_EVERY_MS, recheckYoungVideos } from "../sponsorblock/recheck.ts";
 import { reconcileStreams, STREAM_DUTY_EVERY_MS } from "../streams/duties.ts";
 import { checkDueChannels, LIVE_DUE_EVERY_MS } from "../streamChannels/due.ts";
 import { checkDueSubscriptions, DUE_EVERY_MS } from "./due.ts";
@@ -22,7 +23,8 @@ import { WEBSUB_EVERY_MS, websubReconciler } from "../websub/duty.ts";
  * and look after playback sessions (lost runs, abandoned and ended sessions), streams (lost pulls
  * and probes, unwatched and ended streams),
  * uploads (lost jobs, abandoned and old uploads), copies to save (lost jobs), captions still to read
- * for search every minute and, unless they are off, the hover previews still to make every minute.
+ * for search every minute, new videos to ask SponsorBlock about again every hour and, unless they
+ * are off, the hover previews still to make every minute.
  */
 export function automationDuties(
   ctx: DownloadContext,
@@ -99,6 +101,14 @@ export function automationDuties(
     },
     ctx.logger,
   );
+  const sponsorBlock = periodicDuty(
+    "SponsorBlock re-check",
+    RECHECK_EVERY_MS,
+    async () => {
+      await recheckYoungVideos(ctx);
+    },
+    ctx.logger,
+  );
   const previews = periodicDuty(
     "hover previews",
     PREVIEW_SWEEP_EVERY_MS,
@@ -120,6 +130,7 @@ export function automationDuties(
       uploads(signal),
       exports(signal),
       captions(signal),
+      sponsorBlock(signal),
       ...(opts.generatePreviews ? [previews(signal)] : []),
     ]);
   };

@@ -69,13 +69,17 @@ export class SponsorBlockStub {
   }
 }
 
+/** A fake answer's findings: without a `label`, the video has none. */
+type FakeFindings = Omit<SponsorBlockFindings, "label"> &
+  Partial<Pick<SponsorBlockFindings, "label">>;
+
 /**
  * A SponsorBlock client for job tests: answers each video id from `answers` (segments alone mean
- * no highlight; an Error fails it), nothing for any other, and records the ids (and file lengths)
- * it was asked about.
+ * no highlight and no label; an Error fails it), nothing for any other, and records the ids (and
+ * file lengths) it was asked about.
  */
 export function fakeSponsorBlock(
-  answers: Record<string, StoredSegment[] | SponsorBlockFindings | Error> = {},
+  answers: Record<string, StoredSegment[] | FakeFindings | Error> = {},
 ): SponsorBlockClient & { asked: string[]; durations: (number | null)[] } {
   const asked: string[] = [];
   const durations: (number | null)[] = [];
@@ -89,9 +93,13 @@ export function fakeSponsorBlock(
       if (answer instanceof Error) {
         return Promise.reject(new SponsorBlockError(answer.message, { cause: answer }));
       }
-      if (answer === undefined) return Promise.resolve({ segments: [], highlight: null });
+      if (answer === undefined) {
+        return Promise.resolve({ segments: [], highlight: null, label: null });
+      }
       return Promise.resolve(
-        Array.isArray(answer) ? { segments: answer, highlight: null } : answer,
+        Array.isArray(answer)
+          ? { segments: answer, highlight: null, label: null }
+          : { ...answer, label: answer.label ?? null },
       );
     },
   };

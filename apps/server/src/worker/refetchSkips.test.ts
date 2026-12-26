@@ -51,6 +51,15 @@ const highlightOf = async (renditionId: string) =>
       .executeTakeFirstOrThrow()
   ).sponsor_highlight;
 
+const labelOf = async (renditionId: string) =>
+  (
+    await testDb.db
+      .selectFrom("renditions")
+      .select("sponsor_label")
+      .where("id", "=", renditionId)
+      .executeTakeFirstOrThrow()
+  ).sponsor_label;
+
 const OLD = [{ start: 1, end: 2, category: "sponsor" }];
 const OLD_HIGHLIGHT = 5;
 
@@ -193,6 +202,35 @@ describe("refetching a video's SponsorBlock segments (docs/automation.md#sponsor
         quiet: true,
       },
     ]);
+  });
+
+  it("puts SponsorBlock's whole-video label on the file too, and takes it off once it's gone", async () => {
+    const u = await user();
+    const id = videoId();
+    const e = await seedDownloadedEntry(testDb.db, u.userId, { videoId: id });
+    const job = { data: { entryId: e.entryId, userId: u.userId } };
+    const labelled = { segments: [], highlight: null, label: "selfpromo" as const };
+    await refetchSkipsProcessor(await depsWith(fakeSponsorBlock({ [id]: labelled })))(job);
+    expect(await labelOf(e.renditionId)).toBe("selfpromo");
+    await refetchSkipsProcessor(await depsWith(fakeSponsorBlock({ [id]: [] })))(job);
+    expect(await labelOf(e.renditionId)).toBeNull();
+  });
+
+  it("tells the page when a quiet refresh finds only the label changed", async () => {
+    const u = await user();
+    const id = videoId();
+    const e = await seedDownloadedEntry(testDb.db, u.userId, { videoId: id });
+    await withOldSegments(e.renditionId);
+    const quiet = { data: { entryId: e.entryId, userId: u.userId, quiet: true } };
+    const old = { segments: [{ start: 1, end: 2, category: "sponsor" as const }], highlight: 5 };
+    await refetchSkipsProcessor(await depsWith(fakeSponsorBlock({ [id]: old })))(quiet);
+    const labelled = fakeSponsorBlock({ [id]: { ...old, label: "sponsor" } });
+    await refetchSkipsProcessor(await depsWith(labelled))(quiet);
+    expect(await labelOf(e.renditionId)).toBe("sponsor");
+    const mine = () => heard.filter((h) => (h as { entryId: string }).entryId === e.entryId);
+    // The first changed nothing and said nothing; the label alone is a change the page hears of.
+    await expect.poll(mine).toHaveLength(1);
+    expect(mine()[0]).toMatchObject({ kind: "skips", quiet: true, error: null });
   });
 
   it("keeps what the file had when a quiet refresh fails, and says nothing", async () => {

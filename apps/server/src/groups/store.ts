@@ -359,6 +359,7 @@ export async function groupShares(
         owner: s.ownerName,
         sharedAt: s.sharedAt.toISOString(),
         expiresAt: s.expiresAt === null ? null : s.expiresAt.toISOString(),
+        sponsorLabel: facts.sponsorLabel,
         mine: s.ownerId === userId,
       };
     }),

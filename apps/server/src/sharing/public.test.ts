@@ -92,6 +92,27 @@ describe("public links", () => {
     expect((await anon(`/api/public/s/${code}/items/${film.entryId}/file`)).status).toBe(404);
   });
 
+  it("labels a video SponsorBlock labels as a whole, in the list and on its page", async () => {
+    const code = await link({ entry_id: film.entryId });
+    const label = (value: "selfpromo" | null) =>
+      t.db
+        .updateTable("renditions")
+        .set({ sponsor_label: value })
+        .where("id", "=", film.renditionId)
+        .execute();
+    await label("selfpromo");
+    try {
+      const share = PublicShare.parse(await (await anon(`/api/public/s/${code}`)).json());
+      expect(share.items.map((i) => i.sponsorLabel)).toEqual(["selfpromo"]);
+      const item = PublicItem.parse(
+        await (await anon(`/api/public/s/${code}/items/${film.entryId}`)).json(),
+      );
+      expect(item.sponsorLabel).toBe("selfpromo");
+    } finally {
+      await label(null);
+    }
+  });
+
   it("offers the file only when downloads are allowed", async () => {
     const code = await link({ entry_id: film.entryId }, true);
     const item = PublicItem.parse(

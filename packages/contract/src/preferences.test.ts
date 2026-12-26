@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_TWITCH_ADS, PreferencesPatch, ProxyServer, TwitchAdsSettings } from "./index.ts";
+import {
+  DEFAULT_SPONSORBLOCK_COLORS,
+  DEFAULT_TWITCH_ADS,
+  Preferences,
+  PreferencesPatch,
+  ProxyServer,
+  SponsorBlockColors,
+  TwitchAdsSettings,
+} from "./index.ts";
 
 /**
  * Settings › Twitch ads (docs/streams.md "Twitch ads"): whether a person's Twitch live streams skip
@@ -71,5 +79,23 @@ describe("the Twitch ads setting", () => {
       twitchAds: { skip: false, proxies: [] },
     });
     expect(ok(PreferencesPatch, { twitchAds: { skip: true, proxies: ["nope"] } })).toBe(false);
+  });
+});
+
+describe("the SponsorBlock colors", () => {
+  it("color Exclusive Access, a whole-video label only, in the extension's teal until a person chooses", () => {
+    expect(DEFAULT_SPONSORBLOCK_COLORS.exclusive_access).toBe("#008a5c");
+  });
+
+  it("read colors from a replica or a page that knows no Exclusive Access color as its default", () => {
+    const { exclusive_access: _, ...older } = DEFAULT_SPONSORBLOCK_COLORS;
+    expect(SponsorBlockColors.parse({ ...older, sponsor: "#112233" })).toEqual({
+      ...DEFAULT_SPONSORBLOCK_COLORS,
+      sponsor: "#112233",
+    });
+    expect(PreferencesPatch.parse({ sponsorBlockColors: older }).sponsorBlockColors).toEqual(
+      DEFAULT_SPONSORBLOCK_COLORS,
+    );
+    expect(Preferences.shape.sponsorBlockColors.parse(older).exclusive_access).toBe("#008a5c");
   });
 });

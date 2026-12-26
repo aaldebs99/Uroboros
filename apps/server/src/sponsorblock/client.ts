@@ -1,12 +1,17 @@
 import { createHash } from "node:crypto";
-import { SPONSORBLOCK_CATEGORIES, SponsorBlockCategory } from "@uroboros/contract";
+import {
+  SPONSORBLOCK_CATEGORIES,
+  SPONSORBLOCK_LABELS,
+  SponsorBlockCategory,
+  SponsorBlockLabel,
+} from "@uroboros/contract";
 import { z } from "zod";
 import type { StoredSegment } from "../library/sponsorSegments.ts";
 
 /**
  * SponsorBlock's API (docs/automation.md#sponsorblock): the job consumers ask it for a YouTube
- * video's segments and highlight themselves, after each download and on a refetch, so no file is ever marked or
- * cut for them. They ask by the first four hex digits of the video id's SHA-256, as yt-dlp does,
+ * video's segments, highlight and whole-video label themselves, after each download and on a
+ * refetch, so no file is ever marked or cut for them. They ask by the first four hex digits of the video id's SHA-256, as yt-dlp does,
  * so SponsorBlock never learns which video it was, and keep the one that matches.
  */
 
@@ -25,9 +30,14 @@ export interface SponsorBlockFindings {
   segments: StoredSegment[];
   /** Its highlight (`poi_highlight`), the moment people marked as what the video is for, or null. */
   highlight: number | null;
+  /** Its whole-video label (`full` action): a sponsor's video, exclusive access, self-promotion. */
+  label: SponsorBlockLabel | null;
 }
 
-/** Asks SponsorBlock for one video's segments (every category's "skip" ones) and its highlight. */
+/**
+ * Asks SponsorBlock for one video's segments (every category's "skip" ones), its highlight and its
+ * whole-video label.
+ */
 export interface SponsorBlockClient {
   /**
    * The video's segments and highlight; none when it has none. `duration` is the stored file's
@@ -44,6 +54,8 @@ export interface SponsorBlockClient {
 
 /** SponsorBlock's highlight category, asked for beside the segments with its own action. */
 const HIGHLIGHT = "poi_highlight";
+/** The one whole-video label category that is no segment category: asked for beside them. */
+const EXCLUSIVE_ACCESS = "exclusive_access";
 
 const Answer = z.array(
   z.object({
@@ -55,6 +67,7 @@ const Answer = z.array(
         actionType: z.string().optional(),
         videoDuration: z.number().nullish(),
         votes: z.number().optional(),
+        locked: z.number().optional(),
       }),
     ),
   }),
@@ -112,6 +125,21 @@ function highlightOf(mine: readonly Answered[], duration: number | null): number
   return best?.at ?? null;
 }
 
+/**
+ * The whole-video label, picked as SponsorBlock's own label endpoint picks one: of the `full`
+ * segments of a labelling category, those not voted down to -2, only the locked ones when any are,
+ * and of those the first of Sponsor, Exclusive Access and Self-promotion.
+ */
+function labelOf(mine: readonly Answered[]): SponsorBlockLabel | null {
+  const full = mine.flatMap((s) => {
+    const known = SponsorBlockLabel.safeParse(s.category);
+    const counted = s.actionType === "full" && (s.votes ?? 0) > -2;
+    return known.success && counted ? [{ label: known.data, locked: (s.locked ?? 0) > 0 }] : [];
+  });
+  const kept = full.some((s) => s.locked) ? full.filter((s) => s.locked) : full;
+  return SPONSORBLOCK_LABELS.find((l) => kept.some((s) => s.label === l)) ?? null;
+}
+
 export function sponsorBlockClient(opts: {
   baseUrl: string;
   timeoutMs?: number;
@@ -122,8 +150,11 @@ export function sponsorBlockClient(opts: {
       const prefix = createHash("sha256").update(videoId).digest("hex").slice(0, 4);
       const url = new URL(`/api/skipSegments/${prefix}`, opts.baseUrl);
       url.searchParams.set("service", "YouTube");
-      url.searchParams.set("categories", JSON.stringify([...SPONSORBLOCK_CATEGORIES, HIGHLIGHT]));
-      url.searchParams.set("actionTypes", JSON.stringify(["skip", "poi"]));
+      url.searchParams.set(
+        "categories",
+        JSON.stringify([...SPONSORBLOCK_CATEGORIES, HIGHLIGHT, EXCLUSIVE_ACCESS]),
+      );
+      url.searchParams.set("actionTypes", JSON.stringify(["skip", "poi", "full"]));
       const timeout = AbortSignal.timeout(timeoutMs);
       let res: Response;
       try {
@@ -134,13 +165,17 @@ export function sponsorBlockClient(opts: {
       } catch (err) {
         throw new SponsorBlockError("SponsorBlock didn't answer", { cause: err });
       }
-      if (res.status === 404) return { segments: [], highlight: null };
+      if (res.status === 404) return { segments: [], highlight: null, label: null };
       if (!res.ok) throw new SponsorBlockError(`SponsorBlock answered ${String(res.status)}`);
       const body: unknown = await res.json().catch(() => null);
       const answer = Answer.safeParse(body);
       if (!answer.success) throw new SponsorBlockError("SponsorBlock's answer was unreadable");
       const mine = answer.data.find((v) => v.videoID === videoId)?.segments ?? [];
-      return { segments: segmentsOf(mine, duration), highlight: highlightOf(mine, duration) };
+      return {
+        segments: segmentsOf(mine, duration),
+        highlight: highlightOf(mine, duration),
+        label: labelOf(mine),
+      };
     },
   };
 }

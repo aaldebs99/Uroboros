@@ -62,6 +62,15 @@ export const SponsorBlockCategory = z.enum(SPONSORBLOCK_CATEGORIES).openapi("Spo
 export type SponsorBlockCategory = z.infer<typeof SponsorBlockCategory>;
 
 /**
+ * SponsorBlock's whole-video labels (docs/automation.md#sponsorblock): the video as a whole is a
+ * sponsor's, exclusive access to something, or self-promotion. In the order SponsorBlock ranks
+ * them when a video has several: one shows.
+ */
+export const SPONSORBLOCK_LABELS = ["sponsor", "exclusive_access", "selfpromo"] as const;
+export const SponsorBlockLabel = z.enum(SPONSORBLOCK_LABELS).openapi("SponsorBlockLabel");
+export type SponsorBlockLabel = z.infer<typeof SponsorBlockLabel>;
+
+/**
  * A SponsorBlock segment as one person's setting has it (docs/automation.md#sponsorblock), in
  * seconds on the file's own timeline: drawn on the player's timeline (`show`), jumped over
  * (`skip`), or both. Files keep every segment; nothing is cut from them.
@@ -463,6 +472,11 @@ export const LibraryEntry = z
       .nullable(),
     /** The channel page's key; null when the site gives no channel. */
     channelKey: z.string().nullable(),
+    /**
+     * SponsorBlock's whole-video label, the badge on its thumbnail; null when it has none, for
+     * other sites, and from a replica that doesn't say.
+     */
+    sponsorLabel: SponsorBlockLabel.nullable().default(null),
   })
   .openapi("LibraryEntry");
 export type LibraryEntry = z.infer<typeof LibraryEntry>;

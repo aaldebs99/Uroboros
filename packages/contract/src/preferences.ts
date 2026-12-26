@@ -40,8 +40,15 @@ export const DEFAULT_SPONSORBLOCK: SponsorBlockSettings = frozen({
   audio: { show: USUAL, skip: USUAL },
 });
 
-/** What a color is chosen for: each segment category, and the highlight (`poi_highlight`). */
-export const SPONSORBLOCK_COLOR_KEYS = [...SPONSORBLOCK_CATEGORIES, "poi_highlight"] as const;
+/**
+ * What a color is chosen for: each segment category, the highlight (`poi_highlight`), and the
+ * whole-video label that is no segment category (`exclusive_access`).
+ */
+export const SPONSORBLOCK_COLOR_KEYS = [
+  ...SPONSORBLOCK_CATEGORIES,
+  "poi_highlight",
+  "exclusive_access",
+] as const;
 export type SponsorBlockColorKey = (typeof SPONSORBLOCK_COLOR_KEYS)[number];
 
 /** A color as `#rrggbb`, kept lower-case. */
@@ -51,17 +58,24 @@ const HexColor = z
   .transform((c) => c.toLowerCase())
   .openapi({ example: "#00d400" });
 
+/** The extension's Exclusive Access color, which colors from before it had one read as. */
+const EXCLUSIVE_ACCESS_COLOR = "#008a5c";
+
 /**
  * The colors a person's player draws SponsorBlock's segments and highlight in on the timeline
- * (Settings › SponsorBlock), one per category and one for the highlight, videos and audio alike.
+ * (Settings › SponsorBlock), one per category and one for the highlight, videos and audio alike,
+ * and the whole-video labels' badges (a category's own color, Exclusive Access's apart).
  */
+
 export const SponsorBlockColors = z
-  .object(
-    Object.fromEntries(SPONSORBLOCK_COLOR_KEYS.map((k) => [k, HexColor])) as Record<
-      SponsorBlockColorKey,
+  .object({
+    ...(Object.fromEntries(SPONSORBLOCK_COLOR_KEYS.map((k) => [k, HexColor])) as Record<
+      Exclude<SponsorBlockColorKey, "exclusive_access">,
       typeof HexColor
-    >,
-  )
+    >),
+    // A page or a replica of the release before sends none.
+    exclusive_access: HexColor.default(EXCLUSIVE_ACCESS_COLOR),
+  })
   .openapi("SponsorBlockColors");
 export type SponsorBlockColors = z.output<typeof SponsorBlockColors>;
 
@@ -77,6 +91,7 @@ export const DEFAULT_SPONSORBLOCK_COLORS: SponsorBlockColors = frozen({
   interaction: "#cc00ff",
   music_offtopic: "#ff9900",
   poi_highlight: "#ff1684",
+  exclusive_access: EXCLUSIVE_ACCESS_COLOR,
 });
 
 /**

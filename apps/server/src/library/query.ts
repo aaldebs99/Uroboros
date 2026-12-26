@@ -4,6 +4,7 @@ import {
   type LibraryKind,
   type LibraryPage,
   type LibrarySort,
+  type SponsorBlockLabel,
 } from "@uroboros/contract";
 import { sql, type Kysely, type RawBuilder, type SelectQueryBuilder } from "kysely";
 import type { Database } from "../db/schema.ts";
@@ -361,6 +362,7 @@ export const ENTRY_COLUMNS = [
   "r.size_bytes",
   "r.container",
   "r.video_codec",
+  "r.sponsor_label",
   "p.name as profile_name",
   "wp.position_s",
   "wp.duration_s",
@@ -400,6 +402,7 @@ export interface EntryRow {
   size_bytes: string;
   container: string | null;
   video_codec: string | null;
+  sponsor_label: SponsorBlockLabel | null;
   profile_name: string | null;
   position_s: number | null;
   duration_s: number | null;
@@ -462,5 +465,6 @@ export function toEntry(r: EntryRow, own = true): LibraryEntry {
             hasRetention: r.subscription_has_retention ?? false,
           },
     channelKey: channelKey(r.channel_extractor, r.channel_id, r.channel ?? r.uploader),
+    sponsorLabel: r.sponsor_label,
   };
 }

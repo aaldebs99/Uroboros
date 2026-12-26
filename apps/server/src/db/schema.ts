@@ -1,3 +1,4 @@
+import type { SponsorBlockLabel } from "@uroboros/contract";
 import type { ColumnType, Generated } from "kysely";
 import type {
   DownloadProgressTable,
@@ -168,6 +169,8 @@ export interface RenditionsTable {
   skip_segments: ColumnType<unknown, string | undefined, string>;
   /** SponsorBlock's highlight, in seconds on the file's timeline; null when it has none. */
   sponsor_highlight: ColumnType<number | null, number | null | undefined, number | null>;
+  /** SponsorBlock's whole-video label (`SponsorBlockLabel`); null when it has none. */
+  sponsor_label: SponsorBlockLabel | null;
   /** When its owner's opening it last asked for a quiet SponsorBlock refresh (once an hour at most). */
   skips_refreshed_at: Timestamp | null;
   orphaned_at: Timestamp | null;
