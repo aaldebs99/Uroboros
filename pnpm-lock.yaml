@@ -226,8 +226,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ytdlp
       cron-parser:
-        specifier: 5.11.0
-        version: 5.11.0
+        specifier: 5.12.0
+        version: 5.12.0
       hono:
         specifier: 4.13.28
         version: 4.13.28
@@ -3370,8 +3370,8 @@ packages:
     resolution: {integrity: sha512-9IkYqtX3YHPCzoVg1Py+o9057a3i0fp7S530UWokCSaFVTc7CwXPRiOjRjBQQ18ZCNafx78YfnG+HALxtVmOGA==}
     engines: {node: '>=10.0.0'}
 
-  cron-parser@5.11.0:
-    resolution: {integrity: sha512-xdyeE3iQWwgRPaS3DJfVD/ZJ5doAdR6xZ8nSXxwWhfupKAUJ32kJKSYGycYl7BWNWoZUXsXKnizs/GcR2DkHyA==}
+  cron-parser@5.12.0:
+    resolution: {integrity: sha512-yDoIDkBWB+pzzd556dl91UxHK+nTZN5HU7a6IONqIP9Ai3YiOuP/FshROunHxE1ty3T4lbFY4Twewr2wANi4xQ==}
     engines: {node: '>=18'}
 
   cross-spawn@7.1.2:
@@ -8277,7 +8277,7 @@ snapshots:
       nan: 2.30.0
     optional: true
 
-  cron-parser@5.11.0:
+  cron-parser@5.12.0:
     dependencies:
       luxon: 3.7.2
 
