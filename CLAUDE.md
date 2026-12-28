@@ -277,7 +277,9 @@ test. Only feat, fix, perf, revert, deps and breaking commits cut a release, so 
 under ci, chore or build. The other types are hidden from the changelog, because release-please cuts
 a release for any type it shows.
 
-Renovate is the hosted GitHub app, with its rules in `.renovaterc.json5`.
+Renovate is the hosted GitHub app, with its rules in `.renovaterc.json5`. An update of what ships is
+`deps`, whatever its size, and cuts a patch release; what only builds, tests or lints is `chore` or
+`ci`, and the image's bundled tools are `build(image)`.
 
 The one Actions secret is `RELEASE_PLEASE_TOKEN`: a fine-grained personal access token for this
 repository with Contents, Pull requests and Issues read and write, so that release PRs and releases
