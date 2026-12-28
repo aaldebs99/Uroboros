@@ -39,7 +39,7 @@ permissions: {}
 jobs:
   static:
     name: Static checks
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -68,7 +68,7 @@ jobs:
 
   node:
     name: TypeScript
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 40
     permissions:
       contents: read
@@ -131,7 +131,7 @@ jobs:
     name: Images
     # Nothing is pushed and no registry is logged in to: the Dockerfile's ffmpeg stage pulls a
     # public GHCR image. release.yml publishes.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -152,7 +152,7 @@ jobs:
     name: CI
     needs: [static, node, images]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions: {}
     steps:
