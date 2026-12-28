@@ -20,7 +20,7 @@
 # renovate: datasource=docker depName=node
 ARG NODE_VERSION=24.21.0
 # renovate: datasource=npm depName=pnpm
-ARG PNPM_VERSION=12.12.1
+ARG PNPM_VERSION=12.31.0
 # Stamped into the image labels.
 ARG VERSION=0.0.0-dev
 ARG REVISION=unknown
