@@ -16,7 +16,7 @@
 # `devEngines.packageManager` (pnpm re-execs the packageManager version anyway, so a split pin
 # means the one here never runs).
 node = "24.21.0"
-pnpm = "12.12.1"
+pnpm = "12.31.0"
 # Formatter for everything — TS/JS, JSON, Markdown, YAML, TOML, CSS. Honors
 # .prettierignore. Distributed only through the npm backend (installed by aube, see [settings.npm]),
 # and it runs on node, which is why node above must be mise-managed.
