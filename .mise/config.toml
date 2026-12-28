@@ -129,7 +129,7 @@ description = "Validate .renovaterc.json5 with Renovate's own validator (CI gate
 # `pnpm dlx` applies the same `minimumReleaseAge` soak to renovate's transitive dependencies.
 # Install scripts are blocked except re2's: without its native build the validator falls back to
 # JS RegExp and stops checking regexes the way Renovate runs them.
-run = "pnpm dlx --allow-build re2 --package renovate@44.167.5 renovate-config-validator --strict --no-global .renovaterc.json5"
+run = "pnpm dlx --allow-build re2 --package renovate@44.264.1 renovate-config-validator --strict --no-global .renovaterc.json5"
 
 # ── Ratchets (see docs/ratchets.md) ───────────────────────────────────────────────────────────
 # Each ratchet only tightens: exception lists live in tools/ratchet/frozen.json as frozen
