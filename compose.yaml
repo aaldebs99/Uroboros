@@ -124,7 +124,7 @@ services:
   # :9001 (the dev overlay publishes them on 127.0.0.1:19000 and :19001). Pinned by version and
   # digest; Renovate bumps both. The credentials are dev-only. The image runs as uid 10001 and owns /data on a fresh volume.
   rustfs:
-    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
     restart: unless-stopped
     environment:
       RUSTFS_ACCESS_KEY: uroboros
@@ -142,7 +142,7 @@ services:
   # Creates the media bucket once (idempotent: RustFS answers 200 for a bucket that exists), with
   # the RustFS image's own curl signing the request.
   rustfs-init:
-    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
     restart: "no"
     entrypoint:
       - sh
