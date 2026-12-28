@@ -76,7 +76,7 @@ COPY migrations migrations
 # and the complete corresponding source in /usr/src/ffmpeg-ytdlp/, which the image does not copy:
 # it stays in this pinned image (THIRD_PARTY.md). Renovate bumps the tag and digest together
 # (.renovaterc.json5).
-FROM ghcr.io/aaldebs99/ffmpeg-ytdlp:autobuild-2026-10-31-18-18@sha256:91ef3d3072f6b494907f98a7fec1ad1b8f4a4180a6d985202071a2a024003168 AS ffmpeg
+FROM ghcr.io/aaldebs99/ffmpeg-ytdlp:autobuild-2026-12-01-04-42@sha256:89be1116a0340310ad3fa47b75a29762fa5c936d0ccc1609ddb98e8e2c4abfef AS ffmpeg
 
 # --- jellyfin-ffmpeg: the transcoder's package, fetched once and checked against its pinned
 # sha256. The stages below install it from a bind mount, so the .deb never lands in a layer. It
