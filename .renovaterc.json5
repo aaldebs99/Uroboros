@@ -71,27 +71,29 @@
     { matchUpdateTypes: ["digest"], labels: ["type/digest"] },
 
     // ── 1. Semantic commits: `<type>(<scope>): update <topic> (v1 → v2)` ────────────────────
-    // Majors and minors are feats, patch/digest fixes: release-please-config.json's changelog
-    // sections go by these types. A major is never marked breaking (`!`): it breaks the
-    // dependency's API, not Uroboros's, and release-please would bump the minor for it. When one
-    // does break something for the people running Uroboros, add the `!` to the title at merge.
+    // What ships in Uroboros is `deps`, whatever the size of the update: it cuts a patch release and
+    // has its own section in the changelog (release-please-config.json). Never `feat` or `fix`: a
+    // dependency's new minor is not a feature of Uroboros. What only builds, tests or lints it is
+    // `chore` or `ci` (the rules below), which cut no release.
+    // A major is never marked breaking (`!`): it breaks the dependency's API, not Uroboros's, and
+    // release-please would bump the minor for it. When one does break something for the people
+    // running Uroboros (a Postgres major, say), write the `!` into the squash commit's subject in
+    // the merge form; Renovate resets an edited PR title on its next run.
     {
-      matchUpdateTypes: ["major", "minor"],
-      semanticCommitType: "feat",
-      commitMessageExtra: "({{currentVersion}} → {{newVersion}})",
-    },
-    {
-      matchUpdateTypes: ["patch"],
-      semanticCommitType: "fix",
+      // No scope here, or an update no manager below names would read `deps(deps):`.
+      matchUpdateTypes: ["major", "minor", "patch"],
+      semanticCommitType: "deps",
+      semanticCommitScope: null,
       commitMessageExtra: "({{currentVersion}} → {{newVersion}})",
     },
     {
       matchUpdateTypes: ["digest"],
-      semanticCommitType: "fix",
+      semanticCommitType: "deps",
+      semanticCommitScope: null,
       commitMessageExtra: "({{currentDigestShort}} → {{newDigestShort}})",
     },
-    // Per-manager scopes. Tooling bumps (mise, CI actions) are chore/ci so they never read as
-    // product features.
+    // Per-manager scopes. Tooling bumps (mise, CI actions) are chore/ci so they never cut a
+    // release on their own.
     {
       matchManagers: ["npm"],
       semanticCommitScope: "npm",
@@ -113,6 +115,50 @@
       semanticCommitType: "chore",
       semanticCommitScope: "mise",
       commitMessageTopic: "tool {{depName}}",
+    },
+
+    // Dependencies that never reach a user, in managers whose other updates do.
+    {
+      // Vite and tsdown bundle what ships, so the packages that build it or land in it are excluded
+      // here though they are devDependencies, and stay `deps`. So do React's types and hooks lint,
+      // which share the "react monorepo" group with react: Renovate does not rank `deps`, so one
+      // `chore` in a group makes the whole group a `chore`, and what ships would cut no release.
+      description: "npm devDependencies, except those that build, land in or are grouped with what ships",
+      matchManagers: ["npm"],
+      matchDepTypes: ["devDependencies"],
+      matchPackageNames: [
+        "!@tailwindcss/**",
+        "!@types/react",
+        "!@types/react-dom",
+        "!@vitejs/**",
+        "!eslint-plugin-react-hooks",
+        "!tailwindcss",
+        "!tsdown",
+        "!vite",
+        "!vite-plugin-pwa",
+      ],
+      semanticCommitType: "chore",
+    },
+    {
+      // Named, not matched by file: tools/screenshots shares zod with the app, and one PR moves both.
+      description: "The ratchet's own dependencies, a tool that never ships",
+      matchManagers: ["npm"],
+      matchPackageNames: [
+        "eslint",
+        "eslint-plugin-sonarjs",
+        "json5",
+        "smol-toml",
+        "typescript-eslint",
+        "yaml",
+      ],
+      semanticCommitType: "chore",
+    },
+    {
+      // Every update type: the "renovate" group below takes only the smaller ones.
+      description: "Renovate's config validator (`mise run lint:renovate`)",
+      matchDepNames: ["renovate"],
+      semanticCommitType: "ci",
+      semanticCommitScope: "renovate",
     },
 
     // ── 2. Automerge (after the soak, and only on green CI) ──────────────────────────────────
@@ -147,6 +193,9 @@
       description: "node: mise pin, Dockerfile ARG and engines.node together",
       matchDepNames: ["node"],
       groupName: "node",
+      // Ships in the image, so `deps`: the mise pin in the group would make it a `chore`.
+      semanticCommitType: "deps",
+      semanticCommitScope: "toolchain",
       automerge: false,
     },
     {
@@ -156,6 +205,9 @@
       description: "pnpm: mise pin, packageManager, devEngines and Dockerfile ARG together",
       matchDepNames: ["pnpm"],
       groupName: "pnpm",
+      // It only installs and builds; the image does not run it.
+      semanticCommitType: "chore",
+      semanticCommitScope: "toolchain",
       automerge: false,
     },
     {
@@ -163,8 +215,7 @@
       // (the pip_requirements manager below, which rewrites the hashes with the pin). A human
       // looks first: `mise run ci` builds the image (so the hashes must install) but never
       // runs it, and the release smoke test that does run yt-dlp only happens after merge.
-      // `build(image)`, never a `feat`: a bundled tool's update is not a feature of
-      // Uroboros. yt-dlp is the only downloader; no other is tracked.
+      // `build(image)`, never `deps`: its update cuts no release on its own. yt-dlp is the only downloader; no other is tracked.
       //
       // yt-dlp-ejs and curl-cffi move with it: yt-dlp pins its yt-dlp-ejs exactly and caps
       // curl-cffi, and the flat requirements never make pip check either, so a lone bump of one
@@ -191,8 +242,7 @@
       // credentials. Its tags are
       // `autobuild-YYYY-MM-DD-HH-MM`, which no built-in scheme orders, hence the regex: year as
       // major, then month, day, hour and minute, compared as numbers (`revision` is the minute).
-      // Reviewed, like yt-dlp's pin: `build(image)`, never a `feat`, as a bundled tool's update
-      // is not a feature of Uroboros.
+      // Reviewed, like yt-dlp's pin: `build(image)`, never `deps`.
       //
       // No soak here (`minimumReleaseAge: null`), and a schedule instead. The docker datasource
       // takes a release timestamp only from Docker Hub's `tag_last_pushed`, so on GHCR every tag
@@ -235,7 +285,7 @@
     },
     {
       // jellyfin-ffmpeg, the transcoder (Dockerfile, custom manager below): reviewed like the
-      // download ffmpeg, `build(image)`, never a `feat`; the soak applies (GitHub releases carry
+      // download ffmpeg, `build(image)`, never `deps`; the soak applies (GitHub releases carry
       // their dates). A new major also renames the package (jellyfin-ffmpeg8), which the
       // Dockerfile's URL and the smoke test name, so it needs a hand anyway.
       description: "jellyfin-ffmpeg, reviewed",
@@ -264,14 +314,11 @@
       // the hosted GitHub app, which keeps its own version current. Renovate ships minors weekly and
       // they are as safe as its patches, so minor and patch updates merge themselves
       // (`lint:renovate` still gates the config). A major is where config keys get removed; it does
-      // not match this rule, so it arrives as a reviewed PR. `ci(renovate)`, never a `feat`/`fix`: a
-      // tooling bump must not cut a release (release-please-config.json).
+      // not match this rule, so it arrives as a reviewed PR. `ci(renovate)`, set above.
       description: "Renovate's config validator, self-merging",
       matchDepNames: ["renovate"],
       matchUpdateTypes: ["minor", "patch"],
       groupName: "renovate",
-      semanticCommitType: "ci",
-      semanticCommitScope: "renovate",
       automerge: true,
     },
 
