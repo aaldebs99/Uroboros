@@ -290,8 +290,8 @@ importers:
         specifier: 5.108.10
         version: 5.108.10(@types/react@19.3.4)(react@19.3.1)
       '@tanstack/react-router':
-        specifier: 1.171.0
-        version: 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 1.172.1
+        version: 1.172.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@uroboros/contract':
         specifier: workspace:*
         version: link:../../packages/contract
@@ -2599,8 +2599,8 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
 
-  '@tanstack/history@1.162.5':
-    resolution: {integrity: sha512-w1+YvwmTkwt5n8yUqEH3IWZ9DsmorCZW/EQ3KYHnqEgIkOZpH54NvW6/Epq3Dzb8H0ifIeYX8PExvrNLIH5FIA==}
+  '@tanstack/history@1.162.6':
+    resolution: {integrity: sha512-2OhfbIrTd4op25wMunjAIqdBpTzcI5aBMy95x+5XdRJdtqKcP2/M/A0ODKmcfCz7GriNsOX24UYt2zK3qJY+0A==}
     engines: {node: '>=20.19'}
 
   '@tanstack/query-core@5.108.10':
@@ -2615,8 +2615,8 @@ packages:
       '@types/react':
         optional: true
 
-  '@tanstack/react-router@1.171.0':
-    resolution: {integrity: sha512-CkJnK1pIOis7IPka5CL5YwaLTQTf5Tcgw1yJq0xUBNIOrd2zLY9G/SV8X72yQmuT8MzhensCroGPxDyKTjkc8g==}
+  '@tanstack/react-router@1.172.1':
+    resolution: {integrity: sha512-cRY0gMcz/FgmlETzTMcQwG0UDRSo3Ujdct0mmFxYly3qJ7BVLXsLTd8NBEmO+SwfziS1qXcVKlMEIQShD9FpuA==}
     engines: {node: '>=20.19'}
     peerDependencies:
       react: '>=18.0.0 || >=19.0.0'
@@ -2628,8 +2628,8 @@ packages:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  '@tanstack/router-core@1.172.0':
-    resolution: {integrity: sha512-FtYbpkQYB3EK2TMe2gu/4vz5FM1YCSWmLj8f41+sx6I3RGk/KelZ2ZfmXrTtqkRvz5GG+/gQerAMe2CdzAD0Cg==}
+  '@tanstack/router-core@1.173.1':
+    resolution: {integrity: sha512-uJQOdhqgIXGNFr2Z3f6GrW4vOPIqjiPKokn8oHXN3rERsedCHUxUDUkKYC26T73yC6+ZN3MAgUgZBGvMIF0jng==}
     engines: {node: '>=20.19'}
 
   '@tanstack/store@0.11.2':
@@ -4662,8 +4662,8 @@ packages:
     peerDependencies:
       seroval: ^1.8.0
 
-  seroval@1.8.2:
-    resolution: {integrity: sha512-zmMxi/9MdLK1MKazLmIP6Rk39RuK0Xydd+QHeOYntS37olJeTjB3+nwVj4ce/ZWiZJeRhcO5htfxt0mUzQBscQ==}
+  seroval@1.9.9:
+    resolution: {integrity: sha512-C1fhNOb6VQXButnD/W9EXi4JhCzBBgHqL+oYObvdF2FGjsmIkJDBO5TNn3E60qlOcUCtuByi+ioG3ph9Iy1E9w==}
     engines: {node: '>=20'}
 
   set-function-length@1.2.2:
@@ -7584,7 +7584,7 @@ snapshots:
       tailwindcss: 4.3.5
       vite: 8.4.6(@types/node@24.13.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1)
 
-  '@tanstack/history@1.162.5': {}
+  '@tanstack/history@1.162.6': {}
 
   '@tanstack/query-core@5.108.10': {}
 
@@ -7595,12 +7595,11 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.4
 
-  '@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@tanstack/react-router@1.172.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@tanstack/history': 1.162.5
+      '@tanstack/history': 1.162.6
       '@tanstack/react-store': 0.11.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@tanstack/router-core': 1.172.0
-      isbot: 5.2.3
+      '@tanstack/router-core': 1.173.1
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
@@ -7611,12 +7610,13 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
       use-sync-external-store: 1.7.0(react@19.3.1)
 
-  '@tanstack/router-core@1.172.0':
+  '@tanstack/router-core@1.173.1':
     dependencies:
-      '@tanstack/history': 1.162.5
+      '@tanstack/history': 1.162.6
       cookie-es: 3.1.1
-      seroval: 1.8.2
-      seroval-plugins: 1.8.0(seroval@1.8.2)
+      isbot: 5.2.3
+      seroval: 1.9.9
+      seroval-plugins: 1.8.0(seroval@1.9.9)
 
   '@tanstack/store@0.11.2': {}
 
@@ -9708,11 +9708,11 @@ snapshots:
 
   serialize-javascript@7.1.4: {}
 
-  seroval-plugins@1.8.0(seroval@1.8.2):
+  seroval-plugins@1.8.0(seroval@1.9.9):
     dependencies:
-      seroval: 1.8.2
+      seroval: 1.9.9
 
-  seroval@1.8.2: {}
+  seroval@1.9.9: {}
 
   set-function-length@1.2.2:
     dependencies:
