@@ -89,6 +89,7 @@ describe("app shell", () => {
       "By me",
       "Settings",
       "Notifications",
+      "Preferences",
       "Logins",
       "Profiles",
       "SponsorBlock",
@@ -253,12 +254,13 @@ describe("app shell", () => {
     expect(await screen.findByText(/notifications are off on this server/i)).toBeInTheDocument();
   });
 
-  it("picks a theme in the account menu's Appearance and remembers it", async () => {
-    await renderAt("/");
+  it("picks a theme in Settings › Preferences, not in the account menu", async () => {
+    await renderAt("/settings/preferences");
 
+    await userEvent.selectOptions(await screen.findByLabelText("Appearance"), "Dark");
     await userEvent.click(screen.getByRole("button", { name: "Account menu for Alice" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: /Appearance/ }));
-    await userEvent.click(await screen.findByRole("menuitemradio", { name: "Dark" }));
+    expect(await screen.findByRole("menuitem", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Appearance|Size/ })).not.toBeInTheDocument();
 
     expect(localStorage.getItem("uroboros-theme")).toBe("dark");
     expect(document.documentElement.classList.contains("dark")).toBe(true);

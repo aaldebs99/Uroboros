@@ -14,6 +14,7 @@ export interface RouteTab {
     | "/shared"
     | "/shared/by-me"
     | "/settings"
+    | "/settings/preferences"
     | "/settings/logins"
     | "/settings/profiles"
     | "/settings/sponsorblock"

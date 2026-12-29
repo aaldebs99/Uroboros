@@ -1,4 +1,13 @@
-import { Bell, FastForward, KeyRound, KeySquare, SlidersHorizontal, Tv, Users } from "lucide-react";
+import {
+  Bell,
+  FastForward,
+  KeyRound,
+  KeySquare,
+  Palette,
+  SlidersHorizontal,
+  Tv,
+  Users,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Section } from "@/account/Section";
@@ -6,6 +15,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { settingsColumn } from "@/components/ui/settings-column";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "@/nav";
+import { AppPreferences } from "@/settings/AppPreferences";
 import { MyNotifications } from "@/settings/MyNotifications";
 import { NotificationKinds } from "@/settings/NotificationKinds";
 import { FormatProfiles } from "@/settings/Profiles";
@@ -44,6 +54,21 @@ export function SettingsPage() {
       >
         <MyNotifications />
         <NotificationKinds />
+      </Section>
+    </SettingsFrame>
+  );
+}
+
+/** Settings › Preferences: the theme and size on this device, and the mini player. */
+export function SettingsPreferencesPage() {
+  return (
+    <SettingsFrame>
+      <Section
+        icon={Palette}
+        title="Preferences"
+        description="How Uroboros looks and plays for you."
+      >
+        <AppPreferences />
       </Section>
     </SettingsFrame>
   );

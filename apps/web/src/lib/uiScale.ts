@@ -2,7 +2,7 @@ import { useCallback, useSyncExternalStore } from "react";
 
 /**
  * The UI's size knob (index.css): `--ui-scale` on the root multiplies its font size, and every size
- * in the app is rem, so the whole UI follows. The account menu's Size picks it, per device, in
+ * in the app is rem, so the whole UI follows. Settings › Preferences picks it, per device, in
  * localStorage. public/theme-init.js applies it before first paint: keep the two in sync
  * (uiScale.test.ts checks they agree).
  */
