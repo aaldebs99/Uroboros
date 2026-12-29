@@ -205,12 +205,14 @@ custom properties (accent, radius, font) and, for the timeline only, `library/pl
 `playback/MiniPlayer.tsx`, what plays off its page, or what another device plays, paused. The player
 in it is the real one, cut down to its picture and timeline (`.uro-mini-frame` in `player.css`).
 
-- **From `md` up:** a 352px card, 24px from the bottom right: `bg-popover`, `rounded-[0.75rem]`,
-  `shadow-menu`, a 16:9 picture, the title under it. A press anywhere on the picture plays or pauses.
-  Its icon is a 48px `bg-overlay` circle in the middle, Expand a 36px one at the top left, Close at the
-  top right, and the timeline runs along the picture's bottom with its previews and chapters. They show
-  on hover, keyboard focus and while it isn't playing; otherwise only a 3px progress line.
-- **Phones:** a 64px bar above the tabs: the picture at the left with play over it, the title, Expand
+- **From `md` up:** a card 24px from the bottom right, 352px wide until its top left corner is dragged
+  (256 to 960px, kept 16:9, within the window; the arrow keys too): `bg-popover`,
+  `rounded-[0.75rem]`, `shadow-menu`, the picture with the title under it. A press on the picture plays
+  or pauses, its icon a 48px `bg-overlay` circle in the middle. Expand is a 36px circle at the top left
+  and Close at the top right. The timeline, with its previews and chapters, runs over a row with the
+  time at the left and mute at the right. They show on hover, keyboard focus and while it isn't
+  playing; otherwise only a 3px progress line.
+- **Phones:** a 64px bar above the tabs: the picture at the left with play over it, the title over the time, Expand
   and Close (44px). The timeline runs the bar's whole top edge, its preview over the page.
 - **From another device:** its thumbnail with play, and "Resume here" or "Watch live here" under the
   title.

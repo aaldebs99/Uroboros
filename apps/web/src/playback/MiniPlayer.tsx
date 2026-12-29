@@ -1,12 +1,14 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { LoaderCircle, Maximize2, Pause, Play, X } from "lucide-react";
-import { type ReactNode, useContext, useSyncExternalStore } from "react";
+import { type CSSProperties, type ReactNode, useContext, useSyncExternalStore } from "react";
 
+import { formatDuration } from "@/downloads/format";
 import { KEEP_PLACE_WHEN_LOCKED } from "@/lib/scrollLock";
 import { cn } from "@/lib/utils";
 import { isWatchPage } from "@/nav";
 
 import { type Playback, PlaybackContext } from "./context";
+import { MiniResize, useMiniWidth } from "./MiniResize";
 import { type PlaybackSource, searchOf } from "./source";
 import { useOffer } from "./useOffer";
 
@@ -103,9 +105,9 @@ function Toggle({ label, icon, disabled, press }: Shown["toggle"]) {
       aria-label={label}
       disabled={disabled}
       onClick={press}
-      className="pointer-events-auto absolute inset-x-0 top-0 bottom-0 grid place-items-center outline-none max-md:top-2 md:bottom-6"
+      className="pointer-events-auto absolute inset-x-0 top-0 bottom-0 grid place-items-center outline-none max-md:top-2 md:bottom-14"
     >
-      <span className="uro-mini-control grid size-9 place-items-center rounded-full bg-overlay text-overlay-foreground md:mt-6 md:size-12">
+      <span className="uro-mini-control grid size-9 place-items-center rounded-full bg-overlay text-overlay-foreground md:mt-8 md:size-12">
         <Icon
           className={cn("size-5 md:size-6", icon === "busy" ? "animate-spin" : "fill-current")}
           aria-hidden
@@ -151,15 +153,33 @@ function ToPage({
   );
 }
 
+/** Its title, over why it waits, or on phones how far it is. */
+function Caption({ title, note, position, duration }: Shown) {
+  return (
+    <>
+      <span className="truncate text-sm font-medium">{title}</span>
+      {note === null ? null : (
+        <span className="truncate text-xs text-muted-foreground">{note}</span>
+      )}
+      {/* From md up the player's own time shows, over the picture. */}
+      {note !== null || duration === null ? null : (
+        <span className="truncate text-xs text-muted-foreground tabular-nums md:hidden">
+          {formatDuration(position)} / {formatDuration(duration)}
+        </span>
+      )}
+    </>
+  );
+}
+
 /** A button in a corner of the picture; on phones beside the title. */
 const CORNER =
-  "uro-mini-control grid size-11 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 md:absolute md:top-2 md:size-9 md:bg-overlay md:text-overlay-foreground";
+  "uro-mini-control grid size-11 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 md:absolute md:top-3 md:size-9 md:bg-overlay md:text-overlay-foreground";
 
 /**
  * The mini player (docs/library.md "Mini player"): what plays off its page, or, while nothing
  * plays here, what another of the person's devices plays, to go on with. From `md` up a card at the
  * bottom right; on phones a bar above the tabs. The player shows its picture and its own timeline,
- * with the scrub previews and chapters (player.css); play, its page and closing are this one's. The
+ * with the scrub previews and chapters (player.css); play, its page, closing and its size are this one's. The
  * player's place (`frame`) stays in the page while nothing shows, so a player leaving its page
  * always has somewhere to go.
  */
@@ -181,6 +201,7 @@ export function MiniPlayer({
   const watching = useRouterState({ select: (s) => isWatchPage(s.location.pathname) });
   const playing = usePlaying(playback, source);
   const offer = useOffered(on && idle);
+  const size = useMiniWidth();
   // A watch page is about to play its own.
   const shown = playing ?? (watching ? null : offer);
   return (
@@ -189,10 +210,11 @@ export function MiniPlayer({
       hidden={shown === null}
       data-mini-player={shown === null ? undefined : ""}
       data-controls={shown === null || shown.toggle.icon === "pause" ? undefined : ""}
+      style={{ "--mini-width": `${String(size.width)}rem` } as CSSProperties}
       className={cn(
         "uro-mini fixed z-20 bg-popover text-popover-foreground",
         "max-md:inset-x-0 max-md:bottom-[calc(3.625rem+env(safe-area-inset-bottom))] max-md:h-16 max-md:items-center max-md:border-t max-md:border-border max-md:pr-1",
-        "md:right-6 md:bottom-6 md:w-88 md:flex-col md:overflow-hidden md:rounded-[0.75rem] md:shadow-menu",
+        "md:right-6 md:bottom-6 md:w-[min(var(--mini-width),calc(100vw-3rem),calc((100dvh-10rem)*16/9))] md:flex-col md:overflow-hidden md:rounded-[0.75rem] md:shadow-menu",
         KEEP_PLACE_WHEN_LOCKED,
         shown !== null && "flex",
       )}
@@ -220,22 +242,20 @@ export function MiniPlayer({
             page={shown.page}
             className="relative grid min-w-0 flex-1 rounded-[0.5rem] px-3 text-left outline-none focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 focus-visible:ring-inset md:py-2.5"
           >
-            <span className="truncate text-sm font-medium">{shown.title}</span>
-            {shown.note === null ? null : (
-              <span className="truncate text-xs text-muted-foreground">{shown.note}</span>
-            )}
+            <Caption {...shown} />
           </ToPage>
-          <ToPage page={shown.page} label="Expand" className={cn(CORNER, "md:left-2")}>
+          <ToPage page={shown.page} label="Expand" className={cn(CORNER, "md:left-3")}>
             <Maximize2 className="size-5 md:size-4.5" aria-hidden />
           </ToPage>
           <button
             type="button"
             aria-label="Close mini player"
             onClick={shown.close}
-            className={cn(CORNER, "md:right-2")}
+            className={cn(CORNER, "md:right-3")}
           >
             <X className="size-5" aria-hidden />
           </button>
+          <MiniResize {...size} />
         </>
       )}
     </section>
