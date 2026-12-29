@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.2.9](https://github.com/aaldebs99/Uroboros/compare/0.2.8...0.2.9) (2026-12-29)
+
+
+### Features
+
+* a mini player that follows you around the app and across devices ([#49](https://github.com/aaldebs99/Uroboros/issues/49)) ([5495c1a](https://github.com/aaldebs99/Uroboros/commit/5495c1a95db2b833fa6296e342cd387d218e146c))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1195.0 → 3.1196.0) ([#17](https://github.com/aaldebs99/Uroboros/issues/17)) ([f7b7958](https://github.com/aaldebs99/Uroboros/commit/f7b79584b7adf48a6aea9a0df898aa60dd71c60a))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1196.0 → 3.1197.0) ([#37](https://github.com/aaldebs99/Uroboros/issues/37)) ([d2baae4](https://github.com/aaldebs99/Uroboros/commit/d2baae4612a80e89a4a03ea0857fe488ac9e8550))
+* **npm:** update package @hono/node-server (2.1.13 → 2.2.0) ([#39](https://github.com/aaldebs99/Uroboros/issues/39)) ([dbae5aa](https://github.com/aaldebs99/Uroboros/commit/dbae5aa84cf8b97c7e5fa49950b1ad03ff463053))
+* **npm:** update package @hono/zod-openapi (1.6.5 → 1.7.0) ([#40](https://github.com/aaldebs99/Uroboros/issues/40)) ([f7dae31](https://github.com/aaldebs99/Uroboros/commit/f7dae3128dfd5a88ffe86590fd8b6c97af3a5c15))
+* **npm:** update package @vitejs/plugin-react (6.3.1 → 6.4.0) ([#21](https://github.com/aaldebs99/Uroboros/issues/21)) ([1d126a7](https://github.com/aaldebs99/Uroboros/commit/1d126a7d1b07deba684982d439d7b8beda2efcc0))
+* **npm:** update package cron-parser (5.10.7 → 5.11.0) ([#22](https://github.com/aaldebs99/Uroboros/issues/22)) ([c457df8](https://github.com/aaldebs99/Uroboros/commit/c457df800c5dac98a2bea80c7c32de8bf81c288f))
+* **npm:** update package cron-parser (5.11.0 → 5.12.0) ([#41](https://github.com/aaldebs99/Uroboros/issues/41)) ([f293093](https://github.com/aaldebs99/Uroboros/commit/f2930936150d473489a1926f2cb0438132c30964))
+* **npm:** update package lucide-react (1.94.0 → 1.96.0) ([#23](https://github.com/aaldebs99/Uroboros/issues/23)) ([b5ae8d7](https://github.com/aaldebs99/Uroboros/commit/b5ae8d7b5812ee378582ce996be24479e8e07417))
+
+
+### Bug Fixes
+
+* **npm:** update package @tanstack/react-query (5.108.9 → 5.108.10) ([#42](https://github.com/aaldebs99/Uroboros/issues/42)) ([63ed9f6](https://github.com/aaldebs99/Uroboros/commit/63ed9f685aa820e132f337925f9918f3eae95949))
+* **npm:** update package hono (4.13.27 → 4.13.28) ([#2](https://github.com/aaldebs99/Uroboros/issues/2)) ([73111bc](https://github.com/aaldebs99/Uroboros/commit/73111bc239c3774dc771467e1a6ff5b919147139))
+* **npm:** update package tsdown (0.23.11 → 0.23.12) ([#3](https://github.com/aaldebs99/Uroboros/issues/3)) ([dffabf1](https://github.com/aaldebs99/Uroboros/commit/dffabf1bbc2a607579fd10ab922202035869f7a3))
+* **npm:** update package vite (8.4.5 → 8.4.6) ([#38](https://github.com/aaldebs99/Uroboros/issues/38)) ([d5322c5](https://github.com/aaldebs99/Uroboros/commit/d5322c5fcd45b87b7c93e04e99ecc57f234c8477))
+* **streams:** Instagram videos no longer freeze a few seconds in ([#47](https://github.com/aaldebs99/Uroboros/issues/47)) ([aae46c1](https://github.com/aaldebs99/Uroboros/commit/aae46c1d78c51b543f29f273debb6c22a282455c))
+
+
+### Dependencies
+
+* **npm:** update package @tanstack/react-router (1.171.0 → 1.172.1) ([#19](https://github.com/aaldebs99/Uroboros/issues/19)) ([8c0f330](https://github.com/aaldebs99/Uroboros/commit/8c0f3300290391bb25a54dd5ebde42275cf01a8e))
+* **npm:** update package radix-ui (1.9.1 → 1.10.0) ([#45](https://github.com/aaldebs99/Uroboros/issues/45)) ([49b353d](https://github.com/aaldebs99/Uroboros/commit/49b353d40849db8f8ae48d0f35652bf22f5d4228))
+* **npm:** update package tsdown (0.23.12 → 0.23.13) ([#46](https://github.com/aaldebs99/Uroboros/issues/46)) ([3e88379](https://github.com/aaldebs99/Uroboros/commit/3e88379e46b5efae869930129621f62b36d7312a))
+
 ## [0.2.8](https://github.com/aaldebs99/Uroboros/compare/0.2.7...0.2.8) (2026-12-26)
 
 
