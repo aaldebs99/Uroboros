@@ -5,7 +5,7 @@
 Sonner (`components/ui/sonner.tsx`, mounted once in `root.tsx`), restyled.
 
 - **Placement:** from `md` up, top right under the top bar. On phones, bottom right, 12px above the
-  bottom tabs (`<Toaster aboveTabBar />` in `root.tsx`); a public link's page has no tabs, so its
+  bottom tabs and the mini player's bar (`<Toaster aboveTabBar />` in `root.tsx`); a public link's page has no tabs, so its
   toasts sit 16px from the bottom. `Toaster` picks the position with `useMediaQuery(DESKTOP_QUERY)`
   and gives Sonner's own phone layout (below 600px) the same offsets; the card keeps its width
   and keeps to the right (`max-md:ml-auto`).

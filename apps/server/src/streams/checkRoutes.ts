@@ -1,5 +1,5 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import { ApiErrorBody, StreamCheck, StreamRequest, StreamView } from "@uroboros/contract";
+import { ApiErrorBody, StreamCheck, StreamCheckRequest, StreamView } from "@uroboros/contract";
 import { currentPrincipal } from "../api/principal.ts";
 import { savedChannelId } from "../streamChannels/store.ts";
 import {
@@ -32,7 +32,7 @@ const routes = {
     path: "/api/stream-checks",
     tags: ["streams"],
     summary: "Check a link before watching it: a worker asks the site what it is and whose channel",
-    request: { body: { content: { "application/json": { schema: StreamRequest } } } },
+    request: { body: { content: { "application/json": { schema: StreamCheckRequest } } } },
     responses: { 201: json(StreamCheck, "The check, its probe queued") },
   }),
   view: createRoute({

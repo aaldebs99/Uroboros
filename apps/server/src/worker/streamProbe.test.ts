@@ -118,6 +118,18 @@ describe("a stream link's probe", () => {
     expect(stream).toMatchObject({ mode: "live", plan: { codecs: ["avc1.4D401E", "mp4a.40.2"] } });
   });
 
+  it("starts a video on demand where its person left it, kept inside it, and a live one at live", async () => {
+    const start = async (overrides: Record<string, unknown>, from: number) => {
+      const viewId = await createView(t.db, (await user()).userId, URL);
+      const deps = await h.deps(await answering(overrides));
+      await streamProbeProcessor(deps)({ data: { viewId, from } });
+      return streamRow((await viewRow(viewId)).stream_id ?? "");
+    };
+    expect((await start({ ...ON_DEMAND, duration: 600 }, 120)).wanted_from).toBe(120);
+    expect((await start({ ...ON_DEMAND, duration: 600 }, 9000)).wanted_from).toBe(599);
+    expect((await start({ ...LIVE, id: "from-live" }, 120)).wanted_from).toBe(0);
+  });
+
   it("hands the pull the answer it got, so the pull needn't extract the link again", async () => {
     const raw = JSON.parse(await fixture("probe-video.json")) as {
       formats: { format_id: string }[];

@@ -1,6 +1,13 @@
 export { ApiErrorBody, ApiErrorCode, apiErrorStatus } from "./errors.ts";
 export { WebLink, withScheme } from "./links.ts";
 export {
+  NowPlaying,
+  NowPlayingAnswer,
+  PlayingClaim,
+  PlayingClaimBody,
+  PlayingPlaceBody,
+} from "./nowPlaying.ts";
+export {
   NotificationPrefs,
   PUSH_LABEL_CHARS,
   PushDevice,
@@ -246,6 +253,7 @@ export {
   StreamMode,
   StreamOffer,
   StreamQuality,
+  StreamCheckRequest,
   StreamRequest,
   StreamState,
   StreamSwitch,

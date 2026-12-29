@@ -200,6 +200,24 @@ custom properties (accent, radius, font) and, for the timeline only, `library/pl
   the live skin's click to pause out); its play button and Space or `k` pause it.
 - The volume and mute are remembered in this browser; opening a video plays it.
 
+## Mini player
+
+`playback/MiniPlayer.tsx`, what plays off its page, or what another device plays, paused. The player
+in it is the real one, cut down to its picture and timeline (`.uro-mini-frame` in `player.css`).
+
+- **From `md` up:** a card 24px from the bottom right, 352px wide until its top left corner is dragged
+  (256 to 960px, kept 16:9, within the window; the arrow keys too): `bg-popover`,
+  `rounded-[0.75rem]`, `shadow-menu`, the picture with the title under it. A press on the picture plays
+  or pauses, its icon a 48px `bg-overlay` circle in the middle. Expand is a 36px circle at the top left
+  and Close at the top right. The timeline, with its previews and chapters, runs over a row with the
+  time at the left and mute at the right. They show on hover, keyboard focus and while it isn't
+  playing; otherwise only a 3px progress line.
+- **Phones:** a 64px bar above the tabs: the picture at the left with play over it, the title over the time, and
+  Expand (44px). The timeline runs the bar's whole top edge, its preview over the page. A swipe
+  down closes it, the bar following the finger; Close shows only with a mouse, in a narrow window.
+- **From another device:** its thumbnail with play, and "Resume here" or "Watch live here" under the
+  title.
+
 ## List row
 
 A wide row: a large thumbnail at the left, the details beside it.

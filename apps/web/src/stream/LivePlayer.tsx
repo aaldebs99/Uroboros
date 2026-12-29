@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { readLowLatency, storeLowLatency } from "@/lib/playerPrefs";
 import { Player } from "@/library/Player";
+import { type PlaybackEvents, useHeardVideo } from "@/playback/usePlaybackEvents";
 
 import { LiveRefill } from "./liveRefill";
 import { LiveSpeed, LiveTime, LiveTimeline, liveSeeks } from "./LiveTimeline";
@@ -57,8 +58,13 @@ export function LivePlayer(p: {
   native: boolean;
   stats: StatsToggle;
   quality: QualityMenu | null;
+  /** Hears the playback (the mini player, the person's other devices). */
+  events?: PlaybackEvents;
+  /** The broadcast is over, and its replay played to the end. */
+  onFinished?: (() => void) | undefined;
 }) {
-  const [video, setVideo] = useState<HTMLVideoElement | null>(null);
+  const { events } = p;
+  const [video, onVideo] = useHeardVideo(events);
   const [low, setLow] = useState(readLowLatency);
   // Bumped to reload the player: no progress at all, or a failure.
   const [reloads, setReloads] = useState(0);
@@ -117,9 +123,12 @@ export function LivePlayer(p: {
       seek={null}
       chapters={NONE}
       subtitles={NONE}
-      onTime={nothing}
-      onPause={nothing}
-      onEnded={nothing}
+      onTime={events?.onTime ?? nothing}
+      onPause={events?.onPause ?? nothing}
+      onEnded={() => {
+        events?.onEnded();
+        p.onFinished?.();
+      }}
       settings={settings}
       overlay={
         <>
@@ -129,7 +138,7 @@ export function LivePlayer(p: {
       }
       timeline={TIMELINE}
       seekPolicy={liveSeeks}
-      onVideo={setVideo}
+      onVideo={onVideo}
       onError={onError}
     />
   );

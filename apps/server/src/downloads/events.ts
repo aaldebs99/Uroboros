@@ -22,6 +22,8 @@ export type InternalEvent =
   | { kind: "library"; userId: string }
   /** A check of one of the person's saved stream channels changed what it says. */
   | { kind: "streamChannels"; userId: string }
+  /** What the person is playing changed (docs/library.md "Mini player"). */
+  | { kind: "nowPlaying"; userId: string }
   | {
       kind: "skips";
       userId: string;

@@ -20,6 +20,7 @@ import { registerItemRoutes } from "../library/itemRoutes.ts";
 import { registerSaveLinkRoutes } from "../library/saveLinkRoutes.ts";
 import { MAX_SHORT } from "../transcode/ladder.ts";
 import { registerPreferenceRoutes } from "../library/preferences.ts";
+import { registerNowPlayingRoutes } from "../nowPlaying/routes.ts";
 import { registerPlaylistRoutes } from "../playlists/routes.ts";
 import { linkPreviews } from "../sharing/previews.ts";
 import { registerPublicRoutes } from "../sharing/publicRoutes.ts";
@@ -353,6 +354,7 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   registerHealthRoutes(app, deps);
   registerNotificationPrefRoutes(app, deps.db);
   registerPreferenceRoutes(app, deps.db);
+  registerNowPlayingRoutes(app, deps.db);
   registerNoticeRoutes(app, deps.db);
   registerPreviewRoutes(app, deps.db, deps.generatePreviews);
   registerSiteLoginRoutes(app, deps.db, deps.secretsKey ?? null);

@@ -396,6 +396,8 @@ export const DownloadEvent = z
      * fetch them again.
      */
     z.object({ type: z.literal("streamChannels") }),
+    /** What the caller is playing changed (docs/library.md "Mini player"): fetch it again. */
+    z.object({ type: z.literal("nowPlaying") }),
     /**
      * How the caller's SponsorBlock refetch of an entry went (docs/automation.md#sponsorblock):
      * `found` segments the caller's setting shows or skips now, of the `total` SponsorBlock has in

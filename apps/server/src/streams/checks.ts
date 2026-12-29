@@ -2,7 +2,7 @@ import type {
   StreamCheck,
   StreamCheckOutcome,
   StreamErrorKind,
-  StreamRequest,
+  StreamCheckRequest,
 } from "@uroboros/contract";
 import type { StreamReplay } from "@uroboros/ytdlp";
 import { sql, type Kysely } from "kysely";
@@ -36,7 +36,7 @@ export interface CheckFound {
 export async function createCheck(
   db: Kysely<Database>,
   userId: string,
-  body: StreamRequest,
+  body: StreamCheckRequest,
 ): Promise<string> {
   const { id } = await db
     .insertInto("stream_checks")

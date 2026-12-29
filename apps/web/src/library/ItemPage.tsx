@@ -1,29 +1,29 @@
 import type { ClipRange, LibraryItem } from "@uroboros/contract";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { ListVideo, SearchX, Share2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { ApiError, errorText } from "@/api/client";
-import { itemKey, reportProgress, setTags, useItem } from "@/api/library";
-import { useSponsorColors } from "@/api/preferences";
+import { itemKey, setTags, useItem } from "@/api/library";
 import { LinkifiedText } from "@/components/LinkifiedText";
 import { EmptyState } from "@/components/ui/empty-state";
 import { notify } from "@/components/ui/sonner";
 import { formatDuration } from "@/downloads/format";
+import { useEnterPlayback } from "@/playback/context";
+import { PlayerSlot } from "@/playback/PlayerSlot";
 
 import { clipLabel } from "./clipRange";
 import { ItemActions } from "./ItemActions";
 import { Suggestions } from "./Suggestions";
 import { TagEditor } from "./TagEditor";
-import { nextInQueue, UpNext, useQueue, type PlayQueue } from "./UpNext";
+import { UpNext, useQueue, type PlayQueue } from "./UpNext";
 import { usePickedClip } from "./usePickedClip";
-import { useProgressReporter } from "./useProgressReporter";
 import { useQuietSkipsRefresh } from "./useQuietSkipsRefresh";
-import { type SavedClipView, useSavedClipView } from "./useSavedClipView";
+import { useSavedClipView } from "./useSavedClipView";
 import { WatchBack } from "./WatchBack";
 import { LabeledTitle, SponsorLabel } from "./SponsorLabel";
-import { PlayerPlaceholder, WatchPlayer } from "./WatchPlayer";
+import { PlayerPlaceholder } from "./playerFrame";
 
 function Description({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
@@ -127,31 +127,6 @@ function Frame({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * Where the player starts: a saved clip at its start, a link (a search match's moment) at `?t=`,
- * otherwise where the person left off, unless they watched it all.
- */
-function startFor(viewing: SavedClipView, startAt: number | null, it: LibraryItem): number {
-  if (viewing.range !== null) return viewing.range.start;
-  if (startAt !== null) return startAt;
-  return it.progress !== null && !it.progress.watched ? it.progress.position : 0;
-}
-
-/**
- * What the player gets of the page's clips: a saved clip on its own is the player's whole timeline
- * (its window, called by its own name), with nothing to pick; otherwise the clip picked and the
- * range a link opened the video at.
- */
-function savedClipPlayer(viewing: SavedClipView, picked: ReturnType<typeof usePickedClip>) {
-  if (viewing.range === null) return { clip: picked.control, range: picked.shown };
-  return {
-    clipWindow: viewing.range,
-    clip: undefined,
-    range: null,
-    ...(viewing.clip?.name == null ? {} : { title: viewing.clip.name }),
-  };
-}
-
 /** Under a saved clip's title: where in the video it is. */
 function ClipPlace({ range }: { range: ClipRange | null }) {
   if (range === null) return null;
@@ -184,14 +159,11 @@ export function ItemPage({
   const item = useItem(entryId);
   const viewing = useSavedClipView(entryId, savedClipId);
   const picked = usePickedClip(entryId, range, item.data);
-  const colors = useSponsorColors();
   const client = useQueryClient();
   const [seek, setSeek] = useState<{ time: number; pause?: boolean } | null>(null);
-  const navigate = useNavigate();
   const q = useQueue(queue);
-  const reporter = useProgressReporter((position, duration) =>
-    reportProgress(entryId, position, duration),
-  );
+  const source = { kind: "item", entryId, startAt, queue, savedClipId } as const;
+  useEnterPlayback(source);
   useQuietSkipsRefresh(entryId, item.data);
   if (item.isError)
     return (
@@ -213,35 +185,21 @@ export function ItemPage({
   const fail = (err: unknown) => {
     notify.error(errorText(err));
   };
-  // In a queue, the end of a video moves on to the next one.
-  const onEnded = (position: number, duration: number) => {
-    reporter.onEnded(position, duration);
-    if (q === null) return;
-    void nextInQueue(q, entryId).then((next) => {
-      if (next !== null) {
-        void navigate({ to: "/library/$entryId", params: { entryId: next }, search: q.search });
-      }
-    });
-  };
   return (
     <Frame>
       <div className="grid gap-6 @6xl:grid-cols-[minmax(0,13fr)_minmax(18rem,7fr)]">
         <article className="grid min-w-0 content-start gap-4">
-          <WatchPlayer
-            key={`${it.id}@${String(startAt)}@${viewing.key}`}
-            item={it}
-            {...savedClipPlayer(viewing, picked)}
-            start={startFor(viewing, startAt, it)}
-            autoPlay
-            seek={seek}
-            sponsorColors={colors}
-            {...reporter}
-            onTime={(position, duration) => {
-              viewing.track(position);
-              picked.track(position);
-              reporter.onTime(position, duration);
+          <PlayerSlot
+            source={source}
+            page={{
+              clip: picked.control,
+              range: picked.shown,
+              seek,
+              onTime: (position) => {
+                viewing.track(position);
+                picked.track(position);
+              },
             }}
-            onEnded={onEnded}
           />
           <div className="grid gap-1">
             <LabeledTitle

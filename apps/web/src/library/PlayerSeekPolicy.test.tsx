@@ -1,6 +1,8 @@
 import { fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { MiniContext } from "@/playback/context";
+
 import { Player } from "./Player";
 import type { SeekPolicy } from "./PlayerHotkeys";
 
@@ -16,7 +18,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function withPolicy() {
+async function withPolicy({ mini = false } = {}) {
   const seeks: number[] = [];
   const policy: SeekPolicy = {
     span: () => ({ min: 0, max: 1000, at: 100 }),
@@ -25,19 +27,21 @@ async function withPolicy() {
     },
   };
   const { container } = render(
-    <Player
-      src="/v"
-      title="t"
-      start={0}
-      autoPlay={false}
-      seek={null}
-      chapters={[]}
-      subtitles={[]}
-      onTime={noop}
-      onPause={noop}
-      onEnded={noop}
-      seekPolicy={policy}
-    />,
+    <MiniContext.Provider value={mini}>
+      <Player
+        src="/v"
+        title="t"
+        start={0}
+        autoPlay={false}
+        seek={null}
+        chapters={[]}
+        subtitles={[]}
+        onTime={noop}
+        onPause={noop}
+        onEnded={noop}
+        seekPolicy={policy}
+      />
+    </MiniContext.Provider>,
   );
   const skin = container.querySelector<HTMLElement>("[data-theme='neutral']");
   if (skin === null) throw new Error("no skin container");
@@ -66,6 +70,13 @@ describe("a seek policy", () => {
     press("Home");
     press("End", document.body);
     expect(seeks).toEqual([500, 0, 0, 1000]);
+  });
+
+  it("leaves the page its keys in the mini player", async () => {
+    const { seeks, press } = await withPolicy({ mini: true });
+    press("j", document.body);
+    press("End", document.body);
+    expect(seeks).toEqual([]);
   });
 
   it("takes the frame steps, pausing first", async () => {

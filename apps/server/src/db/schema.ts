@@ -27,6 +27,7 @@ import type { ReplicasTable } from "./healthSchema.ts";
 import type { RateLimitEventsTable, SiteCooldownsTable } from "./rateLimitsSchema.ts";
 import type { MediaEditsTable } from "./editsSchema.ts";
 import type { SaveLinksTable } from "./saveLinksSchema.ts";
+import type { NowPlayingTable, WatchProgressTable } from "./watchingSchema.ts";
 import type { SavedClipsTable } from "./savedClipsSchema.ts";
 import type { WebsubTopicsTable } from "./websubSchema.ts";
 import type { GroupMembersTable, GroupsTable } from "./groupsSchema.ts";
@@ -369,16 +370,6 @@ export interface EntryTagsTable {
   tag: string;
 }
 
-export interface WatchProgressTable {
-  user_id: string;
-  media_id: string;
-  position_s: number;
-  duration_s: number;
-  watched: Defaulted<boolean>;
-  watched_at: Timestamp | null;
-  updated_at: Defaulted<Date | string>;
-}
-
 /** `playlists`: a person's hand-made playlist (docs/sharing.md). */
 export interface PlaylistsTable {
   id: Generated<string>;
@@ -473,6 +464,7 @@ export interface Database extends StreamsTables {
   group_members: GroupMembersTable;
   notification_prefs: NotificationPrefsTable;
   user_preferences: UserPreferencesTable;
+  now_playing: NowPlayingTable;
   hidden_channels: HiddenChannelsTable;
   site_cooldowns: SiteCooldownsTable;
   rate_limit_events: RateLimitEventsTable;

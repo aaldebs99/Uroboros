@@ -358,6 +358,52 @@ Since the page's player would report its old place again, Mark as unwatched also
 the start, paused. Tiles show a watched bar once a video is started (none after Mark as
 unwatched); the item page resumes where the person left off.
 
+## Mini player
+
+A video or stream that plays as its page is left goes on in the mini player: a card at the bottom
+right, on phones a bar above the tabs. A paused or finished one closes with its page, and opening
+another watch page replaces it. A press on the picture plays or pauses, Expand puts the player back on
+its page, and its own timeline works there, with the scrub previews and chapters. The card has the time
+and mute under the timeline, and dragging its top left corner resizes it, which this browser remembers. A swipe down on the phones' bar closes it, in place of Close. In a playlist the
+next video follows in it. The player's page-wide keys are off meanwhile. Public links have none.
+
+The shell has one player (`apps/web/src/playback/`): `PlaybackProvider` renders it into an element of
+its own, which moves between the watch page's `PlayerSlot` and the mini player (`moveElement.ts`:
+`moveBefore`, or an append in one go), so the video element is never made again and nothing loads
+twice. What must outlive a page (watch progress, a playlist's next, a stream's polling and leaving) is
+with the player, not the page.
+
+### On the person's other devices
+
+`now_playing` has one row a person: the last playback to start, on whichever device. A device with
+nothing playing offers it in its own mini player, loading nothing until it is pressed, and then plays
+it from there; the first device plays on. Closing it clears it everywhere and stops no device that
+plays.
+
+| Route                         |                                                                   |
+| ----------------------------- | ----------------------------------------------------------------- |
+| `GET /api/me/playing`         | what to offer, or null                                            |
+| `POST /api/me/playing`        | playback started: a new claim's id (409 with the mini player off) |
+| `PUT /api/me/playing/{id}`    | its place; 404 once another playback has started                  |
+| `DELETE /api/me/playing/{id}` | closed or finished; 404 likewise                                  |
+
+A claim is one start of playback, so the offer doesn't flip between two devices that both play. The
+player saves its place every 10 s, on pause and as the page closes. Claims, pauses and clears send a
+`nowPlaying` event to the person's open pages; the saves between don't, and pressing play asks for the
+newest place first. The answer goes through the caller's own access, so an entry no longer shared isn't
+offered. An offer lasts 7 days, a live stream's 12 hours; one left past 90% is cleared, and so is one
+marked unwatched.
+
+A browser makes up an id for itself (`playback/device.ts`). Its own playback is offered back only to a
+tab that loads with it there (a reload), not to its other open tabs, and one it left paused isn't
+offered to it again.
+
+A stream is kept by its link, not its view: going on with a video on demand starts a new stream there
+(`from`), a live one at live.
+
+Settings › Preferences' **Mini player** switch (`miniPlayer`, on the account, on by default) turns all
+of it off: playback ends with its page, nothing is kept or offered, and what was is forgotten.
+
 ## Hover previews
 
 A video's tile plays the whole video, smaller, while it is hovered with a mouse (after 300 ms), or

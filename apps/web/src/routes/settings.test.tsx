@@ -104,6 +104,7 @@ describe("Settings", () => {
         .map((link) => link.textContent),
     ).toEqual([
       "Notifications",
+      "Preferences",
       "Logins",
       "Profiles",
       "SponsorBlock",

@@ -1030,6 +1030,20 @@
           },
           {
             "properties": {
+              "type": {
+                "enum": [
+                  "nowPlaying"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
               "entryId": {
                 "format": "uuid",
                 "type": "string"
@@ -2755,6 +2769,103 @@
         ],
         "type": "object"
       },
+      "NowPlaying": {
+        "nullable": true,
+        "properties": {
+          "deviceId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "duration": {
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "position": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "properties": {
+                  "entryId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "item"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "entryId"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "stream"
+                    ],
+                    "type": "string"
+                  },
+                  "live": {
+                    "type": "boolean"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "url",
+                  "live"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "thumbnailUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "deviceId",
+          "source",
+          "title",
+          "thumbnailUrl",
+          "position",
+          "duration"
+        ],
+        "type": "object"
+      },
+      "NowPlayingAnswer": {
+        "properties": {
+          "playing": {
+            "$ref": "#/components/schemas/NowPlaying"
+          }
+        },
+        "required": [
+          "playing"
+        ],
+        "type": "object"
+      },
       "OriginalDetails": {
         "default": null,
         "nullable": true,
@@ -2981,6 +3092,109 @@
         ],
         "type": "object"
       },
+      "PlayingClaim": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "PlayingClaimBody": {
+        "properties": {
+          "deviceId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "duration": {
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "position": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "properties": {
+                  "entryId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "item"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "entryId"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "stream"
+                    ],
+                    "type": "string"
+                  },
+                  "viewId": {
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "viewId"
+                ],
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "deviceId",
+          "source",
+          "position",
+          "duration"
+        ],
+        "type": "object"
+      },
+      "PlayingPlaceBody": {
+        "properties": {
+          "duration": {
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "paused": {
+            "default": false,
+            "type": "boolean"
+          },
+          "position": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "position",
+          "duration"
+        ],
+        "type": "object"
+      },
       "PlaylistDetail": {
         "allOf": [
           {
@@ -3126,6 +3340,10 @@
       },
       "Preferences": {
         "properties": {
+          "miniPlayer": {
+            "default": true,
+            "type": "boolean"
+          },
           "sponsorBlock": {
             "$ref": "#/components/schemas/SponsorBlockSettings"
           },
@@ -3145,6 +3363,9 @@
       },
       "PreferencesPatch": {
         "properties": {
+          "miniPlayer": {
+            "type": "boolean"
+          },
           "sponsorBlock": {
             "$ref": "#/components/schemas/SponsorBlockSettings"
           },
@@ -4954,6 +5175,26 @@
         "nullable": true,
         "type": "string"
       },
+      "StreamCheckRequest": {
+        "properties": {
+          "url": {
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "videoCodecs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StreamVideoCodec"
+            },
+            "maxItems": 3,
+            "type": "array"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
       "StreamErrorKind": {
         "enum": [
           "unavailable",
@@ -5035,6 +5276,10 @@
       },
       "StreamRequest": {
         "properties": {
+          "from": {
+            "minimum": 0,
+            "type": "number"
+          },
           "url": {
             "maxLength": 2048,
             "type": "string"
@@ -10510,6 +10755,150 @@
         ]
       }
     },
+    "/api/me/playing": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NowPlayingAnswer"
+                }
+              }
+            },
+            "description": "It, or null"
+          }
+        },
+        "summary": "What the caller is playing, or was: the last playback to start on any device",
+        "tags": [
+          "library"
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayingClaimBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayingClaim"
+                }
+              }
+            },
+            "description": "The claim to report under"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such entry or stream of the caller's"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "The caller has the mini player off, or the stream isn't playing"
+          }
+        },
+        "summary": "Playback started: what the caller's other devices offer from now on",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/api/me/playing/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Forgotten"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not what the caller is playing (now)"
+          }
+        },
+        "summary": "Closed or finished: no device offers it any more",
+        "tags": [
+          "library"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayingPlaceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not what the caller is playing (now)"
+          }
+        },
+        "summary": "Where that playback is",
+        "tags": [
+          "library"
+        ]
+      }
+    },
     "/api/me/preferences": {
       "get": {
         "responses": {
@@ -13727,7 +14116,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StreamRequest"
+                "$ref": "#/components/schemas/StreamCheckRequest"
               }
             }
           }

@@ -81,6 +81,7 @@ export const SHARED_VIEWS = [
 /** Settings' views, the same way: indented under Settings in the side navigation, tabs on phones. */
 export const SETTINGS_VIEWS = [
   { to: "/settings", label: "Notifications" },
+  { to: "/settings/preferences", label: "Preferences" },
   { to: "/settings/logins", label: "Logins" },
   { to: "/settings/profiles", label: "Profiles" },
   { to: "/settings/sponsorblock", label: "SponsorBlock" },

@@ -75,3 +75,25 @@ export function storeLowLatency(on: boolean): void {
     // As with the volume: the choice just won't outlive the page.
   }
 }
+
+/** The mini player's width from `md` up, in rem (docs/library.md "Mini player"). */
+export const MINI_WIDTH_KEY = "uroboros-mini-player-width";
+export const MINI_WIDTH = { min: 16, normal: 22, max: 60 } as const;
+
+/** The width it was last dragged to here; the normal one when none is saved, or it is junk. */
+export function readMiniWidth(): number {
+  try {
+    const saved = Number(localStorage.getItem(MINI_WIDTH_KEY));
+    return saved >= MINI_WIDTH.min && saved <= MINI_WIDTH.max ? saved : MINI_WIDTH.normal;
+  } catch {
+    return MINI_WIDTH.normal;
+  }
+}
+
+export function storeMiniWidth(rem: number): void {
+  try {
+    localStorage.setItem(MINI_WIDTH_KEY, String(rem));
+  } catch {
+    // As with the volume: the size just won't outlive the page.
+  }
+}

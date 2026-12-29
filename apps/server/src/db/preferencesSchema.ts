@@ -16,6 +16,8 @@ export interface UserPreferencesTable {
   twitch_ads_skip: ColumnType<boolean | null, boolean | null | undefined, boolean | null>;
   /** The proxy servers (host:port) a person's Twitch playlists go through; null is the default. */
   twitch_ads_proxies: ColumnType<string[] | null, string[] | null | undefined, string[] | null>;
+  /** Settings › Preferences: whether the mini player is on; null is the default (it is). */
+  mini_player: ColumnType<boolean | null, boolean | null | undefined, boolean | null>;
 }
 
 /**

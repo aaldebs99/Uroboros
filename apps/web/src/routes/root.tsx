@@ -24,6 +24,7 @@ import { usePaletteShortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { isWatchPage } from "@/nav";
 import { NoticesButton } from "@/notices/NoticesButton";
+import { PlaybackProvider } from "@/playback/PlaybackProvider";
 import { PushNudge } from "@/push/PushNudge";
 import { usePushSync } from "@/push/usePushSync";
 import { UploadDialog } from "@/uploads/UploadDialog";
@@ -55,14 +56,16 @@ export function RootLayout() {
  * finger drags in from anywhere, and the bottom tabs. Ctrl+K (⌘K), or the phone's search button,
  * opens the search palette. It also mends this browser's push subscription once per launch, and in
  * the installed app offers notifications once (`PushNudge`).
- * Uploads in progress and the live event stream live in the shell, so they go on while the person
- * moves around the app.
+ * Uploads in progress, the live event stream and the player live in the shell, so they go on while
+ * the person moves around the app (the player in the mini player, docs/library.md "Mini player").
  */
 function Shell({ me }: { me: Me }) {
   return (
     <LiveEventsProvider>
       <UploadProvider>
-        <ShellFrame me={me} />
+        <PlaybackProvider>
+          <ShellFrame me={me} />
+        </PlaybackProvider>
       </UploadProvider>
     </LiveEventsProvider>
   );
@@ -96,7 +99,7 @@ function ShellFrame({ me }: { me: Me }) {
   return (
     <div
       className={cn(
-        "page-glow min-h-dvh pt-12 pb-[calc(3.625rem+env(safe-area-inset-bottom))] md:pt-14 md:pb-0",
+        "page-glow min-h-dvh pt-12 pb-[calc(3.625rem+var(--mini-bar)+env(safe-area-inset-bottom))] md:pt-14 md:pb-0",
         watching ? null : mini ? "md:pl-18" : "md:pl-60",
       )}
     >

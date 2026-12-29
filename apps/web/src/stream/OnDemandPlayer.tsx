@@ -3,13 +3,13 @@ import { useState } from "react";
 
 import { Player } from "@/library/Player";
 import type { SeekPolicy } from "@/library/PlayerHotkeys";
+import { type PlaybackEvents, useHeardVideo } from "@/playback/usePlaybackEvents";
 
 import { type QualityMenu, qualityRows } from "./streamQualities";
 import { type StatsToggle, streamStats } from "./StreamStats";
 import { seekOrJump, StreamTime, StreamTimeline } from "./StreamTimeline";
 
 const NONE: [] = [];
-const nothing = () => undefined;
 
 /**
  * A video on demand (docs/streams.md): its current period played as HLS by the library's player,
@@ -33,8 +33,13 @@ export function OnDemandPlayer(p: {
   onJump: (at: number) => void;
   stats: StatsToggle;
   quality: QualityMenu | null;
+  /** Hears the playback (the mini player, the person's other devices), on the video's timeline. */
+  events?: PlaybackEvents;
+  /** It played to the video's end. */
+  onFinished?: (() => void) | undefined;
 }) {
-  const [video, setVideo] = useState<HTMLVideoElement | null>(null);
+  const { events } = p;
+  const [video, onVideo] = useHeardVideo(events);
   const n = p.view.period?.n ?? 0;
   const start = p.view.period?.startS ?? 0;
   const from = p.view.period?.fromS ?? start;
@@ -87,7 +92,7 @@ export function OnDemandPlayer(p: {
     <Player
       settings={settings}
       overlay={overlay}
-      onVideo={setVideo}
+      onVideo={onVideo}
       // The server reads neither: they make each period's source, and each reload's, a new one.
       src={`${p.view.masterUrl ?? ""}?p=${String(n)}${reload === null ? "" : `&r=${String(reload.n)}`}`}
       hls={{ native: p.native }}
@@ -102,9 +107,15 @@ export function OnDemandPlayer(p: {
       subtitles={NONE}
       onTime={(at) => {
         setPosition(offset() + at);
+        events?.onTime(offset() + at, p.view.duration);
       }}
-      onPause={nothing}
-      onEnded={nothing}
+      onPause={(at) => {
+        events?.onPause(offset() + at, p.view.duration);
+      }}
+      onEnded={() => {
+        events?.onEnded();
+        p.onFinished?.();
+      }}
       seekPolicy={seekPolicy}
       timeline={{
         slider: (

@@ -77,12 +77,15 @@ const eventsRoute = createRoute({
 });
 
 /** The nudges that say only that something of one person's changed: fetch it again. */
-type Nudge = Extract<InternalEvent, { kind: "notice" | "requests" | "library" | "streamChannels" }>;
+type Nudge = Extract<
+  InternalEvent,
+  { kind: "notice" | "requests" | "library" | "streamChannels" | "nowPlaying" }
+>;
 
 /**
  * A nudge about the viewer's own things (their notifications, pasted links waiting for a pick,
  * hover previews being made, an upload filed, a SponsorBlock refetch, their stream channels' live
- * checks), even on an admin's everyone view; null when it is someone else's.
+ * checks, what they are playing), even on an admin's everyone view; null when it is someone else's.
  */
 function personal(
   e: Exclude<InternalEvent, { kind: "state" | "progress" }>,
@@ -93,6 +96,7 @@ function personal(
     case "requests":
     case "library":
     case "streamChannels":
+    case "nowPlaying":
       return nudge(e, userId);
     case "previews":
       return e.userIds.includes(userId) ? { type: "previews" } : null;

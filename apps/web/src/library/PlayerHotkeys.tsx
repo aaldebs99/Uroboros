@@ -2,6 +2,8 @@ import { Hotkey, useHotkey } from "@videojs/react";
 import { usePlayer } from "@videojs/react/video";
 import { type RefObject, useEffect, useRef } from "react";
 
+import { useInMini } from "@/playback/context";
+
 import { useFocusInOverlay } from "./focusInOverlay";
 
 /** How far the arrow keys seek. */
@@ -131,7 +133,7 @@ function useFrameLength(video: RefObject<HTMLVideoElement | null>): RefObject<nu
  *   own binding handles a key pressed inside it first and marks it handled, which the
  *   document's then skips, so nothing fires twice. Typing in a field and Space or Enter on a
  *   button or link stay theirs (the coordinator skips those), and while the focus is in a dialog,
- *   the nav drawer or a menu the page-wide copies are off.
+ *   the nav drawer or a menu, or while it plays in the mini player, the page-wide copies are off.
  *
  * Renders nothing; it must sit inside the skin, whose container the hotkeys listen on.
  */
@@ -144,7 +146,9 @@ export function PlayerHotkeys({
 }) {
   const store = usePlayer();
   const frame = useFrameLength(video);
-  const overlay = useFocusInOverlay();
+  // In the mini player the page behind it has the keys.
+  const mini = useInMini();
+  const overlay = useFocusInOverlay() || mini;
   const seeks = store as unknown as SeekStore;
   const seekBy = (delta: number) => {
     const span = seekPolicy.span(seeks);

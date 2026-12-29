@@ -14,6 +14,7 @@ import {
   SettingsGroupsPage,
   SettingsLoginsPage,
   SettingsPage,
+  SettingsPreferencesPage,
   SettingsProfilesPage,
   SettingsSponsorBlockPage,
   SettingsTwitchAdsPage,
@@ -125,6 +126,11 @@ const routeTree = rootRoute.addChildren([
     component: SharedPlaylistRoute,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: "/settings", component: SettingsPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/settings/preferences",
+    component: SettingsPreferencesPage,
+  }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/settings/logins",

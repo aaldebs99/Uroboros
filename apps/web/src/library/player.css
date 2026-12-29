@@ -585,3 +585,158 @@ html:has(.uro-player[data-uro-fill]) {
   flex-shrink: 0;
   max-width: calc(var(--media-spacing) * 36);
 }
+
+/*
+ * In the mini player (playback/MiniPlayer.tsx) the player is its picture and its timeline, with the
+ * scrub previews and chapters, over its time at the left and mute at the right: the mini player has its own buttons, over the picture. The media
+ * container fills the frame, whatever its shape.
+ */
+.uro-mini-frame,
+.uro-mini-frame :is(.uro-player, [aria-busy="true"]) {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+}
+
+.uro-mini-frame .uro-player {
+  --media-video-border-radius: 0;
+  /* Over the style every player has (playerStyle.ts). */
+  aspect-ratio: auto !important;
+  border-radius: 0;
+}
+
+.uro-mini-frame
+  :is(
+    .video-controls-center,
+    .video-controls-backdrop,
+    .video-status-indicators,
+    .media-title,
+    .uro-highlight-jump,
+    .uro-stats,
+    .uro-clip-label,
+    .uro-skip-notice
+  ),
+.uro-mini-frame
+  :is(.video-controls-play-button, .video-controls-end, .media-volume-popover, .media-tooltip) {
+  display: none;
+}
+
+/* The mini player says when its controls show, not the player, which its button lies over. */
+.uro-mini-frame .uro-player .video-controls-content {
+  inset: auto 0 0;
+  padding: 0;
+  border-radius: 0;
+  background: linear-gradient(to top, var(--overlay), transparent);
+  filter: none;
+  translate: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.uro-mini-frame .uro-player .video-controls-content::after {
+  content: none;
+}
+
+.uro-mini-frame .uro-player .video-time-slider-group {
+  display: flex;
+  padding-inline: 0.5rem;
+  --media-slider-height: 1.5rem;
+}
+
+.uro-mini-frame .video-controls-start {
+  display: contents;
+}
+
+/* The skin fades the time while its volume popover, which has no room here, would be open. */
+.uro-mini-frame .uro-player .video-controls-time {
+  display: flex;
+  padding-inline-start: 0.75rem;
+  opacity: 1;
+}
+
+/* Its length too, which the skin leaves out on a player this small. */
+.uro-mini-frame .uro-player :is(.media-time-separator, .media-time-duration-value) {
+  display: inline;
+}
+
+.uro-mini-frame .uro-player .video-controls-volume-button {
+  order: 1;
+  margin-inline: auto 0.25rem;
+}
+
+/* The preview, over the picture on the card, has it to itself. */
+.uro-mini:has(.media-slider:is([data-pointing], [data-dragging])) button > .uro-mini-control {
+  opacity: 0;
+}
+
+@media (width >= 48rem) {
+  .uro-mini :is(.uro-mini-control, .video-controls-content) {
+    transition: opacity 0.15s;
+  }
+
+  .uro-mini:is(:hover, :has(:focus-visible), :has([data-dragging])) .uro-mini-progress {
+    opacity: 0;
+  }
+
+  /* With a pointer to hover: while it is on the card, a key moves in it, or it isn't playing. */
+  @media (hover: hover) {
+    .uro-mini:not(:hover, :has(:focus-visible), :has([data-dragging])) .video-controls-content,
+    .uro-mini:not(:hover, :has(:focus-visible), :has([data-dragging]), [data-controls])
+      .uro-mini-control {
+      opacity: 0;
+    }
+  }
+}
+
+/*
+ * On phones the player spans the bar, its picture at the left, and its timeline runs along the
+ * bar's top edge, half of what takes a finger above it; its preview opens over the page.
+ */
+@media (width < 48rem) {
+  .uro-mini-frame,
+  .uro-mini-frame .uro-player {
+    pointer-events: none;
+  }
+
+  .uro-mini-frame .uro-player {
+    overflow: visible;
+    background: none;
+  }
+
+  .uro-mini-frame .uro-player::after {
+    content: none;
+  }
+
+  .uro-mini-frame :is(video, .media-poster, [data-audio-art], [aria-busy="true"]) {
+    right: auto;
+    width: 7rem;
+    height: 100%;
+  }
+
+  .uro-mini-frame .uro-player .video-controls-content {
+    inset: -0.75rem 0 auto;
+    background: none;
+  }
+
+  .uro-mini-frame .uro-player .video-time-slider-group {
+    padding-inline: 0;
+  }
+
+  /* The bar says the time under the title, and a phone has its volume keys. */
+  .uro-mini-frame .uro-player :is(.video-controls-time, .video-controls-volume-button) {
+    display: none;
+  }
+
+  /* Over the page, not a picture. */
+  .uro-mini-frame .media-time-slider-preview-content {
+    padding: 0.125rem 0.5rem;
+    border-radius: 0.25rem;
+    color: var(--overlay-foreground);
+    background-color: var(--overlay);
+  }
+
+  .uro-mini:has(.uro-mini-frame .video-time-slider-group) .uro-mini-progress {
+    opacity: 0;
+  }
+}

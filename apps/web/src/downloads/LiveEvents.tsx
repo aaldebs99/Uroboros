@@ -1,5 +1,5 @@
 import type { DownloadProgress } from "@uroboros/contract";
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
 import { applyDownloadChange, downloadKeys } from "@/api/downloads";
@@ -7,6 +7,7 @@ import { exportsKey } from "@/api/exports";
 import { itemKey, refreshLibraryLists } from "@/api/library";
 import { followLiveEvents } from "@/api/liveEvents";
 import { noticesKey } from "@/api/notices";
+import { playingKey } from "@/api/nowPlaying";
 import { previewsKey } from "@/api/previews";
 import { refreshLiveChannels, streamChannelsKey } from "@/api/streamChannels";
 import { refreshActivityHolding } from "@/api/subscriptions";
@@ -18,11 +19,29 @@ const Progress = createContext<ReadonlyMap<string, DownloadProgress> | null>(nul
 
 const lists = { list: downloadKeys.list(false), active: downloadKeys.active };
 
+/** After a gap in the events: whatever they would have said. */
+function refetchAll(client: QueryClient): void {
+  for (const queryKey of [
+    lists.list,
+    lists.active,
+    noticesKey,
+    previewsKey,
+    streamChannelsKey,
+    playingKey,
+    downloadKeys.batches,
+    downloadKeys.broadcasts,
+  ]) {
+    void client.invalidateQueries({ queryKey });
+  }
+  void client.invalidateQueries({ queryKey: downloadKeys.ready, exact: true });
+  void refreshLibraryLists(client);
+}
+
 /**
  * The shell's one live stream (shared by this browser's tabs, `followLiveEvents`): download changes
  * go into the person's cached lists (and fetch a subscription's activity holding the download
- * again), progress into a map by fetch key, and a notice or previews
- * nudge fetches the notifications or the hover previews being made again. A finished download, or
+ * again), progress into a map by fetch key, and a notice, previews or nowPlaying nudge fetches the
+ * notifications, the hover previews being made or what the person plays again. A finished download, or
  * an upload filed (the library nudge), fetches the library's lists again, so a new video shows up
  * where the person is looking. A SponsorBlock refetch's outcome fetches its entry and the person's
  * copies to save again, and says how it went (a quiet refresh, as the page opened, says nothing).
@@ -35,19 +54,7 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
     () =>
       followLiveEvents((message) => {
         if (message.kind === "gap") {
-          for (const queryKey of [
-            lists.list,
-            lists.active,
-            noticesKey,
-            previewsKey,
-            streamChannelsKey,
-            downloadKeys.batches,
-            downloadKeys.broadcasts,
-          ]) {
-            void client.invalidateQueries({ queryKey });
-          }
-          void client.invalidateQueries({ queryKey: downloadKeys.ready, exact: true });
-          void refreshLibraryLists(client);
+          refetchAll(client);
           return;
         }
         const event = message.event;
@@ -74,6 +81,9 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             return;
           case "library":
             void refreshLibraryLists(client);
+            return;
+          case "nowPlaying":
+            void client.invalidateQueries({ queryKey: playingKey });
             return;
           case "streamChannels":
             void client.invalidateQueries({ queryKey: streamChannelsKey });

@@ -37,7 +37,9 @@ A slim top bar with a menu button, and bottom tabs.
 - The **You** tab opens the account page (`/account`), which also lists Settings and, for admins,
   the Admin pages (Users).
 - Leave room for the tab bar at the bottom of the scroll area (`pb-[calc(58px+env(safe-area-inset-bottom))]`).
-- **Toasts** come in at the bottom right, just above the tab bar
+- The [mini player](media-and-library.md#mini-player) is a 64px bar on top of the tabs. While it
+  shows, `--mini-bar` (`index.css`) is its height, for whatever keeps clear of the tabs.
+- **Toasts** come in at the bottom right, just above the tab bar, and the mini player's bar
   ([toasts](feedback-and-containers.md#toasts)).
 
 ## Library feed

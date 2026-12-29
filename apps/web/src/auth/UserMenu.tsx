@@ -1,6 +1,6 @@
 import type { Me } from "@uroboros/contract";
 import { Link } from "@tanstack/react-router";
-import { ALargeSmall, LogOut, Moon, Settings } from "lucide-react";
+import { LogOut, Settings } from "lucide-react";
 
 import { signOut } from "@/api/auth";
 import { errorText } from "@/api/client";
@@ -9,17 +9,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { notify } from "@/components/ui/sonner";
-import { type ThemeChoice, useThemeChoice } from "@/lib/theme";
-import { isUiScale, UI_SCALE_STEPS, type UiScale, useUiScale } from "@/lib/uiScale";
 import { forgetThisDevice } from "@/push/leave";
 
 const ROLE_LABEL = { admin: "Admin", member: "Member" } as const satisfies Record<
@@ -27,22 +20,7 @@ const ROLE_LABEL = { admin: "Admin", member: "Member" } as const satisfies Recor
   string
 >;
 
-const THEME_LABEL = {
-  system: "Device theme",
-  light: "Light",
-  dark: "Dark",
-} as const satisfies Record<ThemeChoice, string>;
-
-function isThemeChoice(value: string): value is ThemeChoice {
-  return value in THEME_LABEL;
-}
-
-/** "110%" for 1.1. */
-function percent(scale: UiScale): string {
-  return `${String(Math.round(scale * 100))}%`;
-}
-
-/** The avatar's account menu: who is signed in, Settings, Appearance, Size and Sign out. */
+/** The avatar's account menu: who is signed in, Settings and Sign out. */
 export function UserMenu({
   me,
   onOpenSettings = () => undefined,
@@ -56,8 +34,6 @@ export function UserMenu({
   /** Where sign-out sends the browser; injectable for tests. */
   navigate?: (url: string) => void;
 }) {
-  const { choice, choose } = useThemeChoice();
-  const size = useUiScale();
   const leave = async () => {
     try {
       await forgetThisDevice();
@@ -99,45 +75,6 @@ export function UserMenu({
           <Settings aria-hidden />
           Settings
         </DropdownMenuItem>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <Moon aria-hidden />
-            Appearance: {THEME_LABEL[choice]}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            <DropdownMenuRadioGroup
-              value={choice}
-              onValueChange={(value) => {
-                if (isThemeChoice(value)) choose(value);
-              }}
-            >
-              <DropdownMenuRadioItem value="system">Device theme</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <ALargeSmall aria-hidden />
-            Size: {percent(size.scale)}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            <DropdownMenuRadioGroup
-              value={String(size.scale)}
-              onValueChange={(value) => {
-                const next = Number(value);
-                if (isUiScale(next)) size.choose(next);
-              }}
-            >
-              {UI_SCALE_STEPS.map((step) => (
-                <DropdownMenuRadioItem key={step} value={String(step)}>
-                  {percent(step)}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onSelect={() => {

@@ -68,6 +68,7 @@ describe("a person's preferences", () => {
       sponsorBlock: SB_DEFAULT,
       sponsorBlockColors: COLORS,
       twitchAds: TWITCH_DEFAULT,
+      miniPlayer: true,
     });
   });
 
@@ -127,6 +128,7 @@ describe("a person's SponsorBlock choices (docs/automation.md#sponsorblock)", ()
       },
       sponsorBlockColors: colors,
       twitchAds: TWITCH_DEFAULT,
+      miniPlayer: true,
     };
     expect(Preferences.parse(await res.json())).toEqual(want);
     expect(await read(carol)).toEqual(want);
@@ -248,6 +250,7 @@ describe('a person\'s Twitch ads setting (docs/streams.md "Twitch ads")', () => 
       sponsorBlock: SB_DEFAULT,
       sponsorBlockColors: COLORS,
       twitchAds: mine,
+      miniPlayer: true,
     });
     expect(await twitchAdsOf(t.db, ivy.userId)).toEqual(mine);
     expect((await read(bob)).twitchAds).toEqual(TWITCH_DEFAULT);
@@ -285,5 +288,17 @@ describe('a person\'s Twitch ads setting (docs/streams.md "Twitch ads")', () => 
       })
       .execute();
     expect(await twitchAdsOf(t.db, kim.userId)).toEqual({ skip: true, proxies: ["ok.example:1"] });
+  });
+});
+
+describe('a person\'s mini player (docs/library.md "Mini player")', () => {
+  it("is on until they turn it off, and changing anything else leaves it off", async () => {
+    const dora = await signedIn(t.db, { username: "pfdora" });
+    expect((await read(dora)).miniPlayer).toBe(true);
+    await patch(dora, { miniPlayer: false });
+    await patch(dora, { sponsorBlockColors: COLORS });
+    expect((await read(dora)).miniPlayer).toBe(false);
+    await patch(dora, { miniPlayer: true });
+    expect((await read(dora)).miniPlayer).toBe(true);
   });
 });

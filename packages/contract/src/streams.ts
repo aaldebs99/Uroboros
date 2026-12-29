@@ -38,9 +38,15 @@ export const StreamRequest = z
      * not; a video on demand takes AV1, then VP9, then H.264 of these.
      */
     videoCodecs: VideoCodecs,
+    /** Where a video on demand starts, in seconds (one gone on with); a live stream ignores it. */
+    from: z.number().min(0).optional(),
   })
   .openapi("StreamRequest");
 export type StreamRequest = z.infer<typeof StreamRequest>;
+
+/** Check a link before watching it, which then starts where it starts. */
+export const StreamCheckRequest = StreamRequest.omit({ from: true }).openapi("StreamCheckRequest");
+export type StreamCheckRequest = z.infer<typeof StreamCheckRequest>;
 
 /** A height the source offers, at its highest frame rate, in the codecs a stream copies there. */
 export const StreamOffer = z

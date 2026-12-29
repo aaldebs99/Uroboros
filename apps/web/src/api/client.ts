@@ -240,8 +240,13 @@ export function putBytesWithProgress(
 }
 
 /** PUT that sends JSON and expects no body back (204). */
-export async function putNoContent(path: string, body: unknown): Promise<void> {
+export async function putNoContent(
+  path: string,
+  body: unknown,
+  init?: Pick<RequestInit, "keepalive">,
+): Promise<void> {
   const res = await send("PUT", path, {
+    ...init,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
