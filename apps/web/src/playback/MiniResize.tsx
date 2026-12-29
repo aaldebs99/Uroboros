@@ -60,7 +60,7 @@ export function MiniResize({ width, resize, settle }: ReturnType<typeof useMiniW
       aria-valuemax={MINI_WIDTH.max}
       aria-valuenow={Math.round(width)}
       data-dragging={dragging ? "" : undefined}
-      className="absolute top-0 left-0 size-5 cursor-nwse-resize touch-none rounded-tl-[0.75rem] outline-none focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 focus-visible:ring-inset max-md:hidden"
+      className="absolute top-0 left-0 size-5 cursor-nw-resize touch-none rounded-tl-[0.75rem] outline-none focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 focus-visible:ring-inset max-md:hidden"
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.preventDefault();
