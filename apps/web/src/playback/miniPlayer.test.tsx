@@ -126,7 +126,7 @@ describe("on the device that plays", () => {
     expect(within(card).getByTestId("video")).toBe(el);
     expect(el.paused).toBe(false);
 
-    await userEvent.click(within(card).getByRole("link", { name: "Open Big Buck Bunny" }));
+    await userEvent.click(within(card).getByRole("link", { name: "Expand" }));
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`/library/${ITEM_ID}`);
       expect(mini()).toBeNull();
@@ -249,6 +249,17 @@ describe("on the person's other devices", () => {
     expect(el).toHaveAttribute("data-start", "120");
   });
 
+  it("goes on with it on its page from Expand, in the one player", async () => {
+    const { router } = await openAt("/downloads", playingElsewhere(elsewhere()));
+    await userEvent.click(within(await miniPlayer()).getByRole("button", { name: "Expand" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/library/${ITEM_ID}`);
+    });
+    const el = await video();
+    expect(el).toHaveAttribute("data-start", "120");
+    expect(mini()).toBeNull();
+  });
+
   it("comes and goes as the other device plays and closes it", async () => {
     let playing: NowPlaying | null = null;
     const { client } = await openAt("/downloads", {
@@ -323,6 +334,31 @@ describe("on the person's other devices", () => {
     await waitFor(() => {
       expect(mini()).toBeNull();
     });
+  });
+
+  it("doesn't bring back what it offered before this tab played, once that closes", async () => {
+    let answers = 0;
+    const { go, calls } = await openAt("/downloads", {
+      "GET /api/me/playing": () =>
+        ++answers === 1
+          ? Response.json({ playing: elsewhere() })
+          : new Promise<Response>(() => undefined),
+    });
+    await miniPlayer();
+    await go(`/library/${OTHER_ID}`);
+    const el = await video();
+    act(() => {
+      plays(el);
+    });
+    await go("/downloads");
+    const asked = () => plain(calls).filter((c) => c === "GET /api/me/playing").length;
+    const before = asked();
+    await userEvent.click(
+      within(await miniPlayer()).getByRole("button", { name: "Close mini player" }),
+    );
+    // Not at once, from what it knew: only once the server says it is still there.
+    expect(asked()).toBe(before + 1);
+    expect(mini()).toBeNull();
   });
 
   it("asks for nothing while the setting is off", async () => {

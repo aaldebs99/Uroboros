@@ -1,8 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { LoaderCircle, Pause, Play, X } from "lucide-react";
+import { LoaderCircle, Maximize2, Pause, Play, X } from "lucide-react";
 import { type ReactNode, useContext, useSyncExternalStore } from "react";
 
-import { Button } from "@/components/ui/button";
 import { KEEP_PLACE_WHEN_LOCKED } from "@/lib/scrollLock";
 import { cn } from "@/lib/utils";
 import { isWatchPage } from "@/nav";
@@ -11,167 +10,158 @@ import { type Playback, PlaybackContext } from "./context";
 import { type PlaybackSource, searchOf } from "./source";
 import { useOffer } from "./useOffer";
 
-const OVER_PICTURE =
-  "absolute inset-0 grid place-items-center outline-none focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 focus-visible:ring-inset";
-
-/** How far it is, along the bottom of the picture (the bar's top on phones). */
-function Progress({ position, duration }: { position: number; duration: number | null }) {
-  if (duration === null) return null;
-  const share = Math.min(1, position / duration);
-  return (
-    <div className="absolute inset-x-0 bottom-0 h-0.75 bg-white/25" aria-hidden>
-      <div className="h-full bg-primary" style={{ width: `${String(share * 100)}%` }} />
-    </div>
-  );
-}
-
-/** The title with a line under it, and the two buttons. */
-function Row({
-  title,
-  note,
-  children,
-}: {
+/** What the mini player shows: a player, or one to go on with from another device. */
+interface Shown {
   title: string;
   note: string | null;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex min-w-0 flex-1 items-center gap-1 pr-1 pl-3 md:py-1.5">
-      <div className="mr-auto grid min-w-0">
-        <p className="truncate text-sm font-medium">{title}</p>
-        {note === null ? null : <p className="truncate text-xs text-muted-foreground">{note}</p>}
-      </div>
-      {children}
-    </div>
-  );
+  position: number;
+  duration: number | null;
+  /** Over the picture while there is no player: another device's thumbnail, or none. */
+  still: { thumbnailUrl: string | null } | null;
+  /** The button over the picture. */
+  toggle: { label: string; icon: "play" | "pause" | "busy"; disabled: boolean; press: () => void };
+  /** Its page: a player's own, or a press that goes on with it there. */
+  page: PlaybackSource | (() => void);
+  close: () => void;
 }
 
-function Close({ onClick }: { onClick: () => void }) {
-  return (
-    <Button variant="ghost" size="icon" aria-label="Close mini player" onClick={onClick}>
-      <X className="size-5" aria-hidden />
-    </Button>
-  );
-}
+const noSubscribe = () => () => undefined;
 
-/** Opens what plays on its page, where the player goes on. */
-function OpenPage({ source, title }: { source: PlaybackSource; title: string }) {
-  const label = `Open ${title}`;
-  return source.kind === "item" ? (
-    <Link
-      to="/library/$entryId"
-      params={{ entryId: source.entryId }}
-      search={searchOf(source)}
-      aria-label={label}
-      className={OVER_PICTURE}
-    />
-  ) : (
-    <Link
-      to="/stream/$viewId"
-      params={{ viewId: source.viewId }}
-      aria-label={label}
-      className={OVER_PICTURE}
-    />
-  );
-}
-
-/** What the mini player shows: a cover over the picture, and the row beside or under it. */
-interface Parts {
-  cover: ReactNode;
-  row: ReactNode;
-}
-
-function usePlayingParts(playback: Playback | null, source: PlaybackSource | null): Parts | null {
+function usePlaying(playback: Playback | null, source: PlaybackSource | null): Shown | null {
   const status = useSyncExternalStore(
     playback?.status.subscribe ?? noSubscribe,
     // Only while it shows: on its page the player's every time update is nothing to this.
     () => (source === null ? null : (playback?.status.get() ?? null)),
   );
   if (playback === null || source === null || status === null) return null;
-  const title = status.title ?? "Loading…";
+  const loading = status.title === null;
   return {
-    cover: (
-      <>
-        <OpenPage source={source} title={title} />
-        <Progress position={status.position} duration={status.duration} />
-      </>
-    ),
-    row: (
-      <Row title={title} note={status.note}>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={status.paused ? "Play" : "Pause"}
-          disabled={status.note !== null}
-          onClick={playback.toggle}
-        >
-          {status.paused ? (
-            <Play className="size-5 fill-current" aria-hidden />
-          ) : (
-            <Pause className="size-5 fill-current" aria-hidden />
-          )}
-        </Button>
-        <Close onClick={playback.close} />
-      </Row>
-    ),
+    title: status.title ?? "Loading…",
+    note: status.note,
+    position: status.position,
+    duration: status.duration,
+    still: null,
+    toggle: {
+      label: status.paused ? "Play" : "Pause",
+      icon: loading ? "busy" : status.paused ? "play" : "pause",
+      disabled: loading || status.note !== null,
+      press: playback.toggle,
+    },
+    page: source,
+    close: playback.close,
   };
 }
 
-const noSubscribe = () => () => undefined;
-
-function useOfferParts(open: boolean): Parts | null {
+function useOffered(open: boolean): Shown | null {
   const { offer, busy, resume, dismiss } = useOffer(open);
   if (offer === null) return null;
   const live = offer.source.kind === "stream" && offer.source.live;
   return {
-    cover: (
-      <>
-        <div className="absolute inset-0 bg-raised">
-          {offer.thumbnailUrl === null ? null : (
-            <img src={offer.thumbnailUrl} alt="" className="size-full object-cover" />
-          )}
-        </div>
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-hidden
-          className={OVER_PICTURE}
-          disabled={busy}
-          onClick={resume}
-        >
-          <span className="grid size-9 place-items-center rounded-full bg-overlay text-overlay-foreground md:size-12">
-            {busy ? (
-              <LoaderCircle className="size-5 animate-spin" />
-            ) : (
-              <Play className="size-5 fill-current" />
-            )}
-          </span>
-        </button>
-        <Progress position={offer.position} duration={offer.duration} />
-      </>
-    ),
-    row: (
-      <Row title={offer.title} note={live ? "Watch live here" : "Resume here"}>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Resume ${offer.title}`}
-          disabled={busy}
-          onClick={resume}
-        >
-          <Play className="size-5 fill-current" aria-hidden />
-        </Button>
-        <Close onClick={dismiss} />
-      </Row>
-    ),
+    title: offer.title,
+    note: live ? "Watch live here" : "Resume here",
+    position: offer.position,
+    duration: offer.duration,
+    still: { thumbnailUrl: offer.thumbnailUrl },
+    toggle: {
+      label: `Resume ${offer.title}`,
+      icon: busy ? "busy" : "play",
+      disabled: busy,
+      press: () => {
+        resume("mini");
+      },
+    },
+    page: () => {
+      resume("page");
+    },
+    close: dismiss,
   };
 }
+
+/** How far it is: along the picture's bottom (the bar's top on phones) while no timeline shows. */
+function Progress({ position, duration }: { position: number; duration: number | null }) {
+  if (duration === null) return null;
+  const share = Math.min(1, position / duration);
+  return (
+    <div
+      className="uro-mini-progress pointer-events-none absolute inset-x-0 h-0.75 bg-overlay-foreground/25 max-md:top-0 md:bottom-0"
+      aria-hidden
+    >
+      <div className="h-full bg-primary" style={{ width: `${String(share * 100)}%` }} />
+    </div>
+  );
+}
+
+/**
+ * The picture's button: a press anywhere on it plays or pauses, its icon in the middle. It stops
+ * short of the player's timeline under it (over it on phones), which takes its own presses.
+ */
+function Toggle({ label, icon, disabled, press }: Shown["toggle"]) {
+  const Icon = icon === "busy" ? LoaderCircle : icon === "play" ? Play : Pause;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={press}
+      className="pointer-events-auto absolute inset-x-0 top-0 bottom-0 grid place-items-center outline-none max-md:top-2 md:bottom-6"
+    >
+      <span className="uro-mini-control grid size-9 place-items-center rounded-full bg-overlay text-overlay-foreground md:mt-6 md:size-12">
+        <Icon
+          className={cn("size-5 md:size-6", icon === "busy" ? "animate-spin" : "fill-current")}
+          aria-hidden
+        />
+      </span>
+    </button>
+  );
+}
+
+/** Goes to its page, where the player goes on. */
+function ToPage({
+  page,
+  label,
+  className,
+  children,
+}: {
+  page: Shown["page"];
+  label?: string;
+  className: string;
+  children: ReactNode;
+}) {
+  const shared = { className, ...(label === undefined ? {} : { "aria-label": label }) };
+  if (typeof page === "function") {
+    return (
+      <button type="button" onClick={page} {...shared}>
+        {children}
+      </button>
+    );
+  }
+  return page.kind === "item" ? (
+    <Link
+      to="/library/$entryId"
+      params={{ entryId: page.entryId }}
+      search={searchOf(page)}
+      {...shared}
+    >
+      {children}
+    </Link>
+  ) : (
+    <Link to="/stream/$viewId" params={{ viewId: page.viewId }} {...shared}>
+      {children}
+    </Link>
+  );
+}
+
+/** A button in a corner of the picture; on phones beside the title. */
+const CORNER =
+  "uro-mini-control grid size-11 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 md:absolute md:top-2 md:size-9 md:bg-overlay md:text-overlay-foreground";
 
 /**
  * The mini player (docs/library.md "Mini player"): what plays off its page, or, while nothing
  * plays here, what another of the person's devices plays, to go on with. From `md` up a card at the
- * bottom right; on phones a bar above the tabs. Its picture (`frame`) stays in the page while
- * nothing shows, so a player leaving its page always has somewhere to go.
+ * bottom right; on phones a bar above the tabs. The player shows its picture and its own timeline,
+ * with the scrub previews and chapters (player.css); play, its page and closing are this one's. The
+ * player's place (`frame`) stays in the page while nothing shows, so a player leaving its page
+ * always has somewhere to go.
  */
 export function MiniPlayer({
   source,
@@ -189,28 +179,65 @@ export function MiniPlayer({
 }) {
   const playback = useContext(PlaybackContext);
   const watching = useRouterState({ select: (s) => isWatchPage(s.location.pathname) });
-  const playing = usePlayingParts(playback, source);
-  const offer = useOfferParts(on && idle);
+  const playing = usePlaying(playback, source);
+  const offer = useOffered(on && idle);
   // A watch page is about to play its own.
-  const parts = playing ?? (watching ? null : offer);
+  const shown = playing ?? (watching ? null : offer);
   return (
     <section
       aria-label="Mini player"
-      hidden={parts === null}
-      data-mini-player={parts === null ? undefined : ""}
+      hidden={shown === null}
+      data-mini-player={shown === null ? undefined : ""}
+      data-controls={shown === null || shown.toggle.icon === "pause" ? undefined : ""}
       className={cn(
-        "fixed z-20 overflow-hidden bg-popover text-popover-foreground",
-        "max-md:inset-x-0 max-md:bottom-[calc(3.625rem+env(safe-area-inset-bottom))] max-md:h-16 max-md:border-t max-md:border-border",
-        "md:right-6 md:bottom-6 md:w-88 md:flex-col md:rounded-[0.75rem] md:shadow-menu",
+        "uro-mini fixed z-20 bg-popover text-popover-foreground",
+        "max-md:inset-x-0 max-md:bottom-[calc(3.625rem+env(safe-area-inset-bottom))] max-md:h-16 max-md:items-center max-md:border-t max-md:border-border max-md:pr-1",
+        "md:right-6 md:bottom-6 md:w-88 md:flex-col md:overflow-hidden md:rounded-[0.75rem] md:shadow-menu",
         KEEP_PLACE_WHEN_LOCKED,
-        parts !== null && "flex",
+        shown !== null && "flex",
       )}
     >
-      <div className="relative shrink-0 overflow-hidden bg-black max-md:h-full max-md:w-28 md:aspect-video md:w-full">
+      {/* On phones the player spans the bar, for its timeline; its picture is this box all the same. */}
+      <div className="shrink-0 bg-black max-md:h-full max-md:w-28 md:relative md:aspect-video md:w-full">
         <div ref={frame} className="uro-mini-frame" />
-        {parts?.cover}
+        {shown === null ? null : (
+          <div className="pointer-events-none absolute inset-y-0 left-0 max-md:w-28 md:right-0">
+            {shown.still === null ? null : (
+              <div className="absolute inset-0 bg-raised">
+                {shown.still.thumbnailUrl === null ? null : (
+                  <img src={shown.still.thumbnailUrl} alt="" className="size-full object-cover" />
+                )}
+              </div>
+            )}
+            <Toggle {...shown.toggle} />
+          </div>
+        )}
+        {shown === null ? null : <Progress position={shown.position} duration={shown.duration} />}
       </div>
-      {parts?.row}
+      {shown === null ? null : (
+        <>
+          <ToPage
+            page={shown.page}
+            className="relative grid min-w-0 flex-1 rounded-[0.5rem] px-3 text-left outline-none focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 focus-visible:ring-inset md:py-2.5"
+          >
+            <span className="truncate text-sm font-medium">{shown.title}</span>
+            {shown.note === null ? null : (
+              <span className="truncate text-xs text-muted-foreground">{shown.note}</span>
+            )}
+          </ToPage>
+          <ToPage page={shown.page} label="Expand" className={cn(CORNER, "md:left-2")}>
+            <Maximize2 className="size-5 md:size-4.5" aria-hidden />
+          </ToPage>
+          <button
+            type="button"
+            aria-label="Close mini player"
+            onClick={shown.close}
+            className={cn(CORNER, "md:right-2")}
+          >
+            <X className="size-5" aria-hidden />
+          </button>
+        </>
+      )}
     </section>
   );
 }

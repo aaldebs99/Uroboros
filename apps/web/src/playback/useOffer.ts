@@ -1,6 +1,7 @@
 import type { NowPlaying } from "@uroboros/contract";
 import { useQueryClient } from "@tanstack/react-query";
-import { useContext, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useContext, useEffect, useState } from "react";
 
 import { clearPlaying, getPlaying, playingKey, usePlaying } from "@/api/nowPlaying";
 import { startStream, useStreamErrorText } from "@/api/streams";
@@ -8,7 +9,7 @@ import { notify } from "@/components/ui/sonner";
 
 import { PlaybackContext } from "./context";
 import { deviceId, leftPlaying } from "./device";
-import type { PlaybackSource } from "./source";
+import { type PlaybackSource, searchOf } from "./source";
 
 /**
  * Whether this tab offers `playing`: another device's, unless this browser left it paused. This
@@ -49,11 +50,17 @@ async function sourceOf(playing: NowPlaying): Promise<PlaybackSource> {
 export function useOffer(open: boolean) {
   const playback = useContext(PlaybackContext);
   const client = useQueryClient();
+  const navigate = useNavigate();
   const streamError = useStreamErrorText();
   const { data } = usePlaying(open);
   const [atLoad, setAtLoad] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
-  if (atLoad === undefined && data !== undefined) setAtLoad(data?.id ?? null);
+  // Once this tab has played, nothing of this browser's own is from before it loaded.
+  if (atLoad === undefined && (!open || data !== undefined)) setAtLoad(data?.id ?? null);
+  // What it knew is old by the time this tab stops playing: it asks again then.
+  useEffect(() => {
+    if (!open) void client.resetQueries({ queryKey: playingKey, exact: true });
+  }, [open, client]);
   const here = { device: deviceId(), left: leftPlaying(), atLoad: atLoad ?? null };
   const offer = open && data != null && offered(data, here) ? data : null;
   const forget = () => {
@@ -62,8 +69,8 @@ export function useOffer(open: boolean) {
   return {
     offer,
     busy,
-    /** Goes on with it here, from where it is by now. */
-    resume: () => {
+    /** Goes on with it here, from where it is by now: in the mini player, or on its page. */
+    resume: (where: "mini" | "page") => {
       setBusy(true);
       getPlaying()
         .then(async (now) => {
@@ -72,7 +79,17 @@ export function useOffer(open: boolean) {
             notify.info("That finished, or was closed on another device.");
             return;
           }
-          playback?.play(await sourceOf(now));
+          const source = await sourceOf(now);
+          // First here, so its page takes this player over, at this place.
+          playback?.play(source);
+          if (where === "mini") return;
+          await (source.kind === "stream"
+            ? navigate({ to: "/stream/$viewId", params: { viewId: source.viewId } })
+            : navigate({
+                to: "/library/$entryId",
+                params: { entryId: source.entryId },
+                search: searchOf(source),
+              }));
         })
         .catch((err: unknown) => {
           notify.error(streamError(err));

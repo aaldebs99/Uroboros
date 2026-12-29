@@ -48,7 +48,6 @@ class Controller implements Playback {
 
   #set(now: Now | null): void {
     this.#now = now;
-    this.element.inert = now?.slot == null;
     this.#show(now);
   }
 

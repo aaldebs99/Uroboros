@@ -292,7 +292,7 @@ export function StreamPlayback({ viewId }: { viewId: string }) {
   if (view === undefined) return <Waiting text="Checking the link…" />;
   // The mini player says it beside the picture, which has no room for a page's words.
   if (mini && (view.state === "failed" || view.state === "stopped" || view.state === "upcoming")) {
-    return <div className="aspect-video bg-raised" />;
+    return null;
   }
   return (
     <Body
