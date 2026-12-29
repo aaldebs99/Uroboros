@@ -237,8 +237,8 @@ describe("pullFfmpegArgs", () => {
       "pipe:0",
     ]);
     expect(args.slice(args.indexOf("-c:a"), args.indexOf("-c:a") + 2)).toEqual(["-c:a", "copy"]);
-    expect(args).not.toContain("aac_adtstoasc");
-    expect(pullFfmpegArgs(onDemand)).toContain("aac_adtstoasc");
+    expect(args.join(" ")).not.toContain("aac_adtstoasc");
+    expect(pullFfmpegArgs(onDemand).join(" ")).toContain("aac_adtstoasc");
   });
 
   it("encodes audio that isn't AAC", () => {
@@ -252,6 +252,26 @@ describe("pullFfmpegArgs", () => {
       "2",
     ]);
     expect(args).not.toContain("aac_adtstoasc");
+  });
+
+  it("drops a video on demand's audio from before zero, ahead of reading its config", () => {
+    // HE-AAC's priming starts 0.1 s before zero (Instagram's): written back as 0, it overlaps the
+    // audio after it, and Chrome then shows no video until the next keyframe. aac_adtstoasc puts
+    // the config on the first packet it sees, so it must see none that is dropped after it.
+    const drop = "noise=drop=lt(pts\\,0)";
+    const filter = (p: PullPlan) => {
+      const args = pullFfmpegArgs(p);
+      return args.includes("-bsf:a") ? args[args.indexOf("-bsf:a") + 1] : null;
+    };
+    expect(filter(av1)).toBe(drop);
+    expect(filter(onDemand)).toBe(`${drop},aac_adtstoasc`);
+    expect(filter({ ...onDemand, copyAudio: false })).toBe(drop);
+    expect(filter({ ...onDemand, quality: "audio" })).toBe(`${drop},aac_adtstoasc`);
+  });
+
+  it("drops none of a live stream's audio, whose offset is added after the filters", () => {
+    expect(pullFfmpegArgs(live).join(" ")).not.toContain("noise");
+    expect(pullFfmpegArgs({ ...live, copyAudio: false, offset: 60 })).not.toContain("-bsf:a");
   });
 
   it("writes the init once the first packets are in, so copied AAC carries its config", () => {

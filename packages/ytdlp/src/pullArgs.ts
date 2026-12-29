@@ -137,6 +137,27 @@ function fragmentMicros(p: PullPlan): string {
 const PULL_FRAGMENTS = `+delay_moov${FRAGMENTS}`;
 
 /**
+ * Drops audio from before zero: an encoder's priming, 0.1 s of HE-AAC's (Instagram's). A fragment
+ * can't start there, so it is written back as starting at 0 (the server's `Fmp4Reader`), where it
+ * overlaps the next one's audio; Chrome then shows no video until the next keyframe.
+ */
+const DROP_BEFORE_ZERO = "noise=drop=lt(pts\\,0)";
+
+/**
+ * The filters a pull's audio goes through. On demand, the drop comes first: `aac_adtstoasc` puts
+ * the AAC's config on the first packet it sees, which must not be dropped after. A live stream's
+ * keeps all of its audio: a restart's offset is added after the filters, so its first packets
+ * may be before zero here and still belong on the timeline.
+ */
+function audioFilters(p: PullPlan): string[] {
+  const filters = [
+    ...(p.live ? [] : [DROP_BEFORE_ZERO]),
+    ...(p.copyAudio && !overMatroska(p) ? ["aac_adtstoasc"] : []),
+  ];
+  return filters.length === 0 ? [] : ["-bsf:a", filters.join(",")];
+}
+
+/**
  * ffmpeg's arguments for a pull: it reads only the container yt-dlp writes from the pipe (MPEG-TS,
  * or Matroska for AV1 and VP9; docs/downloads.md "What a download can reach") and writes
  * fragmented MP4, a fragment from every keyframe (every 2 s of audio alone), bit-exact so a
@@ -159,9 +180,8 @@ export function pullFfmpegArgs(p: PullPlan): string[] {
     "-i",
     "pipe:0",
     ...(video ? ["-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy"] : ["-map", "0:a:0"]),
-    ...(p.copyAudio
-      ? ["-c:a", "copy", ...(input === "mpegts" ? ["-bsf:a", "aac_adtstoasc"] : [])]
-      : ["-c:a", "aac", "-b:a", "160k", "-ac", "2"]),
+    ...(p.copyAudio ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "160k", "-ac", "2"]),
+    ...audioFilters(p),
     ...(p.offset > 0 ? ["-output_ts_offset", seconds(p.offset)] : []),
     "-avoid_negative_ts",
     "disabled",

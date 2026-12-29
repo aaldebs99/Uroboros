@@ -128,7 +128,10 @@ second on demand (every 2 s of audio alone), every 0.9 s live, its low-latency p
 latency](#low-latency)), bit-exact so a restarted pull's init comes out the same. ffmpeg writes a
 fragment out only once the next one starts, so a part's end shows as soon as its keyframe does, not
 one keyframe later. The init waits for the first packets (`delay_moov`): copied AAC's config comes
-from its first ADTS packet, and browsers refuse an init without it. A video on demand is read in 10
+from its first ADTS packet, and browsers refuse an init without it. A video on demand's audio from
+before zero (an encoder's priming, 0.1 s of Instagram's HE-AAC) is dropped (`-bsf:a noise=drop=…`,
+ahead of `aac_adtstoasc`): moved to 0, it would overlap the audio after it, and Chrome then shows no
+video until the next keyframe. A video on demand is read in 10
 MB ranges (`ffmpeg_i:-request_size`, as yt-dlp's own downloader asks): YouTube holds one open-ended
 request to about twice the video's bitrate but sends each range at once, so a pull runs at the
 network's speed, an hour of 1080p in well under a minute. Each replica runs
