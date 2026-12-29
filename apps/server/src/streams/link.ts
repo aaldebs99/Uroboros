@@ -35,10 +35,12 @@ export interface NewStream {
   startedBy: string;
   /** An ad-free Twitch pull's proxy servers, its starter's (docs/streams.md "Twitch ads"); else null. */
   adRelayProxies: string[] | null;
+  /** Where its first run starts, in seconds: 0, or where a video on demand is gone on with. */
+  from: number;
 }
 
 /** A pull a probe found, before a view links it: a checked link keeps it (stream_checks.pending). */
-export type PendingStream = Omit<NewStream, "key" | "startedBy" | "adRelayProxies">;
+export type PendingStream = Omit<NewStream, "key" | "startedBy" | "adRelayProxies" | "from">;
 
 type Video = Extract<ProbeResult, { kind: "video" }>;
 
@@ -71,15 +73,21 @@ export function pendingStream(
   };
 }
 
+/** `at`, kept inside a video of `duration` seconds: a second before its end at most. */
+export const insideOf = (duration: number | null, at: number): number =>
+  duration === null ? at : Math.min(at, Math.max(0, duration - 1));
+
 /**
  * The pull for the view that links it: a live stream's key is shared by everyone watching it at
  * its quality (the height it plays), a video on demand's is the view's own. A Twitch live stream
  * whose person skips its ads (`twitchAds`, theirs) is the ad-free pull, made with their proxies.
+ * A video on demand starts at `from`, kept inside it; a live stream at live whatever it says.
  */
 export function streamFor(
   p: PendingStream,
   view: { id: string; userId: string },
   twitchAds: TwitchAdsSettings,
+  from = 0,
 ): NewStream {
   const adRelayProxies = relayProxiesFor(p, twitchAds);
   return {
@@ -90,6 +98,7 @@ export function streamFor(
         : onDemandStreamKey(view.id),
     startedBy: view.userId,
     adRelayProxies,
+    from: p.mode === "live" ? 0 : insideOf(p.duration, from),
   };
 }
 
@@ -119,6 +128,7 @@ export async function activeStreamFor(
       offers: JSON.stringify(s.offers),
       started_by: s.startedBy,
       ad_relay_proxies: s.adRelayProxies,
+      wanted_from: s.from,
     })
     .onConflict((oc) => oc.column("stream_key").where("state", "in", ACTIVE_STREAM).doNothing())
     .execute();

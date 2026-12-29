@@ -1,5 +1,6 @@
 import { sql, type Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
+import { forgetPlaying } from "../nowPlaying/playing.ts";
 
 /** Past this fraction of the duration a video counts as watched. */
 export const WATCHED_AT = 0.9;
@@ -70,4 +71,6 @@ export async function setWatched(
       }),
     )
     .execute();
+  // Started over: no device offers to go on from where it was (docs/library.md "Mini player").
+  if (!watched) await forgetPlaying(db, userId, media.id);
 }

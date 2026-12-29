@@ -151,10 +151,20 @@ export const Preferences = z
     sponsorBlockColors: SponsorBlockColors,
     /** Whether their Twitch live streams skip ads, and through which proxy servers. */
     twitchAds: TwitchAdsSettings,
+    /**
+     * Whether playback goes on in the mini player off its page, and on their other devices
+     * (docs/library.md "Mini player"). True from a replica that doesn't say.
+     */
+    miniPlayer: z.boolean().default(true),
   })
   .openapi("Preferences");
 export type Preferences = z.output<typeof Preferences>;
 
 /** What a `PATCH /api/me/preferences` changes: only the fields it names. */
-export const PreferencesPatch = Preferences.partial().openapi("PreferencesPatch");
+export const PreferencesPatch = Preferences.extend({
+  // Without its default, which a patch of anything else would save.
+  miniPlayer: z.boolean(),
+})
+  .partial()
+  .openapi("PreferencesPatch");
 export type PreferencesPatch = z.output<typeof PreferencesPatch>;

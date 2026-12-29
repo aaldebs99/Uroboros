@@ -5,7 +5,7 @@ import type { Database } from "../db/schema.ts";
 import { notify } from "../db/notifications.ts";
 import type { StreamContext } from "./context.ts";
 import { liveStreamKey, pullJobKey } from "./keys.ts";
-import { activeStreamFor, type NewStream } from "./link.ts";
+import { activeStreamFor, insideOf, type NewStream } from "./link.ts";
 import { NO_OFFERS, type Offers, planForSwitch } from "./offers.ts";
 import { allowedCodecs, type StreamPlan } from "./plan.ts";
 import type { ViewRow } from "./views.ts";
@@ -32,12 +32,11 @@ export async function jumpTo(
   at: number,
   change?: { quality: StreamQuality; plan: StreamPlan },
 ) {
-  const end = row.duration === null ? at : Math.max(0, row.duration - 1);
   await ctx.db.transaction().execute(async (tx) => {
     await tx
       .updateTable("streams")
       .set({
-        wanted_from: Math.min(at, end),
+        wanted_from: insideOf(row.duration, at),
         state: sql`CASE WHEN state = 'ended' THEN 'queued' ELSE state END`,
         ended_at: null,
         ...(change === undefined
@@ -126,6 +125,7 @@ async function switchLive(
     offers: from.offers as Offers,
     startedBy: userId,
     adRelayProxies: from.ad_relay_proxies,
+    from: 0,
   };
   for (let i = 0; i < SWITCH_TRIES; i++) {
     const moved = await ctx.db.transaction().execute(async (tx) => {

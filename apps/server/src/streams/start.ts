@@ -16,6 +16,8 @@ import { createView, liveViewCount } from "./views.ts";
 export interface StartRequest {
   url: string;
   videoCodecs: StreamVideoCodec[];
+  /** Where a video on demand starts, in seconds: its beginning by default. */
+  from?: number | undefined;
 }
 
 /**
@@ -39,7 +41,11 @@ export async function startView(
   const id = await createView(ctx.db, userId, req.url);
   await ctx.queues.probe.add(
     "stream",
-    { viewId: id, videoCodecs: req.videoCodecs },
+    {
+      viewId: id,
+      videoCodecs: req.videoCodecs,
+      ...(req.from === undefined ? {} : { from: req.from }),
+    },
     { key: probeJobKey(id) },
   );
   return id;

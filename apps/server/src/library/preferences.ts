@@ -15,6 +15,7 @@ import {
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { currentPrincipal } from "../api/principal.ts";
+import { forgetPlaying } from "../nowPlaying/playing.ts";
 
 const SPONSORBLOCK_COLUMNS = [
   "sponsorblock_video_show",
@@ -95,6 +96,7 @@ export async function getPreferences(db: Kysely<Database>, userId: string): Prom
       "sponsorblock_colors",
       "twitch_ads_skip",
       "twitch_ads_proxies",
+      "mini_player",
       ...SPONSORBLOCK_COLUMNS,
     ])
     .where("user_id", "=", userId)
@@ -103,6 +105,7 @@ export async function getPreferences(db: Kysely<Database>, userId: string): Prom
     sponsorBlock: sponsorBlockFrom(row),
     sponsorBlockColors: colorsFrom(row?.sponsorblock_colors),
     twitchAds: twitchAdsFrom(row),
+    miniPlayer: row?.mini_player ?? true,
   };
 }
 
@@ -157,6 +160,8 @@ export async function updatePreferences(
         }),
     ...(colors === undefined ? {} : { sponsorblock_colors: JSON.stringify(changedColors(colors)) }),
     ...(patch.twitchAds === undefined ? {} : twitchAdsColumns(patch.twitchAds)),
+    // On is the default, kept as null.
+    ...(patch.miniPlayer === undefined ? {} : { mini_player: patch.miniPlayer ? null : false }),
   };
   if (Object.keys(columns).length > 0) {
     await db
@@ -165,6 +170,8 @@ export async function updatePreferences(
       .onConflict((oc) => oc.column("user_id").doUpdateSet(columns))
       .execute();
   }
+  // Off: the person's other devices offer nothing to go on with, then or once it is on again.
+  if (patch.miniPlayer === false) await forgetPlaying(db, userId);
   return getPreferences(db, userId);
 }
 

@@ -71,7 +71,12 @@ async function probeAndPlan(
   }
 }
 
-async function decide(deps: WorkerDeps, view: ViewToProbe, planned: Asked): Promise<void> {
+async function decide(
+  deps: WorkerDeps,
+  view: ViewToProbe,
+  planned: Asked,
+  from: number | undefined,
+): Promise<void> {
   const { info, replay, outcome } = planned;
   switch (outcome.kind) {
     case "not_a_stream":
@@ -98,6 +103,7 @@ async function decide(deps: WorkerDeps, view: ViewToProbe, planned: Asked): Prom
           pendingStream(info as Video, outcome.mode, outcome.plan, view.quality, view.url),
           { id: view.id, userId: view.user_id },
           await twitchAdsOf(deps.db, view.user_id),
+          from,
         ),
       );
       // A live pull already running for the key absorbs this; a new one loads the answer.
@@ -128,6 +134,6 @@ export function streamProbeProcessor(deps: WorkerDeps) {
       return;
     }
     const planned = await probeAndPlan(deps, view, allowedCodecs(job.data.videoCodecs));
-    if (planned !== null) await decide(deps, view, planned);
+    if (planned !== null) await decide(deps, view, planned, job.data.from);
   };
 }

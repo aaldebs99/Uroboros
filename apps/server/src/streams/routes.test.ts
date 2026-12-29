@@ -105,6 +105,18 @@ describe("starting a stream", () => {
     );
   });
 
+  it("hands its probe where to start, for one its person goes on with", async () => {
+    const me = await user();
+    const url = "https://www.youtube.com/watch?v=goneon";
+    const view = StreamView.parse(
+      await (await send(me, "POST", "/api/streams", { url, from: 95.5 })).json(),
+    );
+    expect(await liveJobs(t.db, "probe")).toContainEqual(
+      expect.objectContaining({ data: { viewId: view.id, videoCodecs: [], from: 95.5 } }),
+    );
+    expect((await send(me, "POST", "/api/streams", { url, from: -1 })).status).toBe(400);
+  });
+
   it("refuses a link that isn't http(s) (400)", async () => {
     expect(
       (await send(await user(), "POST", "/api/streams", { url: "ftp://x.example/v" })).status,
