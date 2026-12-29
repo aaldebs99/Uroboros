@@ -144,6 +144,8 @@ The runner (`src/worker/session.ts`, `sessionLoop.ts`):
    requests and reconnects. The file is never copied to scratch.
 2. **Runs jellyfin-ffmpeg from the segment that holds the viewer's position.**
    - It writes fragmented MP4 to stdout on the source's timeline (`-copyts`).
+   - Audio from before zero (an encoder's priming, 0.1 s of HE-AAC's) is dropped: moved to 0, it
+     would overlap the audio after it, and Chrome then shows no video until the next keyframe.
    - A later run starts at its boundary, and its audio comes from a second input 0.25 s earlier.
      Otherwise the audio of the segment before would stop a few frames short and the browser
      would stall on the gap; the overlap is simply replaced.

@@ -27,6 +27,9 @@ const OUT = [
   "pipe:1",
 ];
 
+/** Audio from before zero, dropped. */
+const DROP = "noise=drop=lt(pts\\,0)";
+
 const encode = (o: Partial<RunPlan> = {}): RunPlan => ({
   input: "/media/a.mkv",
   start: 0,
@@ -86,8 +89,20 @@ describe("sessionArgs", () => {
       "expr:gte(t,n_forced*6)",
       "-c:a",
       "copy",
+      "-bsf:a",
+      DROP,
       ...OUT,
     ]);
+  });
+
+  it("drops the audio from before zero, copied or encoded", () => {
+    // Moved to 0, HE-AAC's priming overlaps the audio after it: a remux's picture stopped at its
+    // second keyframe in Chrome (an Instagram video's, 5 s in).
+    for (const copy of [true, false]) {
+      const args = sessionArgs(encode({ audio: { index: 1, copy } }));
+      expect(args[args.indexOf("-bsf:a") + 1]).toBe(DROP);
+    }
+    expect(sessionArgs(encode({ audio: null }))).not.toContain("-bsf:a");
   });
 
   it("starts a later run at its boundary, with the audio from a second input a little earlier", () => {

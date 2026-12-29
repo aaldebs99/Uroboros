@@ -1,4 +1,4 @@
-import { FRAGMENTS } from "./ffmpegArgs.ts";
+import { DROP_BEFORE_ZERO, FRAGMENTS } from "./ffmpegArgs.ts";
 
 /**
  * A stream's pull (docs/streams.md): yt-dlp writes the video on stdout (MPEG-TS, or Matroska for
@@ -135,13 +135,6 @@ function fragmentMicros(p: PullPlan): string {
  * browsers refuse (Chrome's MSE: "stream parsing failed").
  */
 const PULL_FRAGMENTS = `+delay_moov${FRAGMENTS}`;
-
-/**
- * Drops audio from before zero: an encoder's priming, 0.1 s of HE-AAC's (Instagram's). A fragment
- * can't start there, so it is written back as starting at 0 (the server's `Fmp4Reader`), where it
- * overlaps the next one's audio; Chrome then shows no video until the next keyframe.
- */
-const DROP_BEFORE_ZERO = "noise=drop=lt(pts\\,0)";
 
 /**
  * The filters a pull's audio goes through. On demand, the drop comes first: `aac_adtstoasc` puts

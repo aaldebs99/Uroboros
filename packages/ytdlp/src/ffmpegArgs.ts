@@ -40,6 +40,13 @@ const KEYFRAME_NUDGE = 0.0005;
 
 export const FRAGMENTS =
   "+empty_moov+default_base_moof+frag_discont+negative_cts_offsets+skip_trailer";
+/**
+ * The audio filter that drops what comes from before zero: an encoder's priming, 0.1 s of HE-AAC's
+ * (Instagram's). A fragment can't start there, so it is written back as starting at 0 (the server's
+ * `Fmp4Reader`), where it overlaps the next one's audio; Chrome then shows no video until the next
+ * keyframe.
+ */
+export const DROP_BEFORE_ZERO = "noise=drop=lt(pts\\,0)";
 const NETWORK = [
   "-reconnect",
   "1",
@@ -101,7 +108,11 @@ function videoArgs(p: RunPlan): string[] {
 
 function audioArgs(p: RunPlan): string[] {
   if (p.audio === null) return [];
-  return p.audio.copy ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "160k", "-ac", "2"];
+  return [
+    ...(p.audio.copy ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "160k", "-ac", "2"]),
+    "-bsf:a",
+    DROP_BEFORE_ZERO,
+  ];
 }
 
 /** The whole command line for one run, after the binary. */
