@@ -11,7 +11,10 @@ export function moveElement(el: HTMLElement, parent: HTMLElement): void {
   if (!moveKeepingState(el, parent)) parent.append(el);
   if (!played) return;
   setTimeout(() => {
-    if (video.paused && !video.ended) void Promise.resolve(video.play()).catch(() => undefined);
+    // Not one taken away since (another player replaced it): it would play on unseen.
+    if (video.isConnected && video.paused && !video.ended) {
+      void Promise.resolve(video.play()).catch(() => undefined);
+    }
   }, 0);
 }
 

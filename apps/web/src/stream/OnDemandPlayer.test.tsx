@@ -245,3 +245,37 @@ describe("OnDemandPlayer", () => {
     expect(panel.props.segments).toBe("/api/streams/0190a3f2-7c1e-7000-8000-0000000000d1");
   });
 });
+
+describe("OnDemandPlayer's events", () => {
+  it("say where it is on the whole video, not in its period, and that it ended", () => {
+    const events = { onVideo: vi.fn(), onTime: vi.fn(), onPause: vi.fn(), onEnded: vi.fn() };
+    const onFinished = vi.fn();
+    const view = streamView({
+      mode: "on_demand",
+      duration: 3600,
+      period: { n: 1, startS: 1797.73, fromS: 1800 },
+      pulled: { startS: 1800, endS: 2400 },
+    });
+    render(
+      <OnDemandPlayer
+        view={view}
+        native={false}
+        onJump={() => undefined}
+        stats={OFF}
+        quality={null}
+        events={events}
+        onFinished={onFinished}
+      />,
+    );
+    playerReaches(30);
+    act(() => {
+      seen.props?.onTime(12.27, 30);
+      seen.props?.onPause(12.27, 30);
+      seen.props?.onEnded(30, 30);
+    });
+    expect(events.onTime).toHaveBeenCalledWith(expect.closeTo(1810, 6), 3600);
+    expect(events.onPause).toHaveBeenCalledWith(expect.closeTo(1810, 6), 3600);
+    expect(events.onEnded).toHaveBeenCalledOnce();
+    expect(onFinished).toHaveBeenCalledOnce();
+  });
+});

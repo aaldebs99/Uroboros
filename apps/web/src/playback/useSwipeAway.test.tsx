@@ -88,4 +88,11 @@ describe("useSwipeAway", () => {
     expect(setup(false).swipe(0, 60)).toBe("");
     expect(away).not.toHaveBeenCalled();
   });
+
+  it("works again after a touch whose end never came", () => {
+    const { bar, swipe } = setup();
+    fireEvent.pointerDown(bar, { pointerId: 9, pointerType: "touch", clientX: 0, clientY: 0 });
+    expect(swipe(0, 40)).toBe("0 40px");
+    expect(away).toHaveBeenCalledOnce();
+  });
 });

@@ -56,8 +56,8 @@ function usePlaying(playback: Playback | null, source: PlaybackSource | null): S
   };
 }
 
-function useOffered(open: boolean): Shown | null {
-  const { offer, busy, resume, dismiss } = useOffer(open);
+function useOffered(open: boolean, watching: boolean): Shown | null {
+  const { offer, busy, resume, dismiss } = useOffer(open, watching);
   if (offer === null) return null;
   const live = offer.source.kind === "stream" && offer.source.live;
   return {
@@ -107,7 +107,7 @@ function Toggle({ label, icon, disabled, press }: Shown["toggle"]) {
       aria-label={label}
       disabled={disabled}
       onClick={press}
-      className="pointer-events-auto absolute inset-x-0 top-0 bottom-0 grid place-items-center outline-none max-md:top-2 md:bottom-14"
+      className="pointer-events-auto absolute inset-x-0 top-0 bottom-0 grid place-items-center outline-none focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 focus-visible:ring-inset max-md:top-2 md:bottom-14"
     >
       <span className="uro-mini-control grid size-9 place-items-center rounded-full bg-overlay text-overlay-foreground md:mt-8 md:size-12">
         <Icon
@@ -202,7 +202,7 @@ export function MiniPlayer({
   const playback = useContext(PlaybackContext);
   const watching = useRouterState({ select: (s) => isWatchPage(s.location.pathname) });
   const playing = usePlaying(playback, source);
-  const offer = useOffered(on && idle);
+  const offer = useOffered(on && idle, watching);
   const size = useMiniWidth();
   // A watch page is about to play its own.
   const shown = playing ?? (watching ? null : offer);

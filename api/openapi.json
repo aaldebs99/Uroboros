@@ -5175,6 +5175,26 @@
         "nullable": true,
         "type": "string"
       },
+      "StreamCheckRequest": {
+        "properties": {
+          "url": {
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "videoCodecs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StreamVideoCodec"
+            },
+            "maxItems": 3,
+            "type": "array"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
       "StreamErrorKind": {
         "enum": [
           "unavailable",
@@ -14096,7 +14116,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StreamRequest"
+                "$ref": "#/components/schemas/StreamCheckRequest"
               }
             }
           }

@@ -1,10 +1,10 @@
 import type { NowPlaying } from "@uroboros/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 
 import { clearPlaying, getPlaying, playingKey, usePlaying } from "@/api/nowPlaying";
-import { startStream, useStreamErrorText } from "@/api/streams";
+import { leaveStream, startStream, useStreamErrorText } from "@/api/streams";
 import { notify } from "@/components/ui/sonner";
 
 import { PlaybackContext } from "./context";
@@ -45,9 +45,10 @@ async function sourceOf(playing: NowPlaying): Promise<PlaybackSource> {
 
 /**
  * What the person plays, or left, on another device, to go on with here (docs/library.md "Mini
- * player"): offered while nothing plays in this tab and the mini player is on.
+ * player"): offered while nothing plays in this tab and the mini player is on (`open`). Going on with
+ * it takes a moment, and is off once it is closed, or another watch page (`watching`) opens.
  */
-export function useOffer(open: boolean) {
+export function useOffer(open: boolean, watching: boolean) {
   const playback = useContext(PlaybackContext);
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -55,6 +56,11 @@ export function useOffer(open: boolean) {
   const { data } = usePlaying(open);
   const [atLoad, setAtLoad] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  /** The latest press to go on with it: an earlier one, or one called off since, does nothing. */
+  const asked = useRef(0);
+  useEffect(() => {
+    if (watching || !open) asked.current++;
+  }, [watching, open]);
   // Once this tab has played, nothing of this browser's own is from before it loaded.
   if (atLoad === undefined && (!open || data !== undefined)) setAtLoad(data?.id ?? null);
   // What it knew is old by the time this tab stops playing: it asks again then.
@@ -71,15 +77,22 @@ export function useOffer(open: boolean) {
     busy,
     /** Goes on with it here, from where it is by now: in the mini player, or on its page. */
     resume: (where: "mini" | "page") => {
+      if (busy) return;
+      const mine = ++asked.current;
       setBusy(true);
       getPlaying()
         .then(async (now) => {
+          if (asked.current !== mine) return;
           if (now === null) {
             forget();
             notify.info("That finished, or was closed on another device.");
             return;
           }
           const source = await sourceOf(now);
+          if (asked.current !== mine) {
+            if (source.kind === "stream") leaveStream(source.viewId);
+            return;
+          }
           // First here, so its page takes this player over, at this place.
           playback?.play(source);
           if (where === "mini") return;
@@ -101,6 +114,7 @@ export function useOffer(open: boolean) {
     /** Closes it on every device. */
     dismiss: () => {
       if (offer === null) return;
+      asked.current++;
       forget();
       clearPlaying(offer.id).catch(() => {
         // Something else started meanwhile: that is what to offer.

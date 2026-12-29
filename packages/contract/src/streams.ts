@@ -44,6 +44,10 @@ export const StreamRequest = z
   .openapi("StreamRequest");
 export type StreamRequest = z.infer<typeof StreamRequest>;
 
+/** Check a link before watching it, which then starts where it starts. */
+export const StreamCheckRequest = StreamRequest.omit({ from: true }).openapi("StreamCheckRequest");
+export type StreamCheckRequest = z.infer<typeof StreamCheckRequest>;
+
 /** A height the source offers, at its highest frame rate, in the codecs a stream copies there. */
 export const StreamOffer = z
   .object({

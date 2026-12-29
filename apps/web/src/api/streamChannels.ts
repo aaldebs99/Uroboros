@@ -3,7 +3,7 @@ import {
   StreamChannel,
   type StreamChannelEdit,
   StreamCheck,
-  type StreamRequest,
+  type StreamCheckRequest,
   StreamView,
 } from "@uroboros/contract";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
@@ -37,7 +37,7 @@ const CHECKING_POLL_MS = 250;
  * Checks a link before watching it, saying which video codecs this browser decodes smoothly at
  * 2160p, as starting a stream (at the best available) does.
  */
-export async function checkStream(body: Pick<StreamRequest, "url">) {
+export async function checkStream(body: Pick<StreamCheckRequest, "url">) {
   const videoCodecs = await smoothVideoCodecs("best");
   return postJson("/api/stream-checks", StreamCheck, { ...body, videoCodecs });
 }

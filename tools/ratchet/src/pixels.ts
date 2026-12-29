@@ -2,7 +2,7 @@
  * `ratchet pixels`: hard-coded pixel values in the web UI may only fall, and the cap is zero.
  *
  * The UI has one size knob, the root font size (`apps/web/src/index.css`: 110% on phones, times
- * `--ui-scale`, the account menu's Size), and every size is rem so the whole UI follows it. A pixel
+ * `--ui-scale`, Settings › Preferences' Size), and every size is rem so the whole UI follows it. A pixel
  * value is a size the knob cannot reach.
  *
  * Counted per governed file (CSS, TS and TSX under `apps/web/src/`, without tests or generated

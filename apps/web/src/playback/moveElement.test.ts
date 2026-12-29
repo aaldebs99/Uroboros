@@ -55,4 +55,15 @@ describe("moveElement", () => {
     expect(playing.play).toHaveBeenCalledOnce();
     expect(paused.play).not.toHaveBeenCalled();
   });
+
+  it("leaves one taken away since, which would play on unseen", () => {
+    vi.useFakeTimers();
+    const { el, to, video, play } = setup();
+    plays(video);
+    moveElement(el, to);
+    el.remove();
+    pauses(video);
+    vi.runAllTimers();
+    expect(play).not.toHaveBeenCalled();
+  });
 });

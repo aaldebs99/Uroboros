@@ -58,7 +58,9 @@ export function useSwipeAway(enabled: boolean, away: () => void) {
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       const onTimeline =
         e.target instanceof Element && e.target.closest('[role="slider"], .media-slider');
-      if (!enabled || e.pointerType !== "touch" || swipe.current !== null || onTimeline) return;
+      // One not followed yet may never end here (its button went as the bar did): this replaces it.
+      const following = swipe.current?.down === true;
+      if (!enabled || e.pointerType !== "touch" || following || onTimeline) return;
       const { pointerId: pointer, clientX: x, clientY: y } = e;
       swipe.current = { pointer, x, y, down: false, recent: [{ y, t: e.timeStamp }] };
     },

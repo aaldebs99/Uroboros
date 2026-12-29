@@ -1,7 +1,8 @@
 import type { LibraryItem } from "@uroboros/contract";
 import { useNavigate } from "@tanstack/react-router";
-import { useContext, useEffect } from "react";
+import { useContext, useEffect, useRef } from "react";
 
+import { ApiError } from "@/api/client";
 import { reportProgress, useItem } from "@/api/library";
 import { useSponsorColors } from "@/api/preferences";
 import { nextInQueue, useQueue } from "@/library/UpNext";
@@ -47,7 +48,10 @@ export function ItemPlayback({ source, page }: { source: ItemSource; page: PageP
   const playback = useContext(PlaybackContext);
   const item = useItem(entryId);
   const viewing = useSavedClipView(entryId, savedClipId);
-  const gone = item.isError;
+  // One that fails on the way (a replica restarting, the network away) leaves it playing.
+  const gone =
+    item.isError &&
+    (item.data === undefined || (item.error instanceof ApiError && item.error.status === 404));
   useEffect(() => {
     if (gone) playback?.finished();
   }, [gone, playback]);
@@ -80,6 +84,14 @@ function Playing({
     title: viewing.clip?.name ?? item.title,
     start,
   });
+  // Closed or replaced while the queue's next page loads: nothing follows it.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   // In a queue, the end of a video moves on to the next one, on its own page or in the mini player.
   const onEnded = (position: number, duration: number) => {
     reporter.onEnded(position, duration);
@@ -89,6 +101,7 @@ function Playing({
       return;
     }
     void nextInQueue(queue, entryId).then((next) => {
+      if (!mounted.current) return;
       if (next === null) playback?.finished();
       else if (playback === null || playback.onPage()) {
         void navigate({ to: "/library/$entryId", params: { entryId: next }, search: queue.search });

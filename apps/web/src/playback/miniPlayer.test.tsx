@@ -1,21 +1,26 @@
-import {
-  DEFAULT_SPONSORBLOCK,
-  DEFAULT_SPONSORBLOCK_COLORS,
-  DEFAULT_TWITCH_ADS,
-  type NowPlaying,
-} from "@uroboros/contract";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import type { NowPlaying } from "@uroboros/contract";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { playingKey } from "@/api/nowPlaying";
 
-import { createAppRouter } from "../router";
-import { fakeApi, type Handler } from "../test/fakeApi";
-import { entryFixture } from "../test/libraryEntry";
-import { ITEM_ID, itemFixture } from "../test/libraryItem";
+import { ITEM_ID } from "../test/libraryItem";
+import {
+  CLAIM,
+  elsewhere,
+  LIST_ID,
+  mediaPlays,
+  mini,
+  miniPlayer,
+  openAt,
+  OTHER_ID,
+  plain,
+  playingElsewhere,
+  playlist,
+  preferences,
+  video,
+} from "../test/playbackApp";
 import { streamView } from "../test/streams";
 import { ends, pauses, plays, reaches } from "../test/videoPlayer";
 import { deviceId, leavePlaying } from "./device";
@@ -29,84 +34,7 @@ vi.mock("@/library/playable", () => ({
 }));
 vi.mock("@/library/Player", () => import("../test/videoPlayer"));
 
-const OTHER_ID = "0190a3f2-7c1e-7000-8000-0000000000c9";
-const LIST_ID = "0190a3f2-7c1e-7000-8000-0000000000b1";
-const CLAIM = "0190a3f2-7c1e-7000-8000-0000000000a1";
-
-const elsewhere = (over: Partial<NowPlaying> = {}): NowPlaying => ({
-  id: "0190a3f2-7c1e-7000-8000-0000000000a9",
-  deviceId: "another-device",
-  source: { kind: "item", entryId: ITEM_ID },
-  title: "Big Buck Bunny",
-  thumbnailUrl: null,
-  position: 120,
-  duration: 596,
-  ...over,
-});
-
-const preferences = (miniPlayer: boolean) => () =>
-  Response.json({
-    sponsorBlock: DEFAULT_SPONSORBLOCK,
-    sponsorBlockColors: DEFAULT_SPONSORBLOCK_COLORS,
-    twitchAds: DEFAULT_TWITCH_ADS,
-    miniPlayer,
-  });
-
-const item = (id: string, title: string) => ({ ...itemFixture, id, title });
-
-async function openAt(path: string, routes: Record<string, Handler> = {}) {
-  const calls = fakeApi({
-    "GET /api/info": () =>
-      Response.json({ name: "uroboros", version: "0.0.0", publicBaseUrl: null }),
-    "GET /api/me": () =>
-      Response.json({
-        id: "0190a3f2-7c1e-7000-8000-000000000001",
-        displayName: "Alice",
-        email: null,
-        role: "member",
-        method: "local",
-        isBootstrap: false,
-      }),
-    "GET /api/me/preferences": preferences(true),
-    "GET /api/me/playing": () => Response.json({ playing: null }),
-    "POST /api/me/playing": () => Response.json({ id: CLAIM }),
-    [`PUT /api/me/playing/${CLAIM}`]: () => new Response(null, { status: 204 }),
-    [`DELETE /api/me/playing/${CLAIM}`]: () => new Response(null, { status: 204 }),
-    [`GET /api/library/${ITEM_ID}`]: () => Response.json(item(ITEM_ID, "Big Buck Bunny")),
-    [`GET /api/library/${OTHER_ID}`]: () => Response.json(item(OTHER_ID, "Sintel")),
-    ...routes,
-  });
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  await screen.findByRole("button", { name: "Open navigation" });
-  const go = (to: string) => act(() => router.navigate({ to }));
-  return { calls, router, client, go, view };
-}
-
-const video = () => screen.findByTestId<HTMLVideoElement>("video");
-const mini = () => screen.queryByRole("region", { name: "Mini player" });
-const miniPlayer = () => screen.findByRole("region", { name: "Mini player" });
-const plain = (calls: { method: string; path: string }[]) =>
-  calls.map((c) => `${c.method} ${c.path}`);
-
-beforeEach(() => {
-  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
-    this: HTMLMediaElement,
-  ) {
-    plays(this as HTMLVideoElement);
-    return Promise.resolve();
-  });
-  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (
-    this: HTMLMediaElement,
-  ) {
-    pauses(this as HTMLVideoElement);
-  });
-});
+beforeEach(mediaPlays);
 
 afterEach(() => {
   localStorage.clear();
@@ -231,11 +159,6 @@ describe("on the device that plays", () => {
 });
 
 describe("on the person's other devices", () => {
-  const playingElsewhere = (playing: NowPlaying): Record<string, Handler> => ({
-    "GET /api/me/playing": () => Response.json({ playing }),
-    [`DELETE /api/me/playing/${playing.id}`]: () => new Response(null, { status: 204 }),
-  });
-
   it("offers it paused, loading nothing, and plays it from its place when pressed", async () => {
     const { calls } = await openAt("/downloads", playingElsewhere(elsewhere()));
     const card = await miniPlayer();
@@ -310,7 +233,7 @@ describe("on the person's other devices", () => {
     }
   });
 
-  it("doesn't offer what this browser left paused, nor on a watch page", async () => {
+  it("doesn't offer what this browser left paused", async () => {
     const playing = elsewhere();
     leavePlaying(playing.id);
     const { calls } = await openAt("/downloads", playingElsewhere(playing));
@@ -376,25 +299,10 @@ describe("on the person's other devices", () => {
 
 describe("a playlist", () => {
   it("goes on to its next video in the mini player", async () => {
-    const { go, router, calls } = await openAt(`/library/${ITEM_ID}?list=${LIST_ID}`, {
-      [`GET /api/playlists/${LIST_ID}`]: () =>
-        Response.json({
-          id: LIST_ID,
-          kind: "manual",
-          name: "Road trip",
-          count: 2,
-          coverThumbnailUrl: null,
-          url: null,
-          updatedAt: "2026-11-24T00:00:00.000Z",
-          hideFromLibrary: false,
-          description: null,
-        }),
-      "GET /api/library": () =>
-        Response.json({
-          entries: [entryFixture({ id: ITEM_ID }), entryFixture({ id: OTHER_ID, title: "Sintel" })],
-          nextCursor: null,
-        }),
-    });
+    const { go, router, calls } = await openAt(
+      `/library/${ITEM_ID}?list=${LIST_ID}`,
+      playlist([ITEM_ID, OTHER_ID]),
+    );
     const el = await video();
     act(() => {
       plays(el);

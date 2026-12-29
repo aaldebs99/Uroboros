@@ -253,6 +253,7 @@ export {
   StreamMode,
   StreamOffer,
   StreamQuality,
+  StreamCheckRequest,
   StreamRequest,
   StreamState,
   StreamSwitch,
