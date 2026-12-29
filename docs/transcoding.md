@@ -148,7 +148,9 @@ The runner (`src/worker/session.ts`, `sessionLoop.ts`):
      would overlap the audio after it, and Chrome then shows no video until the next keyframe.
    - A later run starts at its boundary, and its audio comes from a second input 0.25 s earlier.
      Otherwise the audio of the segment before would stop a few frames short and the browser
-     would stall on the gap; the overlap is simply replaced.
+     would stall on the gap; the overlap is simply replaced. Copied audio is cut there by a filter
+     (`-bsf:a noise=drop=…`): the seek lands on the video's keyframe before, and seconds of audio
+     too much would take the picture of the segment before with them.
    - The runner reads the fragments as they come and puts each into the segment that its
      presentation time falls in, so segments land exactly on the playlist's boundaries whatever
      the encoder does.

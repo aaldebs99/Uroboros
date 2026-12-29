@@ -128,6 +128,20 @@ describe("sessionArgs", () => {
     expect(args.slice(at, at + 6)).toEqual(["-c:a", "aac", "-b:a", "160k", "-ac", "2"]);
   });
 
+  it("drops a later run's audio from before its 0.25 s, which a copy's seek starts well before", () => {
+    // A seek lands on the video's keyframe before, and a copy can't trim from there: 5 s of audio
+    // too much, which took the picture of the part before with it in Chrome.
+    for (const mode of ["remux", "audio"] as const) {
+      const args = sessionArgs(encode({ mode, start: 30 }));
+      expect(args[args.indexOf("-bsf:a") + 1]).toBe("noise=drop=lt(pts*tb\\,29.7500)");
+    }
+  });
+
+  it("drops nothing after zero for a run that starts within its 0.25 s", () => {
+    const args = sessionArgs(encode({ start: 0.1 }));
+    expect(args[args.indexOf("-bsf:a") + 1]).toBe("noise=drop=lt(pts*tb\\,0.0000)");
+  });
+
   it("decodes, scales, tone-maps and encodes on the NVIDIA GPU", () => {
     const video = { ...encode().video, pipeline: "nvenc", hdr: "smpte2084" } as RunPlan["video"];
     const args = sessionArgs(encode({ video }));

@@ -106,12 +106,23 @@ function videoArgs(p: RunPlan): string[] {
   return ["-vf", videoFilter(v), ...videoEncoderArgs(v), "-force_key_frames", FORCE_KEYFRAMES];
 }
 
+/**
+ * The audio a run leaves out: from before zero, and a later run's from before the 0.25 s it starts
+ * early. A seek lands on the video's keyframe before, where a copy starts (encoding trims to the
+ * spot itself): seconds of audio too much, and Chrome drops the video already there from where
+ * they start.
+ */
+function dropEarly(p: RunPlan): string {
+  if (p.start <= 0) return DROP_BEFORE_ZERO;
+  return `noise=drop=lt(pts*tb\\,${seconds(p.start - AUDIO_PREROLL_SECONDS)})`;
+}
+
 function audioArgs(p: RunPlan): string[] {
   if (p.audio === null) return [];
   return [
     ...(p.audio.copy ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "160k", "-ac", "2"]),
     "-bsf:a",
-    DROP_BEFORE_ZERO,
+    dropEarly(p),
   ];
 }
 
