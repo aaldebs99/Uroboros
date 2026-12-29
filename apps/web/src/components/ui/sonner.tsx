@@ -92,8 +92,8 @@ function dismissToasts(): void {
   toast.dismiss();
 }
 
-/** The phones' bottom tabs (`TabBar`), which toasts sit just above. */
-const TAB_BAR = "3.625rem + env(safe-area-inset-bottom)";
+/** The phones' bottom tabs (`TabBar`), and the mini player's bar on them, which toasts sit above. */
+const TAB_BAR = "3.625rem + var(--mini-bar) + env(safe-area-inset-bottom)";
 
 /**
  * Themed from our own store (`useTheme`), not next-themes; unstyled cards. From `md` up they come

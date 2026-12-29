@@ -58,9 +58,9 @@ export function pollIntervalOf(view: Polled | undefined, fast: boolean): number 
 /**
  * Starts a stream of `url` at the best available, saying which video codecs beyond H.264 this
  * browser decodes smoothly at 2160p, so a video on demand can come in AV1 or VP9 (YouTube's only
- * codecs above 1080p).
+ * codecs above 1080p). `from` starts a video on demand there, one gone on with.
  */
-export async function startStream(body: Pick<StreamRequest, "url">) {
+export async function startStream(body: Pick<StreamRequest, "url" | "from">) {
   const videoCodecs = await smoothVideoCodecs("best");
   return postJson("/api/streams", StreamView, { ...body, videoCodecs });
 }
@@ -81,15 +81,19 @@ export const switchStreamQuality = (
  * A stream's state: polled while it gets ready (and a video on demand's while its pull runs), then
  * pinged so the server keeps pulling it, in the background too (a paused stream in another tab
  * still holds its place). `fast` polls a playing one as often as a starting one (after a jump,
- * until its period plays).
+ * until its period plays). Without `follow` it reads what another asks for: a stream's page, whose
+ * player does the asking.
  */
-export function useStream(id: string, { fast = false }: { fast?: boolean } = {}) {
+export function useStream(
+  id: string,
+  { fast = false, follow = true }: { fast?: boolean; follow?: boolean } = {},
+) {
   return useQuery({
     queryKey: streamKey(id),
     queryFn: ({ signal }) => getJson(`/api/streams/${id}`, StreamView, { signal }),
     retry: false,
     refetchIntervalInBackground: true,
-    refetchInterval: (query) => pollIntervalOf(query.state.data, fast),
+    refetchInterval: (query) => (follow ? pollIntervalOf(query.state.data, fast) : false),
   });
 }
 

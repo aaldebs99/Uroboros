@@ -42,12 +42,12 @@ describe("toasts", () => {
     expect(list.style.getPropertyValue("--offset-top")).toBe("4.5rem");
   });
 
-  it("come in at the bottom right on phones, just above the bottom tabs", async () => {
+  it("come in at the bottom right on phones, above the bottom tabs and the mini player", async () => {
     windowIs(false);
     const list = await toaster(<Toaster aboveTabBar />);
     expect(list).toHaveAttribute("data-y-position", "bottom");
     expect(list).toHaveAttribute("data-x-position", "right");
-    const above = "calc(3.625rem + env(safe-area-inset-bottom) + 0.75rem)";
+    const above = "calc(3.625rem + var(--mini-bar) + env(safe-area-inset-bottom) + 0.75rem)";
     expect(list.style.getPropertyValue("--offset-bottom")).toBe(above);
     expect(list.style.getPropertyValue("--mobile-offset-bottom")).toBe(above);
     expect(list.style.getPropertyValue("--mobile-offset-right")).toBe("1rem");

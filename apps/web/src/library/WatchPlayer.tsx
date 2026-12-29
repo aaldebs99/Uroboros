@@ -2,7 +2,7 @@ import type { LibraryItem, PlaybackSession, Quality } from "@uroboros/contract";
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
 
 import { PlaybackStats } from "./PlaybackStats";
-import { PLAYER_BLEED as bleed, PlayerPlaceholder } from "./playerFrame";
+import { PlayerPlaceholder, usePlayerBleed } from "./playerFrame";
 import { canPlayOriginal, capabilities, hasNativeHls } from "./playable";
 import type { PlayerProps } from "./Player";
 import { PlayerSettings } from "./PlayerSettings";
@@ -66,6 +66,7 @@ export function WatchPlayer({
   /** What the player calls it in place of the video's title (a saved clip's own name). */
   title?: string;
 }) {
+  const bleed = usePlayerBleed();
   const direct = useMemo(() => canPlayOriginal(item), [item]);
   const caps = useMemo(() => capabilities(item), [item]);
   const native = useMemo(() => hasNativeHls(), []);

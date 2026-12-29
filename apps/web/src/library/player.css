@@ -585,3 +585,33 @@ html:has(.uro-player[data-uro-fill]) {
   flex-shrink: 0;
   max-width: calc(var(--media-spacing) * 36);
 }
+
+/*
+ * In the mini player (playback/MiniPlayer.tsx) the player is its picture alone: the mini player has
+ * its own buttons, and lies over it. The media container fills the frame, whatever its shape.
+ */
+.uro-mini-frame,
+.uro-mini-frame > div,
+.uro-mini-frame .uro-player {
+  width: 100%;
+  height: 100%;
+}
+
+.uro-mini-frame .uro-player {
+  --media-video-border-radius: 0;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+.uro-mini-frame
+  :is(
+    .video-controls,
+    .media-title,
+    .uro-highlight-jump,
+    .uro-stats,
+    .uro-clip-label,
+    .uro-skip-notice,
+    .media-playback-status-indicator
+  ) {
+  display: none;
+}
