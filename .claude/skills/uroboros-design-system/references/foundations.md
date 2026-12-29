@@ -59,8 +59,8 @@ There is no negative letter-spacing, and no display font.
 ## Scale
 
 Every size is rem, so one knob sizes the UI: `html`'s font size in `index.css`, 100% of the
-reader's browser size on desktop and 110% on phones (below `md`), times `--ui-scale`. The account
-menu's **Size** (90, 100, 110 or 125%, per device, `lib/uiScale.ts`) sets `--ui-scale`, and
+reader's browser size on desktop and 110% on phones (below `md`), times `--ui-scale`. Settings ›
+Preferences' **Size** (90, 100, 110 or 125%, per device, `lib/uiScale.ts`) sets `--ui-scale`, and
 `public/theme-init.js` applies it before first paint, beside the theme.
 
 - The pixel figures in these tables are design pixels at a 16px rem. Write a Tailwind spacing

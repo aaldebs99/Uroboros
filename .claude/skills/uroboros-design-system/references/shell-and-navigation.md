@@ -24,7 +24,7 @@ to right:
 5. **The bell**: a ghost icon button with `Bell`, opening the [notifications](#notifications).
 6. The account avatar, a 32px circle, which opens the [account menu](#account-menu).
 
-There's no separate theme button: the theme lives in the account menu.
+There's no separate theme button: the theme lives in Settings › Preferences.
 
 ## Side navigation
 
@@ -174,13 +174,12 @@ A Radix dropdown from the avatar, with a header about the person and ruled secti
    account" link to `/account`.
 2. **Settings**, with an 18px icon. The header's link is the way to the account page, so there's
    no separate Account item.
-3. **Appearance: Device theme ›**, a submenu with Light, Dark and Device (check on the current
-   one). It drives `lib/theme.ts`.
-4. **Size: 100% ›**, a submenu with 90, 100, 110 and 125% (check on the current one), the UI's
-   [scale](foundations.md#scale) on this device. It drives `lib/uiScale.ts`.
-5. **Sign out**. Keep its push cleanup (`forgetThisDevice()` before `signOut`).
+3. **Sign out**. Keep its push cleanup (`forgetThisDevice()` before `signOut`).
 
-Rules split the sections.
+Rules split the sections. How the app looks isn't here but in **Settings › Preferences**
+(`settings/AppPreferences.tsx`): Appearance (`lib/theme.ts`) and Size (the UI's
+[scale](foundations.md#scale), `lib/uiScale.ts`), both on this device, and the mini player, on the
+account.
 
 ## Filter chips and tabs
 

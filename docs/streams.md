@@ -64,6 +64,9 @@ its probe, a `stream` job on the `probe` queue (`src/worker/streamProbe.ts`) tha
 default; 429 beyond, which `GET /api/info`'s `maxStreamsPerUser` lets the web app say); a view whose
 stream stopped doesn't count.
 
+`from` starts a video on demand that many seconds in, as a jump would (one gone on with from another
+device, docs/library.md "Mini player"); a live stream ignores it.
+
 Video is copied, never encoded, so a stream takes only a codec the viewer's browser plays: H.264,
 which every browser does, and AV1 or VP9 where the browser says it decodes them smoothly. YouTube
 has H.264 only up to 1080p; its 1440p and 4K are AV1 or VP9. The page asks before it starts a
@@ -510,8 +513,9 @@ while the stream gets ready, every 2 s while a video on demand's pull runs so it
 what is pulled, every 20 s otherwise once it plays) and every playlist and part request push its
 deadline two minutes on (`stream_view_live`). A poll that fails once the stream shows (a replica
 restarting, the network away a moment) leaves the page and its player as they are, and the next asks
-again; only one answering that the view is gone (404) ends the page. Leaving the page sends `DELETE`
-with keepalive, which leaves it watched 15 s more, for a reload. A pull checks every 2 s whether any linked view (or one
+again; only one answering that the view is gone (404) ends the page. The player does the asking, on its
+page and in the mini player (docs/library.md "Mini player"); as it closes it sends `DELETE` with
+keepalive, which leaves it watched 15 s more, for a reload. A pull checks every 2 s whether any linked view (or one
 waiting on it for a live switch) is still watched, and stops once none is.
 
 A stream's view says its video (`video: {codec, height}`). Opened in a browser that can't play an

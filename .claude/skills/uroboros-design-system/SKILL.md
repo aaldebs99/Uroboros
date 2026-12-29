@@ -63,8 +63,8 @@ skill, this skill wins. The existing files are listed in each reference.
     column caps at `max-w-[80rem]` and is centered (`settingsColumn`). Details in
     [shell-and-navigation](references/shell-and-navigation.md#page-width).
 11. **Sizes are rem, never pixels.** One knob sizes the whole UI: the root font size, 100% of the
-    reader's browser size on desktop and 110% on phones, times `--ui-scale` (the account menu's
-    Size). The pixel figures in this skill are design pixels at a 16px rem: write a Tailwind
+    reader's browser size on desktop and 110% on phones, times `--ui-scale` (Settings ›
+    Preferences' Size). The pixel figures in this skill are design pixels at a 16px rem: write a Tailwind
     spacing step when there is one (`w-42` for 168, `size-4.5` for 18) and `px ÷ 16` rem
     otherwise (`rounded-[0.75rem]`, `text-[0.8125rem]`). Only 1px hairlines stay pixels.
     `ratchet:pixels` fails any other `px` under `apps/web/src`; a value that truly must be device

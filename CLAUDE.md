@@ -143,7 +143,9 @@ CPU or a GPU, seekable anywhere, its segments made on demand by a runner on any 
 ffmpeg's fragmented MP4 in tests. People also stream a link without saving it
 (`docs/streams.md`): yt-dlp piped into ffmpeg on the `stream` queue, cut into HLS parts while
 someone watches, a live stream shared with a replay window of `UROBOROS_STREAM_REPLAY_GB`, a video
-on demand one person's own. People also upload their own videos
+on demand one person's own. Whatever plays goes on in the mini player off its page: the shell has one
+player, moved between the two (`apps/web/src/playback/`), and `now_playing` offers it on the person's other
+devices (`src/nowPlaying/`, `docs/library.md` "Mini player"). People also upload their own videos
 (`docs/uploads.md`): the browser sends 8 MiB parts straight into the `MediaStore` (S3 multipart or
 a filesystem temp file), and the `upload` job files each as a media row of its own (extractor
 `upload`, `uploaded_by`) with a rendition that has no format profile; only the uploader edits its
