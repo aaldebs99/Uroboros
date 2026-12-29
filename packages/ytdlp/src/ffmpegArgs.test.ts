@@ -27,6 +27,9 @@ const OUT = [
   "pipe:1",
 ];
 
+/** Audio from before zero, dropped. */
+const DROP = "noise=drop=lt(pts\\,0)";
+
 const encode = (o: Partial<RunPlan> = {}): RunPlan => ({
   input: "/media/a.mkv",
   start: 0,
@@ -86,8 +89,20 @@ describe("sessionArgs", () => {
       "expr:gte(t,n_forced*6)",
       "-c:a",
       "copy",
+      "-bsf:a",
+      DROP,
       ...OUT,
     ]);
+  });
+
+  it("drops the audio from before zero, copied or encoded", () => {
+    // Moved to 0, HE-AAC's priming overlaps the audio after it: a remux's picture stopped at its
+    // second keyframe in Chrome (an Instagram video's, 5 s in).
+    for (const copy of [true, false]) {
+      const args = sessionArgs(encode({ audio: { index: 1, copy } }));
+      expect(args[args.indexOf("-bsf:a") + 1]).toBe(DROP);
+    }
+    expect(sessionArgs(encode({ audio: null }))).not.toContain("-bsf:a");
   });
 
   it("starts a later run at its boundary, with the audio from a second input a little earlier", () => {
@@ -111,6 +126,20 @@ describe("sessionArgs", () => {
     expect(args).toContain("1:2");
     const at = args.indexOf("-c:a");
     expect(args.slice(at, at + 6)).toEqual(["-c:a", "aac", "-b:a", "160k", "-ac", "2"]);
+  });
+
+  it("drops a later run's audio from before its 0.25 s, which a copy's seek starts well before", () => {
+    // A seek lands on the video's keyframe before, and a copy can't trim from there: 5 s of audio
+    // too much, which took the picture of the part before with it in Chrome.
+    for (const mode of ["remux", "audio"] as const) {
+      const args = sessionArgs(encode({ mode, start: 30 }));
+      expect(args[args.indexOf("-bsf:a") + 1]).toBe("noise=drop=lt(pts*tb\\,29.7500)");
+    }
+  });
+
+  it("drops nothing after zero for a run that starts within its 0.25 s", () => {
+    const args = sessionArgs(encode({ start: 0.1 }));
+    expect(args[args.indexOf("-bsf:a") + 1]).toBe("noise=drop=lt(pts*tb\\,0.0000)");
   });
 
   it("decodes, scales, tone-maps and encodes on the NVIDIA GPU", () => {
