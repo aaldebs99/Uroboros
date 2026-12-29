@@ -253,11 +253,12 @@ export function MiniPlayer({
           <ToPage page={shown.page} label="Expand" className={cn(CORNER, "md:left-3")}>
             <Maximize2 className="size-5 md:size-4.5" aria-hidden />
           </ToPage>
+          {/* A finger swipes the phones' bar away instead; a screen reader still finds this there. */}
           <button
             type="button"
             aria-label="Close mini player"
             onClick={shown.close}
-            className={cn(CORNER, "md:right-3")}
+            className={cn(CORNER, "max-md:pointer-coarse:sr-only md:right-3")}
           >
             <X className="size-5" aria-hidden />
           </button>
