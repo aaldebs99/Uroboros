@@ -213,7 +213,8 @@ in it is the real one, cut down to its picture and timeline (`.uro-mini-frame` i
   time at the left and mute at the right. They show on hover, keyboard focus and while it isn't
   playing; otherwise only a 3px progress line.
 - **Phones:** a 64px bar above the tabs: the picture at the left with play over it, the title over the time, Expand
-  and Close (44px). The timeline runs the bar's whole top edge, its preview over the page.
+  and Close (44px). The timeline runs the bar's whole top edge, its preview over the page. A swipe
+  down closes it, the bar following the finger.
 - **From another device:** its thumbnail with play, and "Resume here" or "Watch live here" under the
   title.
 

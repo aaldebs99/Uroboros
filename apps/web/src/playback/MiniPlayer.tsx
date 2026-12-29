@@ -3,6 +3,7 @@ import { LoaderCircle, Maximize2, Pause, Play, X } from "lucide-react";
 import { type CSSProperties, type ReactNode, useContext, useSyncExternalStore } from "react";
 
 import { formatDuration } from "@/downloads/format";
+import { DESKTOP_QUERY, useMediaQuery } from "@/lib/media";
 import { KEEP_PLACE_WHEN_LOCKED } from "@/lib/scrollLock";
 import { cn } from "@/lib/utils";
 import { isWatchPage } from "@/nav";
@@ -11,6 +12,7 @@ import { type Playback, PlaybackContext } from "./context";
 import { MiniResize, useMiniWidth } from "./MiniResize";
 import { type PlaybackSource, searchOf } from "./source";
 import { useOffer } from "./useOffer";
+import { useSwipeAway } from "./useSwipeAway";
 
 /** What the mini player shows: a player, or one to go on with from another device. */
 interface Shown {
@@ -204,8 +206,12 @@ export function MiniPlayer({
   const size = useMiniWidth();
   // A watch page is about to play its own.
   const shown = playing ?? (watching ? null : offer);
+  const swipe = useSwipeAway(!useMediaQuery(DESKTOP_QUERY), () => {
+    shown?.close();
+  });
   return (
     <section
+      {...swipe}
       aria-label="Mini player"
       hidden={shown === null}
       data-mini-player={shown === null ? undefined : ""}
@@ -213,7 +219,7 @@ export function MiniPlayer({
       style={{ "--mini-width": `${String(size.width)}rem` } as CSSProperties}
       className={cn(
         "uro-mini fixed z-20 bg-popover text-popover-foreground",
-        "max-md:inset-x-0 max-md:bottom-[calc(3.625rem+env(safe-area-inset-bottom))] max-md:h-16 max-md:items-center max-md:border-t max-md:border-border max-md:pr-1",
+        "max-md:inset-x-0 max-md:bottom-[calc(3.625rem+env(safe-area-inset-bottom))] max-md:h-16 max-md:touch-none max-md:items-center max-md:border-t max-md:border-border max-md:pr-1",
         "md:right-6 md:bottom-6 md:w-[min(var(--mini-width),calc(100vw-3rem),calc((100dvh-10rem)*16/9))] md:flex-col md:overflow-hidden md:rounded-[0.75rem] md:shadow-menu",
         KEEP_PLACE_WHEN_LOCKED,
         shown !== null && "flex",

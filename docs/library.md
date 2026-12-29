@@ -364,7 +364,7 @@ A video or stream that plays as its page is left goes on in the mini player: a c
 right, on phones a bar above the tabs. A paused or finished one closes with its page, and opening
 another watch page replaces it. A press on the picture plays or pauses, Expand puts the player back on
 its page, and its own timeline works there, with the scrub previews and chapters. The card has the time
-and mute under the timeline, and dragging its top left corner resizes it, which this browser remembers. In a playlist the
+and mute under the timeline, and dragging its top left corner resizes it, which this browser remembers. A swipe down on the phones' bar closes it. In a playlist the
 next video follows in it. The player's page-wide keys are off meanwhile. Public links have none.
 
 The shell has one player (`apps/web/src/playback/`): `PlaybackProvider` renders it into an element of
