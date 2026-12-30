@@ -18,7 +18,7 @@
 
 # Keep these in lockstep with .mise/config.toml (`mise run ratchet:pins`).
 # renovate: datasource=docker depName=node
-ARG NODE_VERSION=24.21.0
+ARG NODE_VERSION=26.15.1
 # renovate: datasource=npm depName=pnpm
 ARG PNPM_VERSION=12.12.1
 # Stamped into the image labels.
