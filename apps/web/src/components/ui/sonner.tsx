@@ -24,6 +24,10 @@ type NotifyOptions = {
   log?: boolean;
 };
 
+/** The card of every toast: the passing ones here, and those that ask (`notices/AskToasts.tsx`). */
+const TOAST_CARD =
+  "relative flex w-[min(18.75rem,calc(100vw-2rem))] items-start max-md:ml-auto gap-3 overflow-hidden rounded-[0.75rem] border border-border bg-popover px-3.5 py-3 text-sm text-popover-foreground shadow-menu";
+
 function ToastCard({
   id,
   tone,
@@ -34,10 +38,7 @@ function ToastCard({
 }: Omit<NotifyOptions, "log"> & { id: string | number; duration: number }) {
   const { icon: Icon, className } = TONE[tone];
   return (
-    <div
-      role={tone === "error" ? "alert" : "status"}
-      className="relative flex w-[min(18.75rem,calc(100vw-2rem))] items-start max-md:ml-auto gap-3 overflow-hidden rounded-[0.75rem] border border-border bg-popover px-3.5 py-3 text-sm text-popover-foreground shadow-menu"
-    >
+    <div role={tone === "error" ? "alert" : "status"} className={TOAST_CARD}>
       <Icon className={cn("mt-0.5 size-4.5 shrink-0", className)} aria-hidden />
       <div className="grid min-w-0 flex-1 gap-0.5">
         <p className="font-medium break-words">{title}</p>
@@ -87,13 +88,15 @@ notify.success = shortcut("success");
 notify.error = shortcut("error");
 notify.info = shortcut("info");
 
-/** Dismisses every toast on screen (they stay in the bell's toast log). */
+/** Dismisses every passing toast on screen (they stay in the bell's toast log). */
 function dismissToasts(): void {
   toast.dismiss();
 }
 
 /** The phones' bottom tabs (`TabBar`), and the mini player's bar on them, which toasts sit above. */
 const TAB_BAR = "3.625rem + var(--mini-bar) + env(safe-area-inset-bottom)";
+/** The room of the toasts that ask (`notices/AskToasts.tsx`), in the same corner: these come after. */
+const ASKS = "var(--asks, 0rem)";
 
 /**
  * Themed from our own store (`useTheme`), not next-themes; unstyled cards. From `md` up they come
@@ -104,11 +107,14 @@ const TAB_BAR = "3.625rem + var(--mini-bar) + env(safe-area-inset-bottom)";
 function Toaster({ aboveTabBar = false, ...props }: ToasterProps & { aboveTabBar?: boolean }) {
   const { theme } = useTheme();
   const desktop = useMediaQuery(DESKTOP_QUERY);
-  if (desktop) return <Sonner theme={theme} position="top-right" offset="4.5rem" {...props} />;
+  if (desktop) {
+    const offset = { top: `calc(4.5rem + ${ASKS})`, right: "4.5rem" };
+    return <Sonner theme={theme} position="top-right" offset={offset} {...props} />;
+  }
   const offset = {
     right: "1rem",
     left: "1rem",
-    bottom: aboveTabBar ? `calc(${TAB_BAR} + 0.75rem)` : "1rem",
+    bottom: aboveTabBar ? `calc(${TAB_BAR} + 0.75rem + ${ASKS})` : "1rem",
   };
   return (
     <Sonner
@@ -121,4 +127,4 @@ function Toaster({ aboveTabBar = false, ...props }: ToasterProps & { aboveTabBar
   );
 }
 
-export { Toaster, dismissToasts, notify };
+export { TOAST_CARD, Toaster, dismissToasts, notify };

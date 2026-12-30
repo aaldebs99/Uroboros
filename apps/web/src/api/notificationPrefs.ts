@@ -1,7 +1,13 @@
-import { NotificationPrefs, type NoticeTopic, type PushTopic } from "@uroboros/contract";
+import {
+  NotificationPrefs,
+  type NoticeTopic,
+  type PushTopic,
+  type ToastTopic,
+} from "@uroboros/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { getJson, putJson } from "./client";
+import { downloadKeys } from "./downloads";
 
 const PATH = "/api/me/notifications";
 const notificationKey = ["api", "me", "notifications"] as const;
@@ -14,10 +20,11 @@ export function useNotificationPrefs() {
   });
 }
 
-/** One kind turned on or off, in the bell or on the devices. */
+/** One kind turned on or off, in the bell, on the devices or as a toast that asks. */
 export type NotificationChange =
   | { where: "bell"; topic: NoticeTopic; on: boolean }
-  | { where: "push"; topic: PushTopic; on: boolean };
+  | { where: "push"; topic: PushTopic; on: boolean }
+  | { where: "toast"; topic: ToastTopic; on: boolean };
 
 const changed = (prefs: NotificationPrefs, c: NotificationChange): NotificationPrefs => ({
   ...prefs,
@@ -51,6 +58,10 @@ export function useChangeNotification(onFailed: (error: unknown) => void) {
     onError: (error, c) => {
       apply({ ...c, on: !c.on });
       onFailed(error);
+    },
+    // What asks in a toast is the server's to say.
+    onSuccess: (_prefs, c) => {
+      if (c.where === "toast") void client.invalidateQueries({ queryKey: downloadKeys.active });
     },
     // The last of them asks what the server has, should another tab have changed something.
     onSettled: () =>

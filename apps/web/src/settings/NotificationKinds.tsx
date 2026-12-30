@@ -3,6 +3,8 @@ import {
   type NoticeTopic,
   PUSH_TOPICS,
   type PushTopic,
+  TOAST_TOPICS,
+  type ToastTopic,
 } from "@uroboros/contract";
 
 import { errorText } from "@/api/client";
@@ -14,6 +16,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { SettingsGroup, SettingsRow } from "@/components/ui/settings-row";
 import { notify } from "@/components/ui/sonner";
+import { cn } from "@/lib/utils";
 
 /** Each kind's row: its name, and when it comes. */
 const ROWS: Record<NoticeTopic, { label: string; description: string }> = {
@@ -65,22 +68,27 @@ const GROUPS: { title: string; topics: NoticeTopic[] }[] = [
 const canPush = (topic: NoticeTopic): topic is PushTopic =>
   (PUSH_TOPICS as readonly NoticeTopic[]).includes(topic);
 
+const canAsk = (topic: NoticeTopic): topic is ToastTopic =>
+  (TOAST_TOPICS as readonly NoticeTopic[]).includes(topic);
+
 /** One tick with its word beside it, named in full for screen readers. */
 function Tick({
   word,
   name,
   checked,
   disabled,
+  className,
   onChange,
 }: {
-  word: "Bell" | "Push";
+  word: "Bell" | "Push" | "Toast";
   name: string;
   checked: boolean;
   disabled: boolean;
+  className?: string;
   onChange: (on: boolean) => void;
 }) {
   return (
-    <label className="flex min-h-11 w-16 items-center gap-2 text-sm md:min-h-8">
+    <label className={cn("flex min-h-11 w-16 items-center gap-2 text-sm md:min-h-8", className)}>
       <Checkbox
         aria-label={`${name}, ${word}`}
         checked={checked}
@@ -94,7 +102,10 @@ function Tick({
   );
 }
 
-/** A kind's ticks. One that can't be pushed keeps Push's place empty, so the Bells line up. */
+/**
+ * A kind's ticks. One that can't be pushed keeps Push's place empty, and Toast, which few have, goes
+ * on the open side, so the Bells and the Pushes line up.
+ */
 function Ticks({
   topic,
   name,
@@ -131,13 +142,26 @@ function Ticks({
       ) : (
         <span className="w-16" aria-hidden />
       )}
+      {canAsk(topic) ? (
+        <Tick
+          word="Toast"
+          name={name}
+          checked={prefs?.toast[topic] ?? false}
+          disabled={disabled}
+          className="md:order-first"
+          onChange={(on) => {
+            onChange({ where: "toast", topic, on });
+          }}
+        />
+      ) : null}
     </div>
   );
 }
 
 /**
  * Which kinds of notification the person gets (docs/push.md#choosing), each listed under the bell
- * (Bell) and sent to their devices (Push) apart; each tick saves at once.
+ * (Bell) and sent to their devices (Push) apart, and what asks them something also kept on screen
+ * until they answer (Toast); each tick saves at once.
  */
 export function NotificationKinds() {
   const prefs = useNotificationPrefs();
@@ -148,7 +172,7 @@ export function NotificationKinds() {
   return (
     <SettingsGroup
       title="What you hear about"
-      description="Bell lists it under the bell; Push sends it to your devices. A subscription or stream channel can also turn off its own pushes."
+      description="Bell lists it under the bell, Push sends it to your devices, and Toast keeps it on screen in the app until you answer. A subscription or stream channel can also turn off its own pushes."
     >
       <div className="grid gap-8">
         {GROUPS.map((g) => (

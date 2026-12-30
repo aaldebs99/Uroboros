@@ -23,6 +23,7 @@ import { KEEP_PLACE_WHEN_LOCKED } from "@/lib/scrollLock";
 import { usePaletteShortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { isWatchPage } from "@/nav";
+import { AskToasts } from "@/notices/AskToasts";
 import { NoticesButton } from "@/notices/NoticesButton";
 import { PlaybackProvider } from "@/playback/PlaybackProvider";
 import { PushNudge } from "@/push/PushNudge";
@@ -209,6 +210,7 @@ function ShellFrame({ me }: { me: Me }) {
           setDownloading(true);
         }}
       />
+      <AskToasts />
       <Toaster aboveTabBar />
     </div>
   );

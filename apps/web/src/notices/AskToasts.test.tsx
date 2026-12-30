@@ -1,0 +1,193 @@
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Download } from "@uroboros/contract";
+import { toast } from "sonner";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { Toaster } from "@/components/ui/sonner";
+import { DESKTOP_QUERY } from "@/lib/media";
+import { download } from "@/test/downloadsPage";
+import { fakeApi, type Handler } from "@/test/fakeApi";
+import { renderInRouter } from "@/test/render";
+
+import { AskToasts } from "./AskToasts";
+
+const GB = 1024 ** 3;
+const id = (n: number) => `0190a3f2-7c1e-7000-8000-${String(n).padStart(12, "0")}`;
+
+/** Download `n`, running, or held for its size with its toast on or dismissed. */
+const make = (n: number, sizeHold: Download["sizeHold"] = null): Download =>
+  Download.parse({
+    ...download({
+      id: id(n),
+      title: `Video ${String(n)}`,
+      state: sizeHold === null ? "running" : "queued",
+      sizeHold,
+    }),
+    audioOnly: false,
+    video: null,
+    hidden: false,
+  });
+const held = (n: number, toastOn = true): Download =>
+  make(n, { expectedBytes: Math.round(34.2 * GB), limitBytes: 30 * GB, toast: toastOn });
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  act(() => {
+    toast.dismiss();
+  });
+});
+
+/** A window `md` and up, or a phone's. */
+function windowIs(desktop: boolean) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: desktop && query === DESKTOP_QUERY,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+}
+
+/** The server's active downloads, and what answers change of them. */
+async function app(downloads: Download[], over: Record<string, Handler> = {}) {
+  const state = { downloads };
+  const drop = (gone: string) => () => {
+    state.downloads = state.downloads.filter((d) => d.id !== gone);
+    return new Response(null, { status: 204 });
+  };
+  const calls = fakeApi({
+    "GET /api/downloads": () => Response.json(state.downloads),
+    ...Object.fromEntries(
+      downloads.flatMap((d) => [
+        [`POST /api/downloads/${d.id}/confirm`, drop(d.id)],
+        [`POST /api/downloads/${d.id}/cancel`, drop(d.id)],
+        [`POST /api/downloads/${d.id}/dismiss`, () => new Response(null, { status: 204 })],
+      ]),
+    ),
+    ...over,
+  });
+  await renderInRouter(
+    <>
+      <AskToasts />
+      <Toaster />
+    </>,
+  );
+  await waitFor(() => {
+    expect(calls.some((c) => c.path === "/api/downloads")).toBe(true);
+  });
+  const posts = () => calls.filter((c) => c.method === "POST").map((c) => c.path);
+  return { posts };
+}
+const cards = () =>
+  within(screen.getByRole("list", { name: "Waiting for your answer" })).getAllByRole("listitem");
+
+describe("the toasts that ask", () => {
+  it("say what waits, how large it is and the limit", async () => {
+    windowIs(true);
+    await app([held(1)]);
+    expect(await screen.findByText("Large download needs your OK")).toBeInTheDocument();
+    const [card] = cards();
+    expect(within(card as HTMLElement).getByText("Video 1")).toBeInTheDocument();
+    expect(
+      within(card as HTMLElement).getByText("About 34.2 GB, over the 30 GB limit."),
+    ).toBeInTheDocument();
+  });
+
+  it("lets it download, and goes", async () => {
+    const { posts } = await app([held(1)]);
+    await userEvent.click(await screen.findByRole("button", { name: "Download Video 1" }));
+    await waitFor(() => {
+      expect(screen.queryByText("Large download needs your OK")).toBeNull();
+    });
+    expect(posts()).toEqual([`/api/downloads/${id(1)}/confirm`]);
+  });
+
+  it("cancels it, and goes", async () => {
+    const { posts } = await app([held(1)]);
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel Video 1" }));
+    await waitFor(() => {
+      expect(screen.queryByText("Large download needs your OK")).toBeNull();
+    });
+    expect(posts()).toEqual([`/api/downloads/${id(1)}/cancel`]);
+  });
+
+  it("is dismissed with the X, at once, telling the server", async () => {
+    let answer: (r: Response) => void = () => undefined;
+    const { posts } = await app([held(1)], {
+      [`POST /api/downloads/${id(1)}/dismiss`]: () =>
+        new Promise<Response>((done) => {
+          answer = done;
+        }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+    // Before the server has answered.
+    await waitFor(() => {
+      expect(screen.queryByText("Large download needs your OK")).toBeNull();
+    });
+    expect(posts()).toEqual([`/api/downloads/${id(1)}/dismiss`]);
+    answer(new Response(null, { status: 204 }));
+  });
+
+  it("comes back, and says why, when it couldn't be dismissed or answered", async () => {
+    const away = () =>
+      Response.json({ code: "internal", message: "Database is away" }, { status: 500 });
+    await app([held(1)], {
+      [`POST /api/downloads/${id(1)}/dismiss`]: away,
+      [`POST /api/downloads/${id(1)}/confirm`]: away,
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+    expect(await screen.findByText("The server failed. Try again later.")).toBeInTheDocument();
+    const again = await screen.findByRole("button", { name: "Download Video 1" });
+    await userEvent.click(again);
+    await waitFor(() => {
+      expect(again).toBeEnabled();
+    });
+    expect(screen.getByText("Large download needs your OK")).toBeInTheDocument();
+  });
+
+  it("asks nothing of one dismissed elsewhere, or not held", async () => {
+    await app([held(1, false), make(2)]);
+    expect(screen.queryByText("Large download needs your OK")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Waiting for your answer" })).toBeNull();
+  });
+
+  it("asks of up to three at once on a desktop, each apart", async () => {
+    windowIs(true);
+    const { posts } = await app([held(1), held(2), held(3)]);
+    await screen.findByText("Video 3");
+    expect(cards()).toHaveLength(3);
+    await userEvent.click(screen.getByRole("button", { name: "Download Video 2" }));
+    await waitFor(() => {
+      expect(cards()).toHaveLength(2);
+    });
+    expect(posts()).toEqual([`/api/downloads/${id(2)}/confirm`]);
+  });
+
+  it.each([
+    ["more than three on a desktop", true, 4, "About 136.8 GB in all."],
+    ["more than one on a phone", false, 2, "About 68.4 GB in all."],
+  ])("folds %s into one that leads to Downloads", async (_what, desktop, count, total) => {
+    windowIs(desktop);
+    const { posts } = await app(Array.from({ length: count }, (_, i) => held(i + 1)));
+    expect(
+      await screen.findByText(`${String(count)} large downloads need your OK`),
+    ).toBeInTheDocument();
+    expect(cards()).toHaveLength(1);
+    expect(screen.getByText(total)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("href", "/downloads");
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => {
+      expect(screen.queryByText(/need your OK/)).toBeNull();
+    });
+    expect(posts()).toHaveLength(count);
+  });
+
+  it("stays when the other toasts are dismissed, as opening the bell does", async () => {
+    const { dismissToasts } = await import("@/components/ui/sonner");
+    await app([held(1)]);
+    await screen.findByText("Large download needs your OK");
+    act(() => {
+      dismissToasts();
+    });
+    expect(screen.getByText("Large download needs your OK")).toBeInTheDocument();
+  });
+});

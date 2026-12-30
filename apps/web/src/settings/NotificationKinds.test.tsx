@@ -4,6 +4,7 @@ import { NotificationPrefs } from "@uroboros/contract";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { useActiveDownloads } from "@/api/downloads";
 import { Toaster } from "@/components/ui/sonner";
 import { fakeApi } from "@/test/fakeApi";
 import { notificationPrefs } from "@/test/notificationPrefs";
@@ -15,6 +16,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
   toast.dismiss();
 });
+
+/** Something on the page that follows the active downloads, as the shell does. */
+function Active() {
+  useActiveDownloads();
+  return null;
+}
 
 const URL_PATH = "/api/me/notifications";
 const tick = (name: string) => screen.getByRole("checkbox", { name });
@@ -33,6 +40,7 @@ function server(
 ) {
   const state = { saved: start, saves: 0 };
   const calls = fakeApi({
+    "GET /api/downloads": () => Response.json([]),
     [`GET ${URL_PATH}`]: () => Response.json(state.saved),
     [`PUT ${URL_PATH}`]: async (init) => {
       const refused = await answer(++state.saves);
@@ -70,8 +78,10 @@ describe("NotificationKinds", () => {
     }
     expect(tick("Downloads: Rate limits, Bell")).toBeChecked();
     expect(screen.queryByRole("checkbox", { name: "Downloads: Rate limits, Push" })).toBeNull();
-    // Every kind there is: twelve in the bell, eleven pushed.
-    expect(screen.getAllByRole("checkbox")).toHaveLength(23);
+    // What asks something has a toast too: large downloads, for now.
+    expect(tick("Downloads: Large downloads, Toast")).toBeChecked();
+    // Every kind there is: twelve in the bell, eleven pushed, one a toast.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(24);
   });
 
   it("shows what is turned off", async () => {
@@ -92,6 +102,24 @@ describe("NotificationKinds", () => {
       expect(state.saved).toEqual(notificationPrefs({ push: ["groups", "large_downloads"] }));
     });
     expect(tick("Downloads: Large downloads, Bell")).toBeChecked();
+  });
+
+  it("turns a toast off, and has the list of downloads asked again so it goes", async () => {
+    const { state, calls } = server();
+    renderWithQuery(
+      <>
+        <Active />
+        <NotificationKinds />
+      </>,
+    );
+    const lists = () => calls.filter((c) => c.path === "/api/downloads").length;
+    await userEvent.click(await loaded("Downloads: Large downloads, Toast"));
+    await waitFor(() => {
+      expect(state.saved).toEqual(notificationPrefs({ toast: ["large_downloads"] }));
+    });
+    await waitFor(() => {
+      expect(lists()).toBe(2);
+    });
   });
 
   it("ticks by its word too, as a label", async () => {
