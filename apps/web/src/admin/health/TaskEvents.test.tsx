@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeApi } from "@/test/fakeApi";
 import { renderInRouter } from "@/test/render";
 
+import { runTime } from "./format";
 import { TaskEvents } from "./TaskEvents";
 
 const id = (n: number) => `0190a3f2-7c1e-7000-8000-${String(n).padStart(12, "0")}`;
@@ -116,6 +117,15 @@ describe("Admin › Health's Events", () => {
       expect(screen.getAllByRole("row")).toHaveLength(4);
     });
     expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
+  });
+
+  it("says how long a run took, however short", () => {
+    expect([40, 420, 12_400, 185_000].map(runTime)).toEqual([
+      "under 0.1 s",
+      "0.4 s",
+      "12 s",
+      "3 min",
+    ]);
   });
 
   it("offers only the tasks that run today", async () => {
