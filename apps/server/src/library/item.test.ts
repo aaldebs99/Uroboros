@@ -133,6 +133,8 @@ const item = async (s: SignedIn = alice) =>
 describe("library item", () => {
   it("gives the item with chapters, subtitles, sources and the stream URL", async () => {
     const it2 = await item();
+    // Versioned by its file (docs/library.md "Versions").
+    expect(it2.streamUrl).toMatch(new RegExp(`^/api/library/${entryId}/stream\\?v=[0-9a-f]{8}$`));
     expect(it2).toMatchObject({
       title: "Big Buck Bunny",
       description: "An open movie",
@@ -145,7 +147,6 @@ describe("library item", () => {
           url: `/api/library/${entryId}/subtitles/${subId}`,
         },
       ],
-      streamUrl: `/api/library/${entryId}/stream`,
       webpageUrl: "https://www.youtube.com/watch?v=item1",
       sources: [{ title: "Mix" }],
     });

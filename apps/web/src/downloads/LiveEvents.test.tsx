@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { act, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -251,6 +251,59 @@ describe("LiveEventsProvider and the library", () => {
     deliver(finished(1));
     expect(marked()).toEqual([true, true, true, true]);
     expect(client.getQueryState(itemKey(ENTRY))?.isInvalidated).toBe(false);
+  });
+
+  it("fetches a refetched entry and the copies to save again once its new version is in (docs/library.md)", () => {
+    const { client, deliver } = renderLive();
+    deliver({
+      kind: "event",
+      event: {
+        type: "state",
+        download: downloadFixture({
+          id: `0190a3f2-7c1e-7000-8000-${"9".repeat(12)}`,
+          state: "done",
+          versionOf: ENTRY,
+        }),
+      },
+    });
+    expect(client.getQueryState(itemKey(ENTRY))?.isInvalidated).toBe(true);
+    // A copy cut from the version before isn't current now.
+    expect(client.getQueryState(exportsKey)?.isInvalidated).toBe(true);
+  });
+
+  it("says a Refetch found the same file, offering to fetch it anyway (docs/library.md)", async () => {
+    const calls = fakeApi({
+      [`POST /api/library/${ENTRY}/refetch`]: () => new Response(null, { status: 202 }),
+    });
+    const { deliver } = renderLive();
+    deliver({
+      kind: "event",
+      event: { type: "refetch", entryId: ENTRY, outcome: "same", error: null },
+    });
+    expect(await screen.findByText("Nothing new to fetch")).toBeInTheDocument();
+    // A plain click: sonner's pointerdown handler calls setPointerCapture, which jsdom lacks.
+    fireEvent.click(screen.getByRole("button", { name: "Fetch anyway" }));
+    await waitFor(() => {
+      expect(calls).toContainEqual({
+        method: "POST",
+        path: `/api/library/${ENTRY}/refetch`,
+        body: { force: true },
+      });
+    });
+  });
+
+  it("says a Refetch is fetching, or why it couldn't", async () => {
+    const { deliver } = renderLive();
+    deliver({
+      kind: "event",
+      event: { type: "refetch", entryId: ENTRY, outcome: "queued", error: null },
+    });
+    expect(await screen.findByText("Fetching a new version")).toBeInTheDocument();
+    deliver({
+      kind: "event",
+      event: { type: "refetch", entryId: ENTRY, outcome: "failed", error: "Video unavailable" },
+    });
+    expect(await screen.findByText("Video unavailable")).toBeInTheDocument();
   });
 
   it("fetches them again when an upload of the person's is filed", () => {

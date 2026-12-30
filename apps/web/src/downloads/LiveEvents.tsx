@@ -1,4 +1,4 @@
-import type { DownloadProgress } from "@uroboros/contract";
+import type { Download, DownloadEvent, DownloadProgress } from "@uroboros/contract";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
@@ -13,6 +13,7 @@ import { refreshLiveChannels, streamChannelsKey } from "@/api/streamChannels";
 import { refreshActivityHolding } from "@/api/subscriptions";
 import { notify } from "@/components/ui/sonner";
 
+import { refetchOutcome } from "./refetchOutcome";
 import { skipsOutcome } from "./skipsOutcome";
 
 const Progress = createContext<ReadonlyMap<string, DownloadProgress> | null>(null);
@@ -35,6 +36,33 @@ function refetchAll(client: QueryClient): void {
   }
   void client.invalidateQueries({ queryKey: downloadKeys.ready, exact: true });
   void refreshLibraryLists(client);
+}
+
+/**
+ * A download that finished: the library's lists are fetched again, its tile staying until they have
+ * it, and a refetch's entry, whose new version it is (docs/library.md "Versions").
+ */
+function landed(client: QueryClient, download: Download): void {
+  landDownload(client, download, refreshLibraryLists(client));
+  if (download.versionOf !== null) {
+    void client.invalidateQueries({ queryKey: itemKey(download.versionOf) });
+    // A copy cut from the version before isn't current now: Save asks for a new one.
+    void client.invalidateQueries({ queryKey: exportsKey });
+  }
+}
+
+/**
+ * A SponsorBlock refetch's outcome: its entry and the person's copies are fetched again (one cut
+ * from the old segments may not be current now: Save asks for a new one), and it says how it went,
+ * unless it was a refresh as the page opened.
+ */
+function skipsRefetched(
+  client: QueryClient,
+  event: Extract<DownloadEvent, { type: "skips" }>,
+): void {
+  void client.invalidateQueries({ queryKey: itemKey(event.entryId) });
+  void client.invalidateQueries({ queryKey: exportsKey });
+  if (!event.quiet) notify(skipsOutcome(event));
 }
 
 /**
@@ -64,9 +92,7 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             return;
           case "state":
             // Before it leaves the active list, which says whether it ran.
-            if (event.download.state === "done") {
-              landDownload(client, event.download, refreshLibraryLists(client));
-            }
+            if (event.download.state === "done") landed(client, event.download);
             applyDownloadChange(client, lists, { download: event.download });
             // A playlist's counts moved, or its last video settled.
             void client.invalidateQueries({ queryKey: downloadKeys.batches });
@@ -103,11 +129,10 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             }
             return;
           case "skips":
-            void client.invalidateQueries({ queryKey: itemKey(event.entryId) });
-            // A copy cut from the old segments may not be current now: Save asks for a new one.
-            void client.invalidateQueries({ queryKey: exportsKey });
-            // A refresh as the page opened changes what it shows, and says nothing.
-            if (!event.quiet) notify(skipsOutcome(event));
+            skipsRefetched(client, event);
+            return;
+          case "refetch":
+            refetchOutcome(event);
             return;
         }
       }),

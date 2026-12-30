@@ -276,6 +276,27 @@ describe("loadConfig job consumers", () => {
   });
 });
 
+describe("loadConfig automatic refetch", () => {
+  const hours = (value?: string) =>
+    loadConfig(value === undefined ? base : { ...base, UROBOROS_AUTO_REFETCH_HOURS: value }).worker
+      .autoRefetchHours;
+
+  it("asks YouTube again 1, 6 and 24 hours after a download unless told otherwise", () => {
+    expect(hours()).toEqual([1, 6, 24]);
+    expect(hours("")).toEqual([1, 6, 24]);
+  });
+
+  it("reads the hours, decimals too, and off for never", () => {
+    expect(hours(" 0.5, 3 ,48")).toEqual([0.5, 3, 48]);
+    expect(hours("off")).toEqual([]);
+    expect(hours("OFF")).toEqual([]);
+  });
+
+  it.each(["0", "6,1", "1,1", "-1", "abc", "1,,6", "1;6"])("rejects %j", (bad) => {
+    expect(() => hours(bad)).toThrow(/UROBOROS_AUTO_REFETCH_HOURS must be off, or hours/);
+  });
+});
+
 describe("loadConfig streams", () => {
   it("pulls 4 streams at once per replica, keeping 4 GB of each live one's replay", () => {
     expect(loadConfig(base).worker.streams).toEqual({ concurrency: 4, replayBytes: 4_000_000_000 });

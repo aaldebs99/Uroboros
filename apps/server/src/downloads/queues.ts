@@ -65,6 +65,31 @@ export interface EndCheckJob {
   url: string;
 }
 
+/**
+ * Ask YouTube again whether a subscription's new video has a better copy than the one stored (the
+ * probe queue's `refetch-check` jobs; docs/automation.md "A better copy"): one job per video and
+ * profile, run at each of `UROBOROS_AUTO_REFETCH_HOURS` after `since`, as the subscription's owner.
+ */
+export interface RefetchCheckJob {
+  mediaId: string;
+  profileId: string;
+  userId: string;
+  /** Null for a round run after the subscription was deleted (its video stays in the library). */
+  subscriptionId: string | null;
+  /** When its first copy was stored (ms): the hours count from it. */
+  since: number;
+}
+
+/**
+ * A person's Refetch of their entry (the probe queue's `refetch` jobs; docs/library.md "Versions"):
+ * the site is asked first, unless `force`.
+ */
+export interface RefetchJob {
+  entryId: string;
+  userId: string;
+  force?: boolean;
+}
+
 /** File a finished upload in its person's library (docs/uploads.md). */
 export interface UploadJob {
   uploadId: string;
@@ -116,10 +141,18 @@ export interface DownloadQueues {
   /**
    * Pasted links' probes, (`skips`) SponsorBlock refetches, (`subtitles`) subtitles a rate limit
    * held back, (`stream`) stream links' probes, (`stream-check`) links checked before they are
-   * watched and (`end-check`) held recordings' broadcasts: each one quick yt-dlp run.
+   * watched, (`end-check`) held recordings' broadcasts, (`refetch-check`) subscriptions' new
+   * videos asked about again and (`refetch`) a person's Refetch: each one quick yt-dlp run.
    */
   probe: JobQueue<
-    ProbeJob | SkipsJob | SubtitlesJob | StreamProbeJob | StreamCheckJob | EndCheckJob
+    | ProbeJob
+    | SkipsJob
+    | SubtitlesJob
+    | StreamProbeJob
+    | StreamCheckJob
+    | EndCheckJob
+    | RefetchCheckJob
+    | RefetchJob
   >;
   download: JobQueue<FetchJob>;
   /** Subscription checks and "latest" downloads (docs/automation.md). */

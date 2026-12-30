@@ -240,6 +240,23 @@ export const refetchSkipSegments = (id: string) =>
   postNoContent(`/api/library/${encodeURIComponent(id)}/skip-segments/refetch`);
 
 /**
+ * Fetch the video again as a new version of the caller's own entry (docs/library.md "Versions"):
+ * the site is asked first, and nothing is fetched while it has the same file, unless `force` (Fetch
+ * anyway); a `refetch` live event says how it went. Its download shows in Downloads, and the entry
+ * plays the new copy once it lands.
+ */
+export const refetchEntry = (id: string, force = false) =>
+  postNoContent(`/api/library/${encodeURIComponent(id)}/refetch`, { force });
+
+/** Play another of the caller's own entry's versions. */
+export const setVersion = (id: string, versionId: string) =>
+  putNoContent(`/api/library/${encodeURIComponent(id)}/version`, { versionId });
+
+/** Remove one of the caller's own entry's versions; the newest left plays. */
+export const deleteVersion = (id: string, versionId: string) =>
+  deleteJson(`/api/library/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}`);
+
+/**
  * Refresh the video's SponsorBlock segments quietly, as its page opens (its owner's, at most once
  * an hour per file, docs/automation.md#sponsorblock): a quiet `skips` event follows only if
  * something changed.

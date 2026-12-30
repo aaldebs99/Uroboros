@@ -21,6 +21,7 @@ import { EditDetailsDialog } from "./EditDetailsDialog";
 import { ItemMenu } from "./ItemMenu";
 import { removeDescription } from "./removeText";
 import { SaveFile } from "./SaveFile";
+import { useVersionDeletion } from "./versionDeletion";
 
 function ChannelLine({ item }: { item: LibraryItem }) {
   // A real basis (not flex-1's zero): when the row is short the actions wrap below, rather than
@@ -276,6 +277,7 @@ function OwnActions(props: ActionsProps) {
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const removal = useRemoval(item);
+  const versionDeletion = useVersionDeletion(item);
   const edit =
     item.editable || item.personalEditable
       ? () => {
@@ -295,7 +297,13 @@ function OwnActions(props: ActionsProps) {
           }}
         />
         <ShareButton kind="entry" id={item.id} title={item.title} clip={clip} iconOnly />
-        <ItemMenu item={item} onStartOver={onStartOver} onEdit={edit} onRemove={removal.ask} />
+        <ItemMenu
+          item={item}
+          onStartOver={onStartOver}
+          onEdit={edit}
+          onDeleteVersion={versionDeletion.ask}
+          onRemove={removal.ask}
+        />
       </div>
       {saving ? (
         <AddToPlaylist
@@ -308,6 +316,7 @@ function OwnActions(props: ActionsProps) {
       ) : null}
       {editing ? <EditDetailsDialog item={item} open onOpenChange={setEditing} /> : null}
       {removal.dialog}
+      {versionDeletion.dialog}
     </>
   );
 }

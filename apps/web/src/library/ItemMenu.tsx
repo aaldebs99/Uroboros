@@ -10,13 +10,15 @@ import { useEntryActions } from "./entryMenu";
 /**
  * The watch page's ⋮ menu (docs/library.md): the rows every video's ⋮ has (`useEntryActions`),
  * Mark as unwatched taking the open player back to the start (`onStartOver`), Edit details on a
- * video of the person's own (`onEdit`, docs/library.md#your-own-details), and Remove on the
- * person's own entry (`onRemove`, which asks first).
+ * video of the person's own (`onEdit`, docs/library.md#your-own-details), Delete this version on
+ * the person's own entry with more than one (`onDeleteVersion`), and Remove on the person's own
+ * entry (`onRemove`); both ask first.
  */
 export function ItemMenu({
   item,
   onStartOver,
   onEdit,
+  onDeleteVersion,
   onRemove,
 }: {
   item: LibraryItem;
@@ -24,10 +26,12 @@ export function ItemMenu({
   onStartOver?: (() => void) | undefined;
   /** Edit details: opens its dialog; none where the person may not edit them. */
   onEdit?: (() => void) | undefined;
+  /** Delete this version: asks first; none with only one (docs/library.md "Versions"). */
+  onDeleteVersion?: (() => void) | undefined;
   /** Remove: asks, then removes the entry; none on a video shared with the person. */
   onRemove?: (() => void) | undefined;
 }) {
-  const actions = useEntryActions(item, { onStartOver, onEdit, onRemove });
+  const actions = useEntryActions(item, { onStartOver, onEdit, onDeleteVersion, onRemove });
   return (
     <ResponsiveMenu
       title="More actions"

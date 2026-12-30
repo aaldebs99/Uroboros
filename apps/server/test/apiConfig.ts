@@ -41,6 +41,7 @@ export function apiConfig(databaseUrl: string, over: Partial<Config> = {}): Conf
       concurrency: 2,
       ytdlpPath: "yt-dlp",
       streams: { concurrency: 0, replayBytes: 4_000_000_000 },
+      autoRefetchHours: [1, 6, 24],
       transcode: {
         concurrency: 0,
         hwaccel: "none",

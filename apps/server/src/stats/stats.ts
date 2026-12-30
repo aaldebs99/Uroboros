@@ -105,9 +105,15 @@ async function people(db: Kysely<Database>): Promise<PersonStats[]> {
     audio: string | null;
     bytes: string | null;
   }>`
-    WITH first_file AS (
+    WITH held AS (
+      -- What each entry plays, and the versions it keeps (docs/library.md "Versions").
+      SELECT rendition_id, user_id, added_at, id FROM library_entries
+      UNION ALL
+      SELECT v.rendition_id, x.user_id, x.added_at, x.id
+        FROM entry_versions v JOIN library_entries x ON x.id = v.entry_id
+    ), first_file AS (
       SELECT DISTINCT ON (e.rendition_id) e.rendition_id, e.user_id
-      FROM library_entries e ORDER BY e.rendition_id, e.added_at, ${askedAt}, e.id
+      FROM held e ORDER BY e.rendition_id, e.added_at, ${askedAt}, e.id
     ), first_media AS (
       SELECT DISTINCT ON (e.media_id) e.media_id, e.user_id
       FROM library_entries e ORDER BY e.media_id, e.added_at, ${askedAt}, e.id
@@ -152,9 +158,11 @@ async function unclaimed(db: Kysely<Database>): Promise<AdminStats["unclaimed"]>
     await sql<{ files: string; bytes: string | null; extras: string | null }>`
       SELECT
         (SELECT count(*) FROM renditions r
-          WHERE NOT EXISTS (SELECT 1 FROM library_entries e WHERE e.rendition_id = r.id)) AS files,
+          WHERE NOT EXISTS (SELECT 1 FROM library_entries e WHERE e.rendition_id = r.id)
+            AND NOT EXISTS (SELECT 1 FROM entry_versions v WHERE v.rendition_id = r.id)) AS files,
         (SELECT sum(r.size_bytes) FROM renditions r
-          WHERE NOT EXISTS (SELECT 1 FROM library_entries e WHERE e.rendition_id = r.id)) AS bytes,
+          WHERE NOT EXISTS (SELECT 1 FROM library_entries e WHERE e.rendition_id = r.id)
+            AND NOT EXISTS (SELECT 1 FROM entry_versions v WHERE v.rendition_id = r.id)) AS bytes,
         (SELECT sum(${extrasOf("m")}) FROM media m
           WHERE NOT EXISTS (SELECT 1 FROM library_entries e WHERE e.media_id = m.id)) AS extras`.execute(
       db,

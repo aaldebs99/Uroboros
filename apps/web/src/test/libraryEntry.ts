@@ -24,6 +24,7 @@ export function entryFixture(over: Partial<LibraryPageEntry> = {}): LibraryPageE
     channelKey: "a2V5",
     webpageUrl: null,
     sponsorSegmentsRefetchable: false,
+    refetchable: false,
     playlistIds: [],
     sponsorLabel: null,
     ...over,

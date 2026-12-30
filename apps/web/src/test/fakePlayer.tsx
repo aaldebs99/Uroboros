@@ -18,6 +18,7 @@ export function Player(props: {
   title: string;
   hls?: { native: boolean };
   start: number;
+  autoPlay?: boolean;
   seek: { time: number; pause?: boolean } | null;
   subtitles: { lang: string }[];
   settings?: Settings;
@@ -29,6 +30,7 @@ export function Player(props: {
   range?: { start: number; end: number } | null;
   /** A saved clip played on its own: the timeline the player shows. */
   clipWindow?: { start: number; end: number } | null;
+  onVideo?: (video: HTMLVideoElement | null) => void;
 }) {
   return (
     <div
@@ -36,6 +38,7 @@ export function Player(props: {
       data-src={props.src}
       data-hls={props.hls === undefined ? "" : props.hls.native ? "native" : "mse"}
       data-start={String(props.start)}
+      data-autoplay={String(props.autoPlay ?? false)}
       data-seek={props.seek === null ? "" : String(props.seek.time)}
       data-seek-pause={props.seek?.pause === true ? "true" : ""}
       data-subs={props.subtitles.map((s) => s.lang).join(",")}
@@ -75,6 +78,29 @@ export function Player(props: {
         }}
       >
         play to 0:30
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          // A new source on the same element, before it loads: 0 of an unknown length.
+          props.onTime(0, 0);
+        }}
+      >
+        load a new source
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          // The element, as the page's listeners see it: paused.
+          const paused = {
+            paused: true,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+          };
+          props.onVideo?.(paused as unknown as HTMLVideoElement);
+        }}
+      >
+        pause
       </button>
       <button type="button" onClick={() => props.onError?.()}>
         fail to play

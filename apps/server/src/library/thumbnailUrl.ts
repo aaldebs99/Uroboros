@@ -9,3 +9,10 @@ export function thumbnailUrl(path: string, key: string | null): string | null {
   if (key === null) return null;
   return `${path}?v=${createHash("sha1").update(key).digest("hex").slice(0, 8)}`;
 }
+
+/**
+ * An entry's stream URL, versioned by its file's storage key as a thumbnail is: switching the
+ * entry to another of its versions (docs/library.md "Versions") changes the URL, so a browser
+ * never plays the copy it cached of the one before.
+ */
+export const streamUrl = (path: string, key: string): string => thumbnailUrl(path, key) ?? path;

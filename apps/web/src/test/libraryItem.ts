@@ -33,6 +33,8 @@ export const itemFixture: LibraryItem = {
   sponsorSegments: [],
   sponsorHighlight: null,
   sponsorSegmentsRefetchable: false,
+  refetchable: false,
+  versions: [],
   subtitles: [
     {
       id: "0190a3f2-7c1e-7000-8000-0000000000c3",

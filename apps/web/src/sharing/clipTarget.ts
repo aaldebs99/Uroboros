@@ -15,9 +15,12 @@ export function useClipCopy(entryId: string, clip: ClipRange) {
   const copies = useExports(true);
   const start = useStartExport();
   const same = (c: Export) => answersClip(asked, c);
-  // A failed one is asked for again, which makes it again in its own row.
+  // A failed one is asked for again, which makes it again in its own row; so is one cut from
+  // another version than the entry plays now (docs/library.md "Versions").
   const copy =
-    copies.data?.find((c) => c.entryId === entryId && same(c) && c.state !== "failed") ?? null;
+    copies.data?.find(
+      (c) => c.entryId === entryId && c.current && same(c) && c.state !== "failed",
+    ) ?? null;
   const ensure = async (): Promise<string> => {
     if (copy !== null) return copy.id;
     const made = await start.mutateAsync({ entryId, clip: asked });

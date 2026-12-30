@@ -37,6 +37,7 @@ export const entry = (n: number, title: string): LibraryPageEntry => ({
   channelKey: null,
   webpageUrl: null,
   sponsorSegmentsRefetchable: false,
+  refetchable: false,
   playlistIds: [],
   sponsorLabel: null,
 });

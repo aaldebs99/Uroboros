@@ -102,7 +102,7 @@ export function SaveFile({
           copyAction(
             `This clip (${clipLabel(asked)})`,
             ScissorsLineDashed,
-            ready((c) => answersClip(asked, c)),
+            ready((c) => c.current && answersClip(asked, c)),
             ask(asked),
           ),
         ]),

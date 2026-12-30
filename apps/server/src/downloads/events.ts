@@ -36,6 +36,14 @@ export type InternalEvent =
       highlight?: boolean;
       /** A refresh as the entry's page opened: fetch it again, but no toast. */
       quiet?: boolean;
+    }
+  /** How the person's Refetch of an entry went (docs/library.md "Versions"). */
+  | {
+      kind: "refetch";
+      userId: string;
+      entryId: string;
+      outcome: "queued" | "same" | "failed";
+      error: string | null;
     };
 
 /** How long the latest progress of a fetch is kept for page loads. */

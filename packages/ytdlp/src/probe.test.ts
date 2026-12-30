@@ -113,6 +113,23 @@ describe("probe", () => {
     expect(answer).toEqual(JSON.parse(json));
   });
 
+  it("answers for one video as a format selector would take it, its order among the extras", async () => {
+    const run = await fake({ steps: [{ stdout: await fixture("probe-video.json") }] });
+    await probe(URL, {
+      ...run.options,
+      format: "bv*[height<=1080]+ba/b",
+      extraArgs: ["--format-sort=res,vcodec:h264"],
+    });
+    const argv = await run.argv();
+    const at = argv.indexOf("--format");
+    expect(argv.slice(at - 1, at + 2)).toEqual([
+      "--no-playlist",
+      "--format",
+      "bv*[height<=1080]+ba/b",
+    ]);
+    expect(argv.slice(-3)).toEqual(["--format-sort=res,vcodec:h264", "--", URL]);
+  });
+
   it("asks for a live broadcast from its start when told to (a pasted link to download)", async () => {
     const run = await fake({ steps: [{ stdout: await fixture("probe-video.json") }] });
     await probe(URL, { ...run.options, liveFromStart: true });

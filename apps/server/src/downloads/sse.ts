@@ -112,6 +112,10 @@ function personal(
             quiet: e.quiet ?? false,
           }
         : null;
+    case "refetch":
+      return e.userId === userId
+        ? { type: "refetch", entryId: e.entryId, outcome: e.outcome, error: e.error }
+        : null;
   }
 }
 

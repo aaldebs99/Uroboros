@@ -406,6 +406,48 @@ subscription can turn its pushes off; its notices still reach the list. New vide
 checks can also be turned off for every subscription at once, in the list and on the devices apart
 ([push.md](push.md#choosing)).
 
+## A better copy when YouTube finishes processing
+
+YouTube publishes a new upload at low resolutions while it is still processing the higher ones (HD
+within minutes, 4K can take hours), so a subscription that downloads at once can store a low copy.
+Its push says nothing when processing finishes: it fires only for an upload and a title or
+description edit, and a push for a video a subscription has seen queues nothing. So Uroboros asks
+again (`src/worker/refetchCheck.ts`).
+
+When a subscription's download of a YouTube video uploaded in the last two days lands (not an
+audio-only profile's), the fetch's settle adds a `refetch-check` job on the probe queue, keyed by the
+video and profile; a subscription's download that takes a copy already stored (someone's pasted
+link fetched it) adds it as it is queued (`src/library/betterCopy.ts`). It runs first `UROBOROS_AUTO_REFETCH_HOURS` (default `1,6,24`; `off` for never)
+after the download. At each of those hours it asks yt-dlp, with the subscription owner's logins,
+what the profile's format selector and order would pick now (the probe's `format`), and compares it
+with the lowest copy a subscriber's entry plays in that profile (so one subscriber removing the
+video, or refetching it by hand, leaves the others' checks going on): its height, and its [source fingerprint](library.md#versions)
+(other formats, or a file's size or last-modified time known to differ, is a new encode at the same
+resolution, as when a creator edits a video).
+
+- **Neither higher nor a new encode** (or nothing known either way): it waits for the next hour (put
+  back on the queue, spending no attempt), until the hours run out. A lower resolution is never
+  fetched, even in other files: the high formats may be missing that time, or the profile capped
+  lower since, and it would replace the better copy for everyone. While YouTube cools down from a
+  rate limit the check asks nothing and waits (docs/downloads.md "Rate limits"), and a limit it
+  meets starts the cooldown; neither is logged as a failed round.
+- **Higher, or a new encode:** it queues a download for the owner (in their Downloads, with the subscription), under
+  a revision of its own like a [refetch's](library.md#versions), marked as the better copy of the one
+  stored (`downloads.upgrade_of_rendition_id`). When it lands it **replaces** that copy for everyone
+  whose entry plays it, owner or not, their entries carried over as they are (but for someone with
+  another entry on the better copy already, whose entry stays). Its SponsorBlock segments are its
+  own, looked up as it is fetched: the old copy's times may not fit it. Its download asks the site
+  anew, perhaps much later (after a cooldown or a retry), so a copy that comes out lower than the
+  stored one replaces nothing and is left to the reaper. The low copy is nobody's then, and the
+  reaper takes it, but for an entry with a clip or a copy without sponsors cut from it: that entry keeps it as a version, so neither, nor a link sharing the clip, goes with the file, and so does an entry that keeps versions already (its person chose that copy, switching back to it, say). An
+  upgrade's download schedules no checks of its own: the video's job goes on with its hours,
+  against the copy now played.
+
+It stops when no subscriber has the video in that profile any more, or its profile is gone; a subscription deleted meanwhile leaves the checks going on for the video in its person's library, naming no subscription. Each check and each
+replacement is logged in Admin › Health's Events ([health.md](health.md#events)). The wait before
+downloading ([The wait](#the-wait)) still helps: a video that waits a few hours is usually
+processed by then.
+
 ## Retention and Keep
 
 The leader applies retention hourly (`src/subscriptions/retention.ts`), to entries the subscription
@@ -454,4 +496,6 @@ at once. Removing an entry by hand frees its file the same way.
 ## Configuration
 
 `UROBOROS_MIN_CHECK_INTERVAL_MINUTES` (60): the shortest check interval a subscription may have.
+`UROBOROS_AUTO_REFETCH_HOURS` (`1,6,24`): the hours after a subscription's download of a new YouTube
+video at which it is asked about again for a better copy; `off` for never.
 `UROBOROS_MAX_PLAYLIST_ENTRIES` (1000) also caps each feed's listing.

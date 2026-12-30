@@ -37,6 +37,8 @@ type Described = ExportRow & {
   duration: number | null;
   skip_segments: unknown;
   video_codec: string | null;
+  /** The version its entry plays now (docs/library.md "Versions"). */
+  entry_rendition_id: string;
 };
 
 /**
@@ -74,8 +76,9 @@ function isCurrent(
 const ms = (t: number) => Math.round(t * 1000) / 1000;
 
 /**
- * The copy as its person (whose SponsorBlock setting is `settings`) sees it. A clip keeps its range
- * and is always current: nothing in it depends on what is skipped.
+ * The copy as its person (whose SponsorBlock setting is `settings`) sees it. A copy is current only
+ * while its entry plays the version it was made from; a clip keeps its range and is current for
+ * as long, since nothing in it depends on what is skipped.
  */
 export function describeExport(row: Described, settings: SponsorBlockSettings): Export {
   const cuts = Spans.safeParse(row.cuts);
@@ -101,7 +104,10 @@ export function describeExport(row: Described, settings: SponsorBlockSettings): 
     cutSeconds: cut,
     createdAt: iso(row.created_at),
     fileUrl: row.state === "done" ? `/api/exports/${row.id}/file` : null,
-    current: clip !== null || isCurrent(spans, row, settings),
+    // Made from another version of the video than its entry plays now, it isn't this one's.
+    current:
+      row.rendition_id === row.entry_rendition_id &&
+      (clip !== null || isCurrent(spans, row, settings)),
     clip,
   };
 }
@@ -127,6 +133,7 @@ function described(db: Kysely<Database>) {
       "r.skip_segments",
       "r.video_codec",
       sql<number | null>`coalesce(r.duration, m.duration)`.as("duration"),
+      "e.rendition_id as entry_rendition_id",
     ]);
 }
 
@@ -220,7 +227,9 @@ export async function createExport(
       .selectFrom("exports as x")
       .select(["x.id", "x.state"])
       .where("x.user_id", "=", userId)
-      .where("x.entry_id", "=", entryId);
+      .where("x.entry_id", "=", entryId)
+      // A copy of the version the entry played before isn't this one (docs/library.md "Versions").
+      .where("x.rendition_id", "=", entry.rendition_id);
     same =
       clip === null
         ? same.where("x.clip_start", "is", null).where(sql<boolean>`x.cuts = ${json}::jsonb`)
