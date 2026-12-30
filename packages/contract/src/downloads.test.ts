@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DOWNLOAD_ERROR_KINDS, DownloadEvent, NewSearchBody } from "./index.ts";
+import { Download, DOWNLOAD_ERROR_KINDS, DownloadEvent, NewSearchBody } from "./index.ts";
 
 // A literal copy of @uroboros/ytdlp's YTDLP_ERROR_KINDS: the contract may not import the wrapper.
 const YTDLP_ERROR_KINDS = [
@@ -45,6 +45,14 @@ const download = {
 };
 
 describe("downloads contract", () => {
+  it("takes a held download from a replica of the release before, asking no toast for it", () => {
+    const sizeHold = { expectedBytes: 2, limitBytes: 1 };
+    expect(Download.parse({ ...download, state: "queued", sizeHold }).sizeHold).toEqual({
+      ...sizeHold,
+      toast: false,
+    });
+  });
+
   it("has every yt-dlp error kind plus storage and not_a_feed", () => {
     expect([...DOWNLOAD_ERROR_KINDS].sort()).toEqual(
       [...YTDLP_ERROR_KINDS, "storage", "not_a_feed"].sort(),

@@ -784,13 +784,13 @@
                 "type": "integer"
               },
               "toast": {
+                "default": false,
                 "type": "boolean"
               }
             },
             "required": [
               "expectedBytes",
-              "limitBytes",
-              "toast"
+              "limitBytes"
             ],
             "type": "object"
           },

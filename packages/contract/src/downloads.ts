@@ -377,7 +377,8 @@ export const Download = z
       .object({
         expectedBytes: z.number().int(),
         limitBytes: z.number().int(),
-        toast: z.boolean(),
+        // A replica of the release before says nothing of it.
+        toast: z.boolean().default(false),
       })
       .nullable(),
     /**
