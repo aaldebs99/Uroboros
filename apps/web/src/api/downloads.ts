@@ -118,9 +118,11 @@ export function saveSelection(id: string, entryIds: string[]): Promise<void> {
   });
 }
 
-export function queueSelection(id: string, entryIds: string[]) {
+/** Queues the entries picked in a preview, `useCookies` with the caller's cookies for their sites. */
+export function queueSelection(id: string, entryIds: string[], useCookies = false) {
   return postJson(`/api/downloads/requests/${encodeURIComponent(id)}/queue`, QueueSelectionResult, {
     entryIds,
+    ...(useCookies ? { useCookies } : {}),
   });
 }
 

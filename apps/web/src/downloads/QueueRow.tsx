@@ -1,12 +1,13 @@
-import type { Download, DownloadProgress } from "@uroboros/contract";
+import { cookiesMayHelp, type Download, type DownloadProgress } from "@uroboros/contract";
 import { Film, RotateCcw, Square, X } from "lucide-react";
 
 import { DownloadBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { ProgressBar } from "@/components/ui/progress-bar";
 
-import { DOWNLOAD_ERROR_TEXT, rateLimitWait } from "./errorText";
+import { failureText, rateLimitWait } from "./errorText";
 import { LoginHint } from "./LoginHint";
+import { TryWithCookies } from "./TryWithCookies";
 import { YtDlpDetails } from "./YtDlpDetails";
 import { formatLimit, progressDetail } from "./format";
 
@@ -46,11 +47,14 @@ function StateLine({
   );
 }
 
-function Failure({ download }: { download: Download }) {
+function Failure({ download, mine }: { download: Download; mine: boolean }) {
   return (
     <div className="grid gap-1">
-      <p className="text-destructive">{DOWNLOAD_ERROR_TEXT[download.errorKind ?? "unknown"]}</p>
+      <p className="text-destructive">{failureText(download.errorKind)}</p>
       <LoginHint kind={download.errorKind} />
+      {mine && cookiesMayHelp(download.errorKind ?? "unknown") ? (
+        <TryWithCookies kind="download" id={download.id} site={download.site} />
+      ) : null}
       <YtDlpDetails lines={download.stderrTail} />
     </div>
   );
@@ -77,17 +81,30 @@ function SizeHold({
 }
 
 /** What a download's state says beyond its line: why it failed, or what it waits for. */
-function Notes({ download, onConfirm }: { download: Download; onConfirm: () => void }) {
+function Notes({
+  download,
+  mine,
+  onConfirm,
+}: {
+  download: Download;
+  mine: boolean;
+  onConfirm: () => void;
+}) {
   const queued = download.state === "queued";
   const active = queued || download.state === "running";
   return (
     <>
-      {download.state === "failed" ? <Failure download={download} /> : null}
+      {download.state === "failed" ? <Failure download={download} mine={mine} /> : null}
       {queued && download.sizeHold !== null ? (
         <SizeHold hold={download.sizeHold} onConfirm={onConfirm} />
       ) : null}
       {active && download.errorKind === "rate_limited" && download.retryAt !== null ? (
-        <p className="text-sm text-muted-foreground">{rateLimitWait(download.retryAt)}</p>
+        <div className="grid gap-1">
+          <p className="text-sm text-muted-foreground">{rateLimitWait(download.retryAt)}</p>
+          {queued && mine ? (
+            <TryWithCookies kind="download" id={download.id} site={download.site} />
+          ) : null}
+        </div>
       ) : null}
       {queued && download.endWaitSince !== null ? (
         <p className="text-sm text-muted-foreground">
@@ -148,18 +165,25 @@ function Actions({
 export function QueueRow({
   download,
   progress,
+  mine,
   showOwner,
   onConfirm,
   ...actions
 }: {
   download: Download;
   progress: DownloadProgress | null;
+  /** The viewer's own: only its owner can use their cookies for it. */
+  mine: boolean;
   showOwner: boolean;
 } & RowActions) {
   const live = progress ?? download.progress;
   const recording = download.state === "running" && live?.phase === "recording";
   const title = download.title ?? download.url;
-  const meta = `${showOwner ? `${download.owner.displayName} · ` : ""}${download.extractor}`;
+  const meta = [
+    ...(showOwner ? [download.owner.displayName] : []),
+    download.extractor,
+    ...(download.withCookies ? [mine ? "with your cookies" : "with their cookies"] : []),
+  ].join(" · ");
   return (
     <li className="flex gap-3 border-t border-border py-3.5 first:border-t-0 md:gap-4">
       <span className="grid aspect-video w-24 shrink-0 place-items-center rounded-[0.5rem] bg-raised md:w-30">
@@ -170,7 +194,7 @@ export function QueueRow({
       <div className="grid min-w-0 flex-1 grid-cols-1 content-start gap-1.5">
         <p className="truncate font-medium">{title}</p>
         <StateLine download={download} progress={live} meta={meta} />
-        <Notes download={download} onConfirm={onConfirm} />
+        <Notes download={download} mine={mine} onConfirm={onConfirm} />
       </div>
       <Actions download={download} recording={recording} {...actions} />
     </li>

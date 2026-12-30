@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { downloadKeys } from "@/api/downloads";
 import { exportsKey } from "@/api/exports";
+import { cookieOffersKey } from "@/api/siteCookies";
 import { streamChannelsKey } from "@/api/streamChannels";
 import { subscriptionKeys } from "@/api/subscriptions";
 import { itemKey, useLibraryPages } from "@/api/library";
@@ -66,6 +67,28 @@ describe("LiveEventsProvider", () => {
     for (const key of keys) client.setQueryData(key, []);
     deliver({ kind: "event", event: { type: "requests" } });
     for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  it("fetches what cookies are offered for again when the person's requests change, one of those moves on, and after a gap", () => {
+    const { client, deliver } = renderLive();
+    const fresh = () => {
+      client.setQueryData(cookieOffersKey, [{ id: downloadFixture().id }]);
+    };
+    const stale = () => client.getQueryState(cookieOffersKey)?.isInvalidated;
+    fresh();
+    deliver({ kind: "event", event: { type: "requests" } });
+    expect(stale()).toBe(true);
+    fresh();
+    deliver({ kind: "gap" });
+    expect(stale()).toBe(true);
+    fresh();
+    deliver({ kind: "event", event: { type: "state", download: downloadFixture() } });
+    expect(stale()).toBe(true);
+    // Another download's news is none of theirs: a playlist would have them fetched for each video.
+    fresh();
+    const other = { ...downloadFixture(), id: ENTRY };
+    deliver({ kind: "event", event: { type: "state", download: other } });
+    expect(stale()).toBe(false);
   });
 
   it("fetches the playlists still downloading again after a gap, when their counts may have moved unheard", () => {

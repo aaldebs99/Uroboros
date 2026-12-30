@@ -1,3 +1,4 @@
+import { sweepRunCookies } from "@uroboros/ytdlp";
 import type { Logger } from "pino";
 import { pino } from "pino";
 import { ConfigError, loadConfig } from "../config.ts";
@@ -62,6 +63,8 @@ export async function main(_argv: string[] = []): Promise<number> {
     }
     throw err;
   }
+  // Before any run can have some: what a process killed outright left (docs/downloads.md "Cookies").
+  await sweepRunCookies();
   await logToolVersions(logger, {
     ytdlp: config.worker.ytdlpPath,
     transcoder: transcoderPaths().ffmpeg,

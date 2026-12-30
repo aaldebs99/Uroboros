@@ -125,6 +125,7 @@ export function DownloadsPage({ me, requestId }: { me: Me; requestId: string | n
               key={d.id}
               download={d}
               progress={progress.get(d.fetchKey) ?? null}
+              mine={d.owner.id === me.id}
               showOwner={all && isAdmin}
               onCancel={() => {
                 cancel(d.id);

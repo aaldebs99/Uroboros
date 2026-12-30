@@ -9,6 +9,7 @@ import { followLiveEvents } from "@/api/liveEvents";
 import { noticesKey } from "@/api/notices";
 import { playingKey } from "@/api/nowPlaying";
 import { previewsKey } from "@/api/previews";
+import { cookieOffersKey, refreshOffersHolding } from "@/api/siteCookies";
 import { refreshLiveChannels, streamChannelsKey } from "@/api/streamChannels";
 import { refreshActivityHolding } from "@/api/subscriptions";
 import { notify } from "@/components/ui/sonner";
@@ -29,6 +30,7 @@ function refetchAll(client: QueryClient): void {
     previewsKey,
     streamChannelsKey,
     playingKey,
+    cookieOffersKey,
     downloadKeys.batches,
     downloadKeys.broadcasts,
   ]) {
@@ -97,6 +99,7 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             // A playlist's counts moved, or its last video settled.
             void client.invalidateQueries({ queryKey: downloadKeys.batches });
             refreshActivityHolding(client, event.download.id);
+            refreshOffersHolding(client, event.download.id);
             refreshLiveChannels(client);
             return;
           case "removed":
@@ -124,7 +127,13 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             void client.invalidateQueries({ queryKey: downloadKeys.broadcasts });
             refreshLiveChannels(client);
             // A playlist queued, or its rest cancelled together, which says so once for them all.
-            for (const queryKey of [lists.list, lists.active, downloadKeys.batches]) {
+            for (const queryKey of [
+              lists.list,
+              lists.active,
+              downloadKeys.batches,
+              // One of theirs failed, or their saved cookies changed.
+              cookieOffersKey,
+            ]) {
               void client.invalidateQueries({ queryKey });
             }
             return;

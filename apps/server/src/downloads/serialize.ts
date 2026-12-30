@@ -134,7 +134,7 @@ export async function toDownloads(ctx: DownloadContext, rows: DownloadRow[]): Pr
       retryAt: iso(r.retry_at),
       sizeHold: sizeHoldOf(r, ctx.limits.largeDownloadBytes, noToasts),
       endWaitSince: r.state === "queued" ? iso(r.end_wait_since) : null,
-      site: linkSite(r.url),
+      site: r.upgrade_of_rendition_id === null ? linkSite(r.url) : null,
       withCookies: r.cookies_ok_at !== null && (r.state === "queued" || r.state === "running"),
       createdAt: r.created_at.toISOString(),
       startedAt: iso(r.started_at),

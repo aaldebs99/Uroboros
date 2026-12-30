@@ -83,10 +83,14 @@ describe("NotificationKinds", () => {
     }
     expect(tick("Downloads: Rate limits, Bell")).toBeChecked();
     expect(screen.queryByRole("checkbox", { name: "Downloads: Rate limits, Push" })).toBeNull();
-    // What asks something has a toast too: large downloads, for now.
+    // What asks something has a toast too, and one is nothing but that.
     expect(tick("Downloads: Large downloads, Toast")).toBeChecked();
-    // Every kind there is: twelve in the bell, eleven pushed, one a toast.
-    expect(screen.getAllByRole("checkbox")).toHaveLength(24);
+    expect(tick("Downloads: Using your cookies, Toast")).toBeChecked();
+    expect(
+      screen.queryByRole("checkbox", { name: "Downloads: Using your cookies, Bell" }),
+    ).toBeNull();
+    // Every kind there is: twelve in the bell, eleven pushed, two a toast.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(25);
   });
 
   it("shows what is turned off", async () => {

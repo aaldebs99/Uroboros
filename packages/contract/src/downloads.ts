@@ -401,7 +401,10 @@ export const Download = z
      * otherwise.
      */
     endWaitSince: z.iso.datetime().nullable(),
-    /** The video's site by its registered name ("youtube.com"), as `SiteCookies` names the saved ones. */
+    /**
+     * The site whose saved cookies it could be tried with, by its registered name ("youtube.com"), as
+     * `SiteCookies` names them; null for one that never may (an automatic better copy, everyone's).
+     */
     site: z.string().nullable().default(null),
     /** It is waiting or running with its owner's cookies, at their word (docs/downloads.md "Cookies"). */
     withCookies: z.boolean().default(false),

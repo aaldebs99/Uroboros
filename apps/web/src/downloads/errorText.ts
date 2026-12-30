@@ -24,6 +24,15 @@ export const DOWNLOAD_ERROR_TEXT = {
 } as const satisfies Record<DownloadErrorKind, string>;
 
 /**
+ * What a failure says. A rate limit never fails anything but a try with the person's own cookies
+ * (docs/downloads.md "Cookies"), so there it is their account that is limited.
+ */
+export const failureText = (kind: DownloadErrorKind | null): string =>
+  kind === "rate_limited"
+    ? "The site is limiting your account too. Wait a while before trying again."
+    : DOWNLOAD_ERROR_TEXT[kind ?? "unknown"];
+
+/**
  * What a download or a pasted link waiting out its site's rate limit says (docs/downloads.md
  * "Rate limits"): when it tries again, in the viewer's own time of day.
  */
