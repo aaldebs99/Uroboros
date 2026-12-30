@@ -330,7 +330,7 @@ async function downloadAndSettle(
     liveTimeoutMs: LIVE_TIMEOUT_MS,
     ...(run.stop === undefined ? {} : { stop: run.stop }),
     onProgress: (event) => {
-      early.progress();
+      early.progress(event);
       progress(event);
     },
     onSize: (size) => {

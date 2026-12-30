@@ -311,7 +311,7 @@ channel ([jobs.md](jobs.md)).
   (downloading, merging, postprocessing, storing). Only one write is in flight at a time, and a
   newer value replaces any still waiting.
 - **What the video is.** yt-dlp has written the `.info.json` and the thumbnail by its first progress
-  line, so the fetch files them then (`src/worker/earlyDetails.ts`), without another request to the
+  line for the video itself, so the fetch files them then (`src/worker/earlyDetails.ts`), without another request to the
   site, and tells the people waiting: a `Download`'s `video` has the channel, length and thumbnail
   (`GET /api/downloads/{id}/thumbnail`, its owner's alone) for the Library's tile
   ([library.md](library.md#videos-and-audio)). A video that has its thumbnail keeps it. This is best

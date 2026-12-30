@@ -16,7 +16,7 @@ import { createCancelRegistry, fetchProcessor } from "./fetch.ts";
 
 /**
  * A video's details and thumbnail while it still downloads (docs/downloads.md "Live progress"):
- * yt-dlp has written both by its first progress line, and the Library's tile for it shows them.
+ * yt-dlp has written both by the time it downloads, and the Library's tile for it shows them.
  */
 
 let testDb: TestDb;
@@ -113,6 +113,30 @@ describe("a video still downloading", () => {
     await done;
     expect((await downloadStates(testDb.db, "early-1"))[0]?.state).toBe("done");
     await bus.close();
+  });
+
+  it("waits for the thumbnail to be converted, which yt-dlp reports before the download", async () => {
+    const u = await user();
+    const data = await queuedFetch(testDb.db, "early-5", [u]);
+    const whole = await downloadScenario([], DETAILS);
+    const file = (name: string) =>
+      whole.steps.filter((s) => "writeFile" in s && s.writeFile === name);
+    const { deps, go } = await held("early-5", [
+      ...file("clip.info.json"),
+      { writeFile: "clip.webp", content: "webp" },
+      {
+        stderr: `[uroboros]\tpostprocess\t"clip"\t{"status": "started", "postprocessor": "ThumbnailsConvertor"}\n`,
+      },
+      { sleepMs: 300 },
+      ...file("clip.jpg"),
+    ]);
+    const done = run(deps, data);
+    await eventually(async () => {
+      expect((await shown(u))?.progress?.phase).toBe("downloading");
+      expect((await shown(u))?.video?.thumbnailUrl).toMatch(/\/thumbnail\?v=/);
+    });
+    await go();
+    await done;
   });
 
   it("goes on without a thumbnail its site gave none, or details that can't be read", async () => {

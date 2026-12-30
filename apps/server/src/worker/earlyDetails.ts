@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { VideoInfo } from "@uroboros/ytdlp";
+import { type ProgressEvent, VideoInfo } from "@uroboros/ytdlp";
 import type { FetchJob } from "../downloads/queues.ts";
 import { contentTypeOf } from "../storage/contentType.ts";
 import { sidecarKey } from "../storage/index.ts";
@@ -45,14 +45,15 @@ async function fileEarly(deps: WorkerDeps, data: FetchJob, dir: string): Promise
 
 /**
  * Shows a video's details while it downloads (docs/downloads.md "Live progress"): yt-dlp has
- * written its `.info.json` and thumbnail by its first progress line (`progress`), when they are
- * filed, once. Best effort: a failure is logged, and the finished fetch files them all the same.
+ * written its `.info.json` and thumbnail by the time it reports the video itself downloading
+ * (`progress`), when they are filed, once; before that it reports converting the thumbnail. Best effort: a failure is logged, and the finished fetch files them all the same.
  * `settled` waits for the filing, before the folder's files are moved or removed.
  */
 export function earlyDetails(deps: WorkerDeps, data: FetchJob, dir: string) {
   let filing: Promise<void> | undefined;
   return {
-    progress(): void {
+    progress({ phase }: Pick<ProgressEvent, "phase">): void {
+      if (phase !== "downloading" && phase !== "recording") return;
       filing ??= fileEarly(deps, data, dir).catch((err: unknown) => {
         deps.logger.warn({ err, fetchKey: data.fetchKey }, "no details for a video downloading");
       });
