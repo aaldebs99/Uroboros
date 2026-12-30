@@ -5,7 +5,7 @@ import { signedIn } from "../../test/auth.ts";
 import { downloadScenario, fetchJob } from "../../test/fetchJobs.ts";
 import { seededDefault } from "../../test/downloads.ts";
 import { insertSubscription, listing } from "../../test/listings.ts";
-import { listedNotices } from "../../test/notices.ts";
+import { listedNotices, turnOff } from "../../test/notices.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import { createCancelRegistry, fetchProcessor } from "../worker/fetch.ts";
@@ -262,5 +262,49 @@ describe("subscription notices", () => {
       urgency: "high",
       message: { title: "Blender: checks are failing", tag: `subscription-${id}` },
     });
+  });
+
+  it("says nothing of new videos to a person who turned them off, whatever the subscription says", async () => {
+    const url = "https://www.youtube.com/@Unwanted/videos";
+    for (const autoDownload of [true, false]) {
+      const kind = autoDownload ? "auto" : "pick";
+      const u = await signedIn(t.db, { username: `unwanted-${kind}` });
+      await turnOff(t.db, u.userId, { bell: ["new_videos"], push: ["new_videos"] });
+      const id = await insertSubscription(t.db, {
+        userId: u.userId,
+        profileId,
+        feeds: primed(url),
+        sourceId: `N7${kind}`,
+        columns: { auto_download: autoDownload },
+      });
+      await check(id, url, [`u-${kind}`]);
+      if (autoDownload) {
+        await settle(`u-${kind}`);
+        expect((await downloadOf(u.userId, `u-${kind}`)).state).toBe("done");
+      }
+      expect(await notices(u.userId)).toEqual([]);
+      expect(await listedNotices(t.db, u.userId)).toEqual([]);
+    }
+  });
+
+  it("says nothing of failing checks to a person who turned those off", async () => {
+    const u = await signedIn(t.db, { username: "unwanted-failing" });
+    await turnOff(t.db, u.userId, {
+      bell: ["subscription_checks"],
+      push: ["subscription_checks"],
+    });
+    const id = await insertSubscription(t.db, {
+      userId: u.userId,
+      profileId,
+      feeds: [{ name: "Videos", url: videos }],
+      sourceId: "N8",
+    });
+    const deps = await h.deps({
+      steps: [{ stderr: "ERROR: [youtube:tab] @gone: This channel does not exist.\n" }],
+      exitCode: 1,
+    });
+    for (let i = 0; i < 3; i++) await checkProcessor(deps)({ data: { subscriptionId: id } });
+    expect(await notices(u.userId)).toEqual([]);
+    expect(await listedNotices(t.db, u.userId)).toEqual([]);
   });
 });

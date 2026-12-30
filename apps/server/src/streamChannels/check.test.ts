@@ -1,7 +1,7 @@
 import { fixture, type Scenario } from "@uroboros/ytdlp/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { signedIn } from "../../test/auth.ts";
-import { listedNotices } from "../../test/notices.ts";
+import { listedNotices, turnOff } from "../../test/notices.ts";
 import { holdSite, loggedLimits, queuedPushes } from "../../test/rateLimits.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
@@ -155,6 +155,22 @@ describe("a channel's live check", () => {
     await run(ch.id, await answering("b1"));
     expect(await listedNotices(t.db, ch.userId)).toHaveLength(1);
     expect(await queuedPushes(t.db, ch.userId)).toEqual([]);
+  });
+
+  it("says nothing to a person who turned that kind off, live and failing apart", async () => {
+    const live = await channel();
+    await turnOff(t.db, live.userId, { bell: ["live"], push: ["live"] });
+    await run(live.id, await answering("b1"));
+    expect(await listedNotices(t.db, live.userId)).toEqual([]);
+    expect(await queuedPushes(t.db, live.userId)).toEqual([]);
+    for (let i = 0; i < 3; i++) await run(live.id, PRIVATE);
+    expect(await listedNotices(t.db, live.userId)).toHaveLength(1);
+
+    const failing = await channel();
+    await turnOff(t.db, failing.userId, { bell: ["stream_checks"], push: ["stream_checks"] });
+    for (let i = 0; i < 3; i++) await run(failing.id, PRIVATE);
+    expect(await listedNotices(t.db, failing.userId)).toEqual([]);
+    expect(await queuedPushes(t.db, failing.userId)).toEqual([]);
   });
 
   it("knows a scheduled broadcast and when it starts", async () => {

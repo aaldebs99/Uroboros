@@ -23,6 +23,7 @@ import { KEEP_PLACE_WHEN_LOCKED } from "@/lib/scrollLock";
 import { usePaletteShortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { isWatchPage } from "@/nav";
+import { AskToasts } from "@/notices/AskToasts";
 import { NoticesButton } from "@/notices/NoticesButton";
 import { PlaybackProvider } from "@/playback/PlaybackProvider";
 import { PushNudge } from "@/push/PushNudge";
@@ -99,7 +100,7 @@ function ShellFrame({ me }: { me: Me }) {
   return (
     <div
       className={cn(
-        "page-glow min-h-dvh pt-12 pb-[calc(3.625rem+var(--mini-bar)+env(safe-area-inset-bottom))] md:pt-14 md:pb-0",
+        "page-glow min-h-dvh pt-12 pb-[calc(3.625rem+var(--mini-bar)+env(safe-area-inset-bottom)+var(--asks,0rem))] md:pt-14 md:pb-0",
         watching ? null : mini ? "md:pl-18" : "md:pl-60",
       )}
     >
@@ -176,6 +177,7 @@ function ShellFrame({ me }: { me: Me }) {
       </header>
       {watching ? null : (
         <aside
+          data-side-nav={mini ? "mini" : "full"}
           className={cn(
             "fixed top-14 bottom-0 left-0 z-20 hidden bg-background md:block",
             mini ? "w-18" : "w-60",
@@ -208,6 +210,7 @@ function ShellFrame({ me }: { me: Me }) {
           setDownloading(true);
         }}
       />
+      <AskToasts />
       <Toaster aboveTabBar />
     </div>
   );

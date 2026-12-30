@@ -31,6 +31,7 @@ import {
 } from "./requests.ts";
 import { listWaiting, stopRecording } from "./live.ts";
 import { listReady, saveSelection } from "./ready.ts";
+import { dismissSizeToast } from "./sizeToast.ts";
 import { downloadRows, toDownloads } from "./serialize.ts";
 import { needStore, serve } from "./libraryRoutes.ts";
 import type { MediaStore } from "../storage/index.ts";
@@ -251,6 +252,18 @@ const confirmRoute = createRoute({
   },
 });
 
+const dismissRoute = createRoute({
+  method: "post",
+  path: "/api/downloads/{id}/dismiss",
+  tags: ["downloads"],
+  summary: "Dismiss the toast asking about the caller's large download, on all their devices",
+  request: { params: idParams },
+  responses: {
+    204: { description: "Dismissed; the download still waits for an OK" },
+    404: error("No such download"),
+  },
+});
+
 /** Downloads need queues; `gen` and tests without them get 503 `unavailable`. */
 export function need(ctx: DownloadContext | undefined): DownloadContext {
   if (ctx === undefined) throw new ApiError("unavailable", "downloads are not available");
@@ -367,6 +380,11 @@ export function registerDownloadRoutes(
 
   app.openapi(confirmRoute, async (c) => {
     await confirmDownload(need(ctx), currentPrincipal(c), c.req.valid("param").id);
+    return c.body(null, 204);
+  });
+
+  app.openapi(dismissRoute, async (c) => {
+    await dismissSizeToast(need(ctx).db, currentPrincipal(c).userId, c.req.valid("param").id);
     return c.body(null, 204);
   });
 }

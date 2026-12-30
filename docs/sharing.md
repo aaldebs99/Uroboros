@@ -204,19 +204,19 @@ a start and an end, at least a second apart. Nothing is stored until it is saved
 
 ## Notifications
 
-Through `sendNotice` (`docs/push.md`): each is filed in the person's notification list, and pushed
-unless the person turned the kind's pushes off in Settings › Notifications (`GET` and `PUT
-/api/me/notifications`, all on by default; the list keeps them either way):
+Through `sendNotice` (`docs/push.md`): each is filed in the person's notification list and pushed to
+their devices, either unless they turned its kind off there in Settings › Notifications
+([push.md](push.md#choosing); all on by default):
 
 - **Downloads**: one notification per pasted link, when the fetch consumer settles its last pending
   download (`src/downloads/requestNotices.ts`): "Ready: _title_" for one video (opening it), "_N_
-  videos from _playlist_ are ready" for many, or "Failed: _title_" and "_k_ of _N_ downloads
-  failed" at high urgency (opening the queue). Cancelled downloads count in neither. A conditional
-  update of `download_requests.noticed_at` lets only one of two settles that finish together
-  notify; queueing or retrying one of its downloads clears it, so the next finish notifies again.
-  A request that finishes while the person is there (everything already stored, or cancelling the
-  last pending download) sends nothing, and so do a subscription's downloads (its own "N new
-  videos" covers them).
+  videos from _playlist_ are ready" for many, or "Failed: _title_" and "_k_ of _N_ downloads failed"
+  at high urgency (opening the queue), finished and failed being kinds of their own. Cancelled
+  downloads count in neither. A conditional update of `download_requests.noticed_at` lets only one
+  of two settles that finish together notify; queueing or retrying one of its downloads clears it,
+  so the next finish notifies again. A request that finishes while the person is there (everything
+  already stored, or cancelling the last pending download) sends nothing, and so do a subscription's
+  downloads (its own "N new videos" covers them).
 - **Shared with me**: "_Name_ shared _title_ with you" (or "the playlist _title_") to each person a
   people-share newly reaches when it is made or gains people, never the owner and never someone it
   already reached. A video shared opened at a clip says "shared a clip of _title_", with its range,

@@ -64,6 +64,20 @@ export async function fileNoticesOnce(
   return rows.map((r) => r.user_id);
 }
 
+/** Takes the person's notice with `tag` out of their list; whether there was one. */
+export async function dropNotice(
+  db: Kysely<Database>,
+  userId: string,
+  tag: string,
+): Promise<boolean> {
+  const r = await db
+    .deleteFrom("notices")
+    .where("user_id", "=", userId)
+    .where("tag", "=", tag)
+    .executeTakeFirst();
+  return r.numDeletedRows > 0n;
+}
+
 /** The newest notices and how many of all of them are unread. */
 export async function listNotices(
   db: Kysely<Database>,

@@ -6,7 +6,8 @@ import { signedIn, type SignedIn } from "../../test/auth.ts";
 import { busFor, nextMessage } from "../../test/bus.ts";
 import { eventually } from "../../test/eventually.ts";
 import { downloadScenario, fetchJob, queuedFetch } from "../../test/fetchJobs.ts";
-import { listedNotices } from "../../test/notices.ts";
+import { listedNotices, turnOff } from "../../test/notices.ts";
+import { queuedPushes } from "../../test/rateLimits.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import { ApiError } from "../api/errors.ts";
@@ -238,6 +239,20 @@ describe("a live recording", () => {
     expect((await listedNotices(t.db, ann.userId)).map((n) => n.title)).toContain(
       "Recording stopped",
     );
+  });
+
+  it("tells nothing of it to an owner who turned recordings off", async () => {
+    const quiet = await signedIn(t.db, { username: "live-quiet" });
+    await turnOff(t.db, quiet.userId, { bell: ["recordings"], push: ["recordings"] });
+    const data = await queuedFetch(t.db, "live-fail-quiet", [quiet]);
+    const scenario: Scenario = {
+      steps: [LIVE, { stderr: "ERROR: [twitch:vod] v1: fragment 3 not found\n" }],
+      exitCode: 1,
+    };
+    await fetchProcessor(await h.deps(scenario), createCancelRegistry())(fetchJob(data, 2));
+    expect((await rowsOf("live-fail-quiet"))[0]?.end_wait_since).not.toBeNull();
+    expect(await listedNotices(t.db, quiet.userId)).toEqual([]);
+    expect(await queuedPushes(t.db, quiet.userId)).toEqual([]);
   });
 
   it("fails as any fetch does when it wasn't live", async () => {

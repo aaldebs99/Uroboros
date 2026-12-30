@@ -619,7 +619,9 @@ cooldown covers the whole site, downloads included: one reason the default is 5 
 
 **Telling.** Going live files a "<name> is live" notice (kind `streams`, the broadcast's title below,
 urgency high) that opens `/streams/<id>/watch`, pushed while the channel's notify switch is on; the
-bell lists it either way, and the channel's next one replaces it; a channel never checked in the
+bell lists it either way, unless the person turned channels going live off there
+([push.md](push.md#choosing), which covers every channel's pushes too), and the channel's next one
+replaces it; a channel never checked in the
 background tells nothing (no notice of going live, nor of failing checks), its person looking at it
 already. Each broadcast is told once: the
 check claims it with one update (`notified_video_id IS DISTINCT FROM` its id, and the channel wasn't

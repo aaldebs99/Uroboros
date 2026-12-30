@@ -1,6 +1,12 @@
 import type { SponsorBlockLabel } from "@uroboros/contract";
 import type { ColumnType, Generated } from "kysely";
 import type {
+  ApiTokensTable,
+  AuthLoginsTable,
+  AuthSessionsTable,
+  OidcGrantsTable,
+} from "./authSchema.ts";
+import type {
   DownloadProgressTable,
   JobLimitsTable,
   JobsTable,
@@ -71,47 +77,6 @@ export interface UsersTable {
   last_login_at: Timestamp | null;
 }
 
-/** `auth_sessions`: a signed-in browser; only the token's SHA-256 is stored. */
-export interface AuthSessionsTable {
-  token_hash: Buffer;
-  user_id: string;
-  csrf: string;
-  user_agent: string | null;
-  created_at: ColumnType<Date, Date | string | undefined, never>;
-  last_seen_at: ColumnType<Date, Date | string | undefined, Date | string>;
-  expires_at: Timestamp;
-}
-
-/** `auth_logins`: an OIDC sign-in waiting for its callback. */
-export interface AuthLoginsTable {
-  state_hash: Buffer;
-  binding_hash: Buffer;
-  nonce: string;
-  pkce_verifier: string;
-  return_to: string;
-  expires_at: Timestamp;
-}
-
-/** `oidc_grants`: an SSO user's refresh token for the claims sync. */
-export interface OidcGrantsTable {
-  user_id: string;
-  refresh_token: string;
-  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
-}
-
-/** `api_tokens`: a personal API token; only its SHA-256 is stored. */
-export interface ApiTokensTable {
-  id: Generated<string>;
-  user_id: string;
-  name: string;
-  token_hash: Buffer;
-  scopes: ColumnType<("api" | "mcp")[], ("api" | "mcp")[] | undefined, never>;
-  read_only: ColumnType<boolean, boolean | undefined, never>;
-  created_at: ColumnType<Date, Date | string | undefined, never>;
-  last_used_at: Timestamp | null;
-}
-
-/** Kysely table map: one entry per table the migrations create. */
 type Created = ColumnType<Date, Date | string | undefined, never>;
 type Defaulted<T> = ColumnType<T, T | undefined, T>;
 /** A JSONB column: read parsed, written as JSON text. */
@@ -300,6 +265,8 @@ export interface DownloadRequestsTable {
   created_at: Created;
   expires_at: Defaulted<Date | string>;
   noticed_at: Timestamp | null;
+  /** How many of its videos were ready when its person was last told of it. */
+  ready_told: Defaulted<number>;
   /** A live link waiting for its broadcast to end (docs/downloads.md "Live links"): when it began. */
   live_since: Timestamp | null;
 }
@@ -333,6 +300,8 @@ export interface DownloadsTable {
   /** Held for its owner's OK (docs/downloads.md "Large downloads"): yt-dlp's estimate, and when. */
   size_held_bytes: FileBytes;
   size_held_at: Timestamp | null;
+  /** When its owner dismissed the toast asking about a hold; a hold since then asks anew. */
+  size_toast_dismissed_at: Timestamp | null;
   /** Its owner said yes to a large download: no fetch for it holds again. */
   size_ok_at: Timestamp | null;
   /** A subscription's new video whose "New from" notice is still to go out once it settles. */
@@ -424,6 +393,7 @@ export interface ScrubPreviewsTable {
   created_at: Created;
 }
 
+/** Kysely table map: one entry per table the migrations create. */
 export interface Database extends StreamsTables {
   push_devices: PushDevicesTable;
   vapid_keys: VapidKeysTable;

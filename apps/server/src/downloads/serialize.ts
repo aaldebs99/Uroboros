@@ -6,6 +6,7 @@ import { eff } from "../library/edits.ts";
 import { hiddenChannelsOf } from "../library/hiddenChannels.ts";
 import { platformName } from "../library/platform.ts";
 import { thumbnailUrl } from "../library/thumbnailUrl.ts";
+import { turnedOffAmong } from "../push/prefs.ts";
 import { latestProgress } from "./events.ts";
 import type { DownloadContext } from "./dispatch.ts";
 
@@ -91,12 +92,27 @@ function isHidden(r: DownloadRow, channels: ReadonlySet<string> | undefined): bo
   return key !== null && channels.has(key);
 }
 
+/** The wait for its owner's OK; none once it is dispatched, done or dropped. */
+function sizeHoldOf(r: DownloadRow, limitBytes: number, noToasts: ReadonlySet<string>) {
+  if (r.state !== "queued" || r.size_held_bytes === null) return null;
+  const { size_held_at: held, size_toast_dismissed_at: dismissed } = r;
+  // Dismissed since it was held: a hold after that (cancelled, then retried) asks anew.
+  const seen = held !== null && dismissed !== null && dismissed >= held;
+  return {
+    expectedBytes: Number(r.size_held_bytes),
+    limitBytes,
+    toast: !seen && !noToasts.has(r.user_id),
+  };
+}
+
 export async function toDownloads(ctx: DownloadContext, rows: DownloadRow[]): Promise<Download[]> {
   const active = rows
     .filter((r) => r.state === "running" || r.state === "queued")
     .map((r) => r.fetch_key);
   const progress = await latestProgress(ctx.db, [...new Set(active)]);
   const hidden = await hiddenChannelsOf(ctx.db, [...new Set(rows.map((r) => r.user_id))]);
+  const asked = rows.filter((r) => r.size_held_bytes !== null).map((r) => r.user_id);
+  const noToasts = await turnedOffAmong(ctx.db, "toast", [...new Set(asked)], "large_downloads");
   return rows.map((r) => {
     const kind = DownloadErrorKind.safeParse(r.error_kind);
     return {
@@ -115,10 +131,7 @@ export async function toDownloads(ctx: DownloadContext, rows: DownloadRow[]): Pr
       stderrTail: r.stderr_tail,
       attempts: r.attempts,
       retryAt: iso(r.retry_at),
-      sizeHold:
-        r.state === "queued" && r.size_held_bytes !== null
-          ? { expectedBytes: Number(r.size_held_bytes), limitBytes: ctx.limits.largeDownloadBytes }
-          : null,
+      sizeHold: sizeHoldOf(r, ctx.limits.largeDownloadBytes, noToasts),
       endWaitSince: r.state === "queued" ? iso(r.end_wait_since) : null,
       createdAt: r.created_at.toISOString(),
       startedAt: iso(r.started_at),

@@ -1,3 +1,5 @@
+import { MINI_CORNERS, type MiniCorner } from "@/playback/miniCorner";
+
 /** The player's volume and mute, remembered in this browser across videos and visits. */
 export interface VolumePref {
   /** 0 to 1, as `HTMLMediaElement.volume`. */
@@ -95,5 +97,26 @@ export function storeMiniWidth(rem: number): void {
     localStorage.setItem(MINI_WIDTH_KEY, String(rem));
   } catch {
     // As with the volume: the size just won't outlive the page.
+  }
+}
+
+/** The corner the mini player was dragged to from `md` up (docs/library.md "Mini player"). */
+export const MINI_CORNER_KEY = "uroboros-mini-player-corner";
+
+/** That corner; the bottom right one when none is saved, or it is junk. */
+export function readMiniCorner(): MiniCorner {
+  try {
+    const saved = localStorage.getItem(MINI_CORNER_KEY);
+    return MINI_CORNERS.find((corner) => corner === saved) ?? "bottom-right";
+  } catch {
+    return "bottom-right";
+  }
+}
+
+export function storeMiniCorner(corner: MiniCorner): void {
+  try {
+    localStorage.setItem(MINI_CORNER_KEY, corner);
+  } catch {
+    // As with the volume: the place just won't outlive the page.
   }
 }
