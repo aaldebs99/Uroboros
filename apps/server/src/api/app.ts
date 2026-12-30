@@ -340,7 +340,7 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   app.openapi(infoRoute, (c) => c.json(info, 200));
   registerAuthRoutes(app, deps, logger, opts.mcpEnabled);
   registerProfileRoutes(app, deps.db);
-  registerDownloadRoutes(app, deps.downloads);
+  registerDownloadRoutes(app, deps.downloads, deps.store);
   registerEventRoutes(app, deps.downloads, deps.downloadEvents);
   registerLibraryRoutes(app, deps.db, deps.store);
   registerLibraryBulkRoutes(app, deps.db);

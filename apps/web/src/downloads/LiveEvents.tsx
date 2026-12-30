@@ -2,7 +2,7 @@ import type { DownloadProgress } from "@uroboros/contract";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
-import { applyDownloadChange, downloadKeys } from "@/api/downloads";
+import { applyDownloadChange, downloadKeys, landDownload } from "@/api/downloads";
 import { exportsKey } from "@/api/exports";
 import { itemKey, refreshLibraryLists } from "@/api/library";
 import { followLiveEvents } from "@/api/liveEvents";
@@ -43,7 +43,7 @@ function refetchAll(client: QueryClient): void {
  * again), progress into a map by fetch key, and a notice, previews or nowPlaying nudge fetches the
  * notifications, the hover previews being made or what the person plays again. A finished download, or
  * an upload filed (the library nudge), fetches the library's lists again, so a new video shows up
- * where the person is looking. A SponsorBlock refetch's outcome fetches its entry and the person's
+ * where the person is looking, and its placeholder stays until then (`landDownload`). A SponsorBlock refetch's outcome fetches its entry and the person's
  * copies to save again, and says how it went (a quiet refresh, as the page opened, says nothing).
  * After a gap all of them are fetched again.
  */
@@ -63,11 +63,14 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             setProgress((old) => new Map(old).set(event.fetchKey, event.progress));
             return;
           case "state":
+            // Before it leaves the active list, which says whether it ran.
+            if (event.download.state === "done") {
+              landDownload(client, event.download, refreshLibraryLists(client));
+            }
             applyDownloadChange(client, lists, { download: event.download });
             // A playlist's counts moved, or its last video settled.
             void client.invalidateQueries({ queryKey: downloadKeys.batches });
             refreshActivityHolding(client, event.download.id);
-            if (event.download.state === "done") void refreshLibraryLists(client);
             refreshLiveChannels(client);
             return;
           case "removed":

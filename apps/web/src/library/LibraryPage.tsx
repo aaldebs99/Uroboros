@@ -14,6 +14,7 @@ import { useLookAtChannels } from "@/streamChannels/useLookAtChannels";
 
 import { Chip, ChipRow, FilterChip } from "./Chips";
 import { LibraryGrid } from "./LibraryGrid";
+import { useDownloadingTiles } from "./useDownloadingTiles";
 import { ViewTabs } from "./ViewTabs";
 
 const SORTS = [
@@ -59,16 +60,16 @@ function useSomeHidden(): boolean {
   return playlists || channels;
 }
 
+/** Whether something narrows the view: a search, a tag, Watched or Unwatched. */
+const isNarrowed = (f: LibraryViewFilters) =>
+  f.q !== undefined || f.tag !== undefined || f.watched !== undefined;
+
 /**
  * The saved channels live now that show in the Library, as its first tiles (docs/streams.md#channels):
- * on Videos alone, and only while nothing narrows it (a search, a tag, Watched or Unwatched).
+ * on Videos alone, and only while nothing narrows it.
  */
 function useLiveTiles(kind: LibraryKind, filters: LibraryViewFilters) {
-  const shown =
-    kind === "video" &&
-    filters.q === undefined &&
-    filters.tag === undefined &&
-    filters.watched === undefined;
+  const shown = kind === "video" && !isNarrowed(filters);
   const channels = useStreamChannels(shown).data ?? [];
   // Those never checked in the background are checked as the person looks.
   useLookAtChannels(shown);
@@ -157,11 +158,11 @@ export function LibraryPage({
   const someHidden = useSomeHidden();
   const live = useLiveTiles(kind, filters);
   const showHidden = filters.showHidden === true;
+  const narrowed = isNarrowed(filters);
+  const downloading = useDownloadingTiles(kind, { shown: !narrowed, showHidden });
   const toggleHidden = () => {
     onFilters(showHidden ? without(filters, "showHidden") : { ...filters, showHidden: true });
   };
-  const narrowed =
-    filters.q !== undefined || filters.tag !== undefined || filters.watched !== undefined;
   // The server searches only from 3 characters (docs/library.md "Search"): fewer is not sent.
   const tooShort =
     filters.q !== undefined && Array.from(filters.q.trim()).length < SEARCH_MIN_CHARS;
@@ -242,7 +243,7 @@ export function LibraryPage({
       ) : (
         <LibraryGrid
           filters={gridFilters(filters, kind)}
-          lead={live}
+          lead={[...live, ...downloading]}
           empty={
             <EmptyLibrary
               kind={kind}

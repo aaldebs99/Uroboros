@@ -4,7 +4,6 @@ import { download, ffprobe, type DownloadedFile } from "@uroboros/ytdlp";
 import { dispatchFor } from "../downloads/dispatch.ts";
 import { RequeueError, UnrecoverableError } from "../jobs/errors.ts";
 import { StorageError, toDownloadError, type DownloadFailure } from "../downloads/errors.ts";
-import { publishDownloadEvents } from "../downloads/events.ts";
 import { noticeSettled } from "./settledNotices.ts";
 import { ytdlpArgsFor } from "../downloads/profiles.ts";
 import type { FetchJob } from "../downloads/queues.ts";
@@ -20,6 +19,8 @@ import { createProgressPublisher } from "./progress.ts";
 import { openScratch, type Scratch } from "./scratch.ts";
 import { holdForSize, sizeGate, TooLarge } from "./sizeHold.ts";
 import { LeaseLost, ShutdownAbort, type CancelRegistry } from "./fetchStops.ts";
+import { earlyDetails } from "./earlyDetails.ts";
+import { ACTIVE, publishAll, waitingUsers } from "./fetchWaiters.ts";
 import { afterAnswered, fetchTitle, waitForSite, waitIfLimited } from "./fetchWait.ts";
 import {
   finalFailure,
@@ -39,7 +40,6 @@ import {
   type FiledDetails,
 } from "./filedDetails.ts";
 
-const ACTIVE = ["queued", "running"] as const;
 const DOWNLOAD_TIMEOUT_MS = 6 * 60 * 60 * 1000;
 
 export { createCancelRegistry, ShutdownAbort, type CancelRegistry } from "./fetchStops.ts";
@@ -55,28 +55,6 @@ export interface FetchJobLike {
 
 /** How long a fetch cut by shutdown waits before another replica may take it. */
 const SHUTDOWN_REQUEUE_DELAY_MS = 1000;
-
-async function waitingUsers(
-  deps: WorkerDeps,
-  key: string,
-): Promise<{ id: string; user_id: string }[]> {
-  return deps.db
-    .selectFrom("downloads")
-    .select(["id", "user_id"])
-    .where("fetch_key", "=", key)
-    .where("state", "in", ACTIVE)
-    .execute();
-}
-
-async function publishAll(
-  deps: WorkerDeps,
-  rows: { id: string; user_id: string }[],
-): Promise<void> {
-  await publishDownloadEvents(
-    deps.db,
-    rows.map((r) => ({ kind: "state", downloadId: r.id, userId: r.user_id })),
-  );
-}
 
 async function dispatchUsers(deps: WorkerDeps, rows: { user_id: string }[]): Promise<void> {
   for (const userId of new Set(rows.map((r) => r.user_id))) await dispatchFor(deps, userId);
@@ -334,6 +312,7 @@ async function downloadAndSettle(
   // Before a byte is fetched: too large, and nobody waiting said yes, stops the run (sizeHold.ts).
   const onSize = await sizeGate(deps, data.fetchKey, controller);
   const progress = createProgressPublisher(deps.db, data.fetchKey);
+  const early = earlyDetails(deps, data, scratch);
   const { format, extraArgs: profileArgs } = ytdlpArgsFor(data.args);
   // Whoever waits on this fetch now: per site, the earliest waiter's saved login.
   const logins = await loginsForFetch(deps.db, deps.ytdlp.secretsKey, data.fetchKey, deps.logger);
@@ -350,12 +329,15 @@ async function downloadAndSettle(
     timeoutMs: DOWNLOAD_TIMEOUT_MS,
     liveTimeoutMs: LIVE_TIMEOUT_MS,
     ...(run.stop === undefined ? {} : { stop: run.stop }),
-    onProgress: progress,
+    onProgress: (event) => {
+      early.progress(event);
+      progress(event);
+    },
     onSize: (size) => {
       if (size.live) run.live = true;
       onSize(size);
     },
-  });
+  }).finally(early.settled);
   // Held for its size even when yt-dlp got to the end before the stop reached it.
   if (signal.reason instanceof TooLarge) throw signal.reason;
   const file = result.files[0];

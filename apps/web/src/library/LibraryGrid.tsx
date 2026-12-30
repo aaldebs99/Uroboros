@@ -31,10 +31,10 @@ function useLoadMore(onVisible: () => void, enabled: boolean) {
 
 /**
  * The library's tiles for `filters`, paged; `empty` shows when nothing matches. Until `enabled`,
- * it asks for nothing and shows its placeholders. `lead` (tiles: saved channels live now) comes
+ * it asks for nothing and shows its placeholders. `lead` (tiles: saved channels live now, videos downloading) comes
  * first in the grid, and stays above `empty` when nothing matches. With two or more videos, Select
  * picks some to edit, save to playlists, mark watched or remove at once
- * (docs/library.md#editing-several-at-once); the live tiles step aside meanwhile.
+ * (docs/library.md#editing-several-at-once); those tiles step aside meanwhile.
  */
 export function LibraryGrid({
   filters,
