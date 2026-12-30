@@ -120,7 +120,7 @@ export interface TaskEventsQuery {
   task?: TaskKind | undefined;
   outcome?: TaskOutcome | undefined;
   /** The `nextCursor` of the page before. */
-  before?: string | undefined;
+  cursor?: string | undefined;
 }
 
 /**
@@ -157,8 +157,8 @@ export async function listTaskEvents(
     ]);
   if (query.task !== undefined) q = q.where("t.task", "=", query.task);
   if (query.outcome !== undefined) q = q.where("t.outcome", "=", query.outcome);
-  if (query.before !== undefined) {
-    const c = decode(query.before);
+  if (query.cursor !== undefined) {
+    const c = decode(query.cursor);
     q = q.where(sql<boolean>`(t.at, t.id) < (${c.at}::timestamptz, ${c.id}::uuid)`);
   }
   const rows = await q

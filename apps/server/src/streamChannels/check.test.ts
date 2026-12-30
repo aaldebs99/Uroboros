@@ -242,6 +242,13 @@ describe("a channel's live check", () => {
       expect.objectContaining({ source: "live_check", url: "https://www.twitch.tv/limited" }),
     ]);
     expect((await row(ch.id)).failures).toBe(0);
+    expect((await events(ch.id)).map((e) => [e.task, e.outcome, e.summary])).toEqual([
+      [
+        "channel_check",
+        "failed",
+        "twitch.tv rate-limited the check: it runs again once the site's cooldown ends",
+      ],
+    ]);
   });
 
   it("asks nothing of a site cooling down", async () => {

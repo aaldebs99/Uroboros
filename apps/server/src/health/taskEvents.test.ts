@@ -164,7 +164,7 @@ describe("listing runs", () => {
     const first = await listTaskEvents(t.db, root.userId);
     expect(first.events).toHaveLength(TASK_EVENTS_PAGE);
     expect(first.nextCursor).not.toBeNull();
-    const second = await listTaskEvents(t.db, root.userId, { before: first.nextCursor ?? "" });
+    const second = await listTaskEvents(t.db, root.userId, { cursor: first.nextCursor ?? "" });
     expect(second.events).toHaveLength(7);
     expect(second.nextCursor).toBeNull();
     const ids = [...first.events, ...second.events].map((e) => e.id);
@@ -221,9 +221,9 @@ describe("GET /api/admin/task-events", () => {
 
   it("refuses everyone else, and a cursor it didn't make", async () => {
     expect((await app(ann).request("/api/admin/task-events")).status).toBe(403);
-    expect((await app(root).request("/api/admin/task-events?before=nope")).status).toBe(400);
+    expect((await app(root).request("/api/admin/task-events?cursor=nope")).status).toBe(400);
     const cursor = (parts: string[]) =>
-      `/api/admin/task-events?before=${Buffer.from(JSON.stringify(parts)).toString("base64url")}`;
+      `/api/admin/task-events?cursor=${Buffer.from(JSON.stringify(parts)).toString("base64url")}`;
     // A part JavaScript reads but Postgres wouldn't: an id that isn't one, a time it won't cast.
     expect((await app(root).request(cursor(["2026-01-01", "x"]))).status).toBe(400);
     expect((await app(root).request(cursor(["1", randomUUID()]))).status).toBe(400);

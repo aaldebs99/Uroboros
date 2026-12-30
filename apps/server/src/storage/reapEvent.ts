@@ -15,12 +15,12 @@ export interface ReapResult {
 
 const UNITS = ["B", "KB", "MB", "GB", "TB"];
 
-/** "1.2 GB", in powers of 1000 as the storage pages count. */
+/** "1.2 GB", in powers of 1024 as the storage pages count (the web app's `formatBytes`). */
 export function formatBytes(bytes: number): string {
   let value = bytes;
   let unit = 0;
-  while (value >= 1000 && unit < UNITS.length - 1) {
-    value /= 1000;
+  while (value >= 1024 && unit < UNITS.length - 1) {
+    value /= 1024;
     unit++;
   }
   return unit === 0 ? `${String(value)} B` : `${value.toFixed(1)} ${UNITS[unit] ?? ""}`;

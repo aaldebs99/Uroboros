@@ -6846,7 +6846,7 @@
           },
           {
             "in": "query",
-            "name": "before",
+            "name": "cursor",
             "required": false,
             "schema": {
               "maxLength": 512,
