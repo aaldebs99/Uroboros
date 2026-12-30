@@ -1,7 +1,7 @@
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { fileNoticesOnce } from "../notices/store.ts";
-import { bellOffAmong } from "../push/prefs.ts";
+import { turnedOffAmong } from "../push/prefs.ts";
 import type { Message } from "../push/pusher.ts";
 import { publishDownloadEvents } from "./events.ts";
 
@@ -32,7 +32,8 @@ async function fileOnce(
   db: Kysely<Database>,
   notices: { userId: string; message: Message & { tag: string } }[],
 ): Promise<void> {
-  const off = await bellOffAmong(db, [...new Set(notices.map((n) => n.userId))], "rate_limits");
+  const people = [...new Set(notices.map((n) => n.userId))];
+  const off = await turnedOffAmong(db, "bell", people, "rate_limits");
   const wanted = notices.filter((n) => !off.has(n.userId));
   const told = await fileNoticesOnce(
     db,

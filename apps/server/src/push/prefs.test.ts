@@ -1,10 +1,10 @@
-import { NOTICE_TOPICS, NotificationPrefs, PUSH_TOPICS } from "@uroboros/contract";
+import { NOTICE_TOPICS, NotificationPrefs, PUSH_TOPICS, TOAST_TOPICS } from "@uroboros/contract";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
-import { bellOffAmong, getPrefs } from "./prefs.ts";
+import { getPrefs, turnedOffAmong } from "./prefs.ts";
 
 const logger = pino({ level: "silent" });
 let t: TestDb;
@@ -22,7 +22,11 @@ const app = (u: SignedIn) =>
 /** A person of each test's own, so no test sees another's choices. */
 const person = () => signedIn(t.db, { username: `prefs${String(++n)}` });
 const yes = (topics: readonly string[]) => Object.fromEntries(topics.map((k) => [k, true]));
-const ALL = NotificationPrefs.parse({ bell: yes(NOTICE_TOPICS), push: yes(PUSH_TOPICS) });
+const ALL = NotificationPrefs.parse({
+  bell: yes(NOTICE_TOPICS),
+  push: yes(PUSH_TOPICS),
+  toast: yes(TOAST_TOPICS),
+});
 
 const put = (u: SignedIn, body: unknown) =>
   app(u).request("/api/me/notifications", {
@@ -39,11 +43,12 @@ describe("which notifications a person wants", () => {
     expect(NotificationPrefs.parse(await res.json())).toEqual(ALL);
   });
 
-  it("saves the bell's choices and the devices' apart", async () => {
+  it("saves the bell's choices, the devices' and the toasts' apart", async () => {
     const alice = await person();
     const chosen = {
       bell: { ...ALL.bell, finished: false, rate_limits: false },
       push: { ...ALL.push, finished: true, live: false },
+      toast: { large_downloads: false },
     };
     const res = await put(alice, chosen);
     expect(res.status).toBe(200);
@@ -85,12 +90,16 @@ describe("which notifications a person wants", () => {
     expect(await old()).toEqual({ downloads: false, shares: true, groups: true });
   });
 
-  it("says who among several turned a kind off in the bell", async () => {
+  it("says who among several turned a kind off, in one place alone", async () => {
     const [alice, bob, carol] = [await person(), await person(), await person()];
     await put(alice, { ...ALL, bell: { ...ALL.bell, rate_limits: false } });
-    await put(bob, { ...ALL, bell: { ...ALL.bell, finished: false } });
+    await put(bob, { ...ALL, toast: { large_downloads: false } });
     const all = [alice.userId, bob.userId, carol.userId];
-    expect(await bellOffAmong(t.db, all, "rate_limits")).toEqual(new Set([alice.userId]));
-    expect(await bellOffAmong(t.db, [], "rate_limits")).toEqual(new Set());
+    const off = (where: "bell" | "toast", topic: "rate_limits" | "large_downloads") =>
+      turnedOffAmong(t.db, where, all, topic);
+    expect(await off("bell", "rate_limits")).toEqual(new Set([alice.userId]));
+    expect(await off("toast", "large_downloads")).toEqual(new Set([bob.userId]));
+    expect(await off("bell", "large_downloads")).toEqual(new Set());
+    expect(await turnedOffAmong(t.db, "bell", [], "rate_limits")).toEqual(new Set());
   });
 });

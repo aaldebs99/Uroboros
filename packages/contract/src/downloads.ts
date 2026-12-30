@@ -369,10 +369,16 @@ export const Download = z
     /**
      * While the download waits, queued, for its owner's OK because yt-dlp expects it to be larger
      * than the server's limit (docs/downloads.md "Large downloads"): that estimate and the limit,
-     * in bytes. `POST /api/downloads/{id}/confirm` lets it go ahead. Null otherwise.
+     * in bytes. `POST /api/downloads/{id}/confirm` lets it go ahead. `toast`: whether the app asks
+     * in a toast, on every device of its owner's: until they answer, or dismiss it with `POST
+     * /api/downloads/{id}/dismiss`, unless they turned those toasts off. Null otherwise.
      */
     sizeHold: z
-      .object({ expectedBytes: z.number().int(), limitBytes: z.number().int() })
+      .object({
+        expectedBytes: z.number().int(),
+        limitBytes: z.number().int(),
+        toast: z.boolean(),
+      })
       .nullable(),
     /**
      * While the download waits, queued, for its broadcast to end, its recording having failed

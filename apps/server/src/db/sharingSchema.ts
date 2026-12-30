@@ -50,9 +50,10 @@ export interface SharePeopleTable {
 /** `notification_prefs`: the notices a person turned off (docs/push.md#choosing); no row means none. */
 export interface NotificationPrefsTable {
   user_id: string;
-  /** The kinds (`NoticeTopic`) kept out of the list under the bell, and off their devices. */
+  /** The kinds (`NoticeTopic`) kept out of the list under the bell, off their devices, and off the screen. */
   bell_off: Defaulted<string[]>;
   push_off: Defaulted<string[]>;
+  toast_off: Defaulted<string[]>;
   /** The release before's three switches: written still, read no more; a later release drops them. */
   downloads: Defaulted<boolean>;
   shares: Defaulted<boolean>;

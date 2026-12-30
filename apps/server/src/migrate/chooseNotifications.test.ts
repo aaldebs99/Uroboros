@@ -1,7 +1,7 @@
 import { copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NOTICE_TOPICS, PUSH_TOPICS, type PushTopic } from "@uroboros/contract";
+import { NOTICE_TOPICS, PUSH_TOPICS, type PushTopic, TOAST_TOPICS } from "@uroboros/contract";
 import { sql, type Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { signedIn } from "../../test/auth.ts";
@@ -55,7 +55,7 @@ beforeAll(async () => {
   await oldWrite(people.noDownloads, false, true, true);
   await oldWrite(people.noPeople, true, false, false);
   await oldWrite(people.all, true, true, true);
-  await stage(MIGRATION);
+  for (const f of files.filter((f) => f >= MIGRATION)) await stage(f);
   await runMigrations(db, dir);
 });
 
@@ -70,6 +70,7 @@ const except = (topics: readonly string[], off: readonly string[]) =>
 const pushesWithout = (...off: PushTopic[]) => ({
   bell: except(NOTICE_TOPICS, []),
   push: except(PUSH_TOPICS, off),
+  toast: except(TOAST_TOPICS, []),
 });
 
 describe(MIGRATION, () => {

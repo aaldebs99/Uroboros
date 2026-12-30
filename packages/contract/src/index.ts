@@ -227,6 +227,8 @@ export {
   type NoticeTopic,
   PUSH_TOPICS,
   type PushTopic,
+  TOAST_TOPICS,
+  type ToastTopic,
 } from "./notices.ts";
 export {
   DEFAULT_SPONSORBLOCK,

@@ -331,6 +331,8 @@ export interface DownloadsTable {
   /** Held for its owner's OK (docs/downloads.md "Large downloads"): yt-dlp's estimate, and when. */
   size_held_bytes: FileBytes;
   size_held_at: Timestamp | null;
+  /** When its owner dismissed the toast asking about a hold; a hold since then asks anew. */
+  size_toast_dismissed_at: Timestamp | null;
   /** Its owner said yes to a large download: no fetch for it holds again. */
   size_ok_at: Timestamp | null;
   /** A subscription's new video whose "New from" notice is still to go out once it settles. */

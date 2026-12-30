@@ -782,11 +782,15 @@
               },
               "limitBytes": {
                 "type": "integer"
+              },
+              "toast": {
+                "type": "boolean"
               }
             },
             "required": [
               "expectedBytes",
-              "limitBytes"
+              "limitBytes",
+              "toast"
             ],
             "type": "object"
           },
@@ -2892,11 +2896,23 @@
               "groups"
             ],
             "type": "object"
+          },
+          "toast": {
+            "properties": {
+              "large_downloads": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "large_downloads"
+            ],
+            "type": "object"
           }
         },
         "required": [
           "bell",
-          "push"
+          "push",
+          "toast"
         ],
         "type": "object"
       },
@@ -7762,6 +7778,40 @@
           }
         },
         "summary": "Let a download held for its size go ahead (docs/downloads.md \"Large downloads\")",
+        "tags": [
+          "downloads"
+        ]
+      }
+    },
+    "/api/downloads/{id}/dismiss": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Dismissed; the download still waits for an OK"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such download"
+          }
+        },
+        "summary": "Dismiss the toast asking about the caller's large download, on all their devices",
         "tags": [
           "downloads"
         ]

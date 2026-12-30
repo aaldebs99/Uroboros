@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signedIn, type SignedIn } from "../../test/auth.ts";
 import { downloadHarness } from "../../test/downloads.ts";
 import { queuedFetch } from "../../test/fetchJobs.ts";
+import { nextMessage, testBus } from "../../test/bus.ts";
+import { turnOff } from "../../test/notices.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { retryDownload } from "./dispatch.ts";
 import { releaseHolds } from "./reconcile.ts";
@@ -54,6 +56,7 @@ describe("POST /api/downloads/{id}/confirm", () => {
     expect((await listed(ann, id))?.sizeHold).toEqual({
       expectedBytes: 36 * 1024 ** 3,
       limitBytes: 30 * 1024 ** 3,
+      toast: true,
     });
 
     const res = await confirm(ann, id);
@@ -90,6 +93,73 @@ describe("POST /api/downloads/{id}/confirm", () => {
     // Queued for a fetch again, which asks yt-dlp the size anew.
     expect(row).toMatchObject({ state: "queued", size_held_at: null, size_ok_at: null });
     expect(row.dispatched_at).not.toBeNull();
+  });
+});
+
+describe("the toast that asks about a held download", () => {
+  const dismiss = (who: SignedIn, id: string) =>
+    h.app(who).request(`/api/downloads/${id}/dismiss`, { method: "POST" });
+  const asks = async (who: SignedIn, id: string) => (await listed(who, id))?.sizeHold?.toast;
+
+  it("is dismissed for good, on every device, and the download still waits", async () => {
+    const id = await held(ann, "ds-1");
+    expect(await asks(ann, id)).toBe(true);
+    const bus = testBus(t);
+    await bus.ready;
+    const told = nextMessage(bus, "uroboros_downloads");
+    expect((await dismiss(ann, id)).status).toBe(204);
+    // Every open page of theirs hears it, as of any change to the download.
+    expect(JSON.parse(await told)).toEqual({ kind: "state", downloadId: id, userId: ann.userId });
+    await bus.close();
+    expect(await asks(ann, id)).toBe(false);
+    expect((await listed(ann, id))?.sizeHold?.expectedBytes).toBe(36 * 1024 ** 3);
+    // Still theirs to answer, from the Downloads page.
+    expect((await confirm(ann, id)).status).toBe(204);
+  });
+
+  it("asks anew when the download is held again", async () => {
+    const id = await held(ann, "ds-2");
+    await dismiss(ann, id);
+    await t.db
+      .updateTable("downloads")
+      .set({ size_held_at: new Date(Date.now() + 1000) })
+      .where("id", "=", id)
+      .execute();
+    expect(await asks(ann, id)).toBe(true);
+  });
+
+  it("is dismissed though the replica that held it has a clock ahead of the database's", async () => {
+    const id = await held(ann, "ds-6");
+    await t.db
+      .updateTable("downloads")
+      .set({ size_held_at: new Date(Date.now() + 5000) })
+      .where("id", "=", id)
+      .execute();
+    await dismiss(ann, id);
+    expect(await asks(ann, id)).toBe(false);
+  });
+
+  it("stays away from someone who turned those toasts off", async () => {
+    const quiet = await signedIn(t.db, { username: "dsquiet" });
+    const id = await held(quiet, "ds-3");
+    await turnOff(t.db, quiet.userId, { bell: ["large_downloads"], push: ["large_downloads"] });
+    expect(await asks(quiet, id)).toBe(true);
+    await turnOff(t.db, quiet.userId, { toast: ["large_downloads"] });
+    expect(await asks(quiet, id)).toBe(false);
+  });
+
+  it("is its owner's alone to dismiss: 404 for anyone else, an admin too", async () => {
+    const id = await held(ann, "ds-4");
+    const admin = await signedIn(t.db, { username: "dsadmin", role: "admin" });
+    expect((await dismiss(ben, id)).status).toBe(404);
+    expect((await dismiss(admin, id)).status).toBe(404);
+    expect(await asks(ann, id)).toBe(true);
+  });
+
+  it("takes a dismissal that comes after the answer, given on another device", async () => {
+    const id = await held(ann, "ds-5");
+    await confirm(ann, id);
+    expect((await dismiss(ann, id)).status).toBe(204);
   });
 });
 

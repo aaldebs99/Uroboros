@@ -4,6 +4,7 @@ import {
   type NotificationPrefs,
   PUSH_TOPICS,
   type PushTopic,
+  TOAST_TOPICS,
 } from "@uroboros/contract";
 import { sql, type Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
@@ -20,12 +21,13 @@ const offIn = <T extends string>(topics: readonly T[], choices: Record<T, boolea
 export async function getPrefs(db: Kysely<Database>, userId: string): Promise<NotificationPrefs> {
   const row = await db
     .selectFrom("notification_prefs")
-    .select(["bell_off", "push_off"])
+    .select(["bell_off", "push_off", "toast_off"])
     .where("user_id", "=", userId)
     .executeTakeFirst();
   return {
     bell: without(NOTICE_TOPICS, row?.bell_off ?? []),
     push: without(PUSH_TOPICS, row?.push_off ?? []),
+    toast: without(TOAST_TOPICS, row?.toast_off ?? []),
   };
 }
 
@@ -46,6 +48,7 @@ export async function setPrefs(
   const row = {
     bell_off: offIn(NOTICE_TOPICS, prefs.bell),
     push_off: offIn(PUSH_TOPICS, prefs.push),
+    toast_off: offIn(TOAST_TOPICS, prefs.toast),
     // The release before's switches, should it run again: Downloads is on while any of its kinds is.
     downloads: DOWNLOAD_PUSHES.some((t) => prefs.push[t]),
     shares: prefs.push.shares,
@@ -59,9 +62,10 @@ export async function setPrefs(
   return prefs;
 }
 
-/** Which of `userIds` keep `topic` out of the list under their bell. */
-export async function bellOffAmong(
+/** Which of `userIds` turned `topic` off in the list under their bell, or as a toast. */
+export async function turnedOffAmong(
   db: Kysely<Database>,
+  where: "bell" | "toast",
   userIds: readonly string[],
   topic: NoticeTopic,
 ): Promise<Set<string>> {
@@ -70,7 +74,7 @@ export async function bellOffAmong(
     .selectFrom("notification_prefs")
     .select("user_id")
     .where("user_id", "in", userIds)
-    .where(sql<boolean>`${topic} = ANY(bell_off)`)
+    .where(sql<boolean>`${topic} = ANY(${sql.ref(`${where}_off`)})`)
     .execute();
   return new Set(rows.map((r) => r.user_id));
 }

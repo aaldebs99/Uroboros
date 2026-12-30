@@ -8,6 +8,7 @@ import {
   PushTestOutcome,
   PushTestResult,
   PushView,
+  TOAST_TOPICS,
 } from "./index.ts";
 
 const device = {
@@ -54,7 +55,11 @@ describe("push contract", () => {
 
 describe("the notification choices", () => {
   const all = (topics: readonly string[]) => Object.fromEntries(topics.map((t) => [t, true]));
-  const prefs = { bell: all(NOTICE_TOPICS), push: all(PUSH_TOPICS) };
+  const prefs = {
+    bell: all(NOTICE_TOPICS),
+    push: all(PUSH_TOPICS),
+    toast: all(TOAST_TOPICS),
+  };
 
   it("says yes or no for every kind of notice, in the bell and on the devices", () => {
     expect(NOTICE_TOPICS).toHaveLength(12);
@@ -70,5 +75,9 @@ describe("the notification choices", () => {
     expect(PUSH_TOPICS).toHaveLength(NOTICE_TOPICS.length - 1);
     const parsed = NotificationPrefs.parse({ ...prefs, push: all(NOTICE_TOPICS) });
     expect(parsed.push).not.toHaveProperty("rate_limits");
+  });
+
+  it("has a toast only for what asks the person something", () => {
+    expect(TOAST_TOPICS).toEqual(["large_downloads"]);
   });
 });

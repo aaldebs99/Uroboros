@@ -1,4 +1,4 @@
-import type { NoticeTopic, PushTopic } from "@uroboros/contract";
+import type { NoticeTopic, PushTopic, ToastTopic } from "@uroboros/contract";
 import type { Kysely } from "kysely";
 import type { Database } from "../src/db/schema.ts";
 
@@ -12,13 +12,17 @@ export async function listedNotices(db: Kysely<Database>, userId: string) {
     .execute();
 }
 
-/** Has the person turn `bell`'s kinds off in the bell and `push`'s on their devices, and no others. */
+/** Has the person turn off these kinds in the bell, on their devices and as toasts, and no others. */
 export async function turnOff(
   db: Kysely<Database>,
   userId: string,
-  off: { bell?: NoticeTopic[]; push?: PushTopic[] },
+  off: { bell?: NoticeTopic[]; push?: PushTopic[]; toast?: ToastTopic[] },
 ): Promise<void> {
-  const row = { bell_off: off.bell ?? [], push_off: off.push ?? [] };
+  const row = {
+    bell_off: off.bell ?? [],
+    push_off: off.push ?? [],
+    toast_off: off.toast ?? [],
+  };
   await db
     .insertInto("notification_prefs")
     .values({ user_id: userId, ...row })
