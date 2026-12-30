@@ -156,10 +156,32 @@ describe("videos still downloading, in the Library", () => {
     expect(await tile()).toBeInTheDocument();
   });
 
-  it("show in an empty library too", async () => {
-    await library([running()], { entries: () => [] });
-    expect(await tile()).toBeInTheDocument();
+  it.each([
+    { kind: "video", audioOnly: false, message: "Nothing here yet." },
+    { kind: "audio", audioOnly: true, message: "No audio yet." },
+  ] as const)(
+    "take the place of an empty library's message, until they fail ($kind)",
+    async ({ kind, audioOnly, message }) => {
+      const deliver = await library([running({ audioOnly })], { kind, entries: () => [] });
+      expect(await tile()).toBeInTheDocument();
+      expect(screen.queryByText(message)).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Go to Downloads" })).not.toBeInTheDocument();
+      deliver({ type: "state", download: running({ audioOnly, state: "failed" }) });
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(tiles()).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    { what: "only waits in the queue", over: { state: "queued" } },
+    { what: "shows on Audio", over: { audioOnly: true } },
+  ] as const)("leave an empty library its message when the download $what", async ({ over }) => {
+    await library([running(over)], { entries: () => [] });
     expect(await screen.findByText("Nothing here yet.")).toBeInTheDocument();
+    // Long enough for the downloads to have come in too.
+    await new Promise((done) => setTimeout(done, 20));
+    expect(screen.getByText("Nothing here yet.")).toBeInTheDocument();
+    expect(tiles()).toHaveLength(0);
   });
 
   it("stay until the finished video's own tile is there", async () => {

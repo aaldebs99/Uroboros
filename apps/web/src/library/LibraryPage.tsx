@@ -81,17 +81,19 @@ function useLiveTiles(kind: LibraryKind, filters: LibraryViewFilters) {
 
 /**
  * What an empty page says: a filter left nothing, the playlists and channels that hide their videos
- * hid everything (`hiding`), or there's nothing yet.
+ * hid everything (`hiding`), or there's nothing yet, unless the page shows something `downloading`.
  */
 function EmptyLibrary({
   kind,
   narrowed,
   hiding,
+  downloading,
   onShowHidden,
 }: {
   kind: LibraryKind;
   narrowed: boolean;
   hiding: boolean;
+  downloading: boolean;
   onShowHidden: () => void;
 }) {
   if (narrowed) {
@@ -119,6 +121,7 @@ function EmptyLibrary({
       </EmptyState>
     );
   }
+  if (downloading) return null;
   const audio = kind === "audio";
   return (
     <EmptyState
@@ -249,6 +252,7 @@ export function LibraryPage({
               kind={kind}
               narrowed={narrowed}
               hiding={someHidden && !showHidden}
+              downloading={downloading.length > 0}
               onShowHidden={toggleHidden}
             />
           }
