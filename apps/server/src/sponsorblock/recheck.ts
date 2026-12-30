@@ -1,5 +1,6 @@
 import { sql } from "kysely";
 import type { DownloadContext } from "../downloads/dispatch.ts";
+import { failureText, noteTaskEvent } from "../health/taskEvents.ts";
 import { quietSkipsJobKey } from "../library/skipRefetch.ts";
 
 export const RECHECK_EVERY_MS = 60 * 60 * 1000;
@@ -17,12 +18,39 @@ const ONCE_IN_HOURS = 24;
  * asked about again once a day. A pass claims each file's turn (`skips_refreshed_at`, the claim
  * a page's quiet refresh makes too, so a video someone just opened waits for its next day) and
  * queues a quiet `skips` job as the file's first owner, which puts what it finds on the file for
- * everyone. Answers how many it queued.
+ * everyone. Each pass is logged in Admin › Health's Events. Answers how many it queued.
  */
 export async function recheckYoungVideos(
   ctx: DownloadContext,
   batch = RECHECK_BATCH,
 ): Promise<number> {
+  const startedAt = Date.now();
+  try {
+    const queued = await queueRechecks(ctx, batch);
+    await noteTaskEvent(ctx, {
+      task: "sponsorblock_recheck",
+      outcome: queued > 0 ? "did_something" : "nothing",
+      summary:
+        queued > 0
+          ? `Asking SponsorBlock again about ${String(queued)} new ${queued === 1 ? "video" : "videos"}`
+          : "No new video due to be asked about again",
+      startedAt,
+    });
+    return queued;
+  } catch (err) {
+    await noteTaskEvent(ctx, {
+      task: "sponsorblock_recheck",
+      outcome: "failed",
+      summary: "The re-check failed",
+      detail: failureText(err),
+      startedAt,
+    });
+    throw err;
+  }
+}
+
+/** One pass's claims and queued jobs; how many it queued. */
+async function queueRechecks(ctx: DownloadContext, batch: number): Promise<number> {
   // A file's turn is due when it was never asked about, or not in the last day.
   const lately = sql<Date>`now() - make_interval(hours => ${ONCE_IN_HOURS})`;
   return ctx.db.transaction().execute(async (tx) => {
@@ -83,7 +111,7 @@ export async function recheckYoungVideos(
     for (const o of owners) {
       await ctx.queues.probe.add(
         "skips",
-        { entryId: o.id, userId: o.user_id, quiet: true },
+        { entryId: o.id, userId: o.user_id, quiet: true, recheck: true },
         { key: quietSkipsJobKey(o.id), attempts: 1 },
         tx,
       );

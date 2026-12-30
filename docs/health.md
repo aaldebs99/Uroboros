@@ -2,7 +2,7 @@
 
 Admin › Health (`GET /api/admin/health`, admins only; `apps/server/src/health/`, the page in
 `apps/web/src/admin/AdminHealthPage.tsx`) shows how the server is: which replicas run and how each
-is, the version, and the rate limits sites put on it. The page reads it again every 10 s while it
+is, the version, the rate limits sites put on it, and what its automated tasks did ([Events](#events)). The page reads it again every 10 s while it
 is open. Every relative time on it ("2 minutes ago") shows the real date and time, in the browser's
 own time zone, on hover, and swaps to it when clicked (another click swaps back).
 
@@ -80,3 +80,36 @@ Only a site's real answers are logged, not the passes that wait out a cooldown, 
 logs one limit, not one per video. The log names no one: a limit is on the server, not a person.
 The people whose downloads, links or subtitles a limit holds are told in their bell
 ([push.md](push.md#the-list-in-the-app)).
+
+## Events
+
+**Events** lists every run of the server's automated tasks in the past week, newest first, 50 at a
+time ("Show older" for the next 50), from `task_events` (`src/health/taskEvents.ts`; the leader's
+sweeper drops runs older than 7 days, as it does rate limits). `GET /api/admin/task-events` serves
+it, admins only, filtered by `task` and `outcome`; the page reads the first page again every 10 s
+with the rest, until "Show older" is used. Each row says:
+
+- when it ran, as the rate limits do;
+- the task, and how it went: **Did something** (it changed or recorded something), **Nothing to
+  do**, or **Failed**, with the failure's message when there is one, up to 1000 characters (yt-dlp's
+  redacted, as every stderr line is; a database, storage or hub error as it came);
+- what it did, in a line;
+- whose it was: the person whose subscription or saved stream channel it ran for, and its name (as
+  it was, once it is deleted), linked when it is your own subscription. A SponsorBlock re-check of a
+  video names the first person to have its file in their library; a run of the server's own upkeep
+  names no one. A video it was about links to your library when you hold it;
+- how long it took.
+
+| Task                  | Logged                                                                                                              | Each run says                                                                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Subscription check    | every check (`src/subscriptions/checkEvent.ts`)                                                                     | that YouTube's feed showed nothing new, or how many videos it listed and what became of the new ones (queued, new, waiting, filtered out, there when subscribed); a rate limit or failure            |
+| Stream channel check  | every live check (`src/streamChannels/checkEvent.ts`)                                                               | not live, still live, went live, scheduled, rescheduled, no longer scheduled, the broadcast ended; a rate limit or failure                                                                           |
+| SponsorBlock re-check | each hourly pass and each video it asks about again (not a page's quiet refresh, nor Refresh SponsorBlock segments) | how many it queued; whether a video's segments, or only its highlight or label, changed                                                                                                              |
+| Storage cleanup       | each reaper pass, every 15 minutes                                                                                  | the files it deleted and the space they took, videos dropped, keys removed from storage, files marked for deletion; files the store refused to delete fail the run, and are retried on the next pass |
+| Keep-last             | each hourly pass                                                                                                    | for each subscription, the videos it removed, even in a pass that then failed; one run saying none went when none did                                                                                |
+| YouTube push          | each ask of Google's hub, and each answer it calls back with                                                        | subscribing, renewing, moving to a new public URL, stopping; the lease confirmed, a denial                                                                                                           |
+
+A duty that wakes every few seconds or every minute only to look for due work (the due checks every
+5 s, the WebSub reconciler and the live checks' scan every minute) logs the work it finds, not each
+wake-up. A run cut by the replica's shutdown isn't logged: the schedule runs it again. Writing a run
+never fails its task: a row that can't be written is only logged by the replica.

@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { clock, listed } from "./health/format";
 import { Cooldowns, RateLimitLog } from "./health/RateLimits";
 import { Replicas } from "./health/Replicas";
+import { TaskEvents } from "./health/TaskEvents";
 
 /** The headline: the version, the replicas answering, which one leads, and the sites limiting. */
 function Tiles({ health }: { health: AdminHealth }) {
@@ -76,13 +77,15 @@ function Health() {
       <Replicas replicas={health.data.replicas} now={now} />
       <Cooldowns cooldowns={health.data.cooldowns} now={now} />
       <RateLimitLog events={health.data.events} />
+      <TaskEvents />
     </>
   );
 }
 
 /**
  * Admin › Health (docs/health.md): the version, the replicas and how each is, the sites limiting
- * this server's requests now, and the rate limits of the past week; read again every 10 s.
+ * this server's requests now, the rate limits of the past week, and what the automated tasks did
+ * (Events); read again every 10 s.
  */
 export function AdminHealthPage({ me }: { me: Me }) {
   if (me.role !== "admin") {
@@ -92,7 +95,7 @@ export function AdminHealthPage({ me }: { me: Me }) {
     <section className="grid w-full gap-6">
       <PageHeader
         title="Health"
-        description="The replicas, the version, and the sites limiting requests."
+        description="The replicas, the version, the sites limiting requests, and what the automated tasks did."
       />
       <Health />
     </section>

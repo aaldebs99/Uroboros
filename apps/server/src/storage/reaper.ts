@@ -2,7 +2,9 @@ import { sql, type Kysely, type Transaction } from "kysely";
 import type { Logger } from "pino";
 import type { Database } from "../db/schema.ts";
 import { fetchKey } from "../downloads/fetchKey.ts";
+import { failureText, noteTaskEvent } from "../health/taskEvents.ts";
 import { scrubPrefix } from "../previews/scrub.ts";
+import { reapRun } from "./reapEvent.ts";
 import type { MediaStore } from "./store.ts";
 
 /**
@@ -52,21 +54,21 @@ const trash = (tx: Transaction<Database>, keys: string[]) =>
  * statement, so one committed while we waited for the lock counts) and no active download of its
  * fetch key. Its key goes to the trash in the same transaction.
  */
-async function sweepOne(db: Kysely<Database>, id: string): Promise<boolean> {
+async function sweepOne(db: Kysely<Database>, id: string): Promise<number | null> {
   return db.transaction().execute(async (tx) => {
     const r = await tx
       .selectFrom("renditions")
-      .select(["id", "media_id", "storage_key", "profile_id", "profile_revision"])
+      .select(["id", "media_id", "storage_key", "profile_id", "profile_revision", "size_bytes"])
       .where("id", "=", id)
       .forUpdate()
       .executeTakeFirst();
-    if (r === undefined) return false;
+    if (r === undefined) return null;
     const used = await tx
       .selectFrom("library_entries")
       .select("id")
       .where("rendition_id", "=", id)
       .executeTakeFirst();
-    if (used !== undefined) return false;
+    if (used !== undefined) return null;
     // A rendition whose profile is gone (its owner's account deleted) has no fetch to wait for.
     if (r.profile_id !== null) {
       const m = await tx
@@ -81,25 +83,34 @@ async function sweepOne(db: Kysely<Database>, id: string): Promise<boolean> {
         .where("fetch_key", "=", key)
         .where("state", "in", ACTIVE)
         .executeTakeFirst();
-      if (active !== undefined) return false;
+      if (active !== undefined) return null;
     }
     // Any playback sessions go with it (cascade), and their folders to the trash (a trigger).
     await tx.deleteFrom("renditions").where("id", "=", id).execute();
     await trash(tx, [r.storage_key]);
-    return true;
+    return Number(r.size_bytes);
   });
 }
 
-/** Sweeps renditions marked more than `graceMs` ago; returns how many went. */
-export async function sweepRenditions(db: Kysely<Database>, graceMs: number): Promise<number> {
+/** Sweeps renditions marked more than `graceMs` ago; returns how many went, and what they took. */
+export async function sweepRenditions(
+  db: Kysely<Database>,
+  graceMs: number,
+): Promise<{ swept: number; bytes: number }> {
   const due = await db
     .selectFrom("renditions")
     .select("id")
     .where("orphaned_at", "<", olderThan(graceMs))
     .execute();
   let swept = 0;
-  for (const { id } of due) if (await sweepOne(db, id)) swept++;
-  return swept;
+  let bytes = 0;
+  for (const { id } of due) {
+    const size = await sweepOne(db, id);
+    if (size === null) continue;
+    swept++;
+    bytes += size;
+  }
+  return { swept, bytes };
 }
 
 /** Deletes one media row with no renditions and no active download, trashing its sidecar keys. */
@@ -195,13 +206,14 @@ async function inUse(db: Kysely<Database>, key: string): Promise<boolean> {
 
 /**
  * Deletes trashed files, then their trash rows; a failed delete stays for the next pass, and a key
- * some row uses again is only dropped from the trash. Returns how many files went.
+ * some row uses again is only dropped from the trash. Returns how many files went and how many
+ * could not be deleted.
  */
 export async function emptyTrash(
   db: Kysely<Database>,
   store: MediaStore,
   logger: Logger,
-): Promise<number> {
+): Promise<{ deleted: number; failed: number }> {
   const keys = await db
     .selectFrom("storage_trash")
     .select("key")
@@ -209,6 +221,7 @@ export async function emptyTrash(
     .limit(TRASH_BATCH)
     .execute();
   let deleted = 0;
+  let failed = 0;
   for (const { key } of keys) {
     try {
       if (key.endsWith("/")) {
@@ -221,26 +234,47 @@ export async function emptyTrash(
       }
       await db.deleteFrom("storage_trash").where("key", "=", key).execute();
     } catch (err) {
+      failed++;
       logger.warn({ err, key }, "deleting a reaped file failed; retrying on the next pass");
     }
   }
-  return deleted;
+  return { deleted, failed };
 }
 
-/** One reaper pass: mark, sweep renditions, media and orphaned scrub previews, empty the trash. */
+/**
+ * One reaper pass: mark, sweep renditions, media and orphaned scrub previews, empty the trash. Each
+ * pass is logged in Admin › Health's Events.
+ */
 export async function reapOnce(
   db: Kysely<Database>,
   store: MediaStore,
   logger: Logger,
   graceMs = REAPER_GRACE_MS,
 ) {
-  const marks = await markOrphans(db);
-  const renditions = await sweepRenditions(db, graceMs);
-  const media = await sweepMedia(db, graceMs);
-  const scrubs = await sweepScrubOrphans(db);
-  const files = await emptyTrash(db, store, logger);
-  if (renditions + media + scrubs + files > 0) {
-    logger.info({ ...marks, renditions, media, scrubs, files }, "the reaper freed storage");
+  const startedAt = Date.now();
+  try {
+    const marks = await markOrphans(db);
+    const { swept: renditions, bytes } = await sweepRenditions(db, graceMs);
+    const media = await sweepMedia(db, graceMs);
+    const scrubs = await sweepScrubOrphans(db);
+    const { deleted: files, failed } = await emptyTrash(db, store, logger);
+    if (renditions + media + scrubs + files > 0) {
+      logger.info({ ...marks, renditions, media, scrubs, files }, "the reaper freed storage");
+    }
+    const run = reapRun({ marked: marks.marked, renditions, bytes, media, files, failed });
+    await noteTaskEvent({ db, logger }, { task: "storage_cleanup", ...run, startedAt });
+    return { ...marks, renditions, media, scrubs, files };
+  } catch (err) {
+    await noteTaskEvent(
+      { db, logger },
+      {
+        task: "storage_cleanup",
+        outcome: "failed",
+        summary: "Cleaning up storage failed",
+        detail: failureText(err),
+        startedAt,
+      },
+    );
+    throw err;
   }
-  return { ...marks, renditions, media, scrubs, files };
 }

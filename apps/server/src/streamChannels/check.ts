@@ -17,6 +17,7 @@ import { broadcastTitle } from "../streams/liveTitle.ts";
 import { isOffline } from "../streams/offline.ts";
 import type { WorkerDeps } from "../worker/deps.ts";
 import { askStream } from "../worker/streamAsk.ts";
+import { noteChannelCheck, seenRun } from "./checkEvent.ts";
 import type { LiveCheckJob } from "./due.ts";
 import { channelOf } from "./identity.ts";
 import { FAILING_AFTER, failingNotice, liveNotice } from "./notices.ts";
@@ -116,8 +117,18 @@ function showingOf(seen: Seen, info: ProbeResult | null): Showing | null {
 }
 
 /** A check that failed: counted, and the person told once a streak reaches FAILING_AFTER. */
-async function recordFailure(deps: WorkerDeps, ch: ChannelRow, err: unknown): Promise<void> {
+async function recordFailure(
+  deps: WorkerDeps,
+  ch: ChannelRow,
+  err: unknown,
+  startedAt: number,
+): Promise<void> {
   const { message } = toDownloadError(err);
+  await noteChannelCheck(deps, ch, startedAt, {
+    outcome: "failed",
+    summary: "The live check failed",
+    detail: message,
+  });
   const row = await deps.db
     .updateTable("stream_channels")
     .set({
@@ -173,7 +184,13 @@ async function learnChannelId(db: Kysely<Database>, ch: ChannelRow, info: ProbeR
  * The site rate-limited the check: its cooldown is recorded and the check waits it out (throws),
  * counting no failure.
  */
-async function waitOutLimit(deps: WorkerDeps, ch: ChannelRow, site: string, err: unknown) {
+async function waitOutLimit(
+  deps: WorkerDeps,
+  ch: ChannelRow,
+  site: string,
+  err: unknown,
+  startedAt: number,
+) {
   if (!isRateLimit(err)) return;
   const until = await noteRateLimit(deps.db, site, "site", err.retryAfterMs, {
     source: "live_check",
@@ -182,6 +199,11 @@ async function waitOutLimit(deps: WorkerDeps, ch: ChannelRow, site: string, err:
     title: ch.name,
   });
   deps.logger.info({ channelId: ch.id, until }, "site rate-limited a live check");
+  await noteChannelCheck(deps, ch, startedAt, {
+    outcome: "failed",
+    summary: `${site} rate-limited the check: it runs again once the site's cooldown ends`,
+    detail: err.message,
+  });
   throw new RequeueError(requeueDelay(until), { cause: err });
 }
 
@@ -201,6 +223,7 @@ export function liveCheckProcessor(deps: WorkerDeps, fetchImage?: FetchImage) {
     const site = siteOf(ch.live_url);
     const until = await activeCooldown(deps.db, site, "site");
     if (until !== null) throw new RequeueError(requeueDelay(until));
+    const startedAt = Date.now();
     let info: ProbeResult | null;
     try {
       // The best H.264 there is: a live check needs only to know whether it is live.
@@ -209,9 +232,9 @@ export function liveCheckProcessor(deps: WorkerDeps, fetchImage?: FetchImage) {
         "h264",
       ]));
     } catch (err) {
-      await waitOutLimit(deps, ch, site, err);
+      await waitOutLimit(deps, ch, site, err, startedAt);
       if (!isOffline(err)) {
-        await recordFailure(deps, ch, err);
+        await recordFailure(deps, ch, err, startedAt);
         return;
       }
       info = null;
@@ -220,6 +243,7 @@ export function liveCheckProcessor(deps: WorkerDeps, fetchImage?: FetchImage) {
     if (info !== null) await learnChannelId(deps.db, ch, info);
     const seen: Seen = info === null ? { state: "offline" } : seenOf(info);
     await recordSeen(deps, ch, seen);
+    await noteChannelCheck(deps, ch, startedAt, seenRun(ch, seen));
     const newImage = await keepThumbnail(deps, ch, showingOf(seen, info), fetchImage);
     if (changed(ch, seen) || newImage) {
       await publishDownloadEvent(deps.db, { kind: "streamChannels", userId: ch.user_id });

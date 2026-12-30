@@ -13,6 +13,7 @@ import { recordPlaylistItems } from "../downloads/sources.ts";
 import { sendNotice, type NoticeDeps } from "../notices/send.ts";
 import type { WorkerDeps } from "../worker/deps.ts";
 import { withLoginsOf } from "../worker/logins.ts";
+import { FEED_QUIET, listedRun, noteCheck, STALE, type CheckRun } from "./checkEvent.ts";
 import { filterAll } from "./decisions.ts";
 import { freeLease, releaseLease, renewLease, takeLease } from "./lease.ts";
 import { candidateKey, listFeed, type Candidate } from "./listing.ts";
@@ -162,17 +163,18 @@ async function recordFollowed(deps: WorkerDeps, sub: SubscriptionRow, merged: Ca
 }
 
 /**
- * Runs one check; "stale" when the filters changed while it ran (it then recorded nothing). It ends
- * at YouTube's feed when that shows nothing new (`needsListing`), with no yt-dlp.
+ * Runs one check, answering how it went for Events, or "stale" when the filters changed while it
+ * ran (it then recorded nothing). It ends at YouTube's feed when that shows nothing new
+ * (`needsListing`), with no yt-dlp.
  */
 async function runCheck(
   deps: WorkerDeps,
   sub: SubscriptionRow,
   signal?: AbortSignal,
-): Promise<"done" | "stale"> {
+): Promise<CheckRun | "stale"> {
   if (!(await needsListing(deps, sub))) {
     await releaseLease(deps.db, sub.id, { ok: true, primedUrls: [], warning: sub.warning });
-    return "done";
+    return FEED_QUIET;
   }
   const { merged, warning } = await listAll(deps, sub, signal);
   await recordFollowed(deps, sub, merged);
@@ -194,7 +196,7 @@ async function runCheck(
   }
   const primedUrls = sub.feeds.filter((f) => (f.primedAt ?? null) === null).map((f) => f.url);
   await releaseLease(deps.db, sub.id, { ok: true, primedUrls, warning, listed: true });
-  return "done";
+  return listedRun(merged.length, decisions, sub.auto_download);
 }
 
 /**
@@ -212,15 +214,26 @@ async function waitForSite(deps: WorkerDeps, sub: SubscriptionRow): Promise<void
  * A check the site rate-limited records the site's cooldown and waits it out (throws), counting
  * no failure; any other failure returns.
  */
-async function waitIfLimited(deps: WorkerDeps, sub: SubscriptionRow, err: unknown) {
+async function waitIfLimited(
+  deps: WorkerDeps,
+  sub: SubscriptionRow,
+  err: unknown,
+  startedAt: number,
+) {
   if (!isRateLimit(err)) return;
-  const until = await noteRateLimit(deps.db, siteOf(sub.url), "site", err.retryAfterMs, {
+  const site = siteOf(sub.url);
+  const until = await noteRateLimit(deps.db, site, "site", err.retryAfterMs, {
     source: "subscription",
     message: err.message,
     url: sub.url,
     title: sub.title,
   });
   deps.logger.info({ subscriptionId: sub.id, until }, "site rate-limited a subscription check");
+  await noteCheck(deps, sub, startedAt, {
+    outcome: "failed",
+    summary: `${site} rate-limited the check: it runs again once the site's cooldown ends`,
+    detail: err.message,
+  });
   await freeLease(deps.db, sub.id);
   throw new RequeueError(requeueDelay(until), { cause: err });
 }
@@ -234,14 +247,17 @@ export function checkProcessor(deps: WorkerDeps, signal?: AbortSignal) {
     const sub = await takeLease(deps.db, job.data.subscriptionId);
     if (sub === undefined) return;
     await waitForSite(deps, sub);
+    const startedAt = Date.now();
     let stale = false;
     try {
       // The owner's logins sign in the listing and the full probes.
-      if ((await runCheck(await withLoginsOf(deps, sub.user_id), sub, signal)) === "stale") {
+      const run = await runCheck(await withLoginsOf(deps, sub.user_id), sub, signal);
+      if (run === "stale") {
         // Decided under filters the person has since changed: check again under the new ones.
         await freeLease(deps.db, sub.id);
         stale = true;
       }
+      await noteCheck(deps, sub, startedAt, run === "stale" ? STALE : run);
       // The site answered: its limits in a row are over.
       await clearRateLimit(deps.db, siteOf(sub.url), "site");
     } catch (err) {
@@ -249,9 +265,14 @@ export function checkProcessor(deps: WorkerDeps, signal?: AbortSignal) {
         await freeLease(deps.db, sub.id);
         return;
       }
-      await waitIfLimited(deps, sub, err);
+      await waitIfLimited(deps, sub, err, startedAt);
       deps.logger.warn({ err, subscriptionId: sub.id }, "subscription check failed");
       const failure = checkFailure(err);
+      await noteCheck(deps, sub, startedAt, {
+        outcome: "failed",
+        summary: "The check failed",
+        detail: failure.message,
+      });
       const { failures } = await releaseLease(deps.db, sub.id, { ok: false, ...failure });
       // Once per failing streak: the count only passes 3 again after a check succeeds.
       if (failures === FAILING_AFTER) {

@@ -1,8 +1,9 @@
 import { z } from "@hono/zod-openapi";
 
 /**
- * Admin › Health (docs/health.md): the replicas running and how each is, the version, and the rate
- * limits sites put on this server: the cooldowns now, and the limits of the past week.
+ * Admin › Health (docs/health.md): the replicas running and how each is, the version, the rate
+ * limits sites put on this server (the cooldowns now, and the limits of the past week), and what the
+ * automated tasks did (Events).
  */
 
 const Count = z.number().int().nonnegative();
@@ -94,6 +95,58 @@ export const RateLimitEvent = z
   })
   .openapi("RateLimitEvent");
 export type RateLimitEvent = z.infer<typeof RateLimitEvent>;
+
+/** The automated tasks whose runs Admin › Health's Events lists. */
+export const TaskKind = z
+  .enum([
+    "subscription_check",
+    "channel_check",
+    "sponsorblock_recheck",
+    "auto_refetch",
+    "storage_cleanup",
+    "retention",
+    "websub",
+  ])
+  .openapi("TaskKind");
+export type TaskKind = z.infer<typeof TaskKind>;
+
+/** How a run went: it changed something, it found nothing to do, or it failed. */
+export const TaskOutcome = z.enum(["did_something", "nothing", "failed"]).openapi("TaskOutcome");
+export type TaskOutcome = z.infer<typeof TaskOutcome>;
+
+/** One run of an automated task (docs/health.md "Events"). */
+export const TaskEvent = z
+  .object({
+    id: z.uuid(),
+    at: z.iso.datetime(),
+    task: TaskKind,
+    outcome: TaskOutcome,
+    /** What the run did, in a line. */
+    summary: z.string(),
+    /** A failure's message (redacted, as every yt-dlp stderr line is); null otherwise. */
+    detail: z.string().nullable(),
+    durationMs: Count.nullable(),
+    /** Whose subscription or saved stream channel the run was for; null for the server's own. */
+    person: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+    /** That subscription's or channel's name: as it is now, or as it was if it is gone. */
+    subject: z.string().nullable(),
+    /** The subscription, when it is the viewer's own, to open it; null otherwise. */
+    subscriptionId: z.uuid().nullable(),
+    /** The video it was about, by title, and the viewer's own entry for it, to open it. */
+    video: z.object({ title: z.string().nullable(), entryId: z.uuid().nullable() }).nullable(),
+  })
+  .openapi("TaskEvent");
+export type TaskEvent = z.infer<typeof TaskEvent>;
+
+/** A page of Events, newest first. */
+export const TaskEventsPage = z
+  .object({
+    events: z.array(TaskEvent),
+    /** Pass as `before` for the next (older) page; null on the last one. */
+    nextCursor: z.string().nullable(),
+  })
+  .openapi("TaskEventsPage");
+export type TaskEventsPage = z.infer<typeof TaskEventsPage>;
 
 export const AdminHealth = z
   .object({

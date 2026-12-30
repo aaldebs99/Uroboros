@@ -6249,6 +6249,134 @@
         ],
         "type": "object"
       },
+      "TaskEvent": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "nullable": true,
+            "type": "string"
+          },
+          "durationMs": {
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TaskOutcome"
+          },
+          "person": {
+            "nullable": true,
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "subject": {
+            "nullable": true,
+            "type": "string"
+          },
+          "subscriptionId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskKind"
+          },
+          "video": {
+            "nullable": true,
+            "properties": {
+              "entryId": {
+                "format": "uuid",
+                "nullable": true,
+                "type": "string"
+              },
+              "title": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "entryId"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "task",
+          "outcome",
+          "summary",
+          "detail",
+          "durationMs",
+          "person",
+          "subject",
+          "subscriptionId",
+          "video"
+        ],
+        "type": "object"
+      },
+      "TaskEventsPage": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TaskEvent"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "events",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "TaskKind": {
+        "enum": [
+          "subscription_check",
+          "channel_check",
+          "sponsorblock_recheck",
+          "auto_refetch",
+          "storage_cleanup",
+          "retention",
+          "websub"
+        ],
+        "type": "string"
+      },
+      "TaskOutcome": {
+        "enum": [
+          "did_something",
+          "nothing",
+          "failed"
+        ],
+        "type": "string"
+      },
       "TokenList": {
         "properties": {
           "mcp": {
@@ -6576,6 +6704,73 @@
           }
         },
         "summary": "What the library holds and what it takes up, per person (admins)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/task-events": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "task",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TaskKind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TaskOutcome"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskEventsPage"
+                }
+              }
+            },
+            "description": "A page"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not a cursor this server made"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not an admin"
+          }
+        },
+        "summary": "What the automated tasks did in the past week, newest first (admins)",
         "tags": [
           "admin"
         ]

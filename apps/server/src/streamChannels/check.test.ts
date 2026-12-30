@@ -90,6 +90,14 @@ const run = async (channelId: string, scenario: Scenario) =>
   liveCheckProcessor(await h.deps(scenario), fetchImage)({ data: { channelId } });
 const row = (id: string) =>
   t.db.selectFrom("stream_channels").selectAll().where("id", "=", id).executeTakeFirstOrThrow();
+/** The runs Admin › Health's Events logged for a channel (docs/health.md "Events"). */
+const events = (id: string) =>
+  t.db
+    .selectFrom("task_events")
+    .select(["task", "outcome", "summary", "user_id"])
+    .where("channel_id", "=", id)
+    .orderBy("at")
+    .execute();
 
 describe("a channel's live check", () => {
   it("tells its person once when it goes live, and again only for a new broadcast", async () => {
@@ -123,6 +131,17 @@ describe("a channel's live check", () => {
     await run(ch.id, OFFLINE);
     await run(ch.id, await answering("b2"));
     expect(await queuedPushes(t.db, ch.userId)).toHaveLength(2);
+    // Every check is logged; only those that saw a change did something.
+    const title = "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film";
+    expect((await events(ch.id)).map((e) => [e.outcome, e.summary])).toEqual([
+      ["did_something", `Went live: ${title}`],
+      ["nothing", `Still live: ${title}`],
+      ["did_something", "The broadcast ended"],
+      ["did_something", `Went live: ${title}`],
+      ["did_something", "The broadcast ended"],
+      ["did_something", `Went live: ${title}`],
+    ]);
+    expect((await events(ch.id))[0]).toMatchObject({ task: "channel_check", user_id: ch.userId });
   });
 
   it("says nothing of the broadcast its person was watching as they saved it", async () => {
@@ -169,6 +188,22 @@ describe("a channel's live check", () => {
     expect(r.live_state).toBe("upcoming");
     expect(r.release_at?.getTime()).toBe(at * 1000);
     expect(await listedNotices(t.db, ch.userId)).toEqual([]);
+    // The same time again, then a new one, then called off: each says what it saw.
+    const soon = (release: number) =>
+      answering("soon", "is_upcoming", {
+        formats: [],
+        timestamp: null,
+        release_timestamp: release,
+      });
+    await run(ch.id, await soon(at));
+    await run(ch.id, await soon(at + 3600));
+    await run(ch.id, OFFLINE);
+    expect((await events(ch.id)).map((e) => [e.outcome, e.summary.split(" for ")[0]])).toEqual([
+      ["did_something", "Scheduled"],
+      ["nothing", "Still scheduled"],
+      ["did_something", "Rescheduled"],
+      ["did_something", "No longer scheduled"],
+    ]);
   });
 
   it("learns a YouTube channel's lasting id, keeping its handle as another key", async () => {
@@ -207,6 +242,13 @@ describe("a channel's live check", () => {
       expect.objectContaining({ source: "live_check", url: "https://www.twitch.tv/limited" }),
     ]);
     expect((await row(ch.id)).failures).toBe(0);
+    expect((await events(ch.id)).map((e) => [e.task, e.outcome, e.summary])).toEqual([
+      [
+        "channel_check",
+        "failed",
+        "twitch.tv rate-limited the check: it runs again once the site's cooldown ends",
+      ],
+    ]);
   });
 
   it("asks nothing of a site cooling down", async () => {
@@ -220,6 +262,9 @@ describe("a channel's live check", () => {
     const ch = await channel();
     for (let i = 0; i < 4; i++) await run(ch.id, PRIVATE);
     expect(await row(ch.id)).toMatchObject({ failures: 4, live_state: "unknown" });
+    expect((await events(ch.id)).map((e) => [e.outcome, e.summary])).toEqual(
+      Array.from({ length: 4 }, () => ["failed", "The live check failed"]),
+    );
     expect((await row(ch.id)).last_error_message).not.toBeNull();
     expect(await listedNotices(t.db, ch.userId)).toEqual([
       expect.objectContaining({ title: `Channel ${String(n)}: live checks are failing` }),

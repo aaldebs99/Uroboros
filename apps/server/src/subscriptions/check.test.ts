@@ -85,6 +85,15 @@ const items = (id: string) =>
     .orderBy("video_id")
     .execute();
 
+/** The runs Admin › Health's Events logged for a subscription (docs/health.md "Events"). */
+const events = (id: string) =>
+  t.db
+    .selectFrom("task_events")
+    .select(["task", "outcome", "summary", "detail", "user_id", "subject"])
+    .where("subscription_id", "=", id)
+    .orderBy("at")
+    .execute();
+
 const downloads = (id: string) =>
   t.db
     .selectFrom("downloads")
@@ -125,6 +134,16 @@ describe("subscription checks", () => {
     expect(after.feeds[0]?.primedAt).toBeTruthy();
     expect(after.last_checked_at).not.toBeNull();
     expect(after.lease_until).toBeNull();
+    expect(await events(id)).toEqual([
+      {
+        task: "subscription_check",
+        outcome: "did_something",
+        summary: "Listed 3 videos: 3 there when subscribed",
+        detail: null,
+        user_id: u.userId,
+        subject: "Blender",
+      },
+    ]);
   });
 
   it("queues the newest N of each tab on a newest backfill, at priority 1", async () => {
@@ -163,6 +182,10 @@ describe("subscription checks", () => {
     await check(id, { steps: [{ stdout: listing(videos, vids("l", 2)) }] });
     await check(id, { steps: [{ stdout: listing(videos, [{ id: "lnew" }, ...vids("l", 2)]) }] });
     expect(await downloads(id)).toEqual([{ video_id: "lnew", priority: 0, state: "queued" }]);
+    expect((await events(id)).at(-1)).toMatchObject({
+      outcome: "did_something",
+      summary: "Listed 3 videos: 1 queued",
+    });
   });
 
   it("primes a tab added later with none", async () => {
@@ -243,6 +266,9 @@ describe("subscription checks", () => {
     expect(after.failures).toBe(1);
     expect(after.lease_until).toBeNull();
     expect(after.feeds[0]?.primedAt ?? null).toBeNull();
+    const [logged] = await events(id);
+    expect(logged).toMatchObject({ outcome: "failed", summary: "The check failed" });
+    expect(logged?.detail).toBe(after.last_error_message);
   });
 
   it("sets a warning when a playlist reaches the entry cap", async () => {
@@ -328,6 +354,8 @@ describe("subscription checks", () => {
     const after = await row(id);
     expect(after).toMatchObject({ failures: 0, last_error_kind: null, lease_until: null });
     expect(after.last_checked_at).toBeNull();
+    // A cut run isn't one: the schedule runs it again.
+    expect(await events(id)).toEqual([]);
   });
 
   it("fails the check when a pattern times out", () => {
