@@ -193,7 +193,8 @@ channel hides and one moved out of it shows. Which channel a video is in is deci
 Hiding a channel needs a video of the person's in it (404 otherwise); showing it again always
 works, so a channel whose videos all left the library can still be let back.
 
-Library › Videos and Audio ask for `hidden=false`, tag and watched filters included. While one of
+Library › Videos and Audio, and the suggestions beside the player, ask for `hidden=false`, tag
+and watched filters included. While one of
 the person's playlists or channels hides, the chip row has a **Show hidden** chip after All,
 Unwatched and Watched, off on every visit and kept in the address (`?showHidden=true`), which asks
 for everything; when hiding leaves a view empty, the page says "Everything here is hidden by its
