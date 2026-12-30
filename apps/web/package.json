@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource-variable/roboto": "5.3.1",
+    "@fontsource-variable/roboto": "6.0.1",
     "@tanstack/react-query": "5.109.0",
     "@tanstack/react-router": "1.172.1",
     "@uroboros/contract": "workspace:*",
