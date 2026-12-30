@@ -137,8 +137,13 @@ export async function noteReplaced(
   }
 }
 
-/** The copy the owner's entry of the video plays in this profile, the newest they added. */
-function ownersCopy(deps: WorkerDeps, job: RefetchCheckJob) {
+/**
+ * The copy a round asks about: of the people whose subscription brought the video in this profile
+ * (and the job's own person, whose subscription may since be gone), the one playing the lowest
+ * copy, so one of them removing the video or refetching it by hand leaves the others' checks going
+ * on. Undefined once none has it.
+ */
+function roundCopy(deps: WorkerDeps, job: RefetchCheckJob) {
   return deps.db
     .selectFrom("library_entries as e")
     .innerJoin("renditions as r", "r.id", "e.rendition_id")
@@ -151,15 +156,33 @@ function ownersCopy(deps: WorkerDeps, job: RefetchCheckJob) {
       "m.video_id",
       "m.title",
       "m.webpage_url",
+      "e.user_id",
+      "e.subscription_id",
     ])
-    .where("e.user_id", "=", job.userId)
     .where("e.media_id", "=", job.mediaId)
     .where("r.profile_id", "=", job.profileId)
-    .orderBy("e.added_at", "desc")
+    .where((eb) =>
+      eb.or([eb("e.subscription_id", "is not", null), eb("e.user_id", "=", job.userId)]),
+    )
+    .orderBy(sql`r.height ASC NULLS LAST`)
+    .orderBy(sql`e.user_id = ${job.userId}::uuid DESC`)
+    .orderBy("e.added_at", "asc")
     .executeTakeFirst();
 }
 
-type Copy = NonNullable<Awaited<ReturnType<typeof ownersCopy>>>;
+type Copy = NonNullable<Awaited<ReturnType<typeof roundCopy>>>;
+
+/** Whom a round runs for: the person whose copy it asks about, and their subscription. */
+interface Subject {
+  userId: string;
+  subscriptionId: string | null;
+}
+
+/** A round's outcome, for Events, and whom it ran for. */
+interface Round {
+  run: Pick<TaskRun, "outcome" | "summary" | "detail">;
+  subject: Subject;
+}
 
 /** Queues the better copy for the subscription's owner, unless one is on its way already. */
 async function fetchBetter(
@@ -223,43 +246,56 @@ async function better(
   return compareSource(stored, now) === "different" ? "a new encode now" : null;
 }
 
-/** One check: what the profile would pick now, against the copy the owner plays. */
+/** One check: what the profile would pick now, against the lowest copy a subscriber plays. */
 async function checkOnce(
   deps: WorkerDeps,
   job: RefetchCheckJob,
   round: string,
-): Promise<Pick<TaskRun, "outcome" | "summary" | "detail"> | null> {
-  const copy = await ownersCopy(deps, job);
+): Promise<Round | null> {
+  const copy = await roundCopy(deps, job);
   const profile = await getProfile(deps.db, job.profileId);
-  // Gone from their library, or the profile with it: nothing to make better.
+  // Gone from every subscriber's library, or the profile with it: nothing to make better.
   if (copy === undefined || copy.webpage_url === null || profile === undefined) return null;
-  const info = await probeAsProfile(deps, job.userId, copy.webpage_url, profile, "subscription");
+  const subject = { userId: copy.user_id, subscriptionId: copy.subscription_id };
+  const info = await probeAsProfile(
+    deps,
+    subject.userId,
+    copy.webpage_url,
+    profile,
+    "subscription",
+  );
   const stored = copy.height === null ? "the stored copy" : `${String(copy.height)}p`;
   const found = await better(deps, copy, info);
   if (found === null) {
-    return { outcome: "nothing", summary: `Asked again (${round}): still ${stored}` };
+    return {
+      run: { outcome: "nothing", summary: `Asked again (${round}): still ${stored}` },
+      subject,
+    };
   }
-  const queued = await fetchBetter(deps, job, copy, copy.webpage_url);
+  const queued = await fetchBetter(deps, { ...job, ...subject }, copy, copy.webpage_url);
   return {
-    outcome: "did_something",
-    summary: queued
-      ? `Asked again (${round}): ${found}, fetching it to replace ${stored}`
-      : `Asked again (${round}): ${found}, already being fetched`,
+    run: {
+      outcome: "did_something",
+      summary: queued
+        ? `Asked again (${round}): ${found}, fetching it to replace ${stored}`
+        : `Asked again (${round}): ${found}, already being fetched`,
+    },
+    subject,
   };
 }
 
 /**
- * The job as a round runs it: its subscription, or none once it is deleted (the video stays in the
- * owner's library, and a download or a logged run naming a deleted subscription can't be written).
+ * The job's own person, for a round that failed before it knew whose copy it asked about: with its
+ * subscription, or none once that is deleted (a logged run naming a deleted one can't be written).
  */
-async function asNow(deps: WorkerDeps, job: RefetchCheckJob): Promise<RefetchCheckJob> {
-  if (job.subscriptionId === null) return job;
+async function jobSubject(deps: WorkerDeps, job: RefetchCheckJob): Promise<Subject> {
+  if (job.subscriptionId === null) return { userId: job.userId, subscriptionId: null };
   const sub = await deps.db
     .selectFrom("subscriptions")
     .select("id")
     .where("id", "=", job.subscriptionId)
     .executeTakeFirst();
-  return { ...job, subscriptionId: sub?.id ?? null };
+  return { userId: job.userId, subscriptionId: sub?.id ?? null };
 }
 
 /**
@@ -272,33 +308,32 @@ export function refetchCheckProcessor(deps: WorkerDeps) {
     const { since } = queued.data;
     const done = hours.filter((h) => since + h * HOUR <= Date.now()).length;
     if (done > 0) {
-      const job = { data: await asNow(deps, queued.data) };
+      const job = queued.data;
       const startedAt = Date.now();
       const round = `${String(done)} of ${String(hours.length)}`;
-      let run: Pick<TaskRun, "outcome" | "summary" | "detail"> | null;
+      let outcome: Round | null;
       try {
-        run = await checkOnce(deps, job.data, round);
+        outcome = await checkOnce(deps, job, round);
       } catch (err) {
         // The site cools down: this round is asked once it has.
         if (err instanceof RequeueError) throw err;
-        deps.logger.warn(
-          { err, mediaId: job.data.mediaId },
-          "asking again for a better copy failed",
-        );
-        run = {
-          outcome: "failed",
-          summary: `Asking again (${round}) failed`,
-          detail: failureText(err),
+        deps.logger.warn({ err, mediaId: job.mediaId }, "asking again for a better copy failed");
+        outcome = {
+          run: {
+            outcome: "failed",
+            summary: `Asking again (${round}) failed`,
+            detail: failureText(err),
+          },
+          subject: await jobSubject(deps, job),
         };
       }
-      if (run === null) return;
+      if (outcome === null) return;
       await noteTaskEvent(deps, {
         task: "auto_refetch",
-        ...run,
+        ...outcome.run,
         startedAt,
-        userId: job.data.userId,
-        subscriptionId: job.data.subscriptionId,
-        mediaId: job.data.mediaId,
+        ...outcome.subject,
+        mediaId: job.mediaId,
       });
     }
     const next = hours.find((h) => since + h * HOUR > Date.now());

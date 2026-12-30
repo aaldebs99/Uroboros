@@ -252,7 +252,8 @@ export async function deleteVersion(
 /**
  * An automatic refetch's better copy (docs/automation.md "A better copy") takes the place of `old`
  * for everyone whose entry plays it. An entry with a clip or a copy without sponsors cut from `old`
- * keeps it as a version, so neither (nor a link sharing the clip) goes with the file; every other
+ * keeps it as a version, so neither (nor a link sharing the clip) goes with the file, and so does
+ * one that keeps versions already (its person chose `old`, switching back to it, say); every other
  * entry lets it go to the reaper. Its SponsorBlock segments are its own: the old copy's times may
  * not fit it (a trimmed video, a profile that cuts the file), and a copy whose lookup failed is
  * asked again by the quiet refresh. Answers how many entries moved.
@@ -281,6 +282,7 @@ export async function replaceRendition(
     .returning("id")
     .execute();
   if (moved.length > 0) {
+    const ids = moved.map((e) => e.id);
     await tx
       .insertInto("entry_versions")
       .columns(["entry_id", "rendition_id"])
@@ -290,11 +292,20 @@ export async function replaceRendition(
           .select(["entry_id", "rendition_id"])
           .distinct()
           .where("rendition_id", "=", old)
-          .where(
-            "entry_id",
-            "in",
-            moved.map((e) => e.id),
-          ),
+          .where("entry_id", "in", ids),
+      )
+      .onConflict((oc) => oc.doNothing())
+      .execute();
+    // Someone who keeps versions chose the one playing (switched back to it, say): it stays one.
+    await tx
+      .insertInto("entry_versions")
+      .columns(["entry_id", "rendition_id"])
+      .expression((eb) =>
+        eb
+          .selectFrom("entry_versions as v")
+          .select(["v.entry_id", sql<string>`${old}::uuid`.as("rendition_id")])
+          .distinct()
+          .where("v.entry_id", "in", ids),
       )
       .onConflict((oc) => oc.doNothing())
       .execute();

@@ -149,6 +149,26 @@ describe("switching and deleting versions", () => {
     });
   });
 
+  it("keeps the copy a person switched back to when a better one replaces it", async () => {
+    const { u, e, first, current } = await twoVersions();
+    await setVersion(t.db, u.userId, e.id, first);
+    const better = await t.db
+      .insertInto("renditions")
+      .values({
+        media_id: e.media_id,
+        profile_id: e.data.profileId,
+        profile_revision: `${e.data.revision}~v-zz`,
+        storage_key: `media/${e.media_id}/better.mp4`,
+        size_bytes: 10,
+        container: "mp4",
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await t.db.transaction().execute((tx) => replaceRendition(tx, first, better.id));
+    const kept = (await versionsRow(e.id)).map((r) => r.rendition_id);
+    expect(kept.sort()).toEqual([first, current].sort());
+  });
+
   it("refuses someone else's entry and a copy that isn't one of its versions", async () => {
     const { u, e, first } = await twoVersions();
     const other = await user();

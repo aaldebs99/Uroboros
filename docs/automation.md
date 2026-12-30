@@ -420,7 +420,8 @@ video and profile; a subscription's download that takes a copy already stored (s
 link fetched it) adds it as it is queued (`src/library/betterCopy.ts`). It runs first `UROBOROS_AUTO_REFETCH_HOURS` (default `1,6,24`; `off` for never)
 after the download. At each of those hours it asks yt-dlp, with the subscription owner's logins,
 what the profile's format selector and order would pick now (the probe's `format`), and compares it
-with the copy the owner's entry plays: its height, and its [source fingerprint](library.md#versions)
+with the lowest copy a subscriber's entry plays in that profile (so one subscriber removing the
+video, or refetching it by hand, leaves the others' checks going on): its height, and its [source fingerprint](library.md#versions)
 (other formats, or a file's size or last-modified time known to differ, is a new encode at the same
 resolution, as when a creator edits a video).
 
@@ -438,11 +439,11 @@ resolution, as when a creator edits a video).
   own, looked up as it is fetched: the old copy's times may not fit it. Its download asks the site
   anew, perhaps much later (after a cooldown or a retry), so a copy that comes out lower than the
   stored one replaces nothing and is left to the reaper. The low copy is nobody's then, and the
-  reaper takes it, but for an entry with a clip or a copy without sponsors cut from it: that entry keeps it as a version, so neither, nor a link sharing the clip, goes with the file. An
+  reaper takes it, but for an entry with a clip or a copy without sponsors cut from it: that entry keeps it as a version, so neither, nor a link sharing the clip, goes with the file, and so does an entry that keeps versions already (its person chose that copy, switching back to it, say). An
   upgrade's download schedules no checks of its own: the video's job goes on with its hours,
   against the copy now played.
 
-It stops when the owner no longer has the video or its profile is gone; a subscription deleted meanwhile leaves the checks going on for the video in the owner's library, naming no subscription. Each check and each
+It stops when no subscriber has the video in that profile any more, or its profile is gone; a subscription deleted meanwhile leaves the checks going on for the video in its person's library, naming no subscription. Each check and each
 replacement is logged in Admin › Health's Events ([health.md](health.md#events)). The wait before
 downloading ([The wait](#the-wait)) still helps: a video that waits a few hours is usually
 processed by then.

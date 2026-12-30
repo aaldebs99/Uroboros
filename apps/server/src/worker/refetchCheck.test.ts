@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Scenario } from "@uroboros/ytdlp/testing";
 import { seedClip } from "../../test/clips.ts";
+import { insertSubscription } from "../../test/listings.ts";
 import { seededDefault } from "../../test/downloads.ts";
 import { downloadScenario } from "../../test/fetchJobs.ts";
 import { holdSite } from "../../test/rateLimits.ts";
@@ -314,6 +315,53 @@ describe("a check", () => {
     } finally {
       await t.db.deleteFrom("site_cooldowns").execute();
     }
+  });
+
+  it("goes on for another subscriber once the job's own person removes the video", async () => {
+    const [u, other] = [await user(), await user()];
+    const v = await subscribed(u);
+    const old = await t.db
+      .selectFrom("library_entries")
+      .select("rendition_id")
+      .where("user_id", "=", u.userId)
+      .where("media_id", "=", v.mediaId)
+      .executeTakeFirstOrThrow();
+    // Someone else's subscription brought the same copy.
+    const theirs = await insertSubscription(t.db, {
+      userId: other.userId,
+      profileId: v.profileId,
+      feeds: [],
+      sourceId: `UCother-${v.videoId}`,
+    });
+    await t.db
+      .insertInto("library_entries")
+      .values({
+        user_id: other.userId,
+        media_id: v.mediaId,
+        rendition_id: old.rendition_id,
+        subscription_id: theirs,
+      })
+      .execute();
+    await t.db
+      .deleteFrom("library_entries")
+      .where("user_id", "=", u.userId)
+      .where("media_id", "=", v.mediaId)
+      .execute();
+    await refetchCheckProcessor(await deps(await answering(2160)))(job(v, u, 25));
+    const upgrade = await t.db
+      .selectFrom("downloads")
+      .select(["user_id", "subscription_id", "upgrade_of_rendition_id"])
+      .where("video_id", "=", v.videoId)
+      .where("upgrade_of_rendition_id", "is not", null)
+      .executeTakeFirstOrThrow();
+    expect(upgrade).toEqual({
+      user_id: other.userId,
+      subscription_id: theirs,
+      upgrade_of_rendition_id: old.rendition_id,
+    });
+    expect((await events(v.mediaId)).map((e) => [e.outcome, e.user_id])).toEqual([
+      ["did_something", other.userId],
+    ]);
   });
 
   it("stops once the video is gone from its owner's library", async () => {
