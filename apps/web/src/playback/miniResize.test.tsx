@@ -4,21 +4,22 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { MINI_WIDTH_KEY, readMiniWidth } from "@/lib/playerPrefs";
 
+import type { MiniCorner } from "./miniCorner";
 import { MiniResize, useMiniWidth } from "./MiniResize";
 
 /** The mini player's corner (docs/library.md "Mini player"). jsdom lays nothing out: 1rem is 16. */
 
-function Card() {
+function Card({ at }: { at: MiniCorner }) {
   const size = useMiniWidth();
   return (
     <section data-testid="card" data-width={size.width}>
-      <MiniResize {...size} />
+      <MiniResize {...size} at={at} move={() => undefined} />
     </section>
   );
 }
 
-function setup() {
-  render(<Card />);
+function setup(at: MiniCorner = "bottom-right") {
+  render(<Card at={at} />);
   const corner = screen.getByRole("slider", { name: "Resize mini player" });
   corner.setPointerCapture = () => undefined;
   const drag = (dx: number, dy: number) => {
@@ -55,6 +56,16 @@ describe("MiniResize", () => {
     corner.focus();
     await userEvent.keyboard("{ArrowLeft}{ArrowUp}{ArrowRight}");
     expect(width()).toBe(23);
+  });
+
+  it("follows the corner the card is in: its free corner, dragged or keyed outward, grows it", async () => {
+    const { corner, drag, width } = setup("top-left");
+    expect(corner).toHaveClass("right-0", "bottom-0", "cursor-se-resize");
+    drag(160, 90);
+    expect(width()).toBeCloseTo(32);
+    corner.focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowDown}{ArrowLeft}");
+    expect(width()).toBeCloseTo(33);
   });
 
   it("starts at the normal size over a junk one", () => {

@@ -201,6 +201,29 @@ export const stopDownload = (id: string) =>
 /** Lets a download held for its size go ahead (docs/downloads.md "Large downloads"). */
 export const confirmDownload = (id: string) =>
   postNoContent(`/api/downloads/${encodeURIComponent(id)}/confirm`);
+/**
+ * Dismisses the toasts asking about these held downloads: here at once, and on the person's other
+ * devices as the server tells them.
+ */
+export async function dismissSizeToasts(client: QueryClient, ids: readonly string[]) {
+  // A list asked for before this would bring them back.
+  await client.cancelQueries({ queryKey: downloadKeys.active });
+  client.setQueryData<Download[]>(downloadKeys.active, (old) =>
+    old?.map((d) =>
+      d.sizeHold !== null && ids.includes(d.id)
+        ? { ...d, sizeHold: { ...d.sizeHold, toast: false } }
+        : d,
+    ),
+  );
+  try {
+    await Promise.all(
+      ids.map((id) => postNoContent(`/api/downloads/${encodeURIComponent(id)}/dismiss`)),
+    );
+  } finally {
+    // What the server has now: those it couldn't dismiss, and whatever the list cancelled had.
+    void client.invalidateQueries({ queryKey: downloadKeys.active });
+  }
+}
 
 /**
  * Follows everyone's live download events, for an admin's everyone view: state changes go into

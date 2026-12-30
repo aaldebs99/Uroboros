@@ -143,7 +143,8 @@ never fails anything, however long it lasts; a person can cancel a waiting downl
 
 Each waiting download, and each waiting pasted link or search, gets one entry in its person's bell
 ("Waiting: <title>", `<site> is limiting requests. It will try again on its own.`), never pushed
-(`src/downloads/waitNotices.ts`). It is told when the item starts waiting (its `error_kind`
+(`src/downloads/waitNotices.ts`). Someone who turned rate limits off in the bell gets no entry
+([push.md](push.md#choosing)). It is told when the item starts waiting (its `error_kind`
 becomes `rate_limited`), and tagged by the item (`rate-limit:download:<id>`,
 `rate-limit:request:<id>`) and filed only if that tag isn't there, so the passes that wait out the
 cooldown never file it again or mark it unread, even for someone who cleared their bell meanwhile;
@@ -196,9 +197,11 @@ download waiting on it is **held** (`src/worker/sizeHold.ts`): back to `queued`,
 with `size_held_bytes` and `size_held_at`. The job ends without failing or spending an attempt,
 each owner's freed slot goes to their next download, and each owner is told: a `downloads`
 notice, "Large download needs your OK" ("Video is about 34.2 GB, over the 30 GB limit"), filed in
-their list and pushed unless they turned download pushes off ([push.md](push.md#what-is-pushed)),
+their list and pushed, unless they turned large downloads off there ([push.md](push.md#choosing)),
 whatever a subscription's own switch says, since the download waits on them. Dispatch passes held
-downloads by.
+downloads by. Every open page of theirs also asks in a toast that stays until they answer or dismiss
+it, on whichever device ([push.md](push.md#asking)). Someone already held is asked and told once:
+another person wanting the same video runs the fetch again, which leaves their hold as it was.
 
 The Downloads page shows a held download as "Needs your OK" with the estimate, the limit (its
 `sizeHold` in the contract), Download anyway and Cancel. Download anyway

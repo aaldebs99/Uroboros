@@ -2,7 +2,8 @@ import { fixture, type Scenario } from "@uroboros/ytdlp/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { signedIn, type SignedIn } from "../../test/auth.ts";
 import { seededDefault } from "../../test/downloads.ts";
-import { listedNotices } from "../../test/notices.ts";
+import { listedNotices, turnOff } from "../../test/notices.ts";
+import { queuedPushes } from "../../test/rateLimits.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import { RequeueError } from "../jobs/errors.ts";
@@ -270,5 +271,17 @@ describe("a live link waiting for its broadcast to end", () => {
     });
     expect(await probeJob(id, { steps: [{ stderr: NOT_FROM_START }], exitCode: 1 })).toBeNull();
     expect(await load(id)).toMatchObject({ state: "failed", error_kind: "timed_out" });
+    expect((await listedNotices(t.db, user.userId)).map((x) => x.tag)).toContain(`live:${id}`);
+  });
+
+  it("tells nothing of it to a person who turned recordings off", async () => {
+    await turnOff(t.db, user.userId, { bell: ["recordings"], push: ["recordings"] });
+    const id = await request("https://kick.com/somebody", {
+      createdAt: new Date(Date.now() - 49 * 60 * 60 * 1000),
+    });
+    expect(await probeJob(id, { steps: [{ stderr: NOT_FROM_START }], exitCode: 1 })).toBeNull();
+    expect(await load(id)).toMatchObject({ state: "failed" });
+    expect(await listedNotices(t.db, user.userId)).toEqual([]);
+    expect(await queuedPushes(t.db, user.userId)).toEqual([]);
   });
 });

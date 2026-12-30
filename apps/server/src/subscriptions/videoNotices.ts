@@ -59,7 +59,7 @@ export async function noticeNewVideos(
         : failedVideoNotice(sub, video);
     await sendNotice(
       { db: deps.db, notify: deps.queues.notify },
-      { userId: r.user_id, kind: "subscriptions", message, urgency: "normal", push: r.notify },
+      { userId: r.user_id, topic: "new_videos", message, urgency: "normal", push: r.notify },
     );
   }
 }

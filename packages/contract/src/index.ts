@@ -9,6 +9,7 @@ export {
 } from "./nowPlaying.ts";
 export {
   NotificationPrefs,
+  NotificationPrefsPatch,
   PUSH_LABEL_CHARS,
   PushDevice,
   PushDeviceId,
@@ -222,7 +223,18 @@ export {
   SaveClipAnswer,
   SaveClipBody,
 } from "./savedClips.ts";
-export { MarkNoticesReadBody, Notice, NoticeKind, NoticeList } from "./notices.ts";
+export {
+  MarkNoticesReadBody,
+  Notice,
+  NOTICE_TOPICS,
+  NoticeKind,
+  NoticeList,
+  type NoticeTopic,
+  PUSH_TOPICS,
+  type PushTopic,
+  TOAST_TOPICS,
+  type ToastTopic,
+} from "./notices.ts";
 export {
   DEFAULT_SPONSORBLOCK,
   DEFAULT_SPONSORBLOCK_COLORS,

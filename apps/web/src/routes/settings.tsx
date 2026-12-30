@@ -43,14 +43,14 @@ function SettingsFrame({ children }: { children: ReactNode }) {
   );
 }
 
-/** Settings › Notifications: this device's push, and which kinds notify. */
+/** Settings › Notifications: this device's push, and which kinds are listed and pushed. */
 export function SettingsPage() {
   return (
     <SettingsFrame>
       <Section
         icon={Bell}
         title="Notifications"
-        description="Downloads that finish or fail, what is shared with you, and what your subscriptions find, as notifications on your phone or desktop."
+        description="What happens with your downloads, subscriptions, stream channels and people, on your phone or desktop and under the bell."
       >
         <MyNotifications />
         <NotificationKinds />

@@ -665,6 +665,12 @@ html:has(.uro-player[data-uro-fill]) {
   margin-inline: auto 0.25rem;
 }
 
+/* Dragged to another corner: the pointer's capture gives it the card's cursor. */
+.uro-mini[data-moving],
+.uro-mini[data-moving] * {
+  cursor: grabbing;
+}
+
 /* The preview, over the picture on the card, has it to itself. */
 .uro-mini:has(.media-slider:is([data-pointing], [data-dragging])) button > .uro-mini-control {
   opacity: 0;

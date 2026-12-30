@@ -102,7 +102,7 @@ async function recordSeen(deps: WorkerDeps, ch: ChannelRow, seen: Seen): Promise
   if (told && ch.check_minutes !== null) {
     await sendNotice(noticeDeps(deps), {
       userId: ch.user_id,
-      kind: "streams",
+      topic: "live",
       message: liveNotice(ch, live.title),
       urgency: "high",
       push: ch.notify,
@@ -142,7 +142,7 @@ async function recordFailure(
   if (row?.failures === FAILING_AFTER && ch.check_minutes !== null) {
     await sendNotice(noticeDeps(deps), {
       userId: ch.user_id,
-      kind: "streams",
+      topic: "stream_checks",
       message: failingNotice(ch, message),
       urgency: "high",
       push: ch.notify,

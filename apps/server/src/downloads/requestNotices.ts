@@ -1,9 +1,7 @@
 import { sql, type Kysely } from "kysely";
 import type { JobQueue } from "../jobs/queues.ts";
 import type { Database } from "../db/schema.ts";
-import { sendNotice } from "../notices/send.ts";
-import type { Message } from "../push/pusher.ts";
-import type { Urgency } from "../push/sender.ts";
+import { type Saying, sendNotice, withdrawNotice } from "../notices/send.ts";
 import type { NotifyJob } from "./queues.ts";
 
 interface Done {
@@ -15,24 +13,28 @@ interface Failed {
   message: string | null;
 }
 
+const tagOf = (requestId: string) => `request-${requestId}`;
+
 const firstThree = (titles: string[]) => titles.slice(0, 3).join("\n");
 
 /**
  * The words for a finished request (docs/sharing.md): "Ready: <title>" opening its watch page,
  * "N videos from <request> are ready" opening the library, or, with any failure, "Failed:
- * <title>" or "k of N downloads failed" at high urgency, opening the queue.
+ * <title>" or "k of N downloads failed" at high urgency, opening the queue. `finished` or `failed`,
+ * for who turned one of them off.
  */
 export function readyNotice(
   r: { id: string; title: string | null },
   done: Done[],
   failed: Failed[],
-): { message: Message; urgency: Urgency } {
-  const tag = `request-${r.id}`;
+): Saying {
+  const tag = tagOf(r.id);
   const total = done.length + failed.length;
   const [onlyFailed] = failed;
   if (onlyFailed !== undefined && total === 1) {
     const body = onlyFailed.message ?? undefined;
     return {
+      topic: "failed",
       message: {
         title: `Failed: ${onlyFailed.title}`,
         ...(body ? { body } : {}),
@@ -44,6 +46,7 @@ export function readyNotice(
   }
   if (failed.length > 0) {
     return {
+      topic: "failed",
       message: {
         title: `${String(failed.length)} of ${String(total)} downloads failed`,
         body: firstThree(failed.map((f) => f.title)),
@@ -56,6 +59,7 @@ export function readyNotice(
   const [only] = done;
   if (only !== undefined && total === 1) {
     return {
+      topic: "finished",
       message: {
         title: `Ready: ${only.title}`,
         path: only.entryId === null ? "/" : `/library/${only.entryId}`,
@@ -66,6 +70,7 @@ export function readyNotice(
   }
   const count = String(done.length);
   return {
+    topic: "finished",
     message: {
       title:
         r.title === null
@@ -84,12 +89,12 @@ export function readyNotice(
  * only one of two settles that finish together through.
  */
 async function claim(db: Kysely<Database>, requestId: string) {
-  const res = await sql<{ user_id: string; title: string | null }>`
+  const res = await sql<{ user_id: string; title: string | null; ready_told: number }>`
     UPDATE download_requests r SET noticed_at = now()
     WHERE r.id = ${requestId} AND r.noticed_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM downloads d
         WHERE d.request_id = r.id AND d.state IN ('queued', 'running'))
-    RETURNING r.user_id, r.title`.execute(db);
+    RETURNING r.user_id, r.title, r.ready_told`.execute(db);
   return res.rows[0];
 }
 
@@ -114,8 +119,26 @@ async function noticeOne(db: Kysely<Database>, notify: JobQueue<NotifyJob>, requ
     .filter((d) => d.state === "failed")
     .map((d) => ({ title: d.title ?? d.video_id, message: d.error_message }));
   if (done.length + failed.length === 0) return;
-  const { message, urgency } = readyNotice({ id: requestId, title: r.title }, done, failed);
-  await sendNotice({ db, notify }, { userId: r.user_id, kind: "downloads", message, urgency });
+  const request = { id: requestId, title: r.title };
+  // More of it is ready than when they were last told: a retry that failed again brings nothing new.
+  const more = done.length > r.ready_told;
+  const listed = await sendNotice(
+    { db, notify },
+    {
+      userId: r.user_id,
+      ...readyNotice(request, done, failed),
+      // Someone who turned failures off still hears of the videos that are ready.
+      ...(failed.length > 0 && more ? { instead: readyNotice(request, done, []) } : {}),
+    },
+  );
+  await db
+    .updateTable("download_requests")
+    .set({ ready_told: done.length })
+    .where("id", "=", requestId)
+    .execute();
+  // What the bell said of it before (it failed, then a retry worked) is no longer so. After a retry
+  // that failed again, what it said is ready still is.
+  if (!listed && (more || done.length === 0)) await withdrawNotice(db, r.user_id, tagOf(requestId));
 }
 
 /**

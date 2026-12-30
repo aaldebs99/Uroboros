@@ -14,7 +14,7 @@ export function addedNotice(actor: string, group: { id: string; name: string }):
   };
 }
 
-/** Tells each person added to a group (pushed unless they turned group pushes off). */
+/** Tells each person added to a group, in the bell and pushed, each unless they turned groups off there. */
 export async function noticeAdded(
   db: Kysely<Database>,
   notify: JobQueue<NotifyJob>,
@@ -22,6 +22,6 @@ export async function noticeAdded(
   message: Message,
 ): Promise<void> {
   for (const userId of people) {
-    await sendNotice({ db, notify }, { userId, kind: "groups", message, urgency: "normal" });
+    await sendNotice({ db, notify }, { userId, topic: "groups", message, urgency: "normal" });
   }
 }

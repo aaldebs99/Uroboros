@@ -6,7 +6,7 @@
  * confirms it (`confirmDownload`), and each owner is told.
  */
 import type { PickedSize } from "@uroboros/ytdlp";
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { dispatchFor } from "../downloads/dispatch.ts";
 import { publishDownloadEvents } from "../downloads/events.ts";
@@ -67,10 +67,19 @@ export async function sizeGate(
 
 /**
  * Holds every download waiting on the fetch: back to queued and undispatched, with yt-dlp's
- * estimate. Each owner hears of it (a notice, pushed unless they muted downloads), and their freed
- * slots go to their next downloads.
+ * estimate. Each owner not asked yet hears of it, and their freed slots go to their next downloads.
  */
 export async function holdForSize(deps: WorkerDeps, data: FetchJob, bytes: number): Promise<void> {
+  // Held already, and asked: another person wanting the same video ran the fetch again. Their hold
+  // is the one they were told of (and may have dismissed), so they hear nothing new.
+  const asked = await deps.db
+    .selectFrom("downloads")
+    .select("id")
+    .where("fetch_key", "=", data.fetchKey)
+    .where("state", "in", ACTIVE)
+    .where("size_held_at", "is not", null)
+    .execute();
+  const before = new Set(asked.map((r) => r.id));
   const held = await deps.db
     .updateTable("downloads")
     .set({
@@ -78,7 +87,7 @@ export async function holdForSize(deps: WorkerDeps, data: FetchJob, bytes: numbe
       dispatched_at: null,
       started_at: null,
       size_held_bytes: bytes,
-      size_held_at: new Date(),
+      size_held_at: sql<Date>`coalesce(size_held_at, ${new Date()})`,
     })
     .where("fetch_key", "=", data.fetchKey)
     .where("state", "in", ACTIVE)
@@ -90,21 +99,27 @@ export async function holdForSize(deps: WorkerDeps, data: FetchJob, bytes: numbe
     held.map((r) => ({ kind: "state", downloadId: r.id, userId: r.user_id })),
   );
   const limit = bytesText(deps.limits.largeDownloadBytes);
-  for (const r of held) {
-    await sendNotice(
-      { db: deps.db, notify: deps.queues.notify },
-      {
-        userId: r.user_id,
-        kind: "downloads",
-        message: {
-          title: "Large download needs your OK",
-          body: `${r.title ?? r.video_id} is about ${bytesText(bytes)}, over the ${limit} limit.`,
-          path: "/downloads",
-          tag: `large:${r.id}`,
+  for (const r of held.filter((h) => !before.has(h.id))) {
+    try {
+      await sendNotice(
+        { db: deps.db, notify: deps.queues.notify },
+        {
+          userId: r.user_id,
+          topic: "large_downloads",
+          message: {
+            title: "Large download needs your OK",
+            body: `${r.title ?? r.video_id} is about ${bytesText(bytes)}, over the ${limit} limit.`,
+            path: "/downloads",
+            tag: `large:${r.id}`,
+          },
+          urgency: "normal",
         },
-        urgency: "normal",
-      },
-    );
+      );
+    } catch (err) {
+      // Not thrown: the fetch would run again, find everyone asked already, and tell no one. Their
+      // open pages ask all the same, from the hold itself.
+      deps.logger.error({ err, downloadId: r.id }, "a large download's notice failed");
+    }
   }
   for (const userId of new Set(held.map((r) => r.user_id))) await dispatchFor(deps, userId);
 }

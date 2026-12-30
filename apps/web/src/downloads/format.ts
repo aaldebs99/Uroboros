@@ -13,6 +13,9 @@ export function formatBytes(bytes: number | null): string {
   return `${value.toFixed(unit === 0 ? 0 : 1)} ${UNITS[unit] ?? "B"}`;
 }
 
+/** "30 GB", "34.2 GB": a limit reads better without its ".0". */
+export const formatLimit = (bytes: number) => formatBytes(bytes).replace(".0 ", " ");
+
 export function formatDuration(seconds: number | null): string {
   if (seconds === null) return "";
   const s = Math.max(0, Math.round(seconds));

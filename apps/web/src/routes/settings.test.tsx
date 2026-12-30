@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createAppRouter } from "../router";
 import { fakeApi } from "../test/fakeApi";
+import { notificationPrefs } from "../test/notificationPrefs";
 
 function renderAt(path: string) {
   fakeApi({
@@ -27,8 +28,7 @@ function renderAt(path: string) {
       }),
     "GET /api/me/push": () =>
       Response.json({ enabled: false, publicKey: null, devices: [], maxDevices: 10 }),
-    "GET /api/me/notifications": () =>
-      Response.json({ downloads: true, shares: true, groups: true }),
+    "GET /api/me/notifications": () => Response.json(notificationPrefs()),
     "GET /api/me/site-logins": () => Response.json({ enabled: true, logins: [] }),
     "GET /api/me/tokens": () => Response.json({ mcp: { enabled: true }, tokens: [] }),
     "GET /api/me/preferences": () =>
