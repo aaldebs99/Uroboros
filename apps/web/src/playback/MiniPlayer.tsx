@@ -9,8 +9,10 @@ import { cn } from "@/lib/utils";
 import { isWatchPage } from "@/nav";
 
 import { type Playback, PlaybackContext } from "./context";
+import type { MiniCorner } from "./miniCorner";
 import { MiniResize, useMiniWidth } from "./MiniResize";
 import { type PlaybackSource, searchOf } from "./source";
+import { useMiniDrag } from "./useMiniDrag";
 import { useOffer } from "./useOffer";
 import { useSwipeAway } from "./useSwipeAway";
 
@@ -177,10 +179,18 @@ function Caption({ title, note, position, duration }: Shown) {
 const CORNER =
   "uro-mini-control grid size-11 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 md:absolute md:top-3 md:size-9 md:bg-overlay md:text-overlay-foreground";
 
+/** From `md` up, 1.5rem in from the corner of the page's room: under the top bar, beside the navigation. */
+const PLACE: Record<MiniCorner, string> = {
+  "top-left": "md:top-20 md:left-[calc(var(--side-nav)+1.5rem)]",
+  "top-right": "md:top-20 md:right-6",
+  "bottom-left": "md:bottom-6 md:left-[calc(var(--side-nav)+1.5rem)]",
+  "bottom-right": "md:right-6 md:bottom-6",
+};
+
 /**
  * The mini player (docs/library.md "Mini player"): what plays off its page, or, while nothing
- * plays here, what another of the person's devices plays, to go on with. From `md` up a card at the
- * bottom right; on phones a bar above the tabs. The player shows its picture and its own timeline,
+ * plays here, what another of the person's devices plays, to go on with. From `md` up a card in the
+ * corner it was last dragged to; on phones a bar above the tabs. The player shows its picture and its own timeline,
  * with the scrub previews and chapters (player.css); play, its page, closing and its size are this one's. The
  * player's place (`frame`) stays in the page while nothing shows, so a player leaving its page
  * always has somewhere to go.
@@ -206,21 +216,25 @@ export function MiniPlayer({
   const size = useMiniWidth();
   // A watch page is about to play its own.
   const shown = playing ?? (watching ? null : offer);
-  const swipe = useSwipeAway(!useMediaQuery(DESKTOP_QUERY), () => {
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  const drag = useMiniDrag();
+  const swipe = useSwipeAway(!desktop, () => {
     shown?.close();
   });
   return (
     <section
-      {...swipe}
+      {...(desktop ? drag.handlers : swipe)}
       aria-label="Mini player"
       hidden={shown === null}
+      data-corner={drag.corner}
       data-mini-player={shown === null ? undefined : ""}
       data-controls={shown === null || shown.toggle.icon === "pause" ? undefined : ""}
       style={{ "--mini-width": `${String(size.width)}rem` } as CSSProperties}
       className={cn(
-        "uro-mini fixed z-20 bg-popover text-popover-foreground",
-        "max-md:inset-x-0 max-md:bottom-[calc(3.625rem+env(safe-area-inset-bottom))] max-md:h-16 max-md:touch-none max-md:items-center max-md:border-t max-md:border-border max-md:pr-1",
-        "md:right-6 md:bottom-6 md:w-[min(var(--mini-width),calc(100vw-3rem),calc((100dvh-10rem)*16/9))] md:flex-col md:overflow-hidden md:rounded-[0.75rem] md:shadow-menu",
+        "uro-mini fixed z-20 touch-none bg-popover text-popover-foreground select-none",
+        "max-md:inset-x-0 max-md:bottom-[calc(3.625rem+env(safe-area-inset-bottom))] max-md:h-16 max-md:items-center max-md:border-t max-md:border-border max-md:pr-1",
+        "md:w-[min(var(--mini-width),calc(100vw-var(--side-nav)-3rem),calc((100dvh-10rem)*16/9))] md:flex-col md:overflow-hidden md:rounded-[0.75rem] md:shadow-menu",
+        PLACE[drag.corner],
         KEEP_PLACE_WHEN_LOCKED,
         shown !== null && "flex",
       )}
@@ -262,7 +276,7 @@ export function MiniPlayer({
           >
             <X className="size-5" aria-hidden />
           </button>
-          <MiniResize {...size} />
+          <MiniResize {...size} at={drag.corner} move={drag.settle} />
         </>
       )}
     </section>
