@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { act, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -280,7 +279,8 @@ describe("LiveEventsProvider and the library", () => {
       event: { type: "refetch", entryId: ENTRY, outcome: "same", error: null },
     });
     expect(await screen.findByText("Nothing new to fetch")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Fetch anyway" }));
+    // A plain click: sonner's pointerdown handler calls setPointerCapture, which jsdom lacks.
+    fireEvent.click(screen.getByRole("button", { name: "Fetch anyway" }));
     await waitFor(() => {
       expect(calls).toContainEqual({
         method: "POST",
