@@ -135,7 +135,7 @@ describe("dragging the mini player", () => {
   it("goes where it was let go when its video ended meanwhile, though it shows nowhere then", async () => {
     const { card, drag, picture } = await playing();
     drag(picture, 0, -400, { up: false });
-    vi.mocked(card.getBoundingClientRect).mockReturnValue(new DOMRect());
+    vi.spyOn(card, "getBoundingClientRect").mockReturnValue(new DOMRect());
     fireEvent.pointerUp(picture, { pointerId: 1, clientX: 800, clientY: 200 });
     expect(readMiniCorner()).toBe("top-right");
   });
