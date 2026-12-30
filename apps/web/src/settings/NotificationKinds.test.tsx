@@ -1,36 +1,163 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NotificationPrefs } from "@uroboros/contract";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { Toaster } from "@/components/ui/sonner";
 import { fakeApi } from "@/test/fakeApi";
+import { notificationPrefs } from "@/test/notificationPrefs";
 import { renderWithQuery } from "@/test/render";
 
 import { NotificationKinds } from "./NotificationKinds";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  toast.dismiss();
 });
 
+const URL_PATH = "/api/me/notifications";
+const tick = (name: string) => screen.getByRole("checkbox", { name });
+/** The tick once the choices are in: until then every one is disabled. */
+async function loaded(name: string) {
+  await waitFor(() => {
+    expect(tick(name)).toBeEnabled();
+  });
+  return tick(name);
+}
+
+/** A server that keeps what it is sent; `answer` may hold a save up, or refuse it. */
+function server(
+  start: NotificationPrefs = notificationPrefs(),
+  answer: (saves: number) => Promise<Response | null> = () => Promise.resolve(null),
+) {
+  const state = { saved: start, saves: 0 };
+  const calls = fakeApi({
+    [`GET ${URL_PATH}`]: () => Response.json(state.saved),
+    [`PUT ${URL_PATH}`]: async (init) => {
+      const refused = await answer(++state.saves);
+      if (refused !== null) return refused;
+      state.saved = NotificationPrefs.parse(JSON.parse(init?.body as string));
+      return Response.json(state.saved);
+    },
+  });
+  return { state, calls };
+}
+
 describe("NotificationKinds", () => {
-  it("shows every kind, and turning one off saves them all", async () => {
-    const calls = fakeApi({
-      "GET /api/me/notifications": () =>
-        Response.json({ downloads: true, shares: true, groups: true }),
-      "PUT /api/me/notifications": () =>
-        Response.json({ downloads: false, shares: true, groups: true }),
+  it("lists every kind in its group, each with Bell and Push, but Rate limits with Bell alone", async () => {
+    server();
+    renderWithQuery(<NotificationKinds />);
+    await loaded("Downloads: Finished downloads, Bell");
+    const groups = {
+      Downloads: [
+        "Finished downloads",
+        "Failed downloads",
+        "Copies and clips",
+        "Large downloads",
+        "Live recordings",
+      ],
+      Subscriptions: ["New videos", "Failing checks"],
+      "Stream channels": ["Going live", "Failing checks"],
+      People: ["Shared with you", "Groups"],
+    };
+    for (const [group, rows] of Object.entries(groups)) {
+      const section = within(screen.getByRole("region", { name: group }));
+      for (const row of rows) {
+        expect(section.getByRole("checkbox", { name: `${group}: ${row}, Bell` })).toBeChecked();
+        expect(section.getByRole("checkbox", { name: `${group}: ${row}, Push` })).toBeChecked();
+      }
+    }
+    expect(tick("Downloads: Rate limits, Bell")).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: "Downloads: Rate limits, Push" })).toBeNull();
+    // Every kind there is: twelve in the bell, eleven pushed.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(23);
+  });
+
+  it("shows what is turned off", async () => {
+    server(notificationPrefs({ bell: ["live"], push: ["finished"] }));
+    renderWithQuery(<NotificationKinds />);
+    expect(await loaded("Downloads: Finished downloads, Push")).not.toBeChecked();
+    expect(tick("Downloads: Finished downloads, Bell")).toBeChecked();
+    expect(tick("Stream channels: Going live, Bell")).not.toBeChecked();
+    expect(tick("Stream channels: Going live, Push")).toBeChecked();
+  });
+
+  it("saves one tick at once, leaving the others", async () => {
+    const { state } = server(notificationPrefs({ push: ["groups"] }));
+    renderWithQuery(<NotificationKinds />);
+    await userEvent.click(await loaded("Downloads: Large downloads, Push"));
+    expect(tick("Downloads: Large downloads, Push")).not.toBeChecked();
+    await waitFor(() => {
+      expect(state.saved).toEqual(notificationPrefs({ push: ["groups", "large_downloads"] }));
+    });
+    expect(tick("Downloads: Large downloads, Bell")).toBeChecked();
+  });
+
+  it("ticks by its word too, as a label", async () => {
+    const { state } = server();
+    renderWithQuery(<NotificationKinds />);
+    await loaded("People: Groups, Bell");
+    const word = within(screen.getByRole("region", { name: "People" })).getAllByText("Bell")[1];
+    await userEvent.click(word as HTMLElement);
+    await waitFor(() => {
+      expect(state.saved).toEqual(notificationPrefs({ bell: ["groups"] }));
+    });
+  });
+
+  it("keeps every one of several quick ticks, while the first still saves", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    const { state } = server(notificationPrefs(), async (saves) => {
+      if (saves === 1) await held;
+      return null;
     });
     renderWithQuery(<NotificationKinds />);
-    const downloads = await screen.findByRole("switch", { name: "Downloads" });
-    expect(downloads).toBeChecked();
-    expect(screen.getByRole("switch", { name: "Shared with me" })).toBeChecked();
-    expect(screen.getByRole("switch", { name: "Groups" })).toBeChecked();
-    await userEvent.click(downloads);
+    await loaded("People: Groups, Bell");
+    const names = [
+      "People: Groups, Bell",
+      "People: Groups, Push",
+      "Downloads: Copies and clips, Bell",
+    ];
+    for (const name of names) fireEvent.click(tick(name));
     await waitFor(() => {
-      expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
-        downloads: false,
-        shares: true,
-        groups: true,
-      });
+      for (const name of names) expect(tick(name)).not.toBeChecked();
     });
+    release();
+    await waitFor(() => {
+      expect(state.saves).toBe(3);
+    });
+    const all = notificationPrefs({ bell: ["groups", "copies"], push: ["groups"] });
+    await waitFor(() => {
+      expect(state.saved).toEqual(all);
+    });
+    for (const name of names) expect(tick(name)).not.toBeChecked();
+  });
+
+  it("puts back a tick that couldn't be saved, and says so, keeping one that was", async () => {
+    const { state } = server(notificationPrefs(), (saves) =>
+      Promise.resolve(
+        saves === 1
+          ? Response.json({ code: "internal", message: "Database is away" }, { status: 500 })
+          : null,
+      ),
+    );
+    renderWithQuery(
+      <>
+        <NotificationKinds />
+        <Toaster />
+      </>,
+    );
+    await loaded("People: Groups, Bell");
+    fireEvent.click(tick("People: Groups, Bell"));
+    fireEvent.click(tick("People: Groups, Push"));
+    expect(await screen.findByText(/Could not save/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(state.saved).toEqual(notificationPrefs({ push: ["groups"] }));
+    });
+    expect(tick("People: Groups, Bell")).toBeChecked();
+    expect(tick("People: Groups, Push")).not.toBeChecked();
   });
 });
