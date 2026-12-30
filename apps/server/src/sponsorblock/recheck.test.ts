@@ -82,6 +82,7 @@ describe("re-checking new videos with SponsorBlock (docs/automation.md#sponsorbl
     const fresh = await video();
     const undated = await video({ uploadDate: null });
     const yesterday = await video({ refreshedHoursAgo: 25 });
+    await t.db.deleteFrom("task_events").execute();
     await recheckYoungVideos(h.ctx);
     const jobs = await quietJobs();
     for (const v of [fresh, undated, yesterday]) {
@@ -89,9 +90,29 @@ describe("re-checking new videos with SponsorBlock (docs/automation.md#sponsorbl
         entryId: v.entryId,
         userId: v.userId,
         quiet: true,
+        recheck: true,
       });
       expect(await refreshedAt(v.renditionId)).not.toBeNull();
     }
+    // The pass is logged in Admin › Health's Events (docs/health.md), and so is an empty one.
+    await recheckYoungVideos(h.ctx);
+    const passes = await t.db
+      .selectFrom("task_events")
+      .select(["task", "outcome", "summary"])
+      .orderBy("at")
+      .execute();
+    expect(passes).toEqual([
+      {
+        task: "sponsorblock_recheck",
+        outcome: "did_something",
+        summary: "Asking SponsorBlock again about 3 new videos",
+      },
+      {
+        task: "sponsorblock_recheck",
+        outcome: "nothing",
+        summary: "No new video due to be asked about again",
+      },
+    ]);
   });
 
   it("leaves a week-old file, an upload over a week old, another site, and one refreshed today", async () => {

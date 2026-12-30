@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signedIn } from "../../test/auth.ts";
 import { seedClip } from "../../test/clips.ts";
@@ -7,7 +8,7 @@ import { insertSubscription, listing } from "../../test/listings.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import { checkProcessor } from "./check.ts";
-import { applyRetention } from "./retention.ts";
+import { applyRetention, retentionPass } from "./retention.ts";
 
 let t: TestDb;
 let h: Awaited<ReturnType<typeof workerHarness>>;
@@ -172,6 +173,38 @@ describe("retention", () => {
     const feb = await entry(u.userId, { subscriptionId: sub, uploadDate: "20260201" });
     expect(await applyRetention(t.db)).toBeGreaterThanOrEqual(1);
     expect(await remaining([jan, feb, mar])).toEqual([feb, mar]);
+  });
+
+  it("logs each subscription it removed videos of, or that it removed none", async () => {
+    const u = await signedIn(t.db, { username: "r-log" });
+    const sub = await rule(u.userId, { keep_last: 1 });
+    await entry(u.userId, { subscriptionId: sub, uploadDate: "20260101" });
+    await entry(u.userId, { subscriptionId: sub, uploadDate: "20260301" });
+    await t.db.deleteFrom("task_events").execute();
+    const deps = { db: t.db, logger: pino({ level: "silent" }) };
+    await retentionPass(deps);
+    await retentionPass(deps);
+    const logged = await t.db
+      .selectFrom("task_events")
+      .select(["task", "outcome", "summary", "user_id", "subscription_id"])
+      .orderBy("at")
+      .execute();
+    expect(logged).toEqual([
+      {
+        task: "retention",
+        outcome: "did_something",
+        summary: "Removed 1 video past keep-last or watched",
+        user_id: u.userId,
+        subscription_id: sub,
+      },
+      {
+        task: "retention",
+        outcome: "nothing",
+        summary: "No video past a subscription's keep-last or watched rule",
+        user_id: null,
+        subscription_id: null,
+      },
+    ]);
   });
 
   it("removes videos watched more than D days ago", async () => {

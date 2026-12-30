@@ -25,6 +25,7 @@ import type { PushDevicesTable, PushDeviceTombstonesTable, VapidKeysTable } from
 import type { HiddenChannelsTable, UserPreferencesTable } from "./preferencesSchema.ts";
 import type { ReplicasTable } from "./healthSchema.ts";
 import type { RateLimitEventsTable, SiteCooldownsTable } from "./rateLimitsSchema.ts";
+import type { TaskEventsTable } from "./taskEventsSchema.ts";
 import type { MediaEditsTable } from "./editsSchema.ts";
 import type { SaveLinksTable } from "./saveLinksSchema.ts";
 import type { NowPlayingTable, WatchProgressTable } from "./watchingSchema.ts";
@@ -468,6 +469,7 @@ export interface Database extends StreamsTables {
   hidden_channels: HiddenChannelsTable;
   site_cooldowns: SiteCooldownsTable;
   rate_limit_events: RateLimitEventsTable;
+  task_events: TaskEventsTable;
   replicas: ReplicasTable;
   jobs: JobsTable;
   job_limits: JobLimitsTable;

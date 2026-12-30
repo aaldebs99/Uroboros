@@ -24,6 +24,8 @@ export interface SkipsJob {
   userId: string;
   /** A refresh as the entry's page opened: no toast, and nothing said unless something changed. */
   quiet?: boolean;
+  /** The leader's re-check of a new video (quiet too), logged in Admin › Health's Events. */
+  recheck?: boolean;
 }
 
 /**

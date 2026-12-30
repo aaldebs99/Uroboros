@@ -3,6 +3,8 @@ import type {
   RateLimitSource,
   ReplicaCheck,
   ReplicaStatus,
+  TaskKind,
+  TaskOutcome,
 } from "@uroboros/contract";
 
 import type { BadgeTone } from "@/components/ui/badge";
@@ -38,6 +40,39 @@ export const SOURCE_NAME = {
   subtitles: "Subtitles",
   live_check: "Live check",
 } as const satisfies Record<RateLimitSource, string>;
+
+export const TASK_NAME = {
+  subscription_check: "Subscription check",
+  channel_check: "Stream channel check",
+  sponsorblock_recheck: "SponsorBlock re-check",
+  auto_refetch: "Automatic refetch",
+  storage_cleanup: "Storage cleanup",
+  retention: "Keep-last",
+  websub: "YouTube push",
+} as const satisfies Record<TaskKind, string>;
+
+/** The tasks Events filters by, in the order the select offers them. */
+export const FILTERED_TASKS = [
+  "subscription_check",
+  "channel_check",
+  "sponsorblock_recheck",
+  "storage_cleanup",
+  "retention",
+  "websub",
+] as const satisfies readonly TaskKind[];
+
+export const TASK_OUTCOME = {
+  did_something: { label: "Did something", tone: "success" },
+  nothing: { label: "Nothing to do", tone: "muted" },
+  failed: { label: "Failed", tone: "destructive" },
+} as const satisfies Record<TaskOutcome, { label: string; tone: BadgeTone }>;
+
+/** How long a run took: "0.4 s", "12 s", "3 min". */
+export function runTime(ms: number): string {
+  if (ms < 10_000) return `${(ms / 1000).toFixed(1)} s`;
+  if (ms < 60_000) return `${String(Math.round(ms / 1000))} s`;
+  return `${String(Math.round(ms / 60_000))} min`;
+}
 
 /** The viewer's own time of day, "14:05". */
 export const clock = (iso: string) =>

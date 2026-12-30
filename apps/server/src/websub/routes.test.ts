@@ -107,6 +107,15 @@ describe("the hub's verification", () => {
     expect(await res.text()).toBe("c-12345");
     const lease = (await stored())?.lease_until?.getTime() ?? 0;
     expect(Math.abs(lease - (Date.now() + 432_000_000))).toBeLessThan(10_000);
+    const logged = await t.db
+      .selectFrom("task_events")
+      .select(["task", "outcome", "summary"])
+      .orderBy("at", "desc")
+      .executeTakeFirst();
+    expect(logged).toMatchObject({ task: "websub", outcome: "did_something" });
+    expect(logged?.summary).toMatch(
+      /^YouTube's hub confirmed push until \d{4}-\d\d-\d\d \d\d:\d\d UTC$/,
+    );
   });
 
   it("is refused for another topic, a mode not asked, or a token that isn't one", async () => {
@@ -127,6 +136,16 @@ describe("the hub's verification", () => {
     const denied = await topic();
     await verify(denied.path, { "hub.mode": "denied", "hub.topic": TOPIC, "hub.reason": "no" });
     expect(await stored()).toMatchObject({ error: "the hub denied it: no" });
+    const logged = await t.db
+      .selectFrom("task_events")
+      .select(["outcome", "summary", "detail"])
+      .orderBy("at", "desc")
+      .limit(2)
+      .execute();
+    expect(logged).toEqual([
+      { outcome: "failed", summary: "YouTube's hub denied push", detail: "no" },
+      { outcome: "did_something", summary: "YouTube's hub confirmed push stopped", detail: null },
+    ]);
   });
 });
 

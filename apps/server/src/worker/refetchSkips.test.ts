@@ -6,6 +6,7 @@ import { fakeSponsorBlock } from "../../test/sponsorBlock.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import type { PgBus } from "../db/notifications.ts";
+import { SponsorBlockError } from "../sponsorblock/client.ts";
 import { refetchSkipsProcessor } from "./refetchSkips.ts";
 
 let testDb: TestDb;
@@ -250,6 +251,50 @@ describe("refetching a video's SponsorBlock segments (docs/automation.md#sponsor
     const mine = () => heard.filter((h) => (h as { entryId: string }).entryId === e.entryId);
     await expect.poll(mine).toHaveLength(1);
     expect(mine()[0]).toMatchObject({ found: 0, error: null });
+  });
+
+  it("logs the leader's re-check in Admin › Health's Events, but not a page's refresh", async () => {
+    const u = await user();
+    const id = videoId();
+    const e = await seedDownloadedEntry(testDb.db, u.userId, { videoId: id });
+    await withOldSegments(e.renditionId);
+    const job = (recheck: boolean) => ({
+      data: { entryId: e.entryId, userId: u.userId, quiet: true, recheck },
+    });
+    const same = { segments: [{ start: 1, end: 2, category: "sponsor" as const }], highlight: 5 };
+    await refetchSkipsProcessor(await depsWith(fakeSponsorBlock({ [id]: same })))(job(false));
+    await refetchSkipsProcessor(await depsWith(fakeSponsorBlock({ [id]: same })))(job(true));
+    const newer = { segments: [{ start: 9, end: 12, category: "sponsor" as const }], highlight: 5 };
+    await refetchSkipsProcessor(await depsWith(fakeSponsorBlock({ [id]: newer })))(job(true));
+    const failing = fakeSponsorBlock({ [id]: new SponsorBlockError("SponsorBlock answered 503") });
+    await refetchSkipsProcessor(await depsWith(failing))(job(true));
+    const logged = await testDb.db
+      .selectFrom("task_events")
+      .select(["task", "outcome", "summary", "detail", "user_id", "media_id"])
+      .where("media_id", "=", e.mediaId)
+      .orderBy("at")
+      .execute();
+    const base = { task: "sponsorblock_recheck", user_id: u.userId, media_id: e.mediaId };
+    expect(logged).toEqual([
+      {
+        ...base,
+        outcome: "nothing",
+        summary: "SponsorBlock's segments are unchanged",
+        detail: null,
+      },
+      {
+        ...base,
+        outcome: "did_something",
+        summary: "SponsorBlock's segments changed: 1 now",
+        detail: null,
+      },
+      {
+        ...base,
+        outcome: "failed",
+        summary: "Asking SponsorBlock failed",
+        detail: "SponsorBlock answered 503",
+      },
+    ]);
   });
 
   it("does nothing for an entry that is gone, or someone else's", async () => {

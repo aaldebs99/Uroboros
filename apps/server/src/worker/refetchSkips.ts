@@ -4,6 +4,7 @@ import type { SkipsJob } from "../downloads/queues.ts";
 import { sponsorBlockOf } from "../library/preferences.ts";
 import { refetchSource } from "../library/skipRefetch.ts";
 import { sponsorSegmentsFor, storedSegments } from "../library/sponsorSegments.ts";
+import { noteTaskEvent, type TaskRun } from "../health/taskEvents.ts";
 import { SponsorBlockError } from "../sponsorblock/client.ts";
 import type { WorkerDeps } from "./deps.ts";
 
@@ -25,18 +26,21 @@ const FAILED = { found: null, total: null, highlight: false };
  * SponsorBlock has, and whether there is a highlight); an entry that is gone hears nothing. A quiet
  * refresh (the entry's page opening, or the re-check of a new video) says something only when the
  * segments, the highlight or the label changed, and its event is marked quiet, for no toast; a
- * failure it only logs.
+ * failure it only logs. The leader's re-check (`recheck`) also notes how it went in Admin › Health's
+ * Events.
  */
 export function refetchSkipsProcessor(deps: WorkerDeps) {
   return async (job: { data: SkipsJob }): Promise<void> => {
     const { entryId, userId } = job.data;
     const quiet = job.data.quiet === true;
+    const startedAt = Date.now();
     const entry = await deps.db
       .selectFrom("library_entries as e")
       .innerJoin("renditions as r", "r.id", "e.rendition_id")
       .innerJoin("media as m", "m.id", "r.media_id")
       .select([
         "e.rendition_id",
+        "r.media_id",
         "r.video_codec",
         "r.skip_segments",
         "r.sponsor_highlight",
@@ -49,8 +53,19 @@ export function refetchSkipsProcessor(deps: WorkerDeps) {
     if (entry === undefined) return;
     const tell = async (o: Outcome) =>
       publishDownloadEvent(deps.db, { kind: "skips", userId, entryId, ...o, quiet });
+    const logged = async (run: Pick<TaskRun, "outcome" | "summary" | "detail">) => {
+      if (job.data.recheck !== true) return;
+      await noteTaskEvent(deps, {
+        task: "sponsorblock_recheck",
+        ...run,
+        startedAt,
+        userId,
+        mediaId: entry.media_id,
+      });
+    };
     const source = await refetchSource(deps.db, entry.rendition_id);
     if (source === null) {
+      await logged({ outcome: "nothing", summary: "No SponsorBlock segments to ask about" });
       if (!quiet)
         await tell({ ...FAILED, error: "this video has no SponsorBlock segments to fetch" });
       return;
@@ -73,6 +88,14 @@ export function refetchSkipsProcessor(deps: WorkerDeps) {
         JSON.stringify(storedSegments(entry.skip_segments)) === JSON.stringify(segments) &&
         entry.sponsor_highlight === highlight &&
         entry.sponsor_label === label;
+      await logged(
+        same
+          ? { outcome: "nothing", summary: "SponsorBlock's segments are unchanged" }
+          : {
+              outcome: "did_something",
+              summary: `SponsorBlock's segments changed: ${String(segments.length)} now`,
+            },
+      );
       if (quiet && same) return;
       const settings = await sponsorBlockOf(deps.db, userId);
       await tell({
@@ -83,8 +106,9 @@ export function refetchSkipsProcessor(deps: WorkerDeps) {
       });
     } catch (err) {
       deps.logger.warn({ err, entryId, quiet }, "refetching SponsorBlock segments failed");
-      if (quiet) return;
       const error = err instanceof SponsorBlockError ? err.message : "the refetch failed";
+      await logged({ outcome: "failed", summary: "Asking SponsorBlock failed", detail: error });
+      if (quiet) return;
       await tell({ ...FAILED, error });
     }
   };

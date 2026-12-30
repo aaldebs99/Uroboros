@@ -12,7 +12,7 @@ import { RECHECK_EVERY_MS, recheckYoungVideos } from "../sponsorblock/recheck.ts
 import { reconcileStreams, STREAM_DUTY_EVERY_MS } from "../streams/duties.ts";
 import { checkDueChannels, LIVE_DUE_EVERY_MS } from "../streamChannels/due.ts";
 import { checkDueSubscriptions, DUE_EVERY_MS } from "./due.ts";
-import { applyRetention, RETENTION_EVERY_MS } from "./retention.ts";
+import { RETENTION_EVERY_MS, retentionPass } from "./retention.ts";
 import { WEBSUB_EVERY_MS, websubReconciler } from "../websub/duty.ts";
 
 /**
@@ -48,7 +48,7 @@ export function automationDuties(
     "retention",
     RETENTION_EVERY_MS,
     async () => {
-      const removed = await applyRetention(ctx.db);
+      const removed = await retentionPass(ctx);
       if (removed > 0) ctx.logger.info({ removed }, "retention removed library entries");
     },
     ctx.logger,

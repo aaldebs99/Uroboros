@@ -133,10 +133,26 @@ describe("the reaper", () => {
     ).toEqual([]);
   });
 
+  it("logs each pass in Admin › Health's Events, what it freed or that nothing was due", async () => {
+    await t.db.deleteFrom("task_events").execute();
+    await reapOnce(t.db, store, logger);
+    const a = await stored({ orphanedHoursAgo: 25 });
+    await reapOnce(t.db, store, logger);
+    const logged = await t.db
+      .selectFrom("task_events")
+      .select(["task", "outcome", "summary"])
+      .orderBy("at")
+      .execute();
+    expect(logged[0]).toMatchObject({ task: "storage_cleanup" });
+    expect(logged[1]).toMatchObject({ task: "storage_cleanup", outcome: "did_something" });
+    expect(logged[1]?.summary).toMatch(/^Deleted 1 file no one has \(/);
+    expect(await exists("renditions", a.renditionId)).toBe(false);
+  });
+
   it("reaper skips a rendition that gained an entry", async () => {
     const a = await stored({ orphanedHoursAgo: 48 });
     await entryOn(a.renditionId, a.mediaId);
-    expect(await sweepRenditions(t.db, DAY)).toBe(0);
+    expect((await sweepRenditions(t.db, DAY)).swept).toBe(0);
     expect(await exists("renditions", a.renditionId)).toBe(true);
   });
 
@@ -157,7 +173,7 @@ describe("the reaper", () => {
         state: "running",
       })
       .execute();
-    expect(await sweepRenditions(t.db, DAY)).toBe(0);
+    expect((await sweepRenditions(t.db, DAY)).swept).toBe(0);
     expect(await exists("renditions", a.renditionId)).toBe(true);
   });
 

@@ -6,6 +6,8 @@ import { checkNow } from "../subscriptions/queue.ts";
 import { type AtomEntry, parseAtom } from "../subscriptions/watch/atom.ts";
 import { unseen } from "../subscriptions/watch/fresh.ts";
 import { wantListing, YOUTUBE_EXTRACTORS } from "../subscriptions/watch/push.ts";
+import { utcText } from "../health/taskEvents.ts";
+import { noteWebsub } from "./events.ts";
 import { LEASE_S, topicOf } from "./hub.ts";
 
 /**
@@ -80,24 +82,39 @@ export function registerWebsubRoutes(app: OpenAPIHono, ctx: DownloadContext | un
       return c.body(null, 404);
     }
     if (mode === "denied") {
+      const reason = c.req.query("hub.reason") ?? "no reason given";
       await ctx.db
         .updateTable("websub_topics")
-        .set({ error: `the hub denied it: ${c.req.query("hub.reason") ?? "no reason given"}` })
+        .set({ error: `the hub denied it: ${reason}` })
         .where("id", "=", row.id)
         .execute();
+      await noteWebsub(ctx, row.channel_id, {
+        outcome: "failed",
+        summary: "YouTube's hub denied push",
+        detail: reason,
+      });
       return c.body(null, 204);
     }
     if (mode !== row.wanted || challenge === undefined) return c.body(null, 404);
     if (mode === "unsubscribe") {
       await ctx.db.deleteFrom("websub_topics").where("id", "=", row.id).execute();
+      await noteWebsub(ctx, row.channel_id, {
+        outcome: "did_something",
+        summary: "YouTube's hub confirmed push stopped",
+      });
     } else {
       const lease = Number(c.req.query("hub.lease_seconds"));
       const seconds = Number.isFinite(lease) && lease > 0 ? lease : LEASE_S;
+      const until = new Date(Date.now() + seconds * 1000);
       await ctx.db
         .updateTable("websub_topics")
-        .set({ lease_until: new Date(Date.now() + seconds * 1000), error: null })
+        .set({ lease_until: until, error: null })
         .where("id", "=", row.id)
         .execute();
+      await noteWebsub(ctx, row.channel_id, {
+        outcome: "did_something",
+        summary: `YouTube's hub confirmed push until ${utcText(until)}`,
+      });
     }
     return c.text(challenge, 200);
   });

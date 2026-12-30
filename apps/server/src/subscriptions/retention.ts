@@ -1,5 +1,7 @@
 import { sql, type Kysely } from "kysely";
+import type { Logger } from "pino";
 import type { Database } from "../db/schema.ts";
+import { failureText, noteTaskEvent } from "../health/taskEvents.ts";
 
 export const RETENTION_EVERY_MS = 3_600_000;
 
@@ -18,15 +20,31 @@ const notExempt = (e: ReturnType<typeof sql>) => sql`NOT ${e}.kept
  * Returns how many entries went.
  */
 export async function applyRetention(db: Kysely<Database>): Promise<number> {
+  const removals = await applyRules(db);
+  return removals.reduce((sum, r) => sum + r.removed, 0);
+}
+
+/** What one subscription's retention removed. */
+interface Removal {
+  id: string;
+  user_id: string;
+  title: string | null;
+  url: string;
+  removed: number;
+}
+
+/** Applies every rule; what each subscription's removed, those that removed anything. */
+async function applyRules(db: Kysely<Database>): Promise<Removal[]> {
   const rules = await db
     .selectFrom("subscriptions")
-    .select(["id", "user_id", "keep_last", "delete_watched_after_days"])
+    .select(["id", "user_id", "title", "url", "keep_last", "delete_watched_after_days"])
     .where((eb) =>
       eb.or([eb("keep_last", "is not", null), eb("delete_watched_after_days", "is not", null)]),
     )
     .execute();
-  let removed = 0;
+  const removals: Removal[] = [];
   for (const r of rules) {
+    let removed = 0;
     if (r.keep_last !== null) {
       const res = await sql`
         DELETE FROM library_entries e
@@ -52,6 +70,52 @@ export async function applyRetention(db: Kysely<Database>): Promise<number> {
       );
       removed += Number(res.numAffectedRows ?? 0n);
     }
+    if (removed > 0)
+      removals.push({ id: r.id, user_id: r.user_id, title: r.title, url: r.url, removed });
   }
-  return removed;
+  return removals;
+}
+
+/**
+ * The leader's hourly pass: retention applied, and logged in Admin › Health's Events, one run for
+ * each subscription it removed videos of, or one saying it removed none. Returns how many went.
+ */
+export async function retentionPass(deps: {
+  db: Kysely<Database>;
+  logger: Logger;
+}): Promise<number> {
+  const startedAt = Date.now();
+  let removals: Removal[];
+  try {
+    removals = await applyRules(deps.db);
+  } catch (err) {
+    await noteTaskEvent(deps, {
+      task: "retention",
+      outcome: "failed",
+      summary: "Applying subscriptions' keep-last and watched rules failed",
+      detail: failureText(err),
+      startedAt,
+    });
+    throw err;
+  }
+  if (removals.length === 0) {
+    await noteTaskEvent(deps, {
+      task: "retention",
+      outcome: "nothing",
+      summary: "No video past a subscription's keep-last or watched rule",
+      startedAt,
+    });
+  }
+  for (const r of removals) {
+    await noteTaskEvent(deps, {
+      task: "retention",
+      outcome: "did_something",
+      summary: `Removed ${String(r.removed)} ${r.removed === 1 ? "video" : "videos"} past keep-last or watched`,
+      startedAt,
+      userId: r.user_id,
+      subject: r.title ?? r.url,
+      subscriptionId: r.id,
+    });
+  }
+  return removals.reduce((sum, r) => sum + r.removed, 0);
 }

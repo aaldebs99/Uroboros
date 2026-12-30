@@ -124,6 +124,12 @@ describe("a check reading YouTube's feed first", () => {
     expect(row.last_error_message).toBeNull();
     expect(row.last_checked_at?.getTime()).toBeGreaterThan(ago(1).getTime());
     expect(row.listed_at?.getTime()).toBeLessThan(ago(59).getTime());
+    const logged = await t.db
+      .selectFrom("task_events")
+      .select(["outcome", "summary"])
+      .where("subscription_id", "=", id)
+      .execute();
+    expect(logged).toEqual([{ outcome: "nothing", summary: "Read YouTube's feed: nothing new" }]);
   });
 
   it("lists in full when the feed shows a video not seen, out since the last listing", async () => {

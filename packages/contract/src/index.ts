@@ -30,6 +30,10 @@ export {
   ReplicaCheck,
   ReplicaStatus,
   SiteCooldown,
+  TaskEvent,
+  TaskEventsPage,
+  TaskKind,
+  TaskOutcome,
 } from "./health.ts";
 export {
   AdminUser,

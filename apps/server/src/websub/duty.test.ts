@@ -35,6 +35,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await t.db.deleteFrom("websub_topics").execute();
   await t.db.deleteFrom("subscriptions").execute();
+  await t.db.deleteFrom("task_events").execute();
 });
 
 const withBase = (publicBaseUrl: string | null): DownloadContext => ({ ...h.ctx, publicBaseUrl });
@@ -88,6 +89,20 @@ describe("the WebSub duty", () => {
     expect(row).toMatchObject({ channel_id: CHANNEL, wanted: "subscribe", error: null });
     expect(row?.token).toMatch(/^[0-9a-f]{64}$/);
     expect(row?.secret).not.toBe(row?.token);
+    // Logged in Admin › Health's Events: two people's subscriptions want it, so it names neither.
+    const logged = await t.db
+      .selectFrom("task_events")
+      .select(["task", "outcome", "summary", "subject", "user_id"])
+      .execute();
+    expect(logged).toEqual([
+      {
+        task: "websub",
+        outcome: "did_something",
+        summary: "Asked YouTube's hub to push new videos; the hub will confirm",
+        subject: "Blender (2 subscriptions)",
+        user_id: null,
+      },
+    ]);
   });
 
   it("renews a lease ending within a day, and asks again when the hub never confirmed", async () => {
@@ -175,9 +190,22 @@ describe("the WebSub duty", () => {
   });
 
   it("notes why the hub refused", async () => {
-    await subscription();
+    const owner = await subscription();
     await websubReconciler(withBase(BASE), hub(500).fetchImpl)();
     expect(await topics()).toMatchObject([{ error: "the hub answered 500" }]);
+    const logged = await t.db
+      .selectFrom("task_events")
+      .select(["outcome", "summary", "detail", "subscription_id"])
+      .where("subscription_id", "=", owner)
+      .execute();
+    expect(logged).toEqual([
+      {
+        outcome: "failed",
+        summary: "Asked YouTube's hub to push new videos: the hub refused",
+        detail: "the hub answered 500",
+        subscription_id: owner,
+      },
+    ]);
   });
 
   it("forgets every channel without a public URL, asking the hub nothing", async () => {
