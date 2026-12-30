@@ -3,11 +3,11 @@ import { extname, join } from "node:path";
 import { download, ffprobe, type DownloadedFile } from "@uroboros/ytdlp";
 import { dispatchFor } from "../downloads/dispatch.ts";
 import { RequeueError, UnrecoverableError } from "../jobs/errors.ts";
+import { isRateLimit } from "../downloads/rateLimits.ts";
 import { StorageError, toDownloadError, type DownloadFailure } from "../downloads/errors.ts";
 import { noticeSettled } from "./settledNotices.ts";
 import { ytdlpArgsFor } from "../downloads/profiles.ts";
 import type { FetchJob } from "../downloads/queues.ts";
-import { loginsForFetch } from "../siteLogins/forJobs.ts";
 import { renditionKey, sidecarKey } from "../storage/index.ts";
 import { contentTypeOf } from "../storage/contentType.ts";
 import { renditionFacts } from "../transcode/facts.ts";
@@ -33,6 +33,7 @@ import { subtitleStep } from "./subtitleStep.ts";
 import { storeSubtitles, type FoundSubtitle } from "./subtitles.ts";
 import { queuePreview } from "../previews/queue.ts";
 import { addVersion } from "../library/versions.ts";
+import { accountLimited, cookiesForFetch, signInOf } from "./fetchCookies.ts";
 import { existingRendition, storedCopy } from "./fetchStored.ts";
 import { fingerprintOf } from "./sourceFingerprint.ts";
 import { afterSettled, noteReplaced } from "./refetchCheck.ts";
@@ -302,10 +303,14 @@ async function markRunning(deps: WorkerDeps, job: FetchJobLike): Promise<void> {
   await publishAll(deps, rows);
 }
 
-/** A run's live recording: what stops it early, and whether yt-dlp said its pick is live. */
-interface LiveRun {
+/**
+ * One run of a fetch: what stops its live recording early, whether yt-dlp said its pick is live, and
+ * the cookies its person said yes to (docs/downloads.md "Cookies").
+ */
+interface Run {
   stop: AbortSignal | undefined;
   live: boolean;
+  cookies: string | null;
 }
 
 /** Runs yt-dlp into `scratch`, stores the file and settles everyone waiting on the fetch. */
@@ -314,7 +319,7 @@ async function downloadAndSettle(
   data: FetchJob,
   scratch: string,
   controller: AbortController,
-  run: LiveRun,
+  run: Run,
 ): Promise<void> {
   const { signal } = controller;
   // Before a byte is fetched: too large, and nobody waiting said yes, stops the run (sizeHold.ts).
@@ -322,12 +327,11 @@ async function downloadAndSettle(
   const progress = createProgressPublisher(deps.db, data.fetchKey);
   const early = earlyDetails(deps, data, scratch);
   const { format, extraArgs: profileArgs } = ytdlpArgsFor(data.args);
-  // Whoever waits on this fetch now: per site, the earliest waiter's saved login.
-  const logins = await loginsForFetch(deps.db, deps.ytdlp.secretsKey, data.fetchKey, deps.logger);
+  const signIn = await signInOf(deps, data, run.cookies);
   const result = await download(data.url, {
     binary: deps.ytdlp.binary,
     ...(deps.ytdlp.env === undefined ? {} : { env: deps.ytdlp.env }),
-    logins,
+    ...signIn,
     ...(deps.ytdlp.jsRuntime === undefined ? {} : { jsRuntime: deps.ytdlp.jsRuntime }),
     workDir: scratch,
     format,
@@ -354,13 +358,13 @@ async function downloadAndSettle(
   // A recording's details are the broadcast's as it began: asked again now it's over.
   const own = await ownDetails(file);
   const details = run.live
-    ? await finishedDetails(deps, data.url, own, join(scratch, "details"), { logins, signal })
+    ? await finishedDetails(deps, data.url, own, join(scratch, "details"), { signIn, signal })
     : own;
   // Before the store moves the .info.json away: the tracks are picked and fetched from it.
   const title = await fetchTitle(deps, data.fetchKey);
   const picked = { ...file, info: details.info, infoJsonPath: details.infoJsonPath };
   const subtitles = await subtitleStep(deps, data, picked, join(scratch, "subs"), {
-    logins,
+    signIn,
     signal,
     title,
   });
@@ -371,7 +375,7 @@ async function downloadAndSettle(
   if (!(await settleDone(deps, data, rendition))) {
     throw new StorageError("the rendition was not recorded");
   }
-  await afterAnswered(deps, data, rendition, subtitles);
+  await afterAnswered(deps, data, rendition, subtitles, run.cookies !== null);
 }
 
 /**
@@ -382,13 +386,15 @@ async function downloadAndSettle(
 async function settleFailure(
   deps: WorkerDeps,
   job: FetchJobLike,
-  run: LiveRun,
+  run: Run,
   err: unknown,
 ): Promise<void> {
+  if (run.cookies !== null && isRateLimit(err)) return accountLimited(deps, job.data, err);
   await waitIfLimited(deps, job, err);
   const failure = toDownloadError(err);
   deps.logger.warn({ err, fetchKey: job.data.fetchKey, kind: failure.kind }, "fetch failed");
-  if (run.live && (await holdForEnd(deps, job, failure))) return;
+  // Never with cookies: waiting for a broadcast to end asks its site again and again.
+  if (run.live && run.cookies === null && (await holdForEnd(deps, job, failure))) return;
   if (await recordFailure(deps, job, failure)) throw new UnrecoverableError(failure.message);
   throw err instanceof Error ? err : new Error(String(err));
 }
@@ -400,8 +406,10 @@ export function fetchProcessor(deps: WorkerDeps, cancels: CancelRegistry) {
     if ((await waitingUsers(deps, data.fetchKey)).length === 0) return;
     const stored = await storedCopy(deps, data);
     if (stored !== undefined && (await settleDone(deps, data, stored))) return;
-    // A site that is rate-limiting this server is not asked: the fetch waits, queued.
-    await waitForSite(deps, job);
+    const cookies = await cookiesForFetch(deps, data);
+    // A site that is rate-limiting this server is not asked: the fetch waits, queued. One with its
+    // person's cookies asks as them.
+    if (cookies === null) await waitForSite(deps, job);
     const controller = cancels.start(data.fetchKey);
     job.signal?.addEventListener(
       "abort",
@@ -411,7 +419,7 @@ export function fetchProcessor(deps: WorkerDeps, cancels: CancelRegistry) {
       { once: true },
     );
     let scratch: Scratch | undefined;
-    const run: LiveRun = { stop: cancels.stopSignal(data.fetchKey), live: false };
+    const run: Run = { stop: cancels.stopSignal(data.fetchKey), live: false, cookies };
     try {
       await markRunning(deps, job);
       // A folder of this run's own: a run that lost the job may still be writing in its folder.

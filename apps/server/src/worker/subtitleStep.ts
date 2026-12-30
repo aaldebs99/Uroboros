@@ -8,7 +8,7 @@ import {
   picksExpired,
   YtDlpError,
   type DownloadedFile,
-  type SiteLoginSecret,
+  type SignIn,
   type SubtitleChoice,
   type SubtitlePick,
   type VideoInfo,
@@ -57,12 +57,12 @@ export async function storedLangs(
   return (await query.execute()).map((r) => r.lang);
 }
 
-/** The yt-dlp settings a subtitle run takes, signed in with `logins`. */
-function runOptions(deps: WorkerDeps, logins: readonly SiteLoginSecret[]) {
+/** The yt-dlp settings a subtitle run takes, signed in as `signIn` says. */
+function runOptions(deps: WorkerDeps, signIn: SignIn) {
   return {
     binary: deps.ytdlp.binary,
     ...(deps.ytdlp.env === undefined ? {} : { env: deps.ytdlp.env }),
-    logins,
+    ...signIn,
     ...(deps.ytdlp.jsRuntime === undefined ? {} : { jsRuntime: deps.ytdlp.jsRuntime }),
   };
 }
@@ -91,14 +91,14 @@ export async function fetchPicked(
     choice: SubtitleChoice;
     have: readonly string[];
     dir: string;
-    logins: readonly SiteLoginSecret[];
+    signIn: SignIn;
     pacing: readonly string[];
     signal?: AbortSignal | undefined;
     /** The details' run's limit (`INFO_TIMEOUT_MS`). */
     infoTimeoutMs?: number;
   },
 ): Promise<PickedSubtitles> {
-  const options = { ...runOptions(deps, i.logins), ...(i.signal ? { signal: i.signal } : {}) };
+  const options = { ...runOptions(deps, i.signIn), ...(i.signal ? { signal: i.signal } : {}) };
   let info = i.info;
   let infoJsonPath = i.infoJsonPath;
   let picks = info === null ? [] : pickSubtitles(info, i.choice, i.have);
@@ -147,6 +147,9 @@ export interface SubtitleStep {
   limitEventId: string | null;
 }
 
+/** When the subtitles a person's own account was refused are asked for again, without it. */
+const LATER_MS = 15 * 60 * 1000;
+
 const NONE: SubtitleStep = { outcome: "none", found: [], heldUntil: null, limitEventId: null };
 
 /**
@@ -161,7 +164,7 @@ export async function subtitleStep(
   data: FetchJob,
   file: DownloadedFile,
   dir: string,
-  run: { logins: readonly SiteLoginSecret[]; signal: AbortSignal; title: string | null },
+  run: { signIn: SignIn; signal: AbortSignal; title: string | null },
 ): Promise<SubtitleStep> {
   const choice = subtitleChoiceOf(data.args);
   if (choice === null) return NONE;
@@ -178,7 +181,7 @@ export async function subtitleStep(
       choice,
       have,
       dir,
-      logins: run.logins,
+      signIn: run.signIn,
       pacing: subtitlePacing(data.args),
       signal: run.signal,
     });
@@ -190,6 +193,11 @@ export async function subtitleStep(
       return { ...NONE, outcome: got.found.length > 0 ? "fetched" : "none", found: got.found };
     }
     deps.logger.warn({ err: got.failure }, "the site rate-limited subtitles; fetching them later");
+    // A person's account was limited, not the server: their job asks later, without cookies.
+    if (run.signIn.cookies !== undefined) {
+      const heldUntil = new Date(Date.now() + LATER_MS);
+      return { ...NONE, outcome: "later", found: got.found, heldUntil };
+    }
     const logged = await noteRateLimitLogged(
       deps.db,
       site,

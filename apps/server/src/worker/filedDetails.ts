@@ -8,7 +8,7 @@ import {
   type Chapter,
   type DownloadedFile,
   type MediaInfo,
-  type SiteLoginSecret,
+  type SignIn,
   type VideoInfo,
 } from "@uroboros/ytdlp";
 import { broadcastTitle } from "../streams/liveTitle.ts";
@@ -55,14 +55,14 @@ export async function finishedDetails(
   url: string,
   own: FiledDetails,
   dir: string,
-  run: { logins: readonly SiteLoginSecret[]; signal: AbortSignal },
+  run: { signIn: SignIn; signal: AbortSignal },
 ): Promise<FiledDetails> {
   try {
     await mkdir(dir, { recursive: true });
     const got = await fetchInfoFile(url, {
       binary: deps.ytdlp.binary,
       ...(deps.ytdlp.env === undefined ? {} : { env: deps.ytdlp.env }),
-      logins: run.logins,
+      ...run.signIn,
       ...(deps.ytdlp.jsRuntime === undefined ? {} : { jsRuntime: deps.ytdlp.jsRuntime }),
       signal: run.signal,
       timeoutMs: INFO_TIMEOUT_MS,

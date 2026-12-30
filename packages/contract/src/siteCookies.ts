@@ -1,6 +1,6 @@
 import { z } from "@hono/zod-openapi";
 
-import type { DownloadErrorKind } from "./downloads.ts";
+import { DownloadErrorKind } from "./downloads.ts";
 
 /**
  * A person's own cookies for a site (docs/downloads.md "Cookies"), which yt-dlp gets for one
@@ -47,6 +47,36 @@ export const SiteCookies = z
   .object({ enabled: z.boolean(), sites: z.array(SiteCookiesView) })
   .openapi("SiteCookies");
 export type SiteCookies = z.infer<typeof SiteCookies>;
+
+/** A download, or a pasted link still to be looked at, that a yes is for. */
+const Target = z.object({ kind: z.enum(["download", "request"]), id: z.uuid() });
+
+/**
+ * The caller's yes to their cookies, for one download of theirs that failed or waits out a rate
+ * limit, or one pasted link that did: that alone, and only until it ends.
+ */
+export const UseCookiesBody = Target.openapi("UseCookiesBody");
+export type UseCookiesBody = z.infer<typeof UseCookiesBody>;
+
+/**
+ * A failed or waiting download or link of the caller's that their saved cookies might help, asked
+ * about in a toast on all their devices until they answer or dismiss it (docs/push.md#asking).
+ */
+export const CookiesOffer = Target.extend({
+  title: z.string(),
+  site: z.string(),
+  /** Why it failed; `rate_limited` while it waits. */
+  errorKind: DownloadErrorKind,
+  /** It waits out its site's rate limit, and goes on by itself without them. */
+  waiting: z.boolean(),
+}).openapi("CookiesOffer");
+export type CookiesOffer = z.infer<typeof CookiesOffer>;
+
+/** Takes the toasts about these down, on all the caller's devices. */
+export const DismissOffersBody = z
+  .object({ ids: z.array(z.uuid()).min(1).max(100) })
+  .openapi("DismissOffersBody");
+export type DismissOffersBody = z.infer<typeof DismissOffersBody>;
 
 /** Whether being signed in could change how a failure ended; exhaustive, so a new kind says. */
 const MAY_HELP: Record<DownloadErrorKind, boolean> = {

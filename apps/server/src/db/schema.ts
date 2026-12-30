@@ -270,6 +270,10 @@ export interface DownloadRequestsTable {
   ready_told: Defaulted<number>;
   /** A live link waiting for its broadcast to end (docs/downloads.md "Live links"): when it began. */
   live_since: Timestamp | null;
+  /** Its person said yes to their cookies for it (docs/downloads.md "Cookies"). */
+  cookies_ok_at: Timestamp | null;
+  /** The toast offering them is open (docs/push.md#asking). */
+  cookies_offered_at: Timestamp | null;
 }
 
 /** `downloads`: one video a user asked for, waiting on a shared fetch. */
@@ -309,6 +313,10 @@ export interface DownloadsTable {
   announce: Defaulted<boolean>;
   /** Held since then for its broadcast to end, its recording having failed (docs/downloads.md "Live links"). */
   end_wait_since: Timestamp | null;
+  /** Its owner said yes to their cookies for it (docs/downloads.md "Cookies"). */
+  cookies_ok_at: Timestamp | null;
+  /** The toast offering them is open (docs/push.md#asking). */
+  cookies_offered_at: Timestamp | null;
   /** A refetch: it makes a new version of this entry rather than an entry of its own. */
   version_for_entry_id: ColumnType<string | null, string | null | undefined, string | null>;
   /** An automatic refetch's better copy: it replaces this rendition for everyone who plays it. */

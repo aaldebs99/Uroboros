@@ -49,6 +49,9 @@ export interface YtDlpOptions {
   jsRuntime?: string;
 }
 
+/** How a run signs in to its sites: a person's saved logins, or their cookies for one. */
+export type SignIn = Pick<YtDlpOptions, "logins" | "cookies">;
+
 /** The wrapper's own `--js-runtimes` arguments; throws `invalid_arguments` for a relative path. */
 export function runtimeArgs(jsRuntime: string | undefined): string[] {
   if (jsRuntime === undefined) return [];

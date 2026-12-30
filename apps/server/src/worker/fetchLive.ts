@@ -16,6 +16,7 @@ import { RequeueError } from "../jobs/errors.ts";
 import { sendNotice } from "../notices/send.ts";
 import { isOffline } from "../streams/offline.ts";
 import type { WorkerDeps } from "./deps.ts";
+import { isOwnRevision } from "../downloads/ownCopy.ts";
 import { withLoginsOf } from "./logins.ts";
 import { ytdlpOptions } from "./probe.ts";
 
@@ -85,10 +86,12 @@ export const endCheckJobId = (fetchKey: string): string => `end|${fetchKey}`;
 
 /** Whether this failure ends the fetch: not retried, or its last attempt. */
 export function finalFailure(
-  job: { attemptsMade: number; opts: { attempts?: number | undefined } },
+  job: { data: FetchJob; attemptsMade: number; opts: { attempts?: number | undefined } },
   failure: DownloadFailure,
 ): boolean {
-  return !failure.retry || job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+  // With a person's cookies, only a failure that isn't the site's answer is tried again.
+  const answered = isOwnRevision(job.data.revision) && failure.kind === "unknown";
+  return !failure.retry || answered || job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
 }
 
 /**

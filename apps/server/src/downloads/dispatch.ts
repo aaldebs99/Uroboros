@@ -1,6 +1,6 @@
-import { sql, type Kysely, type Transaction } from "kysely";
+import { expressionBuilder, sql, type Kysely, type Transaction } from "kysely";
 import type { Logger } from "pino";
-import type { Database } from "../db/schema.ts";
+import type { Database, RenditionsTable } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
 import type { Principal } from "../auth/guard.ts";
 import { lockKey } from "../shared/lockKeys.ts";
@@ -8,6 +8,7 @@ import type { DownloadLimits } from "../storage/config.ts";
 import { publishCancel, publishDownloadEvent } from "./events.ts";
 import { partsOf, versionsOf } from "../library/versions.ts";
 import { fetchKey } from "./fetchKey.ts";
+import { ownRevision, withoutYes } from "./ownCopy.ts";
 import { argsOf, type ProfileArgs, type ProfileRow } from "./profiles.ts";
 import type { DownloadQueues, FetchJob } from "./queues.ts";
 
@@ -56,20 +57,38 @@ export interface QueueInput {
   versionForEntryId?: string;
   /** An automatic refetch's better copy, replacing this rendition for everyone who plays it. */
   upgradeOfRenditionId?: string;
+  /** Its owner said yes to their cookies for it (docs/downloads.md "Cookies"): a copy of their own. */
+  withCookies?: boolean;
 }
 
 export type QueueOutcome = "done" | "queued" | "skipped";
 
+/** Whether `r` is stored under one of these revisions, or as a version of one (docs/library.md "Versions"). */
+function storedUnder(revisions: readonly string[]) {
+  const eb = expressionBuilder<{ r: RenditionsTable }, "r">();
+  return eb.or(
+    revisions.map((revision) =>
+      eb.and([
+        eb.or([
+          eb("r.profile_revision", "=", revision),
+          eb("r.profile_revision", "like", versionsOf(revision)),
+        ]),
+        eb("r.profile_revision", "not like", partsOf(revision)),
+      ]),
+    ),
+  );
+}
+
 /**
- * The stored copy a download of this profile revision takes: the newest of the revision's and its
- * versions' (docs/library.md "Versions").
+ * The stored copy a download of these revisions takes: the newest of theirs and their versions'
+ * (docs/library.md "Versions").
  */
 async function storedRendition(
   tx: Transaction<Database>,
   extractor: string,
   videoId: string,
   profileId: string,
-  revision: string,
+  revisions: readonly string[],
 ): Promise<{ id: string; media_id: string } | undefined> {
   return (
     tx
@@ -79,13 +98,7 @@ async function storedRendition(
       .where("m.extractor", "=", extractor)
       .where("m.video_id", "=", videoId)
       .where("r.profile_id", "=", profileId)
-      .where((eb) =>
-        eb.or([
-          eb("r.profile_revision", "=", revision),
-          eb("r.profile_revision", "like", versionsOf(revision)),
-        ]),
-      )
-      .where("r.profile_revision", "not like", partsOf(revision))
+      .where(storedUnder(revisions))
       .orderBy("r.created_at", "desc")
       .orderBy("r.id", "desc")
       // The reaper deletes a rendition under FOR UPDATE: this waits for it, then sees it gone and
@@ -96,8 +109,8 @@ async function storedRendition(
 }
 
 /**
- * Whether one of the person's entries plays, or keeps as a version, any copy of this video at this
- * profile's revision: the newest stored copy may be another person's refetch, or one they switched
+ * Whether one of the person's entries plays, or keeps as a version, any copy of this video at these
+ * revisions of the profile: the newest stored copy may be another person's refetch, or one they switched
  * away from (docs/library.md "Versions"), so the entry's own copy needn't be it.
  */
 async function holdsCopy(
@@ -105,7 +118,7 @@ async function holdsCopy(
   userId: string,
   mediaId: string,
   profileId: string,
-  revision: string,
+  revisions: readonly string[],
 ): Promise<boolean> {
   const held = await tx
     .selectFrom("library_entries as e")
@@ -114,13 +127,7 @@ async function holdsCopy(
     .where("e.user_id", "=", userId)
     .where("e.media_id", "=", mediaId)
     .where("r.profile_id", "=", profileId)
-    .where((eb) =>
-      eb.or([
-        eb("r.profile_revision", "=", revision),
-        eb("r.profile_revision", "like", versionsOf(revision)),
-      ]),
-    )
-    .where("r.profile_revision", "not like", partsOf(revision))
+    .where(storedUnder(revisions))
     .where((eb) =>
       eb.or([
         eb("e.rendition_id", "=", eb.ref("r.id")),
@@ -152,9 +159,9 @@ async function entryOnStored(
   tx: Transaction<Database>,
   input: QueueInput,
   stored: { id: string; media_id: string },
-  revision: string,
+  revisions: readonly string[],
 ): Promise<boolean> {
-  if (await holdsCopy(tx, input.userId, stored.media_id, input.profile.id, revision)) return false;
+  if (await holdsCopy(tx, input.userId, stored.media_id, input.profile.id, revisions)) return false;
   const entry = await tx
     .insertInto("library_entries")
     .values({
@@ -185,18 +192,23 @@ const SKIPPED: Queued = { outcome: "skipped", downloadId: null, mediaId: null };
  */
 export async function queueDownload(tx: Transaction<Database>, input: QueueInput): Promise<Queued> {
   const extractor = input.extractor.toLowerCase();
-  const revision = input.revision ?? input.profile.revision;
-  const key = fetchKey(extractor, input.videoId, input.profile.id, revision);
+  const plain = input.revision ?? input.profile.revision;
+  const own = ownRevision(plain, input.userId);
+  // A copy the person has from their own cookies counts as having it, for them alone.
+  const revisions = [plain, own];
+  const keyOf = (revision: string) =>
+    fetchKey(extractor, input.videoId, input.profile.id, revision);
+  const revision = input.withCookies === true ? own : plain;
   const active = await tx
     .selectFrom("downloads")
     .select("id")
     .where("user_id", "=", input.userId)
-    .where("fetch_key", "=", key)
+    .where("fetch_key", "in", revisions.map(keyOf))
     .where("state", "in", ACTIVE)
     .executeTakeFirst();
   if (active !== undefined) return SKIPPED;
-  const stored = await storedRendition(tx, extractor, input.videoId, input.profile.id, revision);
-  if (stored !== undefined && !(await entryOnStored(tx, input, stored, revision))) {
+  const stored = await storedRendition(tx, extractor, input.videoId, input.profile.id, revisions);
+  if (stored !== undefined && !(await entryOnStored(tx, input, stored, revisions))) {
     return SKIPPED;
   }
   const row = await tx
@@ -211,7 +223,8 @@ export async function queueDownload(tx: Transaction<Database>, input: QueueInput
       video_id: input.videoId,
       url: input.url,
       title: input.title,
-      fetch_key: key,
+      fetch_key: keyOf(revision),
+      cookies_ok_at: input.withCookies === true && stored === undefined ? new Date() : null,
       priority: input.priority ?? 0,
       subscription_id: input.subscriptionId ?? null,
       announce: input.announce ?? false,
@@ -272,26 +285,28 @@ export async function addFetchJob(
   );
 }
 
-/**
- * Dispatches a person's waiting downloads (pasted links and new uploads before backfills, then
- * oldest first) until they have `maxActivePerUser` dispatched, under a
- * per-user transaction lock so concurrent calls never over-dispatch. Each dispatch adds the fetch
- * job inside the transaction, so the two commit together; a second add of a live fetch key does
- * nothing, so a shared fetch is fetched once. Returns how many were dispatched.
- */
-export async function dispatchFor(ctx: DownloadContext, userId: string): Promise<number> {
-  const picked = await ctx.db.transaction().execute(async (tx) => {
-    await sql`SELECT pg_advisory_xact_lock(${lockKey("DOWN", userId)})`.execute(tx);
-    const { n } = await tx
-      .selectFrom("downloads")
-      .select((eb) => eb.fn.countAll<string>().as("n"))
-      .where("user_id", "=", userId)
-      .where("state", "in", ACTIVE)
-      .where("dispatched_at", "is not", null)
-      .executeTakeFirstOrThrow();
-    const free = ctx.limits.maxActivePerUser - Number(n);
-    if (free <= 0) return [];
-    const rows = await tx
+/** Downloads with a person's cookies go one at a time, to ask little of their account. */
+const COOKIES_ACTIVE = 1;
+
+/** The person's next downloads to dispatch, those with their cookies or the others, up to `max` at once. */
+async function nextOf(
+  tx: Transaction<Database>,
+  userId: string,
+  withCookies: boolean,
+  max: number,
+) {
+  const lane = withCookies ? "is not" : "is";
+  const { n } = await tx
+    .selectFrom("downloads")
+    .select((eb) => eb.fn.countAll<string>().as("n"))
+    .where("user_id", "=", userId)
+    .where("state", "in", ACTIVE)
+    .where("dispatched_at", "is not", null)
+    .where("cookies_ok_at", lane, null)
+    .executeTakeFirstOrThrow();
+  if (Number(n) >= max) return [];
+  return (
+    tx
       .selectFrom("downloads as d")
       .innerJoin("format_profiles as p", "p.id", "d.profile_id")
       .select([
@@ -308,6 +323,7 @@ export async function dispatchFor(ctx: DownloadContext, userId: string): Promise
       .where("d.user_id", "=", userId)
       .where("d.state", "=", "queued")
       .where("d.dispatched_at", "is", null)
+      .where("d.cookies_ok_at", lane, null)
       // Held for its owner's OK (docs/downloads.md "Large downloads"): never until they confirm.
       .where("d.size_held_at", "is", null)
       // Held for its broadcast to end (docs/downloads.md "Live links"): its end check releases it.
@@ -315,24 +331,38 @@ export async function dispatchFor(ctx: DownloadContext, userId: string): Promise
       .orderBy("d.priority")
       .orderBy("d.created_at")
       .orderBy("d.id")
-      .limit(free)
-      .execute();
-    if (rows.length === 0) return [];
+      .limit(max - Number(n))
+      .execute()
+  );
+}
+
+/**
+ * Dispatches a person's waiting downloads (pasted links and new uploads before backfills, then
+ * oldest first) until they have `maxActivePerUser` dispatched, and beside them one with their
+ * cookies (docs/downloads.md "Cookies"), which so never waits behind those a rate limit holds; under
+ * a per-user transaction lock so concurrent calls never over-dispatch. Each dispatch adds the fetch
+ * job inside the transaction, so the two commit together; a second add of a live fetch key does
+ * nothing, so a shared fetch is fetched once. Returns how many were dispatched.
+ */
+export async function dispatchFor(ctx: DownloadContext, userId: string): Promise<number> {
+  return ctx.db.transaction().execute(async (tx) => {
+    await sql`SELECT pg_advisory_xact_lock(${lockKey("DOWN", userId)})`.execute(tx);
+    const rows = [
+      ...(await nextOf(tx, userId, false, ctx.limits.maxActivePerUser)),
+      ...(await nextOf(tx, userId, true, COOKIES_ACTIVE)),
+    ];
+    if (rows.length === 0) return 0;
+    const ids = rows.map((r) => r.id);
     await tx
       .updateTable("downloads")
       .set({ dispatched_at: new Date() })
-      .where(
-        "id",
-        "in",
-        rows.map((r) => r.id),
-      )
+      .where("id", "in", ids)
       .execute();
     // In key order, as every dispatch does: two adding the same keys never deadlock.
     const byKey = [...rows].sort((a, b) => (a.fetch_key < b.fetch_key ? -1 : 1));
     for (const r of byKey) await addFetchJob(ctx, r, tx);
-    return rows;
+    return rows.length;
   });
-  return picked.length;
 }
 
 /** A download the principal may act on: their own, or anyone's for an admin; else 404. */
@@ -386,6 +416,24 @@ export async function cancelDownload(
   await dispatchFor(ctx, row.user_id);
 }
 
+/** What starts a download over. */
+export const AFRESH = {
+  state: "queued",
+  dispatched_at: null,
+  error_kind: null,
+  error_message: null,
+  stderr_tail: [] as string[],
+  attempts: 0,
+  started_at: null,
+  finished_at: null,
+  retry_at: null,
+  // A hold is asked again by the next fetch, unless its owner already said yes.
+  size_held_bytes: null,
+  size_held_at: null,
+  // A broadcast's end is waited for again only if its new recording fails too.
+  end_wait_since: null,
+} as const;
+
 export async function retryDownload(
   ctx: DownloadContext,
   principal: Principal,
@@ -398,21 +446,8 @@ export async function retryDownload(
   try {
     await ctx.db
       .updateTable("downloads")
-      .set({
-        state: "queued",
-        dispatched_at: null,
-        error_kind: null,
-        error_message: null,
-        stderr_tail: [],
-        attempts: 0,
-        started_at: null,
-        finished_at: null,
-        // A hold is asked again by the next fetch, unless its owner already said yes.
-        size_held_bytes: null,
-        size_held_at: null,
-        // A broadcast's end is waited for again only if its new recording fails too.
-        end_wait_since: null,
-      })
+      // A yes to their cookies was for the try that ended: this one goes without.
+      .set({ ...AFRESH, ...withoutYes(row) })
       .where("id", "=", id)
       .execute();
   } catch (err) {

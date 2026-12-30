@@ -48,10 +48,11 @@ export type PushTopic = Exclude<NoticeTopic, "rate_limits">;
 export const PUSH_TOPICS: readonly PushTopic[] = NOTICE_TOPICS.filter((t) => t !== "rate_limits");
 
 /**
- * The kinds that ask the person something, in a toast that stays on screen on every device of
- * theirs until they answer or dismiss it (docs/push.md#asking).
+ * What asks the person something, in a toast that stays on screen on every device of theirs until
+ * they answer or dismiss it (docs/push.md#asking): `large_downloads`, and `cookies`, whether to try
+ * a failed or waiting download with their own (docs/downloads.md "Cookies"), which is a toast alone.
  */
-export const TOAST_TOPICS = ["large_downloads"] as const satisfies readonly NoticeTopic[];
+export const TOAST_TOPICS = ["large_downloads", "cookies"] as const;
 export type ToastTopic = (typeof TOAST_TOPICS)[number];
 
 export const Notice = z

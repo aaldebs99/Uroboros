@@ -69,7 +69,8 @@ export const NotificationPrefs = z
   .object({
     bell: choices(NOTICE_TOPICS),
     push: choices(PUSH_TOPICS),
-    toast: choices(TOAST_TOPICS),
+    // A replica of the release before says nothing of `cookies`.
+    toast: choices(TOAST_TOPICS).extend({ cookies: z.boolean().default(true) }),
   })
   .openapi("NotificationPrefs");
 export type NotificationPrefs = z.infer<typeof NotificationPrefs>;

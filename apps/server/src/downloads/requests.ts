@@ -1,4 +1,5 @@
 import { DownloadErrorKind, PreviewGroup, type DownloadRequest } from "@uroboros/contract";
+import { linkSite } from "@uroboros/contract/cookies";
 import type { Kysely, Selectable } from "kysely";
 import { sql } from "kysely";
 import { z } from "zod";
@@ -31,6 +32,8 @@ export function toRequest(row: RequestRow): DownloadRequest {
     stderrTail: row.stderr_tail,
     retryAt: row.retry_at === null ? null : row.retry_at.toISOString(),
     selected: row.selected,
+    site: linkSite(row.url),
+    withCookies: row.cookies_ok_at !== null,
     createdAt: row.created_at.toISOString(),
   };
 }

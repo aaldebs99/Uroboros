@@ -1,3 +1,4 @@
+import { linkSite } from "@uroboros/contract/cookies";
 import { DownloadErrorKind, type Download, type DownloadVideo } from "@uroboros/contract";
 import { sql, type Kysely, type Selectable } from "kysely";
 import type { Database, DownloadsTable } from "../db/schema.ts";
@@ -133,6 +134,8 @@ export async function toDownloads(ctx: DownloadContext, rows: DownloadRow[]): Pr
       retryAt: iso(r.retry_at),
       sizeHold: sizeHoldOf(r, ctx.limits.largeDownloadBytes, noToasts),
       endWaitSince: r.state === "queued" ? iso(r.end_wait_since) : null,
+      site: linkSite(r.url),
+      withCookies: r.cookies_ok_at !== null && (r.state === "queued" || r.state === "running"),
       createdAt: r.created_at.toISOString(),
       startedAt: iso(r.started_at),
       finishedAt: iso(r.finished_at),
