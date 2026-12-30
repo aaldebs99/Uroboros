@@ -56,6 +56,7 @@ export const FILTERED_TASKS = [
   "subscription_check",
   "channel_check",
   "sponsorblock_recheck",
+  "auto_refetch",
   "storage_cleanup",
   "retention",
   "websub",

@@ -138,6 +138,7 @@ describe("Admin › Health's Events", () => {
       "Subscription check",
       "Stream channel check",
       "SponsorBlock re-check",
+      "Automatic refetch",
       "Storage cleanup",
       "Keep-last",
       "YouTube push",

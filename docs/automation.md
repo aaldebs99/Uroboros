@@ -404,6 +404,37 @@ three titles, opening the subscription's page, where they are picked; a newer on
 row sends "<subscription>: checks are failing" at high urgency, once per failing streak. Each
 subscription can turn its pushes off; its notices still reach the list.
 
+## A better copy when YouTube finishes processing
+
+YouTube publishes a new upload at low resolutions while it is still processing the higher ones (HD
+within minutes, 4K can take hours), so a subscription that downloads at once can store a low copy.
+Its push says nothing when processing finishes: it fires only for an upload and a title or
+description edit, and a push for a video a subscription has seen queues nothing. So Uroboros asks
+again (`src/worker/refetchCheck.ts`).
+
+When a subscription's download of a YouTube video uploaded in the last two days lands (not an
+audio-only profile's), the fetch's settle adds a `refetch-check` job on the probe queue, keyed by the
+video and profile, run first `UROBOROS_AUTO_REFETCH_HOURS` (default `1,6,24`; `off` for never)
+after the download. At each of those hours it asks yt-dlp, with the subscription owner's logins,
+what the profile's format selector and order would pick now (the probe's `format`), and compares the
+height with the copy the owner's entry plays:
+
+- **No higher:** it waits for the next hour (put back on the queue, spending no attempt), until the
+  hours run out.
+- **Higher:** it queues a download for the owner (in their Downloads, with the subscription), under
+  a revision of its own like a [refetch's](library.md#versions), marked as the better copy of the one
+  stored (`downloads.upgrade_of_rendition_id`). When it lands it **replaces** that copy for everyone
+  whose entry plays it, owner or not, their entries carried over as they are; its SponsorBlock
+  segments come over when the new copy has none yet. The low copy is nobody's then, and the reaper
+  takes it (its copies without sponsors and clips go with it, as a stopped recording's do). An
+  upgrade's download schedules no checks of its own: the video's job goes on with its hours,
+  against the copy now played.
+
+It stops when the owner no longer has the video or its profile is gone. Each check and each
+replacement is logged in Admin › Health's Events ([health.md](health.md#events)). The wait before
+downloading ([The wait](#the-wait)) still helps: a video that waits a few hours is usually
+processed by then.
+
 ## Retention and Keep
 
 The leader applies retention hourly (`src/subscriptions/retention.ts`), to entries the subscription
@@ -452,4 +483,6 @@ at once. Removing an entry by hand frees its file the same way.
 ## Configuration
 
 `UROBOROS_MIN_CHECK_INTERVAL_MINUTES` (60): the shortest check interval a subscription may have.
+`UROBOROS_AUTO_REFETCH_HOURS` (`1,6,24`): the hours after a subscription's download of a new YouTube
+video at which it is asked about again for a better copy; `off` for never.
 `UROBOROS_MAX_PLAYLIST_ENTRIES` (1000) also caps each feed's listing.

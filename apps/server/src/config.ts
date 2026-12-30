@@ -84,6 +84,11 @@ export interface WorkerSettings {
     /** A live stream's replay window, in bytes (`UROBOROS_STREAM_REPLAY_GB`, gigabytes of 10⁹). */
     replayBytes: number;
   };
+  /**
+   * Hours after a subscription's download at which YouTube is asked again for a better copy
+   * (`UROBOROS_AUTO_REFETCH_HOURS`, docs/automation.md); empty: off.
+   */
+  autoRefetchHours: number[];
   /** Playback sessions (docs/transcoding.md). */
   transcode: {
     /** Sessions run at once by this process (`UROBOROS_TRANSCODE_CONCURRENCY`; 0: none here). */
@@ -180,6 +185,31 @@ const pushSubject = z
   )
   .optional();
 
+/**
+ * `UROBOROS_AUTO_REFETCH_HOURS` (docs/automation.md): the hours after a subscription's download at
+ * which YouTube is asked again for a better copy, ascending, or `off`.
+ */
+const autoRefetchHours = z
+  .string()
+  .transform((value, ctx) => {
+    if (value.trim().toLowerCase() === "off") return [];
+    const hours = value.split(",").map((h) => h.trim());
+    const numbers = hours.map(Number);
+    const ok =
+      hours.every((h) => /^\d+(\.\d+)?$/.test(h)) &&
+      numbers.every((h, i) => h > 0 && (i === 0 || h > (numbers[i - 1] ?? 0)));
+    if (!ok) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "UROBOROS_AUTO_REFETCH_HOURS must be off, or hours after a download, each above the one before (1,6,24)",
+      });
+      return z.NEVER;
+    }
+    return numbers;
+  })
+  .prefault("1,6,24");
+
 const allowedHosts = z
   .string()
   .transform((value) => value.split(",").map((host) => host.trim().toLowerCase()))
@@ -218,6 +248,7 @@ const workerEnvSchema = z.object({
       .transform(Number)
       .prefault("4"),
   ),
+  UROBOROS_AUTO_REFETCH_HOURS: unsetIfEmpty(autoRefetchHours),
   UROBOROS_STREAM_REPLAY_GB: unsetIfEmpty(
     z
       .string()
@@ -383,6 +414,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
         concurrency: e.UROBOROS_STREAM_CONCURRENCY,
         replayBytes: Math.round(e.UROBOROS_STREAM_REPLAY_GB * 1e9),
       },
+      autoRefetchHours: e.UROBOROS_AUTO_REFETCH_HOURS,
       transcode: {
         concurrency: e.UROBOROS_TRANSCODE_CONCURRENCY,
         hwaccel: e.UROBOROS_TRANSCODE_HWACCEL,

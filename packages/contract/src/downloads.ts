@@ -394,7 +394,8 @@ export const Download = z
     hidden: z.boolean().default(false),
     /**
      * A refetch (docs/library.md "Versions"): the library entry whose new version it fetches, which
-     * the library already shows; null for every other download.
+     * the library already shows; an automatic refetch's better copy (docs/automation.md): its
+     * owner's entry it replaces the copy of. Null for every other download.
      */
     versionOf: Id.nullable().default(null),
   })

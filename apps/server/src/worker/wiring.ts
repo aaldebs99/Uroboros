@@ -49,6 +49,7 @@ export function workerDeps(shared: SharedResources, config: Config, logger: Logg
     previewMethod: config.worker.previewMethod,
     sponsorBlock: sponsorBlockClient({ baseUrl: SPONSORBLOCK_API }),
     streams: config.worker.streams,
+    autoRefetchHours: config.worker.autoRefetchHours,
   };
 }
 

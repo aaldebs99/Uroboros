@@ -32,7 +32,9 @@ import {
 import { subtitleStep } from "./subtitleStep.ts";
 import { storeSubtitles, type FoundSubtitle } from "./subtitles.ts";
 import { queuePreview } from "../previews/queue.ts";
-import { addVersion, versionsOf } from "../library/versions.ts";
+import { addVersion } from "../library/versions.ts";
+import { existingRendition, storedCopy } from "./fetchStored.ts";
+import { afterSettled, noteReplaced } from "./refetchCheck.ts";
 import {
   filedInfo,
   finishedDetails,
@@ -61,42 +63,6 @@ async function dispatchUsers(deps: WorkerDeps, rows: { user_id: string }[]): Pro
   for (const userId of new Set(rows.map((r) => r.user_id))) await dispatchFor(deps, userId);
 }
 
-/** The rendition this fetch stored under `revision` (its own, or a recording's stopped early). */
-async function existingRendition(deps: WorkerDeps, data: FetchJob, revision: string) {
-  return deps.db
-    .selectFrom("renditions as r")
-    .innerJoin("media as m", "m.id", "r.media_id")
-    .select(["r.id", "r.media_id"])
-    .where("m.extractor", "=", data.extractor)
-    .where("m.video_id", "=", data.videoId)
-    .where("r.profile_id", "=", data.profileId)
-    .where("r.profile_revision", "=", revision)
-    .executeTakeFirst();
-}
-
-/**
- * A stored copy this fetch may take instead of running (a retry, or someone else's fetch
- * finished): its revision's, or the newest of its versions' (docs/library.md "Versions").
- */
-async function storedCopy(deps: WorkerDeps, data: FetchJob) {
-  return deps.db
-    .selectFrom("renditions as r")
-    .innerJoin("media as m", "m.id", "r.media_id")
-    .select(["r.id", "r.media_id"])
-    .where("m.extractor", "=", data.extractor)
-    .where("m.video_id", "=", data.videoId)
-    .where("r.profile_id", "=", data.profileId)
-    .where((eb) =>
-      eb.or([
-        eb("r.profile_revision", "=", data.revision),
-        eb("r.profile_revision", "like", versionsOf(data.revision)),
-      ]),
-    )
-    .orderBy("r.created_at", "desc")
-    .orderBy("r.id", "desc")
-    .executeTakeFirst();
-}
-
 /**
  * Marks every download waiting on the fetch done, gives each person a library entry and queues the
  * video's hover preview. False (settling nothing) when the rendition is gone: the reaper deleted
@@ -107,7 +73,7 @@ export async function settleDone(
   data: FetchJob,
   rendition: { id: string; media_id: string },
 ): Promise<boolean> {
-  const settled = await deps.db.transaction().execute(async (tx) => {
+  const result = await deps.db.transaction().execute(async (tx) => {
     // Held against the reaper's FOR UPDATE until the entries below are committed.
     const live = await tx
       .selectFrom("renditions")
@@ -127,15 +93,23 @@ export async function settleDone(
       })
       .where("fetch_key", "=", data.fetchKey)
       .where("state", "in", ACTIVE)
-      .returning(["id", "user_id", "subscription_id", "version_for_entry_id"])
+      .returning([
+        "id",
+        "user_id",
+        "subscription_id",
+        "version_for_entry_id",
+        "upgrade_of_rendition_id",
+      ])
       .execute();
     // One active download per person and fetch key, so one entry each, carrying its subscription;
-    // a refetch's copy is its entry's new version instead (docs/library.md "Versions").
+    // a refetch's copy is its entry's new version instead (docs/library.md "Versions"), and an
+    // automatic refetch's replaces the copy it was fetched for (`afterSettled`).
     for (const r of rows) {
       if (r.version_for_entry_id !== null) {
         await addVersion(tx, r.version_for_entry_id, rendition.id);
         continue;
       }
+      if (r.upgrade_of_rendition_id !== null) continue;
       await supersedeStopped(tx, data, rendition, r.user_id);
       await tx
         .insertInto("library_entries")
@@ -148,12 +122,15 @@ export async function settleDone(
         .onConflict((oc) => oc.columns(["user_id", "rendition_id"]).doNothing())
         .execute();
     }
+    const replaced = await afterSettled(deps, tx, data, rendition, rows);
     // The video's hover preview, with the entries (so their people hear of it at commit).
     if (deps.generatePreviews && live.video_codec !== null)
       await queuePreview(deps, rendition.media_id, tx);
-    return rows;
+    return { rows, replaced };
   });
-  if (settled === null) return false;
+  if (result === null) return false;
+  const settled = result.rows;
+  await noteReplaced(deps, rendition, result.replaced);
   await publishAll(deps, settled);
   await dispatchUsers(deps, settled);
   await noticeSettled(
