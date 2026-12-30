@@ -48,6 +48,18 @@ function withoutCookies(o: Json): Json {
   return { ...rest, http_headers: kept };
 }
 
+/**
+ * yt-dlp's details without the cookies it puts in them, at any depth: beside each format's,
+ * thumbnail's or subtitle's address that takes them, and in their headers.
+ */
+export function strippedOfCookies(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(strippedOfCookies);
+  if (!isObject(value)) return value;
+  return Object.fromEntries(
+    Object.entries(withoutCookies(value)).map(([k, v]) => [k, strippedOfCookies(v)]),
+  );
+}
+
 /** The formats yt-dlp picked: the merged ones, or the one its `format_id` names. */
 function picked(raw: Json): Json[] {
   const merged = raw.requested_formats;

@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import { YtDlpError } from "./errors.ts";
 import { POSTPROCESSOR_FORMATS } from "./mediaFormats.ts";
 
@@ -18,10 +19,11 @@ export interface YtDlpOptions {
    */
   extraArgs?: readonly string[];
   /**
-   * A Netscape cookies file. yt-dlp rewrites the file it is given, so the wrapper hands it a
-   * private copy and the original (a read-only Secret mount, say) is never written.
+   * A person's cookies for the link's site, as a Netscape cookies file's text. The wrapper keeps
+   * them to the run (`cookies.ts`): in a private file while it lasts, out of the details and the
+   * video it writes, out of yt-dlp's cache and scrubbed from the kept stderr lines.
    */
-  cookiesFile?: string;
+  cookies?: string;
   /**
    * Saved site logins. The wrapper writes them to a private `.netrc` for the run (removed
    * afterwards) and passes `--netrc --netrc-location`, so each extractor finds its own site's
@@ -77,7 +79,7 @@ export function checkUrl(raw: string): string {
 
 /** The private files a run reads its secrets from (see `runFiles.ts`), null when unused. */
 export interface RunFiles {
-  /** The run's copy of the cookies file. */
+  /** The run's cookies file, in a private folder of its own. */
   cookies: string | null;
   /** The directory holding the run's `.netrc`. */
   netrcDir: string | null;
@@ -122,12 +124,27 @@ const postprocessorArgs = (): string[] =>
   ]);
 
 /**
+ * A run with a person's cookies, and what keeps them to it: yt-dlp caches the sign-in tokens some
+ * sites give for them, where every other run would find them; and it writes the cookies into a
+ * video's details, which go to the run's private folder (`bringDetails` takes them from there) and
+ * never into the video file, as `--embed-metadata` would otherwise have it.
+ */
+const cookieArgs = (file: string): string[] => [
+  "--cookies",
+  file,
+  "--no-cache-dir",
+  "--no-embed-info-json",
+  "--paths",
+  `infojson:${dirname(file)}`,
+];
+
+/**
  * The arguments every run starts with: no user config, no update check, no color codes, and the
  * post-processors' inputs pinned.
  */
 export function baseArgs(files: RunFiles): string[] {
   const args = ["--ignore-config", "--no-update", "--color", "never", ...postprocessorArgs()];
-  if (files.cookies !== null) args.push("--cookies", files.cookies);
+  if (files.cookies !== null) args.push(...cookieArgs(files.cookies));
   if (files.netrcDir !== null) args.push("--netrc", "--netrc-location", files.netrcDir);
   return args;
 }
@@ -151,5 +168,6 @@ export function commandLine(
   extra: readonly string[],
   url: string,
 ): string[] {
-  return [...baseArgs(files), ...own, ...extra, "--", url];
+  const allowed = files.cookies === null ? extra : extra.filter((a) => a !== "--embed-info-json");
+  return [...baseArgs(files), ...own, ...allowed, "--", url];
 }

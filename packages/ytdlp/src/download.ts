@@ -1,7 +1,8 @@
 import { readdir, readFile, stat } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { checkUrl, commandLine, DEFAULT_BINARY, runtimeArgs, type YtDlpOptions } from "./args.ts";
 import { removePartialFiles } from "./cleanup.ts";
+import { bringDetails } from "./cookies.ts";
 import { YtDlpError } from "./errors.ts";
 import { normalizeExtraArgs } from "./flags.ts";
 import { VideoInfo } from "./info.ts";
@@ -110,6 +111,15 @@ function invalidOutput(message: string, result: RunResult, cause?: unknown): YtD
 function inside(dir: string, path: string): boolean {
   const rel = relative(resolve(dir), path);
   return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+/** `file` with its details where `bringDetails` put them, for a run that wrote them apart. */
+function brought(file: FinishedFile, privateDir: string | null): FinishedFile {
+  const { infoJsonPath } = file;
+  if (privateDir === null || infoJsonPath === null) return file;
+  return dirname(infoJsonPath) === privateDir
+    ? { ...file, infoJsonPath: basename(infoJsonPath) }
+    : file;
 }
 
 async function readInfo(
@@ -273,8 +283,9 @@ export async function download(url: string, options: DownloadOptions): Promise<D
   const reporter = new Reporter(options, (videoId) => {
     recording.live(videoId, reporter);
   });
-  const result = await withRunFiles(options, (files) =>
-    runProcess({
+  let privateDir: string | null = null;
+  const result = await withRunFiles(options, async (files) => {
+    const run = await runProcess({
       binary: options.binary ?? DEFAULT_BINARY,
       args: commandLine(files, own, extra, target),
       secrets: secretsOf(options),
@@ -289,8 +300,10 @@ export async function download(url: string, options: DownloadOptions): Promise<D
       keepInTail: (line) => !line.startsWith(MARKER),
       onControl: recording.controlled,
       interruptGraceMs: options.stopGraceMs,
-    }),
-  ).finally(() => {
+    });
+    privateDir = await bringDetails(files, options.workDir);
+    return run;
+  }).finally(() => {
     recording.end();
   });
   if (result.stopped !== null) {
@@ -300,7 +313,7 @@ export async function download(url: string, options: DownloadOptions): Promise<D
   checkRun(result);
   if (reporter.callbackError !== null) throw reporter.callbackError.error;
   const files = await Promise.all(
-    reporter.files.map((file) => readInfo(options.workDir, file, result)),
+    reporter.files.map((file) => readInfo(options.workDir, brought(file, privateDir), result)),
   );
   return { files, stderrTail: result.stderrTail, stoppedEarly: recording.stoppedEarly };
 }

@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { checkUrl, commandLine, DEFAULT_BINARY, runtimeArgs, type YtDlpOptions } from "./args.ts";
+import { bringDetails } from "./cookies.ts";
 import { DEFAULT_OUTPUT_TEMPLATE } from "./download.ts";
 import { YtDlpError } from "./errors.ts";
 import { normalizeExtraArgs } from "./flags.ts";
@@ -56,8 +57,8 @@ export async function fetchInfoFile(url: string, options: InfoFileOptions): Prom
     ...(options.thumbnail === true ? THUMBNAIL_ARGS : []),
     ...runtimeArgs(options.jsRuntime),
   ];
-  const result = await withRunFiles(options, (files) =>
-    runProcess({
+  const result = await withRunFiles(options, async (files) => {
+    const run = await runProcess({
       binary: options.binary ?? DEFAULT_BINARY,
       args: commandLine(files, own, extra, target),
       secrets: secretsOf(options),
@@ -67,8 +68,10 @@ export async function fetchInfoFile(url: string, options: InfoFileOptions): Prom
       timeoutMs: options.timeoutMs,
       killGraceMs: options.killGraceMs ?? DEFAULT_KILL_GRACE_MS,
       stderrTailLines: options.stderrTailLines ?? DEFAULT_STDERR_TAIL_LINES,
-    }),
-  );
+    });
+    await bringDetails(files, options.workDir);
+    return run;
+  });
   if (result.stopped !== null) throw stoppedError(result.stopped, result);
   checkRun(result);
   const names = (await readdir(options.workDir)).sort();

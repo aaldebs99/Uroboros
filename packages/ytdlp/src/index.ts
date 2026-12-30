@@ -4,6 +4,7 @@
  * never spawns any of them.
  */
 export type { SiteLoginSecret, YtDlpOptions } from "./args.ts";
+export { sweepRunCookies } from "./cookies.ts";
 export {
   download,
   DEFAULT_OUTPUT_TEMPLATE,
