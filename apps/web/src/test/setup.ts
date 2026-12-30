@@ -34,6 +34,10 @@ Object.defineProperty(HTMLMediaElement.prototype, "audioTracks", {
   get: () => undefined,
 });
 
+// jsdom does not implement loading media; a player or preview that closes drops its download with
+// it (library/releaseMedia.ts).
+HTMLMediaElement.prototype.load = () => undefined;
+
 // jsdom's <dialog> neither opens modally nor fires `close`; the navigation drawer needs both.
 HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
   this.setAttribute("open", "");

@@ -421,6 +421,11 @@ player, where a column would reach the scrub bar). What it plays is, best first:
 
 A source that fails to play gives way to the next.
 
+A preview that stops, like a player that closes, drops its download at once
+(`apps/web/src/library/releaseMedia.ts`). The browser would otherwise keep it open, with megabytes
+waiting unread, and a few of those stop the one HTTP/2 connection everything shares: the next video
+would hang until the page is reloaded.
+
 - **The stored preview** (`packages/ytdlp/src/previewArgs.ts`) is H.264 at 480p (the short side,
   never scaled up), capped at 1 Mbit/s, with stereo AAC at 96 kbit/s, in an MP4 with `+faststart`;
   HDR is tone-mapped to BT.709. It is about half a gigabyte for an hour of video.

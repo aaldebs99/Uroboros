@@ -36,6 +36,7 @@ import { PlayerErrorWatch } from "./PlayerErrorWatch";
 import { PlayerHotkeys, type SeekPolicy } from "./PlayerHotkeys";
 import { LiveCapablePlayer } from "./playerStore";
 import { applyRememberedVolume, PLAYER_BRAND } from "./playerStyle";
+import { useReleasedMedia } from "./releaseMedia";
 import { SponsorSkip } from "./SponsorSkip";
 import { useSubtitlePref } from "./subtitlePref";
 
@@ -226,6 +227,7 @@ export function Player(p: PlayerProps) {
   /** The source whose failure was reported: the element and the player's state both see one. */
   const failedFor = useRef<string | null>(null);
   const { onError, src, mediaKey } = p;
+  useReleasedMedia(video, mediaKey);
   /** One media element playing one source: what starts once and fails once. */
   const playing = `${mediaKey ?? ""} ${src}`;
   const { picked, pickedTrack } = useSubtitlePref(video, p.subtitles);

@@ -64,6 +64,31 @@ describe("Player", () => {
     }
   });
 
+  it("drops the video's download once it is closed", async () => {
+    const load = vi.spyOn(HTMLMediaElement.prototype, "load").mockReturnValue(undefined);
+    const { container, unmount } = render(
+      <Player
+        src="/v"
+        title="t"
+        start={0}
+        autoPlay={false}
+        seek={null}
+        chapters={[]}
+        subtitles={[]}
+        onTime={noop}
+        onPause={noop}
+        onEnded={noop}
+      />,
+    );
+    const video = container.querySelector("video") as HTMLVideoElement;
+    expect(video).toHaveAttribute("src", "/v");
+    unmount();
+    await waitFor(() => {
+      expect(video).not.toHaveAttribute("src");
+    });
+    expect(load.mock.contexts).toContain(video);
+  });
+
   it("wraps the video in Video.js controls, branded with the app's accent, its title over the picture", () => {
     const { container } = render(
       <Player

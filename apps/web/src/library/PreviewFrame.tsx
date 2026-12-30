@@ -16,6 +16,7 @@ import { centerCaptions } from "./captions";
 import { PreviewControls } from "./PreviewControls";
 import { pickPreviewSubtitle } from "./previewSource";
 import { previewSound, setPreviewSound } from "./previewSound";
+import { useReleasedMedia } from "./releaseMedia";
 
 type MediaEvent = (e: SyntheticEvent<HTMLVideoElement>) => void;
 
@@ -86,6 +87,7 @@ export function PreviewFrame({
   renderMedia = (props) => <video {...props} />,
 }: PreviewFrameProps) {
   const video = useRef<HTMLVideoElement>(null);
+  useReleasedMedia(video);
   const tracks = useRef<(HTMLTrackElement | null)[]>([]);
   const [shown, setShown] = useState(false);
   const [muted, setMuted] = useState(true);

@@ -134,6 +134,18 @@ describe("a tile's preview player", () => {
     expect(track("en").mode).not.toBe("showing");
   });
 
+  it("drops its download as it stops, which would hold up everything else on the connection", async () => {
+    const load = vi.spyOn(HTMLMediaElement.prototype, "load").mockReturnValue(undefined);
+    serve({ previewUrl: STORED });
+    const t = tile();
+    await t.start();
+    const v = video() as HTMLVideoElement;
+    await t.stop();
+    expect(video()).toBeNull();
+    expect(v).not.toHaveAttribute("src");
+    expect(load.mock.contexts).toContain(v);
+  });
+
   it("keeps sound on for later previews once unmuted, until it is muted again", async () => {
     serve({ previewUrl: STORED });
     const t = tile();
