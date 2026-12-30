@@ -269,7 +269,8 @@ resuming where you left off. `docs/library.md` has the design.
 The UI is an installable PWA: a static manifest, icons, and a service worker (vite-plugin-pwa,
 `injectManifest`) that precaches the shell and shows Web Push notifications. Settings,
 Notifications turns them on per browser or phone, sends a test, turns a device off, and chooses
-which kinds are pushed and which are listed under the bell. Push is on
+which kinds are pushed and which are listed under the bell. A large download also asks in the app,
+on every device, until it is answered. Push is on
 only when the server knows its public https address, `UROBOROS_PUBLIC_BASE_URL`; the push variables
 are in the Configuration table below.
 
