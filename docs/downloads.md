@@ -287,8 +287,10 @@ reach S3 at all (5 MiB parts, 10,000 of them); a filesystem library holds it on 
 
 ## Refetch
 
-A video already stored is fetched again only by **Refetch** ([library.md](library.md#versions)):
-asking for it again otherwise takes the stored copy. Each fetch records its copy's source
+A video already stored is fetched again only by **Refetch** ([library.md](library.md#versions)) or,
+for a subscription's new YouTube video, by the automatic check for a better copy
+([automation.md](automation.md#a-better-copy-when-youtube-finishes-processing)): asking for it
+again otherwise takes the stored copy. Each fetch records its copy's source
 fingerprint as it stores it (the formats yt-dlp chose, their exact sizes, YouTube's `lmt`, and a
 single-file format's ETag and Last-Modified, asked of its server with yt-dlp's headers for the
 first byte, while the links are fresh); a refetch compares it with what the site would hand over now

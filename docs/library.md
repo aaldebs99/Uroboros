@@ -361,7 +361,8 @@ resolution), the playing one checked; picking another plays it (`PUT /api/librar
 **Delete this version**, in the watch page's ⋮ menu, removes the one playing after asking, and the
 newest left that no other entry of theirs plays takes its place (`DELETE
 /api/library/{id}/versions/{versionId}`); the only version can't go, as removing the entry does
-that. Either way the player goes on from where the viewer was, in a playback session of the new
+that. Its file goes once no entry plays or keeps it, and the clips and copies without sponsors
+made from it go with it, and the links sharing them; the confirm says so. Either way the player goes on from where the viewer was, in a playback session of the new
 version when one was playing. Versions are a person's own: someone else with the video keeps their
 copy, and a share, Save and a save link follow the version its owner plays now. A copy without
 sponsors or a clip made from another version isn't `current` and is made again when asked for.

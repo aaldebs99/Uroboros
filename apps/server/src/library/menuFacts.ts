@@ -1,6 +1,6 @@
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
-import { canRefetch } from "./item.ts";
+import { canRefetch } from "./versions.ts";
 import { refetchableAmong } from "./skipRefetch.ts";
 
 /** A library page's row, as far as its tile's ⋮ menu goes. */

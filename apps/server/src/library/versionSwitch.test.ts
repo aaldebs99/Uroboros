@@ -102,6 +102,11 @@ describe("switching and deleting versions", () => {
     await expect(setVersion(t.db, u.userId, e.id, first)).rejects.toMatchObject({
       code: "conflict",
     });
+    // Its other version is that entry's: none other can play, which is not its only version.
+    await expect(deleteVersion(t.db, u.userId, e.id, current)).rejects.toMatchObject({
+      code: "conflict",
+      message: "your library's other entries play all its other versions",
+    });
   });
 
   it("falls back, as it deletes the one playing, on a version no other entry of theirs plays", async () => {

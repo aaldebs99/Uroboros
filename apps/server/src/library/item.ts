@@ -12,7 +12,7 @@ import { sponsorBlockOf } from "./preferences.ts";
 import { refetchSource } from "./skipRefetch.ts";
 import { sponsorSegmentsFor } from "./sponsorSegments.ts";
 import { streamUrl } from "./thumbnailUrl.ts";
-import { entryVersions } from "./versions.ts";
+import { canRefetch, entryVersions } from "./versions.ts";
 import { playbackFacts, type RenditionPlayback } from "../transcode/itemFacts.ts";
 import { scrubUrlOf } from "../previews/scrubRoutes.ts";
 
@@ -116,23 +116,6 @@ export async function getItem(
     ...playbackFacts(row, maxShort),
   };
 }
-
-/**
- * Whether `userId` can fetch an entry's video again (docs/library.md "Versions"): one from a site,
- * by a format profile that still exists and is built in or theirs (an entry added from a share
- * may play a copy made with the sharer's own profile); an upload has nowhere to come from.
- */
-export const canRefetch = (
-  extractor: string,
-  webpageUrl: string | null,
-  hasProfile: boolean,
-  profileOwner: string | null,
-  userId: string,
-): boolean =>
-  extractor !== "upload" &&
-  webpageUrl !== null &&
-  hasProfile &&
-  (profileOwner === null || profileOwner === userId);
 
 /** The caller's YouTube playlists holding this video. */
 function youtubePlaylists(

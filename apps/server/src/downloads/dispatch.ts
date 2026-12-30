@@ -22,6 +22,11 @@ export interface DownloadContext {
    * push only with one (docs/automation.md#checks).
    */
   publicBaseUrl?: string | null;
+  /**
+   * Hours after a subscription's download of a new YouTube video at which it is asked again for a
+   * better copy (`UROBOROS_AUTO_REFETCH_HOURS`, docs/automation.md); unset or empty: never.
+   */
+  autoRefetchHours?: readonly number[];
 }
 
 const ACTIVE = ["queued", "running"] as const;
@@ -164,15 +169,21 @@ async function entryOnStored(
   return entry !== undefined;
 }
 
+/** What `queueDownload` came to; `mediaId` is the stored video's when it is `done` at once. */
+export interface Queued {
+  outcome: QueueOutcome;
+  downloadId: string | null;
+  mediaId: string | null;
+}
+
+const SKIPPED: Queued = { outcome: "skipped", downloadId: null, mediaId: null };
+
 /**
  * Records one download for a person: `skipped` if they already have it or are already getting
  * it, `done` (with a library entry) if the rendition is stored, otherwise `queued` to wait for a
  * dispatch slot. The profile's arguments are snapshotted on the row.
  */
-export async function queueDownload(
-  tx: Transaction<Database>,
-  input: QueueInput,
-): Promise<{ outcome: QueueOutcome; downloadId: string | null }> {
+export async function queueDownload(tx: Transaction<Database>, input: QueueInput): Promise<Queued> {
   const extractor = input.extractor.toLowerCase();
   const revision = input.revision ?? input.profile.revision;
   const key = fetchKey(extractor, input.videoId, input.profile.id, revision);
@@ -183,10 +194,10 @@ export async function queueDownload(
     .where("fetch_key", "=", key)
     .where("state", "in", ACTIVE)
     .executeTakeFirst();
-  if (active !== undefined) return { outcome: "skipped", downloadId: null };
+  if (active !== undefined) return SKIPPED;
   const stored = await storedRendition(tx, extractor, input.videoId, input.profile.id, revision);
   if (stored !== undefined && !(await entryOnStored(tx, input, stored, revision))) {
-    return { outcome: "skipped", downloadId: null };
+    return SKIPPED;
   }
   const row = await tx
     .insertInto("downloads")
@@ -213,7 +224,9 @@ export async function queueDownload(
     .returning("id")
     .executeTakeFirstOrThrow();
   if (stored === undefined && input.requestId !== null) await reopenNotice(tx, input.requestId);
-  return { outcome: stored === undefined ? "queued" : "done", downloadId: row.id };
+  return stored === undefined
+    ? { outcome: "queued", downloadId: row.id, mediaId: null }
+    : { outcome: "done", downloadId: row.id, mediaId: stored.media_id };
 }
 
 /** A download row's fetch, as a job: everything a worker needs is on the row (the snapshot). */

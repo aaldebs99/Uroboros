@@ -87,12 +87,17 @@ export function WatchPlayer({
   // the viewer is, paused if they had paused, in a session of its own when one plays (adjusted
   // during render, React's pattern for state that answers to a prop).
   if (choice.version !== item.streamUrl) {
+    const video = element.current;
     setChoice((c) => ({
       ...c,
+      // A rung this version doesn't offer would transcode it for nothing, with none checked.
+      quality: item.qualities.some((q) => q === c.quality) ? c.quality : "original",
       version: item.streamUrl,
       broken: false,
       start: position.current,
-      play: !(element.current?.paused ?? false),
+      // Nothing loaded yet (a change while the last one loads): the element can't say, so what
+      // that change decided still holds.
+      play: video === null || video.readyState === 0 ? c.play : !video.paused,
     }));
   }
   const [session, setSession] = useState<PlaybackSession | null>(null);
@@ -107,7 +112,8 @@ export function WatchPlayer({
   );
   const track = useCallback(
     (at: number, duration: number) => {
-      position.current = at;
+      // A new source on the same element says 0 of an unknown length until it loads: not a place.
+      if (at > 0 || duration > 0) position.current = at;
       onTime(at, duration);
     },
     [onTime],
@@ -185,7 +191,13 @@ export function WatchPlayer({
         src={item.streamUrl}
         start={choice.start}
         onError={() => {
-          setChoice((c) => ({ ...c, broken: true, start: position.current, play: true }));
+          setChoice((c) => ({
+            ...c,
+            broken: true,
+            start: position.current,
+            // Paused as its version changed, and not played since: it stays paused.
+            play: c.play || element.current?.paused === false,
+          }));
         }}
       />
     </Suspense>

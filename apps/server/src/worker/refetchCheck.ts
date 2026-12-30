@@ -1,5 +1,5 @@
 import type { VideoInfo } from "@uroboros/ytdlp";
-import type { Transaction } from "kysely";
+import { sql, type Transaction } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { dispatchFor, queueDownload } from "../downloads/dispatch.ts";
 import { publishDownloadEvent } from "../downloads/events.ts";
@@ -7,8 +7,9 @@ import { getProfile } from "../downloads/profiles.ts";
 import type { FetchJob, RefetchCheckJob } from "../downloads/queues.ts";
 import { failureText, noteTaskEvent, type TaskRun } from "../health/taskEvents.ts";
 import { RequeueError } from "../jobs/errors.ts";
+import { scheduleBetterCopy } from "../library/betterCopy.ts";
 import { compareSource, storedFingerprint } from "../library/fingerprint.ts";
-import { replaceRendition, versionRevision } from "../library/versions.ts";
+import { REJECTED, replaceRendition, versionRevision } from "../library/versions.ts";
 import type { WorkerDeps } from "./deps.ts";
 import { probeAsProfile } from "./refetchEntry.ts";
 import { fingerprintOf } from "./sourceFingerprint.ts";
@@ -25,12 +26,9 @@ import { fingerprintOf } from "./sourceFingerprint.ts";
  */
 
 const HOUR = 3_600_000;
-/** A video published longer ago than this is processed already: nothing to wait for. */
-const NEW_FOR_DAYS = 2;
 const ACTIVE = ["queued", "running"] as const;
 
-export const refetchCheckKey = (mediaId: string, profileId: string) =>
-  `refetch-check|${mediaId}|${profileId}`;
+export { refetchCheckKey } from "../library/betterCopy.ts";
 
 /** A settled download, as the fetch's settle hands it over. */
 interface Settled {
@@ -38,17 +36,6 @@ interface Settled {
   subscription_id: string | null;
   version_for_entry_id: string | null;
   upgrade_of_rendition_id: string | null;
-}
-
-/** Whether `uploadDate` (YYYYMMDD) is within the last two days; unknown counts as new. */
-function isNew(uploadDate: string | null, now = Date.now()): boolean {
-  if (uploadDate === null) return true;
-  const day = Date.UTC(
-    Number(uploadDate.slice(0, 4)),
-    Number(uploadDate.slice(4, 6)) - 1,
-    Number(uploadDate.slice(6, 8)),
-  );
-  return Number.isNaN(day) || now - day <= (NEW_FOR_DAYS + 1) * 24 * HOUR;
 }
 
 /**
@@ -92,38 +79,32 @@ export async function afterSettled(
     const old = r.upgrade_of_rendition_id;
     if (old === null) continue;
     const kept = await landedLower(tx, old, rendition.id);
+    // Marked as no download's copy (`partsOf`), so none takes it before the reaper does.
+    if (kept) {
+      await tx
+        .updateTable("renditions")
+        .set({ profile_revision: sql<string>`profile_revision || ${REJECTED}` })
+        .where("id", "=", rendition.id)
+        .execute();
+    }
     const moved = kept ? 0 : await replaceRendition(tx, old, rendition.id);
     replaced.push({ old, userId: r.user_id, subscriptionId: r.subscription_id, moved, kept });
   }
-  const hours = deps.autoRefetchHours ?? [];
-  const first = hours[0];
   const fromSubscription = rows.find(
     (r) =>
       r.subscription_id !== null &&
       r.version_for_entry_id === null &&
       r.upgrade_of_rendition_id === null,
   );
-  if (first === undefined || fromSubscription?.subscription_id == null) return replaced;
-  if (data.extractor !== "youtube" || data.args.audioOnly) return replaced;
-  const media = await tx
-    .selectFrom("media")
-    .select("upload_date")
-    .where("id", "=", rendition.media_id)
-    .executeTakeFirst();
-  if (media === undefined || !isNew(media.upload_date)) return replaced;
-  const job: RefetchCheckJob = {
+  if (fromSubscription?.subscription_id == null) return replaced;
+  await scheduleBetterCopy(deps, tx, {
     mediaId: rendition.media_id,
     profileId: data.profileId,
+    extractor: data.extractor,
+    audioOnly: data.args.audioOnly,
     userId: fromSubscription.user_id,
     subscriptionId: fromSubscription.subscription_id,
-    since: Date.now(),
-  };
-  await deps.queues.probe.add(
-    "refetch-check",
-    job,
-    { key: refetchCheckKey(job.mediaId, job.profileId), delayMs: first * HOUR, attempts: 1 },
-    tx,
-  );
+  });
   return replaced;
 }
 
@@ -268,15 +249,30 @@ async function checkOnce(
 }
 
 /**
+ * The job as a round runs it: its subscription, or none once it is deleted (the video stays in the
+ * owner's library, and a download or a logged run naming a deleted subscription can't be written).
+ */
+async function asNow(deps: WorkerDeps, job: RefetchCheckJob): Promise<RefetchCheckJob> {
+  if (job.subscriptionId === null) return job;
+  const sub = await deps.db
+    .selectFrom("subscriptions")
+    .select("id")
+    .where("id", "=", job.subscriptionId)
+    .executeTakeFirst();
+  return { ...job, subscriptionId: sub?.id ?? null };
+}
+
+/**
  * The probe queue's `refetch-check` jobs: at each of the hours after `since` it checks once, then
  * waits for the next (put back without spending an attempt), until the hours run out.
  */
 export function refetchCheckProcessor(deps: WorkerDeps) {
-  return async (job: { data: RefetchCheckJob }): Promise<void> => {
+  return async (queued: { data: RefetchCheckJob }): Promise<void> => {
     const hours = deps.autoRefetchHours ?? [];
-    const { since } = job.data;
+    const { since } = queued.data;
     const done = hours.filter((h) => since + h * HOUR <= Date.now()).length;
     if (done > 0) {
+      const job = { data: await asNow(deps, queued.data) };
       const startedAt = Date.now();
       const round = `${String(done)} of ${String(hours.length)}`;
       let run: Pick<TaskRun, "outcome" | "summary" | "detail"> | null;

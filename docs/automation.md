@@ -416,7 +416,8 @@ again (`src/worker/refetchCheck.ts`).
 
 When a subscription's download of a YouTube video uploaded in the last two days lands (not an
 audio-only profile's), the fetch's settle adds a `refetch-check` job on the probe queue, keyed by the
-video and profile, run first `UROBOROS_AUTO_REFETCH_HOURS` (default `1,6,24`; `off` for never)
+video and profile; a subscription's download that takes a copy already stored (someone's pasted
+link fetched it) adds it as it is queued (`src/library/betterCopy.ts`). It runs first `UROBOROS_AUTO_REFETCH_HOURS` (default `1,6,24`; `off` for never)
 after the download. At each of those hours it asks yt-dlp, with the subscription owner's logins,
 what the profile's format selector and order would pick now (the probe's `format`), and compares it
 with the copy the owner's entry plays: its height, and its [source fingerprint](library.md#versions)
@@ -441,7 +442,7 @@ resolution, as when a creator edits a video).
   upgrade's download schedules no checks of its own: the video's job goes on with its hours,
   against the copy now played.
 
-It stops when the owner no longer has the video or its profile is gone. Each check and each
+It stops when the owner no longer has the video or its profile is gone; a subscription deleted meanwhile leaves the checks going on for the video in the owner's library, naming no subscription. Each check and each
 replacement is logged in Admin › Health's Events ([health.md](health.md#events)). The wait before
 downloading ([The wait](#the-wait)) still helps: a video that waits a few hours is usually
 processed by then.

@@ -24,7 +24,7 @@ export function useVersionDeletion(item: LibraryItem) {
       : () => {
           confirm.ask({
             title: "Delete this version?",
-            description: `The copy fetched ${fetchedWhen(current.fetchedAt)} goes, and the newest other version plays.`,
+            description: `The copy fetched ${fetchedWhen(current.fetchedAt)} goes, with the clips and copies without sponsors made from it and the links sharing them, and the newest other version plays.`,
             confirmLabel: "Delete",
             destructive: true,
             onConfirm: () => {

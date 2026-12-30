@@ -181,6 +181,92 @@ describe("an entry's versions", () => {
     expect(screen.getByTestId("player")).toHaveAttribute("data-autoplay", "false");
   });
 
+  /** The item, playing `first` once it is picked; `over` is the first version's item. */
+  function switching(over: Record<string, unknown> = {}) {
+    let picked = false;
+    const SID = vid(601);
+    const url = `/api/library/${ID}/playback/sessions/${SID}`;
+    const session = {
+      id: SID,
+      state: "running",
+      mode: "encode",
+      quality: "original",
+      encoder: "libx264",
+      width: 640,
+      height: 360,
+      bitrate: null,
+      reason: "video_unsupported",
+      url,
+      masterUrl: `${url}/master.m3u8`,
+      error: null,
+    };
+    const calls = fakeApi({
+      [`GET /api/library/${ID}`]: () =>
+        Response.json({
+          ...versioned,
+          qualities: ["1080", "720"],
+          ...(picked ? over : {}),
+          streamUrl: `${item.streamUrl}?v=${picked ? "first" : "newest"}`,
+          versions: [
+            { ...newest, current: !picked },
+            { ...first, current: picked },
+          ],
+        }),
+      [`PUT /api/library/${ID}/version`]: () => {
+        picked = true;
+        return new Response(null, { status: 204 });
+      },
+      "GET /api/exports": () => Response.json([]),
+      [`POST /api/library/${ID}/playback`]: () => Response.json(session, { status: 201 }),
+      [`GET ${url}`]: () => Response.json(session),
+      [`DELETE ${url}`]: () => new Response(null, { status: 204 }),
+    });
+    const sessions = () =>
+      calls.filter((c) => c.method === "POST" && c.path === `/api/library/${ID}/playback`);
+    const pick = async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Big Buck Bunny: 2 versions" }));
+      await userEvent.click(
+        within(await screen.findByRole("menu")).getByRole("menuitemradio", {
+          name: new RegExp(`^Big Buck Bunny${fetchedWhen(first.fetchedAt)}`),
+        }),
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId("player")).toHaveAttribute(
+          "data-src",
+          `${item.streamUrl}?v=first`,
+        );
+      });
+    };
+    return { sessions, pick };
+  }
+
+  it("plays a version without the quality picked as it is", async () => {
+    const { sessions, pick } = switching({ qualities: [] });
+    await renderInRouter(<ItemPage entryId={ID} />);
+    await userEvent.click(await screen.findByRole("button", { name: "play to 0:30" }));
+    await userEvent.click(screen.getByRole("button", { name: "quality 720p" }));
+    await waitFor(() => {
+      expect(sessions()).toHaveLength(1);
+    });
+    await pick();
+    expect(sessions()).toHaveLength(1);
+  });
+
+  it("keeps the viewer's place and pause when a new version fails to play here", async () => {
+    const { sessions, pick } = switching();
+    await renderInRouter(<ItemPage entryId={ID} />);
+    await userEvent.click(await screen.findByRole("button", { name: "play to 0:30" }));
+    await userEvent.click(screen.getByRole("button", { name: "pause" }));
+    await pick();
+    await userEvent.click(screen.getByRole("button", { name: "load a new source" }));
+    await userEvent.click(screen.getByRole("button", { name: "fail to play" }));
+    await waitFor(() => {
+      expect(sessions()).toHaveLength(1);
+    });
+    expect(sessions()[0]?.body).toMatchObject({ quality: "original", start: 30 });
+    expect(screen.getByTestId("player")).toHaveAttribute("data-autoplay", "false");
+  });
+
   it("shows a plain title with one version", async () => {
     fakeApi({ [`GET /api/library/${ID}`]: () => Response.json({ ...item, versions: [newest] }) });
     await renderInRouter(<ItemPage entryId={ID} />);

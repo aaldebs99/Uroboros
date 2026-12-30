@@ -74,7 +74,8 @@ export interface RefetchCheckJob {
   mediaId: string;
   profileId: string;
   userId: string;
-  subscriptionId: string;
+  /** Null for a round run after the subscription was deleted (its video stays in the library). */
+  subscriptionId: string | null;
   /** When its first copy was stored (ms): the hours count from it. */
   since: number;
 }

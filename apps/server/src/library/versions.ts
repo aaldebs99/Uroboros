@@ -29,11 +29,33 @@ export function versionRevision(revision: string): string {
 export const versionsOf = (revision: string): string => `${revision}${VERSION}%`;
 
 /**
- * The `LIKE` pattern of the versions that are a broadcast's part, stopped early (a refetch of a
- * live video: `stoppedRevision` in worker/fetchLive.ts marks the revision further): no download
- * takes one, so a later download records the broadcast anew. A version's own time has no `~`.
+ * The `LIKE` pattern of the versions no download takes, their revision marked further: a
+ * broadcast's part stopped early (a refetch of a live video: `stoppedRevision` in
+ * worker/fetchLive.ts), so a later download records the broadcast anew, or a better copy that came
+ * out lower than the one it was to replace (`REJECTED`), until the reaper takes it. A version's own
+ * time has no `~`.
  */
 export const partsOf = (revision: string): string => `${versionsOf(revision)}~%`;
+
+/** The mark on a better copy that came out lower than the stored one (`partsOf`). */
+export const REJECTED = "~lower";
+
+/**
+ * Whether `userId` can fetch an entry's video again (docs/library.md "Versions"): one from a site,
+ * by a format profile that still exists and is built in or theirs (an entry added from a share
+ * may play a copy made with the sharer's own profile); an upload has nowhere to come from.
+ */
+export const canRefetch = (
+  extractor: string,
+  webpageUrl: string | null,
+  hasProfile: boolean,
+  profileOwner: string | null,
+  userId: string,
+): boolean =>
+  extractor !== "upload" &&
+  webpageUrl !== null &&
+  hasProfile &&
+  (profileOwner === null || profileOwner === userId);
 
 /**
  * Makes `renditionId` the entry's current version, keeping the one it played as another. Answers
@@ -164,8 +186,9 @@ export async function setVersion(
 
 /**
  * Removes one of the entry's versions (DELETE /api/library/{id}/versions/{versionId}); the current
- * one's place goes to the newest left. Its file goes once nothing plays or keeps it. The only
- * version can't go: removing the entry does that.
+ * one's place goes to the newest left. Its file goes once nothing plays or keeps it, and with it
+ * the clips and copies without sponsors made from it, and the links sharing them (the confirm
+ * says so). The only version can't go: removing the entry does that.
  */
 export async function deleteVersion(
   db: Kysely<Database>,
@@ -207,7 +230,15 @@ export async function deleteVersion(
       .orderBy("r.id", "desc")
       .executeTakeFirst();
     if (next === undefined) {
-      throw new ApiError("conflict", "this is the entry's only version: remove the entry instead");
+      const others = await tx
+        .selectFrom("entry_versions")
+        .select("rendition_id")
+        .where("entry_id", "=", entryId)
+        .where("rendition_id", "!=", versionId)
+        .executeTakeFirst();
+      throw others === undefined
+        ? new ApiError("conflict", "this is the entry's only version: remove the entry instead")
+        : new ApiError("conflict", "your library's other entries play all its other versions");
     }
     if (!(await addVersion(tx, entryId, next.rendition_id))) throw playedElsewhere();
     await tx

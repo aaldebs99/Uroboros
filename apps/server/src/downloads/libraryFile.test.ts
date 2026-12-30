@@ -95,6 +95,8 @@ describe("GET /api/library/{id}/file", () => {
     expect(res.headers.get("content-disposition")).toBe(
       `attachment; filename*=UTF-8''${encodeURIComponent("Big Buck Bunny.mp4")}`,
     );
+    // Its URL stays the same when another version plays: no browser keeps a copy of the one before.
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("serves a byte range (206) and refuses one past the end (416)", async () => {
@@ -152,6 +154,7 @@ describe("GET /api/library/{id}/preview", () => {
       .execute();
     const res = await app(alice).request(`/api/library/${entryId}/preview`);
     expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, max-age=86400");
     expect(res.headers.get("content-type")).toBe("video/mp4");
     expect(res.headers.get("content-disposition")).toBeNull();
     const part = await app(carol).request(`/api/library/${entryId}/preview`, {

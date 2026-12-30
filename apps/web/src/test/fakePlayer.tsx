@@ -82,6 +82,15 @@ export function Player(props: {
       <button
         type="button"
         onClick={() => {
+          // A new source on the same element, before it loads: 0 of an unknown length.
+          props.onTime(0, 0);
+        }}
+      >
+        load a new source
+      </button>
+      <button
+        type="button"
+        onClick={() => {
           // The element, as the page's listeners see it: paused.
           const paused = {
             paused: true,

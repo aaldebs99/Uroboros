@@ -64,11 +64,6 @@ export interface WorkerDeps extends DownloadContext {
    * bytes a live stream's replay window keeps.
    */
   streams: { concurrency: number; replayBytes: number };
-  /**
-   * Hours after a subscription's download of a new YouTube video at which it is asked again for a
-   * better copy (`UROBOROS_AUTO_REFETCH_HOURS`, docs/automation.md); unset or empty: never.
-   */
-  autoRefetchHours?: readonly number[];
 }
 
 export interface Transcoder {
