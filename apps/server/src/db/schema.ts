@@ -26,7 +26,7 @@ import type { HiddenChannelsTable, UserPreferencesTable } from "./preferencesSch
 import type { ReplicasTable } from "./healthSchema.ts";
 import type { RateLimitEventsTable, SiteCooldownsTable } from "./rateLimitsSchema.ts";
 import type { TaskEventsTable } from "./taskEventsSchema.ts";
-import type { EntryVersionsTable } from "./versionsSchema.ts";
+import type { EntryVersionsTable, RenditionVersionColumns } from "./versionsSchema.ts";
 import type { MediaEditsTable } from "./editsSchema.ts";
 import type { SaveLinksTable } from "./saveLinksSchema.ts";
 import type { NowPlayingTable, WatchProgressTable } from "./watchingSchema.ts";
@@ -150,7 +150,7 @@ export interface MediaTable {
 }
 
 /** `renditions`: one stored file per media, profile and profile revision. */
-export interface RenditionsTable {
+export interface RenditionsTable extends RenditionVersionColumns {
   id: Generated<string>;
   media_id: string;
   /** Null once the profile is gone (its owner's account deleted); the reaper sweeps the file. */
@@ -180,8 +180,6 @@ export interface RenditionsTable {
    */
   skips_refreshed_at: Timestamp | null;
   orphaned_at: Timestamp | null;
-  /** The video's title when this copy was fetched (docs/library.md "Versions"). */
-  title: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Created;
 }
 

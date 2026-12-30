@@ -4,7 +4,6 @@ import {
   LibraryItem,
   TagsBody,
   LibraryPage,
-  RefetchQueued,
   SaveLink,
   type EntryDetailsBody,
   type EntryEdit,
@@ -242,10 +241,12 @@ export const refetchSkipSegments = (id: string) =>
 
 /**
  * Fetch the video again as a new version of the caller's own entry (docs/library.md "Versions"):
- * its download shows in Downloads, and the entry plays the new copy once it lands.
+ * the site is asked first, and nothing is fetched while it has the same file, unless `force` (Fetch
+ * anyway); a `refetch` live event says how it went. Its download shows in Downloads, and the entry
+ * plays the new copy once it lands.
  */
-export const refetchEntry = (id: string) =>
-  postJson(`/api/library/${encodeURIComponent(id)}/refetch`, RefetchQueued);
+export const refetchEntry = (id: string, force = false) =>
+  postNoContent(`/api/library/${encodeURIComponent(id)}/refetch`, { force });
 
 /** Play another of the caller's own entry's versions. */
 export const setVersion = (id: string, versionId: string) =>

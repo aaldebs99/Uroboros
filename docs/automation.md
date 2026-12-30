@@ -416,12 +416,14 @@ When a subscription's download of a YouTube video uploaded in the last two days 
 audio-only profile's), the fetch's settle adds a `refetch-check` job on the probe queue, keyed by the
 video and profile, run first `UROBOROS_AUTO_REFETCH_HOURS` (default `1,6,24`; `off` for never)
 after the download. At each of those hours it asks yt-dlp, with the subscription owner's logins,
-what the profile's format selector and order would pick now (the probe's `format`), and compares the
-height with the copy the owner's entry plays:
+what the profile's format selector and order would pick now (the probe's `format`), and compares it
+with the copy the owner's entry plays: its height, and its [source fingerprint](library.md#versions)
+(other formats, or a file's size or last-modified time known to differ, is a new encode at the same
+resolution, as when a creator edits a video).
 
-- **No higher:** it waits for the next hour (put back on the queue, spending no attempt), until the
-  hours run out.
-- **Higher:** it queues a download for the owner (in their Downloads, with the subscription), under
+- **Neither higher nor a new encode** (or nothing known either way): it waits for the next hour (put
+  back on the queue, spending no attempt), until the hours run out.
+- **Higher, or a new encode:** it queues a download for the owner (in their Downloads, with the subscription), under
   a revision of its own like a [refetch's](library.md#versions), marked as the better copy of the one
   stored (`downloads.upgrade_of_rendition_id`). When it lands it **replaces** that copy for everyone
   whose entry plays it, owner or not, their entries carried over as they are; its SponsorBlock

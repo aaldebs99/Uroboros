@@ -52,8 +52,29 @@ async function fetchAll(d: WorkerDeps) {
   }
 }
 
-/** A YouTube video `u`'s subscription downloads, uploaded `uploadDate`, its file 240p. */
-async function subscribed(u: SignedIn, uploadDate = today, hours: readonly number[] = HOURS) {
+/** YouTube's format 137 as yt-dlp lists it, its file last modified at `lmt`. */
+const format137 = (lmt: string) => ({
+  format_id: "137",
+  formats: [
+    {
+      format_id: "137",
+      protocol: "https",
+      filesize: 1000,
+      url: `https://rr1.googlevideo.example/videoplayback?itag=137&lmt=${lmt}`,
+    },
+  ],
+});
+
+/**
+ * A YouTube video `u`'s subscription downloads, uploaded `uploadDate`, its file 240p (from format
+ * 137, last modified at `lmt`, when given).
+ */
+async function subscribed(
+  u: SignedIn,
+  uploadDate = today,
+  hours: readonly number[] = HOURS,
+  lmt?: string,
+) {
   const profile = await seededDefault(t.db);
   const videoId = `arfvid${String(++n)}`.padEnd(11, "0");
   const subscriptionId = await insertSubscription(t.db, {
@@ -76,7 +97,13 @@ async function subscribed(u: SignedIn, uploadDate = today, hours: readonly numbe
   );
   const { dispatchFor } = await import("../downloads/dispatch.ts");
   await dispatchFor(h.ctx, u.userId);
-  const info = { extractor: "youtube", id: videoId, upload_date: uploadDate };
+  const info = {
+    extractor: "youtube",
+    id: videoId,
+    upload_date: uploadDate,
+    // No lmt: a copy with no fingerprint, compared by its resolution alone.
+    ...(lmt === undefined ? { format_id: null, formats: [] } : format137(lmt)),
+  };
   await fetchAll(await deps(await downloadScenario([], info), hours));
   const media = await t.db
     .selectFrom("media")
@@ -94,9 +121,16 @@ async function subscribed(u: SignedIn, uploadDate = today, hours: readonly numbe
 const checks = async () =>
   (await liveJobs(t.db, "probe")).filter((j) => j.name === "refetch-check");
 
-/** yt-dlp answering the check as the profile would take the video now, at `height`. */
-async function answering(height: number): Promise<Scenario> {
-  const info = { ...(JSON.parse(await fixture("probe-video.json")) as object), height };
+/**
+ * yt-dlp answering the check as the profile would take the video now, at `height` (from format 137,
+ * last modified at `lmt`, when given).
+ */
+async function answering(height: number, lmt?: string): Promise<Scenario> {
+  const info = {
+    ...(JSON.parse(await fixture("probe-video.json")) as object),
+    height,
+    ...(lmt === undefined ? {} : format137(lmt)),
+  };
   return {
     steps: [],
     variants: [{ whenArg: "--dump-single-json", steps: [{ stdout: JSON.stringify(info) }] }],
@@ -221,6 +255,26 @@ describe("a check", () => {
     expect((await events(v.mediaId)).map((e) => [e.outcome, e.summary])).toEqual([
       ["did_something", "Asked again (3 of 3): 2160p now, fetching it to replace 240p"],
       ["did_something", "Replaced 240p with 240p for 2 entries"],
+    ]);
+  });
+
+  it("fetches a new encode at the same resolution, and nothing for the same file", async () => {
+    const u = await user();
+    const v = await subscribed(u, today, HOURS, "1111");
+    const upgrades = () =>
+      t.db
+        .selectFrom("downloads")
+        .select("id")
+        .where("video_id", "=", v.videoId)
+        .where("upgrade_of_rendition_id", "is not", null)
+        .execute();
+    await refetchCheckProcessor(await deps(await answering(240, "1111")))(job(v, u, 25));
+    expect(await upgrades()).toEqual([]);
+    await refetchCheckProcessor(await deps(await answering(240, "2222")))(job(v, u, 25));
+    expect(await upgrades()).toHaveLength(1);
+    expect((await events(v.mediaId)).map((e) => [e.outcome, e.summary])).toEqual([
+      ["nothing", "Asked again (3 of 3): still 240p"],
+      ["did_something", "Asked again (3 of 3): a new encode now, fetching it to replace 240p"],
     ]);
   });
 

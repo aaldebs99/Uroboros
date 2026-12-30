@@ -107,7 +107,7 @@ export {
   LibrarySort,
   MAX_TAGS,
   ProgressBody,
-  RefetchQueued,
+  RefetchBody,
   SaveLink,
   SaveLinkBody,
   SEARCH_MAX_CHARS,

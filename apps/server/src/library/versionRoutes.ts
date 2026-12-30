@@ -1,5 +1,5 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import { ApiErrorBody, RefetchQueued, SetVersionBody } from "@uroboros/contract";
+import { ApiErrorBody, RefetchBody, SetVersionBody } from "@uroboros/contract";
 import type { Kysely } from "kysely";
 import { currentPrincipal } from "../api/principal.ts";
 import type { Database } from "../db/schema.ts";
@@ -20,13 +20,14 @@ const refetchRoute = createRoute({
   method: "post",
   path: "/api/library/{id}/refetch",
   tags,
-  summary: "Fetch the video again as a new version of the caller's own entry",
-  request: { params: z.object({ id }) },
+  summary:
+    "Fetch the video again as a new version of the caller's own entry, unless the site still has the same file; a `refetch` live event says how it went",
+  request: {
+    params: z.object({ id }),
+    body: { required: false, content: { "application/json": { schema: RefetchBody } } },
+  },
   responses: {
-    202: {
-      description: "Queued: its download is in the caller's Downloads",
-      content: { "application/json": { schema: RefetchQueued } },
-    },
+    202: { description: "Asking the site, then fetching" },
     404: error("No such entry of the caller's own"),
     409: error("Nowhere to fetch it from, or already being fetched again"),
     503: error("Downloads are not available"),
@@ -73,13 +74,11 @@ export function registerVersionRoutes(
   ctx: DownloadContext | undefined,
 ): void {
   app.openapi(refetchRoute, async (c) => {
-    const downloadId = await requestRefetch(
-      ctx,
-      db,
-      currentPrincipal(c).userId,
-      c.req.valid("param").id,
-    );
-    return c.json({ downloadId }, 202);
+    // An empty body asks without forcing.
+    const body = RefetchBody.safeParse(await c.req.json().catch(() => ({})));
+    const force = body.success && body.data.force;
+    await requestRefetch(ctx, db, currentPrincipal(c).userId, c.req.valid("param").id, force);
+    return c.body(null, 202);
   });
 
   app.openapi(setVersionRoute, async (c) => {

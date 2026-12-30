@@ -285,7 +285,11 @@ reach S3 at all (5 MiB parts, 10,000 of them); a filesystem library holds it on 
 ## Refetch
 
 A video already stored is fetched again only by **Refetch** ([library.md](library.md#versions)):
-asking for it again otherwise takes the stored copy. A refetch's download is queued under a revision
+asking for it again otherwise takes the stored copy. Each fetch records its copy's source
+fingerprint as it stores it (the formats yt-dlp chose, their exact sizes, YouTube's `lmt`, and a
+single-file format's ETag and Last-Modified, asked of its server with yt-dlp's headers for the
+first byte, while the links are fresh); a refetch compares it with what the site would hand over now
+and fetches only when that differs. A refetch's download is queued under a revision
 of its own (`<revision>~v-<time>`) and a fetch key no other download shares, carries the entry it is
 for (`downloads.version_for_entry_id`), and settles as that entry's new version rather than an entry
 of its own. A later download of the same profile revision takes the newest copy stored under it or

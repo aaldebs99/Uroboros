@@ -134,9 +134,12 @@ export type EntryVersion = z.infer<typeof EntryVersion>;
 export const SetVersionBody = z.object({ versionId: z.uuid() }).openapi("SetVersionBody");
 export type SetVersionBody = z.infer<typeof SetVersionBody>;
 
-/** A refetch queued (`POST /api/library/{id}/refetch`): its download, in the Downloads list. */
-export const RefetchQueued = z.object({ downloadId: z.uuid() }).openapi("RefetchQueued");
-export type RefetchQueued = z.infer<typeof RefetchQueued>;
+/**
+ * Refetch (`POST /api/library/{id}/refetch`): the site is asked first, and nothing is fetched when
+ * it still has the same file, unless `force` (Fetch anyway).
+ */
+export const RefetchBody = z.object({ force: z.boolean().default(false) }).openapi("RefetchBody");
+export type RefetchBody = z.infer<typeof RefetchBody>;
 
 /** One entry with what its page and player need. */
 export const LibraryItem = LibraryEntry.extend({

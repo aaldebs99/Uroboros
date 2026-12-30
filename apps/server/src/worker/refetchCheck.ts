@@ -1,24 +1,26 @@
-import { probe } from "@uroboros/ytdlp";
+import type { VideoInfo } from "@uroboros/ytdlp";
 import type { Transaction } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { dispatchFor, queueDownload } from "../downloads/dispatch.ts";
 import { publishDownloadEvent } from "../downloads/events.ts";
-import { getProfile, ytdlpArgsFor, argsOf } from "../downloads/profiles.ts";
+import { getProfile } from "../downloads/profiles.ts";
 import type { FetchJob, RefetchCheckJob } from "../downloads/queues.ts";
 import { failureText, noteTaskEvent, type TaskRun } from "../health/taskEvents.ts";
 import { RequeueError } from "../jobs/errors.ts";
+import { compareSource, storedFingerprint } from "../library/fingerprint.ts";
 import { replaceRendition, versionRevision } from "../library/versions.ts";
 import type { WorkerDeps } from "./deps.ts";
-import { withLoginsOf } from "./logins.ts";
-import { ytdlpOptions } from "./probe.ts";
+import { probeAsProfile } from "./refetchEntry.ts";
+import { fingerprintOf } from "./sourceFingerprint.ts";
 
 /**
  * A better copy when YouTube finishes processing (docs/automation.md): YouTube publishes a new
  * upload at low resolutions while it processes the higher ones, and says nothing when they are done
  * (its push fires only for uploads and edits). So a subscription's new video is asked about again
  * at each of `UROBOROS_AUTO_REFETCH_HOURS` after its download; when its format profile would now
- * pick a higher resolution than the stored copy's, the better copy is fetched for the subscription's
- * owner, and it replaces the stored one for everyone who plays it. Each check and each replacement
+ * pick a higher resolution than the stored copy's, or another file at the same one (its source
+ * fingerprint differs: a re-encode), the better copy is fetched for the subscription's owner, and it
+ * replaces the stored one for everyone who plays it. Each check and each replacement
  * is logged in Admin › Health's Events.
  */
 
@@ -137,7 +139,15 @@ function ownersCopy(deps: WorkerDeps, job: RefetchCheckJob) {
     .selectFrom("library_entries as e")
     .innerJoin("renditions as r", "r.id", "e.rendition_id")
     .innerJoin("media as m", "m.id", "e.media_id")
-    .select(["r.id", "r.height", "m.extractor", "m.video_id", "m.title", "m.webpage_url"])
+    .select([
+      "r.id",
+      "r.height",
+      "r.source_formats",
+      "m.extractor",
+      "m.video_id",
+      "m.title",
+      "m.webpage_url",
+    ])
     .where("e.user_id", "=", job.userId)
     .where("e.media_id", "=", job.mediaId)
     .where("r.profile_id", "=", job.profileId)
@@ -186,6 +196,27 @@ async function fetchBetter(
   return true;
 }
 
+/**
+ * What the site would hand over now, against the copy the owner plays: a higher resolution, or
+ * (with a fingerprint to compare) another file at the same one, a re-encode; null when it is the
+ * same, or nothing tells.
+ */
+async function better(
+  deps: WorkerDeps,
+  copy: Copy,
+  info: VideoInfo | null,
+): Promise<string | null> {
+  const height = info?.height ?? null;
+  if (height !== null && copy.height !== null && height > copy.height) {
+    return `${String(height)}p now`;
+  }
+  const stored = storedFingerprint(copy.source_formats);
+  if (info === null || stored === null) return null;
+  // Only a file known to differ: one nothing is known of would be fetched again every time.
+  const now = await fingerprintOf(deps, info, copy.extractor);
+  return compareSource(stored, now) === "different" ? "a new encode now" : null;
+}
+
 /** One check: what the profile would pick now, against the copy the owner plays. */
 async function checkOnce(
   deps: WorkerDeps,
@@ -196,25 +227,18 @@ async function checkOnce(
   const profile = await getProfile(deps.db, job.profileId);
   // Gone from their library, or the profile with it: nothing to make better.
   if (copy === undefined || copy.webpage_url === null || profile === undefined) return null;
-  const { extraArgs } = ytdlpArgsFor(argsOf(profile));
-  const signed = await withLoginsOf(deps, job.userId);
-  const info = await probe(copy.webpage_url, {
-    ...ytdlpOptions(signed),
-    flat: false,
-    format: profile.format,
-    extraArgs,
-  });
-  const height = info.kind === "video" ? info.height : null;
+  const info = await probeAsProfile(deps, job.userId, copy.webpage_url, profile);
   const stored = copy.height === null ? "the stored copy" : `${String(copy.height)}p`;
-  if (height === null || copy.height === null || height <= copy.height) {
+  const found = await better(deps, copy, info);
+  if (found === null) {
     return { outcome: "nothing", summary: `Asked again (${round}): still ${stored}` };
   }
   const queued = await fetchBetter(deps, job, copy, copy.webpage_url);
   return {
     outcome: "did_something",
     summary: queued
-      ? `Asked again (${round}): ${String(height)}p now, fetching it to replace ${stored}`
-      : `Asked again (${round}): ${String(height)}p now, already being fetched`,
+      ? `Asked again (${round}): ${found}, fetching it to replace ${stored}`
+      : `Asked again (${round}): ${found}, already being fetched`,
   };
 }
 

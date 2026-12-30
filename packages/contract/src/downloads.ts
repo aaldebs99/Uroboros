@@ -443,6 +443,17 @@ export const DownloadEvent = z
       highlight: z.boolean().default(false),
       quiet: z.boolean().default(false),
     }),
+    /**
+     * How the person's Refetch of an entry went (docs/library.md "Versions"): its new version is
+     * being fetched (`queued`), the site still has the same file, so nothing was (`same`, for a
+     * Fetch anyway), or asking the site failed (`failed`, saying why).
+     */
+    z.object({
+      type: z.literal("refetch"),
+      entryId: Id,
+      outcome: z.enum(["queued", "same", "failed"]),
+      error: z.string().nullable(),
+    }),
   ])
   .openapi("DownloadEvent");
 export type DownloadEvent = z.infer<typeof DownloadEvent>;

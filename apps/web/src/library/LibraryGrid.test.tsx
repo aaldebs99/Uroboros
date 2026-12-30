@@ -165,8 +165,7 @@ describe("a library tile's ⋮ menu", () => {
 
   it("fetches the video again as a new version where it can be", async () => {
     const { calls, sheet } = await openMenu(tile({ refetchable: true }), {
-      [`POST /api/library/${ID}/refetch`]: () =>
-        Response.json({ downloadId: "0190a3f2-7c1e-7000-8000-000000000099" }, { status: 202 }),
+      [`POST /api/library/${ID}/refetch`]: () => new Response(null, { status: 202 }),
     });
     await userEvent.click(within(sheet).getByRole("button", { name: "Refetch" }));
     await waitFor(() => {

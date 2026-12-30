@@ -158,6 +158,27 @@ describe("lenient validation", () => {
     expect(info.entries[0]?.mediaType).toBe("short");
   });
 
+  it("keeps a format's link and headers, and YouTube's last-modified time from the link", () => {
+    const info = VideoInfo.parse({
+      id: "x",
+      formats: [
+        {
+          format_id: "137",
+          url: "https://rr1.googlevideo.com/videoplayback?itag=137&lmt=1734567890123456&clen=99",
+          http_headers: { "User-Agent": "yt-dlp" },
+        },
+        { format_id: "hls-720", url: "https://cdn.example/720.m3u8", http_headers: 7 },
+        { format_id: "bare" },
+      ],
+    });
+    expect(info.formats.map((f) => [f.formatId, f.lastModified, f.httpHeaders])).toEqual([
+      ["137", "1734567890123456", { "User-Agent": "yt-dlp" }],
+      ["hls-720", null, {}],
+      ["bare", null, {}],
+    ]);
+    expect(info.formats[2]?.url).toBeNull();
+  });
+
   it("still requires an id", () => {
     expect(() => parseInfo({ title: "no id" })).toThrow();
   });

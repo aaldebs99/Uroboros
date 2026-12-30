@@ -326,10 +326,21 @@ can be changed for everyone ([uploads.md](uploads.md#editing)). Any other video 
 
 A video of a person's own that came from a site can be fetched again: **Refetch**, in every ⋮ menu
 (`POST /api/library/{id}/refetch`, `src/library/refetch.ts`), when the item and the tile say it is
-`refetchable` (not an upload, its page known, its format profile still there). It is a download
-like any other, in the person's Downloads and signed in with their logins, of the entry's profile
-as it is now, under a revision of its own (`<revision>~v-<time>`, `versionRevision` in
-`src/library/versions.ts`), so it never takes the stored copy and always fetches. When it lands, the
+`refetchable` (not an upload, its page known, its format profile still there). It asks the site
+first: a `refetch` job on the probe queue (`src/worker/refetchEntry.ts`; only job consumers run
+yt-dlp) asks what the entry's profile would fetch now, and compares that with the **source
+fingerprint** of the version playing. Sites publish no checksum, and a stored file is never the
+bytes a site serves (video and audio are merged), so a copy keeps what it was fetched from instead
+(`renditions.source_formats`, recorded as the fetch stores it; `src/library/fingerprint.ts`): each
+source format yt-dlp chose, by id, with its exact size where the site says, YouTube's last-modified
+time from the format's link (`lmt`), and, for a single-file format on another site, the ETag and
+Last-Modified its server answers for the file's first byte (`src/worker/sourceFingerprint.ts`; a
+streamed format, HLS or DASH, has none). When every format is the same file, nothing is fetched and
+a `refetch` live event says so, with **Fetch anyway** (`{ "force": true }`); a copy with no
+fingerprint (one fetched before they were kept, or a site that says nothing) is fetched again. A
+fetch is a download like any other, in the person's Downloads and signed in with their logins, of
+the entry's profile as it is now, under a revision of its own (`<revision>~v-<time>`,
+`versionRevision` in `src/library/versions.ts`), so it never takes the stored copy. When it lands, the
 copy becomes the entry's **current version** (`library_entries.rendition_id`) and the one it played
 stays as another version (`entry_versions`); the download carries the entry (`versionOf`), so the
 entry's page fetches its item again and the Library shows no downloading tile for it. A second

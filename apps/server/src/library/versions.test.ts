@@ -1,8 +1,10 @@
-import { LibraryItem, RefetchQueued } from "@uroboros/contract";
+import { LibraryItem } from "@uroboros/contract";
+import type { Scenario } from "@uroboros/ytdlp/testing";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
 import { downloadScenario, fetchJob, queuedFetch } from "../../test/fetchJobs.ts";
+import { busFor } from "../../test/bus.ts";
 import { liveJobs } from "../../test/jobs.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
@@ -10,9 +12,10 @@ import { createApp } from "../api/app.ts";
 import { queueDownload } from "../downloads/dispatch.ts";
 import { getProfile } from "../downloads/profiles.ts";
 import { listExports } from "../exports/store.ts";
-import type { FetchJob } from "../downloads/queues.ts";
+import type { FetchJob, RefetchJob } from "../downloads/queues.ts";
 import { markOrphans, sweepRenditions } from "../storage/reaper.ts";
 import { createCancelRegistry, fetchProcessor } from "../worker/fetch.ts";
+import { refetchEntryProcessor } from "../worker/refetchEntry.ts";
 import { getItem } from "./item.ts";
 import { requestRefetch } from "./refetch.ts";
 import { deleteVersion, setVersion } from "./versions.ts";
@@ -35,9 +38,20 @@ afterAll(async () => {
 
 const user = (): Promise<SignedIn> => signedIn(t.db, { username: `ver${String(++n)}` });
 
+/**
+ * The site's file: format 18 of `size` bytes, as yt-dlp says, so a copy fetched of it has a
+ * fingerprint to compare (docs/library.md "Versions").
+ */
+const source = (size = 533_932) => ({
+  format_id: "18",
+  formats: [
+    { format_id: "18", url: "https://video.example/18.mp4", protocol: "https", filesize: size },
+  ],
+});
+
 /** Runs every fetch queued now, as the worker would, `title` the title the site gives. */
-async function fetchQueued(title = "Big Buck Bunny") {
-  const deps = await h.deps(await downloadScenario([], { title }));
+async function fetchQueued(title = "Big Buck Bunny", size?: number) {
+  const deps = await h.deps(await downloadScenario([], { title, ...source(size) }));
   const jobs = await liveJobs(t.db, "download");
   for (const j of jobs) {
     await fetchProcessor(deps, createCancelRegistry())(fetchJob(j.data as FetchJob));
@@ -54,7 +68,7 @@ async function downloaded(u: SignedIn) {
   const videoId = `vervid${String(++n)}`;
   const data = await queuedFetch(t.db, videoId, [u]);
   await fetchProcessor(
-    await h.deps(await downloadScenario()),
+    await h.deps(await downloadScenario([], source())),
     createCancelRegistry(),
   )(fetchJob(data));
   const entry = await t.db
@@ -75,6 +89,33 @@ async function downloaded(u: SignedIn) {
 
 const item = (u: SignedIn, entryId: string) => getItem(t.db, u.userId, entryId, 60);
 
+/** yt-dlp answering a refetch's question about the site's file now, `size` bytes. */
+function siteHas(size: number): Scenario {
+  const info = JSON.stringify({ id: "x", title: "Big Buck Bunny", ...source(size) });
+  return {
+    steps: [],
+    variants: [{ whenArg: "--dump-single-json", steps: [{ stdout: info }] }],
+  };
+}
+
+/**
+ * Refetch as a person asks it, then its job (asking the site, which has a file of `size` bytes),
+ * then the fetch it queued, if it queued one.
+ */
+async function refetch(
+  u: SignedIn,
+  entryId: string,
+  opts: { size?: number; force?: boolean } = {},
+) {
+  await requestRefetch(h.ctx, t.db, u.userId, entryId, opts.force ?? false);
+  for (const j of (await liveJobs(t.db, "probe")).filter((j) => j.name === "refetch")) {
+    const deps = await h.deps(siteHas(opts.size ?? 999));
+    await refetchEntryProcessor(deps)({ data: j.data as RefetchJob });
+    await t.db.deleteFrom("jobs").where("queue", "=", "probe").where("key", "=", j.key).execute();
+  }
+  await fetchQueued("Big Buck Bunny (remastered)", opts.size);
+}
+
 const versionsRow = (entryId: string) =>
   t.db
     .selectFrom("entry_versions")
@@ -89,15 +130,14 @@ describe("Refetch", () => {
     const before = await item(u, e.id);
     expect(before.versions).toHaveLength(1);
     expect(before.refetchable).toBe(true);
-    const downloadId = await requestRefetch(h.ctx, t.db, u.userId, e.id);
+    await refetch(u, e.id);
     const d = await t.db
       .selectFrom("downloads")
       .select(["profile_revision", "version_for_entry_id", "state"])
-      .where("id", "=", downloadId)
+      .where("version_for_entry_id", "=", e.id)
       .executeTakeFirstOrThrow();
-    expect(d.version_for_entry_id).toBe(e.id);
+    expect(d).toMatchObject({ version_for_entry_id: e.id, state: "done" });
     expect(d.profile_revision).toMatch(new RegExp(`^${e.data.revision}~v-[0-9a-z]+$`));
-    await fetchQueued("Big Buck Bunny (remastered)");
     const after = await item(u, e.id);
     expect(after.versions).toHaveLength(2);
     const [newest, older] = after.versions;
@@ -118,6 +158,30 @@ describe("Refetch", () => {
     expect(after.streamUrl).not.toBe(before.streamUrl);
   });
 
+  it("fetches nothing while the site has the same file, unless asked to anyway", async () => {
+    const u = await user();
+    const e = await downloaded(u);
+    const bus = await busFor(t.db);
+    const heard: unknown[] = [];
+    bus.on("uroboros_downloads", (payload) => {
+      const event = JSON.parse(payload) as { kind: string };
+      if (event.kind === "refetch") heard.push(event);
+    });
+    await bus.ready;
+    await refetch(u, e.id, { size: 533_932 });
+    expect((await item(u, e.id)).versions).toHaveLength(1);
+    await expect
+      .poll(() => heard)
+      .toEqual([
+        { kind: "refetch", userId: u.userId, entryId: e.id, outcome: "same", error: null },
+      ]);
+    await refetch(u, e.id, { size: 533_932, force: true });
+    expect((await item(u, e.id)).versions).toHaveLength(2);
+    await expect.poll(() => heard).toHaveLength(2);
+    expect(heard[1]).toMatchObject({ outcome: "queued" });
+    await bus.close();
+  });
+
   it("refuses another's entry, an upload, and a second refetch on its way", async () => {
     const [u, other] = [await user(), await user()];
     const e = await downloaded(u);
@@ -125,6 +189,8 @@ describe("Refetch", () => {
       code: "not_found",
     });
     await requestRefetch(h.ctx, t.db, u.userId, e.id);
+    const job = (await liveJobs(t.db, "probe")).find((j) => j.name === "refetch");
+    await refetchEntryProcessor(await h.deps(siteHas(1)))({ data: job?.data as RefetchJob });
     await expect(requestRefetch(h.ctx, t.db, u.userId, e.id)).rejects.toMatchObject({
       code: "conflict",
     });
@@ -140,8 +206,7 @@ describe("Refetch", () => {
   it("gives a later download of the video its newest copy", async () => {
     const [u, later] = [await user(), await user()];
     const e = await downloaded(u);
-    await requestRefetch(h.ctx, t.db, u.userId, e.id);
-    await fetchQueued();
+    await refetch(u, e.id);
     const newest = (await item(u, e.id)).versions.find((v) => v.current)?.id;
     const profile = await getProfile(t.db, e.data.profileId);
     if (profile === undefined) throw new Error("the profile is gone");
@@ -170,8 +235,7 @@ describe("switching and deleting versions", () => {
   async function twoVersions() {
     const u = await user();
     const e = await downloaded(u);
-    await requestRefetch(h.ctx, t.db, u.userId, e.id);
-    await fetchQueued();
+    await refetch(u, e.id);
     const current = (await item(u, e.id)).versions.find((v) => v.current)?.id ?? "";
     return { u, e, first: e.rendition_id, current };
   }
@@ -251,9 +315,16 @@ describe("the version routes", () => {
   it("refetches, switches and deletes over HTTP; a shared viewer sees no versions", async () => {
     const u = await user();
     const e = await downloaded(u);
-    const res = await app(u).request(`/api/library/${e.id}/refetch`, { method: "POST" });
+    const res = await app(u).request(`/api/library/${e.id}/refetch`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ force: true }),
+    });
     expect(res.status).toBe(202);
-    expect(RefetchQueued.parse(await res.json()).downloadId).toMatch(/^[0-9a-f-]{36}$/);
+    const [job] = (await liveJobs(t.db, "probe")).filter((j) => j.name === "refetch");
+    expect(job?.data).toEqual({ entryId: e.id, userId: u.userId, force: true });
+    await refetchEntryProcessor(await h.deps(siteHas(1)))({ data: job?.data as RefetchJob });
+    await t.db.deleteFrom("jobs").where("queue", "=", "probe").execute();
     await fetchQueued();
     const it = LibraryItem.parse(await (await app(u).request(`/api/library/${e.id}`)).json());
     expect(it.versions).toHaveLength(2);

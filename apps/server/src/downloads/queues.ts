@@ -79,6 +79,16 @@ export interface RefetchCheckJob {
   since: number;
 }
 
+/**
+ * A person's Refetch of their entry (the probe queue's `refetch` jobs; docs/library.md "Versions"):
+ * the site is asked first, unless `force`.
+ */
+export interface RefetchJob {
+  entryId: string;
+  userId: string;
+  force?: boolean;
+}
+
 /** File a finished upload in its person's library (docs/uploads.md). */
 export interface UploadJob {
   uploadId: string;
@@ -130,8 +140,8 @@ export interface DownloadQueues {
   /**
    * Pasted links' probes, (`skips`) SponsorBlock refetches, (`subtitles`) subtitles a rate limit
    * held back, (`stream`) stream links' probes, (`stream-check`) links checked before they are
-   * watched, (`end-check`) held recordings' broadcasts and (`refetch-check`) subscriptions' new
-   * videos asked about again: each one quick yt-dlp run.
+   * watched, (`end-check`) held recordings' broadcasts, (`refetch-check`) subscriptions' new
+   * videos asked about again and (`refetch`) a person's Refetch: each one quick yt-dlp run.
    */
   probe: JobQueue<
     | ProbeJob
@@ -141,6 +151,7 @@ export interface DownloadQueues {
     | StreamCheckJob
     | EndCheckJob
     | RefetchCheckJob
+    | RefetchJob
   >;
   download: JobQueue<FetchJob>;
   /** Subscription checks and "latest" downloads (docs/automation.md). */

@@ -126,9 +126,8 @@ export function useEntryActions(
       onSelect: () => {
         refetchEntry(entry.id)
           .then(() => {
-            notify.info("Fetching a new version", {
-              detail: "It plays here once it's downloaded; the one before stays a version.",
-            });
+            // Its outcome (fetching, or the same file still) comes as a `refetch` live event.
+            notify.info("Checking for a new version");
           })
           .catch(fail);
       },

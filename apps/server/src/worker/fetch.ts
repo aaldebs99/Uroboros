@@ -34,6 +34,7 @@ import { storeSubtitles, type FoundSubtitle } from "./subtitles.ts";
 import { queuePreview } from "../previews/queue.ts";
 import { addVersion } from "../library/versions.ts";
 import { existingRendition, storedCopy } from "./fetchStored.ts";
+import { fingerprintOf } from "./sourceFingerprint.ts";
 import { afterSettled, noteReplaced } from "./refetchCheck.ts";
 import {
   filedInfo,
@@ -224,8 +225,10 @@ async function store(
     info: { key: infoKey, bytes: infoBytes },
   });
   await storeSubtitles(deps, mediaId, subtitles);
-  // Asked before the rendition's insert, outside any transaction: SponsorBlock can be slow.
+  // Asked before the rendition's insert, outside any transaction: SponsorBlock can be slow, and the
+  // source's server is asked while yt-dlp's links are fresh.
   const sponsor = await lookUpSegments(deps, data, data.args, probed.duration);
+  const source = await fingerprintOf(deps, details.info, data.extractor);
   const facts = renditionFacts(probed);
   await deps.db
     .insertInto("renditions")
@@ -241,6 +244,7 @@ async function store(
       sponsor_highlight: sponsor.highlight,
       sponsor_label: sponsor.label,
       title: info.title,
+      source_formats: source === null ? null : JSON.stringify(source),
     })
     .onConflict((oc) => oc.columns(["media_id", "profile_id", "profile_revision"]).doNothing())
     .execute();

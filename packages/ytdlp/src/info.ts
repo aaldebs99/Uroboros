@@ -6,9 +6,24 @@ import { bool, list, listRecord, maybeList, num, str } from "./lenient.ts";
  * Uroboros uses, in camelCase. Only `id` is required; see `lenient.ts` for the rest.
  */
 
+/** A record of strings (a format's HTTP headers), empty when missing or malformed. */
+const headers = z
+  .record(z.string(), z.string())
+  .nullish()
+  .catch(null)
+  .transform((v) => v ?? {});
+
+/** YouTube's last-modified time of a format's file, from its link's `lmt`; null elsewhere. */
+function lmtOf(url: string | null): string | null {
+  if (url === null || !URL.canParse(url)) return null;
+  return new URL(url).searchParams.get("lmt");
+}
+
 export const Format = z
   .object({
     format_id: z.string(),
+    url: str,
+    http_headers: headers,
     format_note: str,
     ext: str,
     protocol: str,
@@ -49,6 +64,14 @@ export const Format = z
     dynamicRange: f.dynamic_range,
     language: f.language,
     hasDrm: f.has_drm ?? false,
+    /**
+     * Where the format's file is, and the headers to ask with: a source's fingerprint is read from
+     * them (docs/library.md "Versions"). Links are signed and expire: never stored.
+     */
+    url: f.url,
+    httpHeaders: f.http_headers,
+    /** YouTube's last-modified time of the format's file (`lmt` in its link); null elsewhere. */
+    lastModified: lmtOf(f.url),
   }));
 export type Format = z.output<typeof Format>;
 

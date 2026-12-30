@@ -11,3 +11,11 @@ export interface EntryVersionsTable {
   rendition_id: string;
   added_at: ColumnType<Date, Date | string | undefined, never>;
 }
+
+/** What tells a rendition's versions apart (`renditions` columns). */
+export interface RenditionVersionColumns {
+  /** The video's title when this copy was fetched. */
+  title: ColumnType<string | null, string | null | undefined, string | null>;
+  /** JSONB: the source formats it was fetched from (`SourceFormat[]`, library/fingerprint.ts). */
+  source_formats: ColumnType<unknown, string | null | undefined, string | null>;
+}

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { act, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -267,6 +268,40 @@ describe("LiveEventsProvider and the library", () => {
       },
     });
     expect(client.getQueryState(itemKey(ENTRY))?.isInvalidated).toBe(true);
+  });
+
+  it("says a Refetch found the same file, offering to fetch it anyway (docs/library.md)", async () => {
+    const calls = fakeApi({
+      [`POST /api/library/${ENTRY}/refetch`]: () => new Response(null, { status: 202 }),
+    });
+    const { deliver } = renderLive();
+    deliver({
+      kind: "event",
+      event: { type: "refetch", entryId: ENTRY, outcome: "same", error: null },
+    });
+    expect(await screen.findByText("Nothing new to fetch")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Fetch anyway" }));
+    await waitFor(() => {
+      expect(calls).toContainEqual({
+        method: "POST",
+        path: `/api/library/${ENTRY}/refetch`,
+        body: { force: true },
+      });
+    });
+  });
+
+  it("says a Refetch is fetching, or why it couldn't", async () => {
+    const { deliver } = renderLive();
+    deliver({
+      kind: "event",
+      event: { type: "refetch", entryId: ENTRY, outcome: "queued", error: null },
+    });
+    expect(await screen.findByText("Fetching a new version")).toBeInTheDocument();
+    deliver({
+      kind: "event",
+      event: { type: "refetch", entryId: ENTRY, outcome: "failed", error: "Video unavailable" },
+    });
+    expect(await screen.findByText("Video unavailable")).toBeInTheDocument();
   });
 
   it("fetches them again when an upload of the person's is filed", () => {

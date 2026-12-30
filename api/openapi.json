@@ -1102,6 +1102,39 @@
               "error"
             ],
             "type": "object"
+          },
+          {
+            "properties": {
+              "entryId": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "error": {
+                "nullable": true,
+                "type": "string"
+              },
+              "outcome": {
+                "enum": [
+                  "queued",
+                  "same",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "refetch"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "entryId",
+              "outcome",
+              "error"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -4183,16 +4216,13 @@
         ],
         "type": "object"
       },
-      "RefetchQueued": {
+      "RefetchBody": {
         "properties": {
-          "downloadId": {
-            "format": "uuid",
-            "type": "string"
+          "force": {
+            "default": false,
+            "type": "boolean"
           }
         },
-        "required": [
-          "downloadId"
-        ],
         "type": "object"
       },
       "RenameClipBody": {
@@ -10420,16 +10450,19 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefetchBody"
+              }
+            }
+          },
+          "required": false
+        },
         "responses": {
           "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RefetchQueued"
-                }
-              }
-            },
-            "description": "Queued: its download is in the caller's Downloads"
+            "description": "Asking the site, then fetching"
           },
           "404": {
             "content": {
@@ -10462,7 +10495,7 @@
             "description": "Downloads are not available"
           }
         },
-        "summary": "Fetch the video again as a new version of the caller's own entry",
+        "summary": "Fetch the video again as a new version of the caller's own entry, unless the site still has the same file; a `refetch` live event says how it went",
         "tags": [
           "library"
         ]
