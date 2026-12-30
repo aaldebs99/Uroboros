@@ -15,7 +15,7 @@
 # node must satisfy package.json `engines.node`; pnpm must equal package.json `packageManager` and
 # `devEngines.packageManager` (pnpm re-execs the packageManager version anyway, so a split pin
 # means the one here never runs).
-node = "24.21.0"
+node = "24.24.0"
 pnpm = "12.12.1"
 # Formatter for everything — TS/JS, JSON, Markdown, YAML, TOML, CSS. Honors
 # .prettierignore. Distributed only through the npm backend (installed by aube, see [settings.npm]),
