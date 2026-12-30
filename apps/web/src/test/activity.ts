@@ -25,6 +25,9 @@ export const downloadFixture = (over: Partial<Download> = {}): Download => ({
   createdAt: T,
   startedAt: T,
   finishedAt: null,
+  audioOnly: false,
+  video: null,
+  hidden: false,
   ...over,
 });
 

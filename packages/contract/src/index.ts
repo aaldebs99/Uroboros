@@ -66,6 +66,7 @@ export {
   DownloadProgress,
   DownloadRequest,
   DownloadState,
+  DownloadVideo,
   FormatProfile,
   FormatProfilePatch,
   EntryOrigin,

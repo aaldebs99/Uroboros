@@ -9,7 +9,7 @@ import {
   type DownloadProgress,
   type NewDownloadBody,
 } from "@uroboros/contract";
-import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 
@@ -21,6 +21,8 @@ export const downloadKeys = {
   list: (all: boolean) => ["api", "downloads", all ? "all" : "mine"] as const,
   /** The caller's queued and running downloads, for the bell. */
   active: ["api", "downloads", "active"] as const,
+  /** Finished downloads the library's list doesn't have yet (`landDownload`); never fetched. */
+  landing: ["api", "downloads", "landing"] as const,
   request: (id: string) => ["api", "downloads", "requests", id] as const,
   /** The caller's pasted playlists and channels waiting for a pick, for the bell. */
   ready: ["api", "downloads", "requests"] as const,
@@ -161,6 +163,32 @@ export function applyDownloadChange(
     const keep = "download" in change && isActive(change.download);
     client.setQueryData<Download[]>(lists.active, put(keep));
   }
+}
+
+/**
+ * Keeps a running download that finished on show in the Library until `listed` (its lists fetched
+ * again) settles, so its tile gives way to the video's own with nothing in between.
+ */
+export function landDownload(client: QueryClient, done: Download, listed: Promise<unknown>): void {
+  const ran = client
+    .getQueryData<Download[]>(downloadKeys.active)
+    ?.some((d) => d.id === done.id && d.state === "running");
+  if (ran !== true) return;
+  const put =
+    (keep: boolean) =>
+    (old: Download[] = []) => {
+      const rest = old.filter((d) => d.id !== done.id);
+      return keep ? [done, ...rest] : rest;
+    };
+  client.setQueryData<Download[]>(downloadKeys.landing, put(true));
+  void listed.finally(() => {
+    client.setQueryData<Download[]>(downloadKeys.landing, put(false));
+  });
+}
+
+/** The person's downloads that finished a moment ago, until the library's list has them. */
+export function useLandingDownloads(): readonly Download[] {
+  return useQuery<Download[]>({ queryKey: downloadKeys.landing, queryFn: skipToken }).data ?? [];
 }
 
 export const cancelDownload = (id: string) =>

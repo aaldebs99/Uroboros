@@ -53,17 +53,29 @@ export async function setChannelHidden(
     .execute();
 }
 
+/** The keys of the channels each of `userIds` hides, as `channelKey` makes them; none for most. */
+export async function hiddenChannelsOf(
+  db: Kysely<Database>,
+  userIds: readonly string[],
+): Promise<Map<string, Set<string>>> {
+  const out = new Map<string, Set<string>>();
+  if (userIds.length === 0) return out;
+  const rows = await db
+    .selectFrom("hidden_channels")
+    .select(["user_id", "extractor", "kind", "value"])
+    .where("user_id", "in", userIds)
+    .execute();
+  for (const r of rows) {
+    const key = channelKey(r.extractor, r.kind === "id" ? r.value : null, r.value) ?? "";
+    out.set(r.user_id, (out.get(r.user_id) ?? new Set()).add(key));
+  }
+  return out;
+}
+
 /** The keys of the channels `userId` hides, as `channelKey` makes them. */
 export async function hiddenChannelKeys(
   db: Kysely<Database>,
   userId: string,
 ): Promise<Set<string>> {
-  const rows = await db
-    .selectFrom("hidden_channels")
-    .select(["extractor", "kind", "value"])
-    .where("user_id", "=", userId)
-    .execute();
-  return new Set(
-    rows.map((r) => channelKey(r.extractor, r.kind === "id" ? r.value : null, r.value) ?? ""),
-  );
+  return (await hiddenChannelsOf(db, [userId])).get(userId) ?? new Set();
 }

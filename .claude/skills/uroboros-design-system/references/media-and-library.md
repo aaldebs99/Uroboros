@@ -260,6 +260,18 @@ videos, as a video tile that opens its stream.
   the download is under way) and Hide from Library. Streams (`/streams`) uses the same thumbnail
   on its own tiles, whose ⋮ has Download VOD too while the channel is live.
 
+## Downloading tile
+
+Library › Videos and Audio (`downloads/DownloadingTile.tsx`): a video downloading now, after the live
+tiles and before the videos, as a video tile that opens Downloads.
+
+- The thumbnail at 50% on `bg-raised` (bare `bg-raised` until there is one), the duration badge, and
+  a spinning `LoaderCircle` (`size-7`) in a `size-14` circle on `bg-overlay` in the middle.
+- Below: the avatar, the title, the channel's name muted, then "Downloading 42% · 12.4 MB/s · 0:38
+  left" muted ("Starting" before any progress). The percentage is text alone: the spinner is the
+  tile's one moving part, so there is no bar.
+- No ⋮ and no hover preview: there is no video yet.
+
 ## Clip tile
 
 Library › Clips (`library/ClipsPage.tsx`): a saved clip as a video tile, playing the clip on its

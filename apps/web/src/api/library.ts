@@ -140,14 +140,18 @@ export function useChannels() {
 
 /**
  * Keeps a channel's videos out of Library › Videos and Audio, or lets them back (docs/library.md
- * "Hiding from the library"), refreshing the channels and every library list.
+ * "Hiding from the library"), refreshing the channels, every library list and the downloads running.
  */
 export function useSetChannelHidden() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ key, hidden }: { key: string; hidden: boolean }) =>
       putNoContent(`/api/library/channels/${encodeURIComponent(key)}/hidden`, { hidden }),
-    onSettled: () => client.invalidateQueries({ queryKey: libraryKey }),
+    onSettled: () => {
+      // Its videos downloading now are hidden, or not, with it.
+      void client.invalidateQueries({ queryKey: downloadKeys.active });
+      return client.invalidateQueries({ queryKey: libraryKey });
+    },
   });
 }
 

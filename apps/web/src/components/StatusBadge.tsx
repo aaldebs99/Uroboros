@@ -37,6 +37,9 @@ const PHASE = {
   postprocessing: { label: "Processing", tone: "warning" },
 } as const satisfies Record<DownloadProgress["phase"], Look>;
 
+/** What a running download is doing: "Downloading", "Merging". */
+export const phaseLabel = (progress: DownloadProgress): string => PHASE[progress.phase].label;
+
 const UPLOAD = {
   receiving: (sending) =>
     sending ? { label: "Uploading", tone: "primary" } : { label: "Paused", tone: "warning" },
