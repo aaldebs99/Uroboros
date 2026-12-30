@@ -1,4 +1,5 @@
 import { YtDlpError } from "@uroboros/ytdlp";
+import { offerForRequest } from "../downloads/cookieOffers.ts";
 import {
   activeCooldown,
   clearRateLimit,
@@ -43,6 +44,7 @@ async function waitOut(deps: WorkerDeps, req: ProbingRequest, until: Date): Prom
     .where("state", "=", "probing")
     .executeTakeFirst();
   if (held.numUpdatedRows > 0n && before?.error_kind !== "rate_limited") {
+    await offerForRequest(deps.db, deps.ytdlp.secretsKey, req.id);
     await noticeHeldRequest(deps.db, req, siteOf(req.url));
   }
   throw new RequeueError(requeueDelay(until));
@@ -75,6 +77,21 @@ export async function waitIfProbeLimited(deps: WorkerDeps, req: ProbingRequest, 
   });
   deps.logger.info({ site, until, requestId: req.id }, "site rate-limited a probe");
   await waitOut(deps, req, until);
+}
+
+/**
+ * After a probe with the person's own cookies that the site limited too (docs/downloads.md
+ * "Cookies"): the end of their yes, and no limit of the server's to note. While the site limits the
+ * server as well, the link waits that out again, without them (throws); otherwise it fails.
+ */
+export async function waitWithoutCookies(deps: WorkerDeps, req: ProbingRequest): Promise<void> {
+  await deps.db
+    .updateTable("download_requests")
+    .set({ cookies_ok_at: null, error_kind: "rate_limited" })
+    .where("id", "=", req.id)
+    .execute();
+  const until = await activeCooldown(deps.db, siteOf(req.url), "site");
+  if (until !== null) await waitOut(deps, req, until);
 }
 
 /** The probe was answered: the site's limits in a row are over. */

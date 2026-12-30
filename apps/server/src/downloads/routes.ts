@@ -162,8 +162,9 @@ const queueRoute = createRoute({
   responses: {
     200: json(QueueSelectionResult, "Queued"),
     400: error("An entry that is not in the preview"),
+    403: error("useCookies with an API token"),
     404: error("No such request"),
-    409: error("The request has no preview to queue"),
+    409: error("The request has no preview to queue, or useCookies and it was listed without them"),
   },
 });
 
@@ -270,10 +271,17 @@ export function need(ctx: DownloadContext | undefined): DownloadContext {
   return ctx;
 }
 
+/** The key people's cookies open with: without one there are none to use. */
+function needKey(secretsKey: Buffer | null): Buffer {
+  if (secretsKey === null) throw new ApiError("conflict", "saved cookies are off on this server");
+  return secretsKey;
+}
+
 export function registerDownloadRoutes(
   app: OpenAPIHono,
   ctx: DownloadContext | undefined,
   store: MediaStore | undefined,
+  secretsKey: Buffer | null,
 ): void {
   app.openapi(createRequestRoute, async (c) => {
     const req = await createRequest(need(ctx), currentPrincipal(c).userId, c.req.valid("json"));
@@ -330,11 +338,17 @@ export function registerDownloadRoutes(
   });
 
   app.openapi(queueRoute, async (c) => {
+    const principal = currentPrincipal(c);
+    const { entryIds, useCookies } = c.req.valid("json");
+    if (useCookies && principal.via !== "session") {
+      throw new ApiError("forbidden", "only you can use your cookies: sign in in the browser");
+    }
     const result = await queueSelection(
       need(ctx),
-      currentPrincipal(c),
+      principal,
       c.req.valid("param").id,
-      c.req.valid("json").entryIds,
+      entryIds,
+      useCookies ? needKey(secretsKey) : null,
     );
     return c.json(result, 200);
   });

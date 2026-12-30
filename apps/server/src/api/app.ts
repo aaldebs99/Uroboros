@@ -47,6 +47,7 @@ import type { UploadContext } from "../uploads/store.ts";
 import { registerSubscriptionRoutes } from "../subscriptions/routes.ts";
 import { registerWebsubRoutes } from "../websub/routes.ts";
 import { registerSiteCookieRoutes } from "../siteCookies/routes.ts";
+import { registerUseCookiesRoutes } from "../siteCookies/useRoutes.ts";
 import { registerSiteLoginRoutes } from "../siteLogins/routes.ts";
 import type { PlaybackBus } from "../transcode/bus.ts";
 import {
@@ -342,7 +343,8 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   app.openapi(infoRoute, (c) => c.json(info, 200));
   registerAuthRoutes(app, deps, logger, opts.mcpEnabled);
   registerProfileRoutes(app, deps.db);
-  registerDownloadRoutes(app, deps.downloads, deps.store);
+  const secretsKey = deps.secretsKey ?? null;
+  registerDownloadRoutes(app, deps.downloads, deps.store, secretsKey);
   registerEventRoutes(app, deps.downloads, deps.downloadEvents);
   registerLibraryRoutes(app, deps.db, deps.store);
   registerLibraryBulkRoutes(app, deps.db);
@@ -360,8 +362,9 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   registerNowPlayingRoutes(app, deps.db);
   registerNoticeRoutes(app, deps.db);
   registerPreviewRoutes(app, deps.db, deps.generatePreviews);
-  registerSiteLoginRoutes(app, deps.db, deps.secretsKey ?? null);
-  registerSiteCookieRoutes(app, deps.db, deps.secretsKey ?? null);
+  registerSiteLoginRoutes(app, deps.db, secretsKey);
+  registerSiteCookieRoutes(app, deps.db, secretsKey);
+  registerUseCookiesRoutes(app, deps.db, secretsKey, deps.downloads);
   registerSubscriptionRoutes(app, deps.downloads);
   registerWebsubRoutes(app, deps.downloads);
   registerUploadRoutes(app, uploadContext(deps));

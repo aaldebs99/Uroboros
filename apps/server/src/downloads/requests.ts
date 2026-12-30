@@ -9,6 +9,7 @@ import type { Principal } from "../auth/guard.ts";
 import { dispatchFor, queueDownload, type DownloadContext } from "./dispatch.ts";
 import { publishDownloadEvent } from "./events.ts";
 import { probeJobId } from "./fetchKey.ts";
+import { savedSites } from "../siteCookies/forJobs.ts";
 import { defaultProfileFor, getProfile, visibleProfile } from "./profiles.ts";
 import { recordPlaylist } from "./sources.ts";
 
@@ -101,17 +102,23 @@ export async function findRequest(db: Kysely<Database>, principal: Principal, id
 
 /**
  * Queues the ticked entries of a previewed playlist or channel. A search's preview stays open, so
- * its results can be downloaded one by one.
+ * its results can be downloaded one by one. With `cookiesKey`, the person said yes to their cookies
+ * for them all (docs/downloads.md "Cookies"), which only a list opened with them takes: each entry
+ * whose site they have some for goes with them.
  */
 export async function queueSelection(
   ctx: DownloadContext,
   principal: Principal,
   id: string,
   entryIds: readonly string[],
+  cookiesKey: Buffer | null = null,
 ): Promise<{ queued: number; skipped: number }> {
   const req = await findRequest(ctx.db, principal, id);
   if (req.state !== "choosing")
     throw new ApiError("conflict", "this request has no preview to queue");
+  if (cookiesKey !== null && req.cookies_ok_at === null)
+    throw new ApiError("conflict", "this list wasn't opened with your cookies");
+  const sites = await savedSites(ctx.db, cookiesKey, req.user_id);
   const entries = new Map(
     toRequest(req).groups.flatMap((g) => g.entries.map((e) => [e.id, e] as const)),
   );
@@ -134,6 +141,7 @@ export async function queueSelection(
         url: e.url,
         title: e.title,
         profile,
+        withCookies: sites.has(linkSite(e.url) ?? ""),
       });
       if (out.outcome === "skipped") counts.skipped++;
       else counts.queued++;

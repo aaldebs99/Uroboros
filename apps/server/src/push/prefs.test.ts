@@ -48,7 +48,7 @@ describe("which notifications a person wants", () => {
     const chosen = {
       bell: { ...ALL.bell, finished: false, rate_limits: false },
       push: { ...ALL.push, finished: true, live: false },
-      toast: { large_downloads: false },
+      toast: { large_downloads: false, cookies: true },
     };
     const res = await patch(alice, chosen);
     expect(res.status).toBe(200);

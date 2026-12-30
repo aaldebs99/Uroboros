@@ -186,19 +186,24 @@ export interface Queued {
 const SKIPPED: Queued = { outcome: "skipped", downloadId: null, mediaId: null };
 
 /**
+ * The revision a download goes under, and those whose copies count as having it: the profile's (or
+ * a refetch's), and the person's own of it, got with their cookies, which is for them alone.
+ */
+function revisionsOf(input: QueueInput): { revision: string; revisions: string[] } {
+  const plain = input.revision ?? input.profile.revision;
+  const own = ownRevision(plain, input.userId);
+  return { revision: input.withCookies === true ? own : plain, revisions: [plain, own] };
+}
+
+/**
  * Records one download for a person: `skipped` if they already have it or are already getting
  * it, `done` (with a library entry) if the rendition is stored, otherwise `queued` to wait for a
  * dispatch slot. The profile's arguments are snapshotted on the row.
  */
 export async function queueDownload(tx: Transaction<Database>, input: QueueInput): Promise<Queued> {
   const extractor = input.extractor.toLowerCase();
-  const plain = input.revision ?? input.profile.revision;
-  const own = ownRevision(plain, input.userId);
-  // A copy the person has from their own cookies counts as having it, for them alone.
-  const revisions = [plain, own];
-  const keyOf = (revision: string) =>
-    fetchKey(extractor, input.videoId, input.profile.id, revision);
-  const revision = input.withCookies === true ? own : plain;
+  const { revision, revisions } = revisionsOf(input);
+  const keyOf = (r: string) => fetchKey(extractor, input.videoId, input.profile.id, r);
   const active = await tx
     .selectFrom("downloads")
     .select("id")

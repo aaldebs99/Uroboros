@@ -1,6 +1,7 @@
 import { access } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { download, ffprobe, type DownloadedFile } from "@uroboros/ytdlp";
+import { offerForDownloads } from "../downloads/cookieOffers.ts";
 import { dispatchFor } from "../downloads/dispatch.ts";
 import { RequeueError, UnrecoverableError } from "../jobs/errors.ts";
 import { isRateLimit } from "../downloads/rateLimits.ts";
@@ -276,6 +277,12 @@ async function recordFailure(
     .where("state", "in", ACTIVE)
     .returning(["id", "user_id"])
     .execute();
+  if (final)
+    await offerForDownloads(
+      deps.db,
+      deps.ytdlp.secretsKey,
+      rows.map((r) => r.id),
+    );
   await publishAll(deps, rows);
   if (final) {
     await dispatchUsers(deps, rows);

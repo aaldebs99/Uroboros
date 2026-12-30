@@ -1,0 +1,170 @@
+import { fixture, type Scenario } from "@uroboros/ytdlp/testing";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { signedIn, type SignedIn } from "../../test/auth.ts";
+import { COOKIES_KEY, cookiesText, haveCookies } from "../../test/cookies.ts";
+import { seededDefault } from "../../test/downloads.ts";
+import { liveJobs } from "../../test/jobs.ts";
+import { holdSite } from "../../test/rateLimits.ts";
+import { TestDb } from "../../test/testDb.ts";
+import { workerHarness } from "../../test/workerDeps.ts";
+import { useCookies } from "../downloads/withCookies.ts";
+import { probeProcessor } from "./probe.ts";
+
+let testDb: TestDb;
+let h: Awaited<ReturnType<typeof workerHarness>>;
+let user: SignedIn;
+let n = 0;
+
+beforeAll(async () => {
+  testDb = await TestDb.create();
+  h = await workerHarness(testDb.db);
+});
+beforeEach(async () => {
+  user = await signedIn(testDb.db, { username: `pc${String(++n)}` });
+  await haveCookies(testDb.db, user.userId, "youtube.com");
+});
+afterAll(async () => {
+  await h.close();
+  await testDb.close();
+});
+
+const WALL: Scenario = {
+  steps: [{ stderr: "ERROR: [youtube] x: Sign in to confirm your age\n" }],
+  exitCode: 1,
+};
+const LIMITED: Scenario = {
+  steps: [{ stderr: "ERROR: [youtube] x: HTTP Error 429: Too Many Requests\n" }],
+  exitCode: 1,
+};
+
+async function pasted(url = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"): Promise<string> {
+  const p = await seededDefault(testDb.db);
+  const row = await testDb.db
+    .insertInto("download_requests")
+    .values({ user_id: user.userId, url, profile_id: p.id, intent: "download" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  return row.id;
+}
+const load = (id: string) =>
+  testDb.db
+    .selectFrom("download_requests")
+    .selectAll()
+    .where("id", "=", id)
+    .executeTakeFirstOrThrow();
+async function look(id: string, scenario: Scenario) {
+  const base = await h.deps(scenario);
+  const deps = { ...base, ytdlp: { ...base.ytdlp, secretsKey: COOKIES_KEY } };
+  const error = await probeProcessor(deps)({ data: { requestId: id } }).then(
+    () => null,
+    (err: unknown) => err,
+  );
+  return { error, argvs: await h.lastArgvs() };
+}
+const answered = async (name: string): Promise<Scenario> => ({
+  steps: [{ copyArgFile: "--cookies", as: "seen" }, { stdout: await fixture(name) }],
+});
+const yes = (id: string) => useCookies(h.ctx, COOKIES_KEY, user.userId, { kind: "request", id });
+const downloads = () =>
+  testDb.db.selectFrom("downloads").selectAll().where("user_id", "=", user.userId).execute();
+
+describe("a pasted link and saved cookies", () => {
+  it("is looked at without them, and offered them when that fails", async () => {
+    const id = await pasted();
+    const { argvs } = await look(id, WALL);
+    expect(argvs.flat()).not.toContain("--cookies");
+    const row = await load(id);
+    expect(row).toMatchObject({ state: "failed", error_kind: "age_restricted" });
+    expect(row.cookies_offered_at).not.toBeNull();
+  });
+
+  it("is looked at again with them at a yes, and so is its one video", async () => {
+    const id = await pasted();
+    await look(id, WALL);
+    await yes(id);
+    expect(await load(id)).toMatchObject({ state: "probing", cookies_offered_at: null });
+    expect((await liveJobs(testDb.db, "probe")).map((j) => j.key)).toContain(`probe|${id}`);
+    await look(id, await answered("probe-video.json"));
+    expect(await h.lastCopied("seen")).toBe(cookiesText("youtube.com"));
+    expect(await load(id)).toMatchObject({ state: "queued" });
+    const [d] = await downloads();
+    expect(d?.cookies_ok_at).not.toBeNull();
+    expect(d?.profile_revision).toContain(user.userId);
+  });
+
+  it("lists a playlist with them, which leaves its videos for the person to decide", async () => {
+    const id = await pasted("https://www.youtube.com/playlist?list=x");
+    await look(id, WALL);
+    await yes(id);
+    await look(id, await answered("probe-playlist.json"));
+    const row = await load(id);
+    expect(row.state).toBe("choosing");
+    expect(row.cookies_ok_at).not.toBeNull();
+    expect(await downloads()).toEqual([]);
+  });
+
+  it("fails again without a second toast, and Retry of a fresh paste has none", async () => {
+    const id = await pasted();
+    await look(id, WALL);
+    await yes(id);
+    await look(id, WALL);
+    expect(await load(id)).toMatchObject({
+      state: "failed",
+      cookies_ok_at: null,
+      cookies_offered_at: null,
+    });
+    const again = await pasted();
+    expect((await look(again, WALL)).argvs.flat()).not.toContain("--cookies");
+  });
+
+  it("never has them for a search, or a live link looked at again and again", async () => {
+    for (const as of [
+      { intent: "search" },
+      { state: "waiting", live_since: new Date() },
+    ] as const) {
+      const id = await pasted();
+      await testDb.db
+        .updateTable("download_requests")
+        .set({ ...as, cookies_ok_at: new Date() })
+        .where("id", "=", id)
+        .execute();
+      const { argvs } = await look(id, await answered("probe-playlist.json"));
+      expect(argvs.length).toBeGreaterThan(0);
+      expect(argvs.flat()).not.toContain("--cookies");
+    }
+  });
+
+  it("goes on at once with them while the site limits the server", async () => {
+    await holdSite(testDb.db, "youtube.com", "site", 3_600_000);
+    const id = await pasted();
+    expect((await look(id, WALL)).argvs).toEqual([]);
+    const waiting = await load(id);
+    expect(waiting).toMatchObject({ state: "probing", error_kind: "rate_limited" });
+    expect(waiting.cookies_offered_at).not.toBeNull();
+    await yes(id);
+    expect(await load(id)).toMatchObject({ error_kind: null, retry_at: null });
+    await look(id, await answered("probe-video.json"));
+    expect(await load(id)).toMatchObject({ state: "queued" });
+  });
+
+  it("waits again without them when the account is limited too, and fails when only it is", async () => {
+    await holdSite(testDb.db, "youtube.com", "site", 3_600_000);
+    const id = await pasted();
+    await look(id, WALL);
+    await yes(id);
+    expect((await look(id, LIMITED)).error).not.toBeNull();
+    expect(await load(id)).toMatchObject({
+      state: "probing",
+      error_kind: "rate_limited",
+      cookies_ok_at: null,
+      cookies_offered_at: null,
+    });
+    await testDb.db.deleteFrom("site_cooldowns").execute();
+    const other = await pasted();
+    await look(other, WALL);
+    await yes(other);
+    expect((await look(other, LIMITED)).error).toBeNull();
+    expect(await load(other)).toMatchObject({ state: "failed", error_kind: "rate_limited" });
+    expect(await testDb.db.selectFrom("site_cooldowns").selectAll().execute()).toEqual([]);
+  });
+});

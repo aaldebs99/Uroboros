@@ -26,6 +26,11 @@ export interface WorkerDeps extends DownloadContext {
      * a shared fetch reads its own (`loginsForFetch`).
      */
     logins?: readonly OpenedLogin[];
+    /**
+     * The person's own cookies for the one link looked at, at their word, set by `withCookiesFor`
+     * (`logins.ts`) and by nothing else.
+     */
+    cookies?: string;
     /** Node, for yt-dlp's JavaScript challenges (the worker passes its own binary). */
     jsRuntime?: string;
   };

@@ -1,4 +1,5 @@
 import { YtDlpError } from "@uroboros/ytdlp";
+import { offerForDownloads } from "../downloads/cookieOffers.ts";
 import { publishDownloadEvents } from "../downloads/events.ts";
 import { subtitleChoiceOf, subtitlePacing } from "../downloads/profiles.ts";
 import type { FetchJob } from "../downloads/queues.ts";
@@ -61,6 +62,7 @@ async function waitOut(deps: WorkerDeps, job: WaitingFetch, until: Date): Promis
     rows.map((r) => ({ kind: "state", downloadId: r.id, userId: r.user_id })),
   );
   const told = new Set(starting.map((r) => r.id));
+  await offerForDownloads(deps.db, deps.ytdlp.secretsKey, [...told]);
   await noticeHeldDownloads(
     deps.db,
     rows.filter((r) => told.has(r.id)),

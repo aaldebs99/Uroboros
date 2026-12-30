@@ -15,13 +15,21 @@ import { getProfile } from "../downloads/profiles.ts";
 import type { ProbeJob } from "../downloads/queues.ts";
 import type { DownloadRequestsTable } from "../db/schema.ts";
 import type { WorkerDeps } from "./deps.ts";
-import { withLoginsOf } from "./logins.ts";
+import { withCookiesFor, withLoginsOf } from "./logins.ts";
 import { mediaVideoId } from "../library/mediaKey.ts";
 import { RequeueError } from "../jobs/errors.ts";
 import { broadcastTitle } from "../streams/liveTitle.ts";
 import { recheckLive, waitForEnd, wrongVod } from "./liveRequest.ts";
 import { upsertMedia } from "./media.ts";
-import { probeAnswered, waitForProbeSite, waitIfProbeLimited } from "./probeWait.ts";
+import {
+  probeAnswered,
+  waitForProbeSite,
+  waitIfProbeLimited,
+  waitWithoutCookies,
+} from "./probeWait.ts";
+import { offerForRequest } from "../downloads/cookieOffers.ts";
+import { isRateLimit } from "../downloads/rateLimits.ts";
+import { takeCookies } from "../siteCookies/forJobs.ts";
 
 const PROBE_TIMEOUT_MS = 120_000;
 
@@ -33,13 +41,14 @@ type RequestRow = Selectable<DownloadRequestsTable>;
 
 /**
  * yt-dlp's options for a flat probe with these deps (the subscription check lists with them),
- * signed in with the logins `withLoginsOf` put on them.
+ * signed in with the logins `withLoginsOf` put on them, or the cookies `withCookiesFor` did.
  */
 export function ytdlpOptions(deps: Deps) {
   return {
     binary: deps.ytdlp.binary,
     ...(deps.ytdlp.env === undefined ? {} : { env: deps.ytdlp.env }),
     ...(deps.ytdlp.logins === undefined ? {} : { logins: deps.ytdlp.logins }),
+    ...(deps.ytdlp.cookies === undefined ? {} : { cookies: deps.ytdlp.cookies }),
     ...(deps.ytdlp.jsRuntime === undefined ? {} : { jsRuntime: deps.ytdlp.jsRuntime }),
     timeoutMs: PROBE_TIMEOUT_MS,
     flat: true,
@@ -149,6 +158,8 @@ async function queueVideo(
       url,
       title,
       profile,
+      // Looked at with the person's cookies, at their word: so it is downloaded.
+      withCookies: deps.ytdlp.cookies !== undefined,
     });
     await tx
       .updateTable("download_requests")
@@ -253,15 +264,17 @@ type ProbedRequest = Pick<RequestRow, "id" | "user_id" | "profile_id" | "url" | 
 
 /**
  * Resolves a pasted link: a video is queued (or, pasted to subscribe to, refused); a playlist or
- * channel becomes a preview, as does a search.
+ * channel becomes a preview, as does a search. With `cookies`, the person's own, which they said yes
+ * to for this link.
  */
-async function resolve(deps: Deps, req: ProbedRequest): Promise<void> {
+async function resolve(deps: Deps, req: ProbedRequest, cookies: string | null): Promise<void> {
   if (req.intent === "search") {
     await searchPreview(deps, req);
     return;
   }
   // The requester's own logins, for this probe and a channel's tab probes.
-  const signedIn = await withLoginsOf(deps, req.user_id);
+  const signedIn =
+    cookies === null ? await withLoginsOf(deps, req.user_id) : withCookiesFor(deps, cookies);
   // A live link to download is asked for from its start; one that can't be waits for its end.
   const live = req.intent === "download";
   const queue = (found: VideoInfo) => queueVideo(signedIn, req, found);
@@ -294,6 +307,18 @@ async function recheck(deps: Deps, req: ProbedRequest & Parameters<typeof rechec
 }
 
 /**
+ * The cookies to look at a pasted link with: only while its person's yes to them stands
+ * (docs/downloads.md "Cookies"), and never for a live link looked at again and again.
+ */
+async function cookiesFor(
+  deps: Deps,
+  req: Pick<RequestRow, "state" | "user_id" | "url" | "cookies_ok_at">,
+): Promise<string | null> {
+  if (req.state !== "probing" || req.cookies_ok_at === null) return null;
+  return takeCookies(deps.db, deps.ytdlp.secretsKey, req.user_id, req.url);
+}
+
+/**
  * The probe queue's consumer: resolves one request still probing, or records why it failed; or
  * looks again at a live link waiting for its broadcast to end.
  */
@@ -312,20 +337,23 @@ export function probeProcessor(deps: Deps) {
         "title",
         "created_at",
         "live_since",
+        "cookies_ok_at",
       ])
       .where("id", "=", job.data.requestId)
       .executeTakeFirst();
     if (req?.state !== "probing" && req?.state !== "waiting") return;
+    const cookies = await cookiesFor(deps, req);
     // A site rate-limiting this server is not asked: the request waits, probing (throws).
-    await waitForProbeSite(deps, req);
+    if (cookies === null) await waitForProbeSite(deps, req);
     try {
       if (req.state === "waiting") await recheck(deps, req);
-      else await resolve(deps, req);
-      await probeAnswered(deps, req);
+      else await resolve(deps, req, cookies);
+      if (cookies === null) await probeAnswered(deps, req);
     } catch (err) {
       // Waiting for a broadcast to end: back to the queue, to look again later.
       if (err instanceof RequeueError) throw err;
-      await waitIfProbeLimited(deps, req, err);
+      if (cookies === null) await waitIfProbeLimited(deps, req, err);
+      else if (isRateLimit(err)) await waitWithoutCookies(deps, req);
       const failure = toDownloadError(err);
       deps.logger.warn({ err, requestId: req.id }, "probe failed");
       await deps.db
@@ -335,9 +363,11 @@ export function probeProcessor(deps: Deps) {
           error_kind: failure.kind,
           error_message: failure.message,
           stderr_tail: failure.stderrTail,
+          cookies_ok_at: null,
         })
         .where("id", "=", req.id)
         .execute();
+      if (cookies === null) await offerForRequest(deps.db, deps.ytdlp.secretsKey, req.id);
     }
   };
 }
