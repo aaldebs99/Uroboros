@@ -310,6 +310,12 @@ channel ([jobs.md](jobs.md)).
 - **How often.** Progress goes out at most twice a second per fetch, plus at every phase change
   (downloading, merging, postprocessing, storing). Only one write is in flight at a time, and a
   newer value replaces any still waiting.
+- **What the video is.** yt-dlp has written the `.info.json` and the thumbnail by its first progress
+  line, so the fetch files them then (`src/worker/earlyDetails.ts`), without another request to the
+  site, and tells the people waiting: a `Download`'s `video` has the channel, length and thumbnail
+  (`GET /api/downloads/{id}/thumbnail`, its owner's alone) for the Library's tile
+  ([library.md](library.md#videos-and-audio)). A video that has its thumbnail keeps it. This is best
+  effort: the finished fetch files them again, and the reaper takes those of one that never finishes.
 - **For page loads.** The latest progress is kept for a minute in the unlogged `download_progress`
   table, which the leader sweeps.
 - **The stream.** Every replica's listener feeds `GET /api/downloads/events` (`src/downloads/sse.ts`),

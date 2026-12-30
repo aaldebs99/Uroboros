@@ -134,6 +134,14 @@ videos, unless a channel's Edit turned "Show in Library while it's live" off
 tag, the All chip; a sort keeps them), never on Audio, and come from `GET /api/stream-channels`,
 not the library's pages.
 
+After them, under the same conditions, come the person's videos downloading now
+(`apps/web/src/library/useDownloadingTiles.tsx`): the video's thumbnail dimmed under a spinner, its
+title and channel, and how far it is, leading to Downloads. Audio shows its own, the downloads
+with an audio-only profile. A download only waiting in the queue has no tile, whatever it waits for.
+One that finishes keeps its tile until the library's list has the video; one that fails or is
+cancelled loses it. A channel hidden from the library keeps its downloads out too, unless Show hidden
+is on; a playlist that hides its videos does not, since only the library's own query knows its videos.
+
 ## Channels and playlists
 
 A channel is the extractor plus the site's channel id, or the channel's name when the site gives no
