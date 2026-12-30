@@ -1,10 +1,23 @@
-import { DownloadErrorKind, type Download } from "@uroboros/contract";
+import { DownloadErrorKind, type Download, type DownloadVideo } from "@uroboros/contract";
 import type { Kysely, Selectable } from "kysely";
 import type { Database, DownloadsTable } from "../db/schema.ts";
+import { channelKey } from "../library/channelKey.ts";
+import { platformName } from "../library/platform.ts";
+import { thumbnailUrl } from "../library/thumbnailUrl.ts";
 import { latestProgress } from "./events.ts";
 import type { DownloadContext } from "./dispatch.ts";
 
-export type DownloadRow = Selectable<DownloadsTable> & { owner_name: string };
+export type DownloadRow = Selectable<DownloadsTable> & {
+  owner_name: string;
+  /** Its video's row; null until a probe or the fetch has made one. */
+  media_id: string | null;
+  channel: string | null;
+  channel_id: string | null;
+  uploader: string | null;
+  webpage_url: string | null;
+  duration: number | null;
+  thumbnail_key: string | null;
+};
 
 const iso = (d: Date | null) => (d === null ? null : d.toISOString());
 
@@ -19,8 +32,20 @@ export async function downloadRows(
   return db
     .selectFrom("downloads as d")
     .innerJoin("users as u", "u.id", "d.user_id")
+    .leftJoin("media as m", (j) =>
+      j.onRef("m.extractor", "=", "d.extractor").onRef("m.video_id", "=", "d.video_id"),
+    )
     .selectAll("d")
-    .select("u.display_name as owner_name")
+    .select([
+      "u.display_name as owner_name",
+      "m.id as media_id",
+      "m.channel",
+      "m.channel_id",
+      "m.uploader",
+      "m.webpage_url",
+      "m.duration",
+      "m.thumbnail_key",
+    ])
     .$if(opts.userId !== null, (qb) => qb.where("d.user_id", "=", opts.userId ?? ""))
     .$if(opts.ids !== undefined, (qb) => qb.where("d.id", "in", opts.ids ?? []))
     .$if(opts.active === true, (qb) => qb.where("d.state", "in", ["queued", "running"]))
@@ -29,6 +54,18 @@ export async function downloadRows(
     .orderBy("d.id", "desc")
     .limit(opts.limit ?? 500)
     .execute();
+}
+
+/** What is known of the download's video so far, called as the library will call it. */
+function videoOf(r: DownloadRow): DownloadVideo | null {
+  if (r.media_id === null) return null;
+  const channel = r.channel ?? r.uploader;
+  return {
+    channel: channel ?? platformName(r.extractor, r.webpage_url),
+    channelKey: channelKey(r.extractor, r.channel_id, channel),
+    duration: r.duration,
+    thumbnailUrl: thumbnailUrl(`/api/downloads/${r.id}/thumbnail`, r.thumbnail_key),
+  };
 }
 
 export async function toDownloads(ctx: DownloadContext, rows: DownloadRow[]): Promise<Download[]> {
@@ -62,6 +99,8 @@ export async function toDownloads(ctx: DownloadContext, rows: DownloadRow[]): Pr
       createdAt: r.created_at.toISOString(),
       startedAt: iso(r.started_at),
       finishedAt: iso(r.finished_at),
+      audioOnly: (r.args as { audioOnly?: unknown }).audioOnly === true,
+      video: videoOf(r),
     };
   });
 }

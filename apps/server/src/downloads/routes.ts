@@ -32,6 +32,8 @@ import {
 import { listWaiting, stopRecording } from "./live.ts";
 import { listReady, saveSelection } from "./ready.ts";
 import { downloadRows, toDownloads } from "./serialize.ts";
+import { needStore, serve } from "./libraryRoutes.ts";
+import type { MediaStore } from "../storage/index.ts";
 
 const json = <S extends z.ZodType>(schema: S, description: string) => ({
   description,
@@ -194,6 +196,21 @@ const cancelRoute = createRoute({
   },
 });
 
+const thumbnailRoute = createRoute({
+  method: "get",
+  path: "/api/downloads/{id}/thumbnail",
+  tags: ["downloads"],
+  summary: "The thumbnail of a download's video, there from soon after its fetch begins",
+  request: { params: idParams },
+  responses: {
+    200: {
+      description: "The image",
+      content: { "image/jpeg": { schema: z.string().openapi({ format: "binary" }) } },
+    },
+    404: error("No such download, or no thumbnail yet"),
+  },
+});
+
 const stopRoute = createRoute({
   method: "post",
   path: "/api/downloads/{id}/stop",
@@ -240,7 +257,11 @@ export function need(ctx: DownloadContext | undefined): DownloadContext {
   return ctx;
 }
 
-export function registerDownloadRoutes(app: OpenAPIHono, ctx: DownloadContext | undefined): void {
+export function registerDownloadRoutes(
+  app: OpenAPIHono,
+  ctx: DownloadContext | undefined,
+  store: MediaStore | undefined,
+): void {
   app.openapi(createRequestRoute, async (c) => {
     const req = await createRequest(need(ctx), currentPrincipal(c).userId, c.req.valid("json"));
     return c.json(req, 202);
@@ -316,6 +337,17 @@ export function registerDownloadRoutes(app: OpenAPIHono, ctx: DownloadContext | 
       active: query.active === "true",
     });
     return c.json(await toDownloads(d, rows), 200);
+  });
+
+  app.openapi(thumbnailRoute, async (c) => {
+    const [row] = await downloadRows(need(ctx).db, {
+      userId: currentPrincipal(c).userId,
+      ids: [c.req.valid("param").id],
+    });
+    if (row === undefined || row.thumbnail_key === null) {
+      throw new ApiError("not_found", "no thumbnail");
+    }
+    return serve(c, needStore(store), row.thumbnail_key, "image/jpeg", null);
   });
 
   app.openapi(cancelRoute, async (c) => {

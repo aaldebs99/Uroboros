@@ -331,6 +331,21 @@ export const DownloadProgress = z
   .openapi("DownloadProgress");
 export type DownloadProgress = z.infer<typeof DownloadProgress>;
 
+/**
+ * What a download knows of its video once its fetch has begun (docs/downloads.md "Live progress"),
+ * for the Library's tile while it downloads.
+ */
+export const DownloadVideo = z
+  .object({
+    channel: z.string().nullable(),
+    /** As a library entry's: whether the caller hides the channel from the library. */
+    channelKey: z.string().nullable(),
+    duration: z.number().nullable(),
+    thumbnailUrl: z.string().nullable(),
+  })
+  .openapi("DownloadVideo");
+export type DownloadVideo = z.infer<typeof DownloadVideo>;
+
 export const Download = z
   .object({
     id: Id,
@@ -370,6 +385,10 @@ export const Download = z
     createdAt: z.iso.datetime(),
     startedAt: z.iso.datetime().nullable(),
     finishedAt: z.iso.datetime().nullable(),
+    /** Sound alone: it ends up in Library › Audio. */
+    audioOnly: z.boolean().default(false),
+    /** Null until the server knows it (a replica of the release before never says). */
+    video: DownloadVideo.nullable().default(null),
   })
   .openapi("Download");
 export type Download = z.infer<typeof Download>;

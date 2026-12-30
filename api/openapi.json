@@ -707,6 +707,10 @@
           "attempts": {
             "type": "integer"
           },
+          "audioOnly": {
+            "default": false,
+            "type": "boolean"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -802,6 +806,9 @@
           },
           "url": {
             "type": "string"
+          },
+          "video": {
+            "$ref": "#/components/schemas/DownloadVideo"
           },
           "videoId": {
             "type": "string"
@@ -1224,6 +1231,35 @@
           "cancelled"
         ],
         "type": "string"
+      },
+      "DownloadVideo": {
+        "default": null,
+        "nullable": true,
+        "properties": {
+          "channel": {
+            "nullable": true,
+            "type": "string"
+          },
+          "channelKey": {
+            "nullable": true,
+            "type": "string"
+          },
+          "duration": {
+            "nullable": true,
+            "type": "number"
+          },
+          "thumbnailUrl": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "channelKey",
+          "duration",
+          "thumbnailUrl"
+        ],
+        "type": "object"
       },
       "EntryDetailsBody": {
         "properties": {
@@ -7719,6 +7755,48 @@
           }
         },
         "summary": "Stop a live broadcast's recording early, keeping what it has: filed as if the broadcast had ended, for everyone waiting on it",
+        "tags": [
+          "downloads"
+        ]
+      }
+    },
+    "/api/downloads/{id}/thumbnail": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The image"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such download, or no thumbnail yet"
+          }
+        },
+        "summary": "The thumbnail of a download's video, there from soon after its fetch begins",
         "tags": [
           "downloads"
         ]
