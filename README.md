@@ -19,7 +19,8 @@ from your phone as an app. It replaces [ytdl-material](https://github.com/Tzahi1
 - **Sharing**: with people, with groups you set up, or by a public link.
 - **Clips**: pick a part of a video in the player, then save just that part or share it, on its own
   or as the whole video opened there.
-- **Notifications** on your phone when a download finishes or something is shared with you.
+- **Notifications** on your phone when a download finishes or something is shared with you, each
+  kind yours to turn on or off.
 - **Accounts** for everyone in the household, with single sign-on if you run one.
 - **Health** for admins: the replicas and the version, and every rate limit a site puts on your
   downloads ([docs/health.md](docs/health.md)), while the people waiting are told in the app.
@@ -267,7 +268,8 @@ resuming where you left off. `docs/library.md` has the design.
 
 The UI is an installable PWA: a static manifest, icons, and a service worker (vite-plugin-pwa,
 `injectManifest`) that precaches the shell and shows Web Push notifications. Settings,
-Notifications turns them on per browser or phone, sends a test, and turns a device off. Push is on
+Notifications turns them on per browser or phone, sends a test, turns a device off, and chooses
+which kinds are pushed and which are listed under the bell. Push is on
 only when the server knows its public https address, `UROBOROS_PUBLIC_BASE_URL`; the push variables
 are in the Configuration table below.
 

@@ -135,6 +135,8 @@ Flat rows with no card: a label column on the left, and rules between rows.
 - The right column holds the muted description (12px) on the left and the control at the right
   edge (`flex items-center justify-between gap-4`).
 - Below `md` the columns stack: label, description, control.
+- Two choices on one row (SponsorBlock's Show and Skip, Notifications' Bell and Push) sit side by
+  side, each with its word beside it. A row that lacks one keeps its place empty, so they line up.
 - A group of sections gets a section heading (16/700) and optionally a muted line.
 - A secret the server keeps for someone (a saved site login's password) is write-only: an "Add …"
   button opens a form dialog that takes it with `autoComplete="new-password"` (so the browser

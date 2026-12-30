@@ -142,8 +142,9 @@ the same two; the web says "The site is limiting requests. Trying again at 14:05
 never fails anything, however long it lasts; a person can cancel a waiting download.
 
 Each waiting download, and each waiting pasted link or search, gets one entry in its person's bell
-("Waiting: <title>", `<site> is limiting requests. It will try again on its own.`), never pushed
-(`src/downloads/waitNotices.ts`). It is told when the item starts waiting (its `error_kind`
+("Waiting: <title>", `<site> is limiting requests. It will try again on its own.`), never pushed,
+unless they turned rate limits off there ([push.md](push.md#choosing);
+`src/downloads/waitNotices.ts`). It is told when the item starts waiting (its `error_kind`
 becomes `rate_limited`), and tagged by the item (`rate-limit:download:<id>`,
 `rate-limit:request:<id>`) and filed only if that tag isn't there, so the passes that wait out the
 cooldown never file it again or mark it unread, even for someone who cleared their bell meanwhile;
@@ -196,7 +197,7 @@ download waiting on it is **held** (`src/worker/sizeHold.ts`): back to `queued`,
 with `size_held_bytes` and `size_held_at`. The job ends without failing or spending an attempt,
 each owner's freed slot goes to their next download, and each owner is told: a `downloads`
 notice, "Large download needs your OK" ("Video is about 34.2 GB, over the 30 GB limit"), filed in
-their list and pushed unless they turned download pushes off ([push.md](push.md#what-is-pushed)),
+their list and pushed, unless they turned large downloads off there ([push.md](push.md#choosing)),
 whatever a subscription's own switch says, since the download waits on them. Dispatch passes held
 downloads by.
 

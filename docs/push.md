@@ -66,19 +66,50 @@ Besides the test (`POST /api/me/push/devices/{id}/test`, a tap opening Settings)
 people things through `sendNotice` (`apps/server/src/notices/send.ts`): what subscriptions find and
 a subscription that keeps failing ([automation.md](automation.md)), finished and failed downloads, a
 download held for its owner's OK because it is large ([downloads.md](downloads.md#large-downloads)), a
-copy ready to save ([transcoding.md](transcoding.md)), what is shared with someone and being added
-to a group ([sharing.md](sharing.md)). It files the notice in the person's
-[list](#the-list-in-the-app), then pushes it through the `notify` queue ([jobs.md](jobs.md)), whose
-consumer sends with `Pusher.notify(userId, message, urgency)` to all of the person's devices. A
-person turns the download, share and group pushes off in Settings › Notifications (`GET` and `PUT
-/api/me/notifications`; subscriptions have their own switch each). The switches only stop pushes:
-the list keeps everything.
+copy ready to save ([transcoding.md](transcoding.md)), a stream channel going live
+([streams.md](streams.md#channels)), what is shared with someone and being added to a group
+([sharing.md](sharing.md)). It files the notice in the person's [list](#the-list-in-the-app), then
+pushes it through the `notify` queue ([jobs.md](jobs.md)), whose consumer sends with
+`Pusher.notify(userId, message, urgency)` to all of the person's devices, each as far as the person
+[chose](#choosing).
+
+## Choosing
+
+Settings › Notifications lists every kind of notice (the contract's `NoticeTopic`), each with two
+ticks that work apart: **Bell** files it in the list, **Push** sends it to the person's devices.
+Every one is on until they turn it off.
+
+| Kind                                | What it is about                                             | Its icon in the bell |
+| ----------------------------------- | ------------------------------------------------------------ | -------------------- |
+| `finished`, `failed`                | a pasted link's downloads; one with any failure is `failed`  | `downloads`          |
+| `copies`                            | a copy or clip ready to save                                 | `downloads`          |
+| `large_downloads`                   | one held for the person's OK                                 | `downloads`          |
+| `recordings`                        | a recording that stopped, or a broadcast that wasn't fetched | `downloads`          |
+| `rate_limits` (Bell alone)          | a download, link or subtitles waiting out a site's limit     | `downloads`          |
+| `new_videos`, `subscription_checks` | what a subscription found; its checks failing                | `subscriptions`      |
+| `live`, `stream_checks`             | a saved channel going live; its checks failing               | `streams`            |
+| `shares`, `groups`                  | something shared with the person; being added to a group     | `shares`, `groups`   |
+
+- `GET` and `PUT /api/me/notifications` read and replace them all (`{ bell, push }`, yes or no for
+  every kind). `notification_prefs` keeps those turned off (`bell_off`, `push_off`), so a kind added
+  later starts on. Its older columns (`downloads`, `shares`, `groups`) are the release before's three
+  switches, which only stopped pushes: written still, read no more, for a later release to drop.
+- `sendNotice` takes the notice's `topic`, which decides its icon, and reads the choices once. A
+  subscription's or a stream channel's own switch (`push: false`) stops that one's pushes whatever
+  the choice here; both must be on for a push.
+- A pasted link that partly failed is `failed`. Where someone turned that off and not `finished`, it
+  tells them what is ready instead (`instead`), in the bell and on the devices apart. A link whose
+  new outcome isn't listed takes its old one out of the list, so a retry that worked leaves no
+  "Failed" behind.
+- Rate limits are never pushed, so they have no Push: each waiting video of a playlist files its own.
+- A choice is about what comes next: turning Bell off leaves what is already listed. "Ready to pick",
+  "In progress" and the tab's toasts are no notices, and always show.
 
 ## The list in the app
 
-The bell in the top bar lists what the server told a person, whether it was pushed or not (push may
-be off, muted, or the device asleep), so it is also how someone without push hears of a finished
-download.
+The bell in the top bar lists what the server told a person, but for the kinds they
+[turned off](#choosing) there, whether it was pushed or not (push may be off, unwanted, or the
+device asleep), so it is also how someone without push hears of a finished download.
 
 - **The table.** `notices` holds the kind (`downloads`, `shares`, `subscriptions`, `groups` or
   `streams`, a saved stream channel gone live: [streams.md](streams.md#channels)), the
