@@ -1,30 +1,7 @@
 import { MCP_PATH, type NewApiToken } from "@uroboros/contract";
-import { Copy } from "lucide-react";
 
 import { useInfo } from "@/api/client";
-import { Button } from "@/components/ui/button";
-import { notify } from "@/components/ui/sonner";
-
-/** One value to copy, shown whole (it wraps rather than widen the page). */
-function CopyLine({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-start gap-2">
-      <code className="min-w-0 flex-1 font-mono text-xs break-all">{value}</code>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`Copy ${label}`}
-        onClick={() => {
-          void navigator.clipboard.writeText(value).then(() => {
-            notify.success("Copied.");
-          });
-        }}
-      >
-        <Copy aria-hidden />
-      </Button>
-    </div>
-  );
-}
+import { CopyLine } from "@/components/ui/copy-line";
 
 /** A token just made: its secret, this once, and for an MCP token how to connect a client. */
 export function NewTokenSecret({ made }: { made: NewApiToken }) {

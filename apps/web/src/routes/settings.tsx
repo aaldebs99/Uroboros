@@ -1,5 +1,6 @@
 import {
   Bell,
+  Cookie,
   FastForward,
   KeyRound,
   KeySquare,
@@ -20,6 +21,7 @@ import { MyNotifications } from "@/settings/MyNotifications";
 import { NotificationKinds } from "@/settings/NotificationKinds";
 import { FormatProfiles } from "@/settings/Profiles";
 import { SettingsTabs } from "@/settings/SettingsTabs";
+import { SiteCookies } from "@/settings/SiteCookies";
 import { SiteLogins } from "@/settings/SiteLogins";
 import { SponsorBlockSettings } from "@/settings/SponsorBlockSettings";
 import { Tokens } from "@/settings/Tokens";
@@ -74,7 +76,10 @@ export function SettingsPreferencesPage() {
   );
 }
 
-/** Settings › Logins: the person's saved logins for sites yt-dlp signs in to. */
+/**
+ * Settings › Logins: the person's saved logins for sites yt-dlp signs in to, and, discouraged, their
+ * own cookies for the sites that take nothing else.
+ */
 export function SettingsLoginsPage() {
   return (
     <SettingsFrame>
@@ -84,6 +89,13 @@ export function SettingsLoginsPage() {
         description="Your accounts on sites that need one (Vimeo, SoundCloud, Dropout…). Your links and subscriptions sign in with them. Passwords stay encrypted on the server and are never shown again."
       >
         <SiteLogins />
+      </Section>
+      <Section
+        icon={Cookie}
+        title="Cookies"
+        description="Your own cookies, for a site that won't download without an account. Discouraged, and never used until you say so for one download."
+      >
+        <SiteCookies />
       </Section>
     </SettingsFrame>
   );
