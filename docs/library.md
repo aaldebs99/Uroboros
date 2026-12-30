@@ -369,7 +369,7 @@ sponsors or a clip made from another version isn't `current` and is made again w
 The stream URL carries a hash of the file's storage key (`?v=`), as a thumbnail's does, so a browser
 never plays its cached copy of the version before; a file saved by name isn't cached at all. A new
 download of the video in the same profile revision, by anyone, takes the newest stored copy of that
-revision or its versions. The reaper deletes a copy only once no entry plays it or keeps it as a
+revision or its versions, never a part of a broadcast a refetch stopped early. The reaper deletes a copy only once no entry plays it or keeps it as a
 version (`entry_versions` holds it `RESTRICT`, so a replica of the release before, which doesn't
 know the table, can't delete it either).
 

@@ -201,6 +201,42 @@ describe("Refetch", () => {
     await setVersion(t.db, u.userId, e.id, newer);
   });
 
+  it("gives a later download no part of a broadcast a refetch stopped early", async () => {
+    const [u, later] = [await user(), await user()];
+    const e = await downloaded(u);
+    // A refetch of a live video, stopped before the broadcast ended (worker/fetchLive.ts).
+    await t.db
+      .insertInto("renditions")
+      .values({
+        media_id: e.media_id,
+        profile_id: e.data.profileId,
+        profile_revision: `${e.data.revision}~v-1~stopped-1`,
+        storage_key: `media/${e.media_id}/part.mp4`,
+        size_bytes: 10,
+        container: "mp4",
+      })
+      .execute();
+    const profile = await getProfile(t.db, e.data.profileId);
+    if (profile === undefined) throw new Error("the profile is gone");
+    await t.db.transaction().execute((tx) =>
+      queueDownload(tx, {
+        userId: later.userId,
+        requestId: null,
+        extractor: "generic",
+        videoId: e.videoId,
+        url: e.data.url,
+        title: null,
+        profile,
+      }),
+    );
+    const theirs = await t.db
+      .selectFrom("library_entries")
+      .select("rendition_id")
+      .where("user_id", "=", later.userId)
+      .executeTakeFirstOrThrow();
+    expect(theirs.rendition_id).toBe(e.rendition_id);
+  });
+
   it("gives a later download of the video its newest copy", async () => {
     const [u, later] = [await user(), await user()];
     const e = await downloaded(u);

@@ -1,5 +1,5 @@
 import type { FetchJob } from "../downloads/queues.ts";
-import { versionsOf } from "../library/versions.ts";
+import { partsOf, versionsOf } from "../library/versions.ts";
 import type { WorkerDeps } from "./deps.ts";
 
 /** The stored copies a fetch looks for (docs/downloads.md "Refetch"). */
@@ -35,6 +35,7 @@ export async function storedCopy(deps: WorkerDeps, data: FetchJob) {
         eb("r.profile_revision", "like", versionsOf(data.revision)),
       ]),
     )
+    .where("r.profile_revision", "not like", partsOf(data.revision))
     .orderBy("r.created_at", "desc")
     .orderBy("r.id", "desc")
     .executeTakeFirst();

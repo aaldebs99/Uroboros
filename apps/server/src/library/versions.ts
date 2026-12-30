@@ -29,6 +29,13 @@ export function versionRevision(revision: string): string {
 export const versionsOf = (revision: string): string => `${revision}${VERSION}%`;
 
 /**
+ * The `LIKE` pattern of the versions that are a broadcast's part, stopped early (a refetch of a
+ * live video: `stoppedRevision` in worker/fetchLive.ts marks the revision further): no download
+ * takes one, so a later download records the broadcast anew. A version's own time has no `~`.
+ */
+export const partsOf = (revision: string): string => `${versionsOf(revision)}~%`;
+
+/**
  * Makes `renditionId` the entry's current version, keeping the one it played as another. Answers
  * false when the entry is gone (the copy then belongs to no one, and the reaper takes it), or when
  * another of the person's entries plays that copy already (a person has a copy once): that entry

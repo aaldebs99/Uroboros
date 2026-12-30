@@ -6,7 +6,7 @@ import type { Principal } from "../auth/guard.ts";
 import { lockKey } from "../shared/lockKeys.ts";
 import type { DownloadLimits } from "../storage/config.ts";
 import { publishCancel, publishDownloadEvent } from "./events.ts";
-import { versionsOf } from "../library/versions.ts";
+import { partsOf, versionsOf } from "../library/versions.ts";
 import { fetchKey } from "./fetchKey.ts";
 import { argsOf, type ProfileArgs, type ProfileRow } from "./profiles.ts";
 import type { DownloadQueues, FetchJob } from "./queues.ts";
@@ -80,6 +80,7 @@ async function storedRendition(
           eb("r.profile_revision", "like", versionsOf(revision)),
         ]),
       )
+      .where("r.profile_revision", "not like", partsOf(revision))
       .orderBy("r.created_at", "desc")
       .orderBy("r.id", "desc")
       // The reaper deletes a rendition under FOR UPDATE: this waits for it, then sees it gone and
@@ -114,6 +115,7 @@ async function holdsCopy(
         eb("r.profile_revision", "like", versionsOf(revision)),
       ]),
     )
+    .where("r.profile_revision", "not like", partsOf(revision))
     .where((eb) =>
       eb.or([
         eb("e.rendition_id", "=", eb.ref("r.id")),
