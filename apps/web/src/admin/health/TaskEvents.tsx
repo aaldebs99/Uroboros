@@ -164,6 +164,12 @@ export function TaskEvents() {
         Events
       </h2>
       <Filters filter={filter} onChange={setFilter} />
+      {/* A refresh or an older page that fails keeps what was read: say so. */}
+      {pages.data !== undefined && pages.isError ? (
+        <p role="status" className="text-sm text-destructive">
+          Couldn&apos;t refresh: {errorText(pages.error)}
+        </p>
+      ) : null}
       {pages.data === undefined ? (
         pages.isError ? (
           <p className="text-sm text-destructive">{errorText(pages.error)}</p>

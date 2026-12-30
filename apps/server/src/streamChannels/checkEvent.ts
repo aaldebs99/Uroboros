@@ -23,16 +23,23 @@ export function seenRun(ch: ChannelRow, seen: Seen): ChannelRun {
         : { outcome: "did_something", summary: `Went live${named(seen.title)}` };
     case "upcoming": {
       const at = seen.releaseAt === null ? "" : ` for ${utc(seen.releaseAt)}`;
-      return was === "upcoming" && ch.live_title === seen.title
+      if (was !== "upcoming" || ch.live_title !== seen.title) {
+        return { outcome: "did_something", summary: `Scheduled${at}${named(seen.title)}` };
+      }
+      return sameTime(ch.release_at, seen.releaseAt)
         ? { outcome: "nothing", summary: `Still scheduled${at}${named(seen.title)}` }
-        : { outcome: "did_something", summary: `Scheduled${at}${named(seen.title)}` };
+        : { outcome: "did_something", summary: `Rescheduled${at}${named(seen.title)}` };
     }
     case "offline":
-      return was === "live"
-        ? { outcome: "did_something", summary: "The broadcast ended" }
-        : { outcome: "nothing", summary: "Not live" };
+      if (was === "live") return { outcome: "did_something", summary: "The broadcast ended" };
+      // A broadcast called off: the check dropped its time.
+      if (was === "upcoming") return { outcome: "did_something", summary: "No longer scheduled" };
+      return { outcome: "nothing", summary: "Not live" };
   }
 }
+
+const sameTime = (a: Date | null, b: Date | null) =>
+  (a?.getTime() ?? null) === (b?.getTime() ?? null);
 
 /** Notes one live check's run for the channel's person. */
 export function noteChannelCheck(

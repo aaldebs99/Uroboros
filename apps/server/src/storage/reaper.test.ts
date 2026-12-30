@@ -134,6 +134,8 @@ describe("the reaper", () => {
   });
 
   it("logs each pass in Admin › Health's Events, what it freed or that nothing was due", async () => {
+    // What earlier tests left is cleaned up first, so the next pass finds nothing.
+    await reapOnce(t.db, store, logger);
     await t.db.deleteFrom("task_events").execute();
     await reapOnce(t.db, store, logger);
     const a = await stored({ orphanedHoursAgo: 25 });
@@ -143,10 +145,40 @@ describe("the reaper", () => {
       .select(["task", "outcome", "summary"])
       .orderBy("at")
       .execute();
-    expect(logged[0]).toMatchObject({ task: "storage_cleanup" });
+    expect(logged[0]).toEqual({
+      task: "storage_cleanup",
+      outcome: "nothing",
+      summary: "Nothing to clean up",
+    });
     expect(logged[1]).toMatchObject({ task: "storage_cleanup", outcome: "did_something" });
     expect(logged[1]?.summary).toMatch(/^Deleted 1 file no one has \(/);
     expect(await exists("renditions", a.renditionId)).toBe(false);
+  });
+
+  it("logs a pass whose deletes the store refused as failed", async () => {
+    await reapOnce(t.db, store, logger);
+    await t.db.deleteFrom("task_events").execute();
+    const key = `trash/${randomUUID()}`;
+    await store.put(key, src, "application/octet-stream");
+    await t.db.insertInto("storage_trash").values({ key }).execute();
+    const refusing: MediaStore = {
+      ...store,
+      delete() {
+        return Promise.reject(new Error("storage is down"));
+      },
+    };
+    await reapOnce(t.db, refusing, logger);
+    expect(
+      await t.db.selectFrom("task_events").select(["task", "outcome", "summary"]).execute(),
+    ).toEqual([
+      {
+        task: "storage_cleanup",
+        outcome: "failed",
+        summary: "1 file could not be deleted; retrying on the next pass",
+      },
+    ]);
+    await reapOnce(t.db, store, logger);
+    expect(await store.stat(key)).toBeNull();
   });
 
   it("reaper skips a rendition that gained an entry", async () => {

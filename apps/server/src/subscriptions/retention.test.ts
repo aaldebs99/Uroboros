@@ -207,6 +207,33 @@ describe("retention", () => {
     ]);
   });
 
+  it("logs what a pass removed before it failed", async () => {
+    const u = await signedIn(t.db, { username: "r-fail" });
+    // Watched more than two billion days ago: Postgres can't count that far back, so the watched
+    // rule fails after keep-last has removed one.
+    const sub = await rule(u.userId, { keep_last: 1, delete_watched_after_days: 2_000_000_000 });
+    await entry(u.userId, { subscriptionId: sub, uploadDate: "20260101" });
+    await entry(u.userId, { subscriptionId: sub, uploadDate: "20260301", watchedDaysAgo: 1 });
+    await t.db.deleteFrom("task_events").execute();
+    try {
+      await expect(
+        retentionPass({ db: t.db, logger: pino({ level: "silent" }) }),
+      ).rejects.toThrow();
+      const logged = await t.db
+        .selectFrom("task_events")
+        .select(["outcome", "summary", "subscription_id"])
+        .orderBy("at")
+        .execute();
+      expect(logged.map((e) => [e.outcome, e.subscription_id])).toEqual([
+        ["did_something", sub],
+        ["failed", null],
+      ]);
+      expect(logged[0]?.summary).toBe("Removed 1 video past keep-last or watched");
+    } finally {
+      await t.db.deleteFrom("subscriptions").where("id", "=", sub).execute();
+    }
+  });
+
   it("removes videos watched more than D days ago", async () => {
     const u = await signedIn(t.db, { username: "r-watched" });
     const sub = await rule(u.userId, { delete_watched_after_days: 7 });

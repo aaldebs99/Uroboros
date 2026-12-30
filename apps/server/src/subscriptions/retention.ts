@@ -20,9 +20,12 @@ const notExempt = (e: ReturnType<typeof sql>) => sql`NOT ${e}.kept
  * Returns how many entries went.
  */
 export async function applyRetention(db: Kysely<Database>): Promise<number> {
-  const removals = await applyRules(db);
-  return removals.reduce((sum, r) => sum + r.removed, 0);
+  const removals: Removal[] = [];
+  await applyRules(db, removals);
+  return total(removals);
 }
+
+const total = (removals: Removal[]) => removals.reduce((sum, r) => sum + r.removed, 0);
 
 /** What one subscription's retention removed. */
 interface Removal {
@@ -33,8 +36,11 @@ interface Removal {
   removed: number;
 }
 
-/** Applies every rule; what each subscription's removed, those that removed anything. */
-async function applyRules(db: Kysely<Database>): Promise<Removal[]> {
+/**
+ * Applies every rule, adding what each subscription's removed to `removals` as each delete commits,
+ * so a pass that fails midway still knows what it removed.
+ */
+async function applyRules(db: Kysely<Database>, removals: Removal[]): Promise<void> {
   const rules = await db
     .selectFrom("subscriptions")
     .select(["id", "user_id", "title", "url", "keep_last", "delete_watched_after_days"])
@@ -42,9 +48,19 @@ async function applyRules(db: Kysely<Database>): Promise<Removal[]> {
       eb.or([eb("keep_last", "is not", null), eb("delete_watched_after_days", "is not", null)]),
     )
     .execute();
-  const removals: Removal[] = [];
   for (const r of rules) {
-    let removed = 0;
+    const removal: Removal = {
+      id: r.id,
+      user_id: r.user_id,
+      title: r.title,
+      url: r.url,
+      removed: 0,
+    };
+    const count = (n: bigint | undefined) => {
+      if (n === undefined || n === 0n) return;
+      if (removal.removed === 0) removals.push(removal);
+      removal.removed += Number(n);
+    };
     if (r.keep_last !== null) {
       const res = await sql`
         DELETE FROM library_entries e
@@ -57,7 +73,7 @@ async function applyRules(db: Kysely<Database>): Promise<Removal[]> {
           WHERE e2.subscription_id = ${r.id} AND e2.user_id = ${r.user_id} AND ${notExempt(sql`e2`)}
         ) ranked
         WHERE e.id = ranked.id AND ranked.rank > ${r.keep_last}`.execute(db);
-      removed += Number(res.numAffectedRows ?? 0n);
+      count(res.numAffectedRows);
     }
     if (r.delete_watched_after_days !== null) {
       const res = await sql`
@@ -68,12 +84,9 @@ async function applyRules(db: Kysely<Database>): Promise<Removal[]> {
           AND wp.watched_at < now() - make_interval(days => ${r.delete_watched_after_days})`.execute(
         db,
       );
-      removed += Number(res.numAffectedRows ?? 0n);
+      count(res.numAffectedRows);
     }
-    if (removed > 0)
-      removals.push({ id: r.id, user_id: r.user_id, title: r.title, url: r.url, removed });
   }
-  return removals;
 }
 
 /**
@@ -85,10 +98,12 @@ export async function retentionPass(deps: {
   logger: Logger;
 }): Promise<number> {
   const startedAt = Date.now();
-  let removals: Removal[];
+  const removals: Removal[] = [];
   try {
-    removals = await applyRules(deps.db);
+    await applyRules(deps.db, removals);
   } catch (err) {
+    // What went before the failure is gone for good: say whose it was.
+    await noteRemovals(deps, removals, startedAt);
     await noteTaskEvent(deps, {
       task: "retention",
       outcome: "failed",
@@ -106,6 +121,16 @@ export async function retentionPass(deps: {
       startedAt,
     });
   }
+  await noteRemovals(deps, removals, startedAt);
+  return total(removals);
+}
+
+/** One run for each subscription whose videos went. */
+async function noteRemovals(
+  deps: { db: Kysely<Database>; logger: Logger },
+  removals: Removal[],
+  startedAt: number,
+): Promise<void> {
   for (const r of removals) {
     await noteTaskEvent(deps, {
       task: "retention",
@@ -117,5 +142,4 @@ export async function retentionPass(deps: {
       subscriptionId: r.id,
     });
   }
-  return removals.reduce((sum, r) => sum + r.removed, 0);
 }

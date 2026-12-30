@@ -34,7 +34,8 @@ function taskEventsPath(filter: TaskEventsFilter, before: string | null): string
 
 /**
  * Admin › Health's Events (docs/health.md "Events"), newest first, a page at a time, read again
- * every 10 s while the page shows, as the rest of it is.
+ * every 10 s while the page shows, as the rest of it is, until older runs are shown: an infinite
+ * query reads every page it holds again, so only the first page alone is polled.
  */
 export function useTaskEvents(filter: TaskEventsFilter) {
   return useInfiniteQuery({
@@ -44,6 +45,6 @@ export function useTaskEvents(filter: TaskEventsFilter) {
       getJson(taskEventsPath(filter, pageParam), TaskEventsPage, { signal }),
     getNextPageParam: (last) => last.nextCursor,
     staleTime: 0,
-    refetchInterval: REFRESH_MS,
+    refetchInterval: (query) => ((query.state.data?.pages.length ?? 0) > 1 ? false : REFRESH_MS),
   });
 }
