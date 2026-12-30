@@ -738,6 +738,10 @@
             "nullable": true,
             "type": "string"
           },
+          "hidden": {
+            "default": false,
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -1240,10 +1244,6 @@
             "nullable": true,
             "type": "string"
           },
-          "channelKey": {
-            "nullable": true,
-            "type": "string"
-          },
           "duration": {
             "nullable": true,
             "type": "number"
@@ -1255,7 +1255,6 @@
         },
         "required": [
           "channel",
-          "channelKey",
           "duration",
           "thumbnailUrl"
         ],

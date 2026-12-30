@@ -140,7 +140,8 @@ title and channel, and how far it is, leading to Downloads. Audio shows its own,
 with an audio-only profile. A download only waiting in the queue has no tile, whatever it waits for.
 One that finishes keeps its tile until the library's list has the video; one that fails or is
 cancelled loses it. A channel hidden from the library keeps its downloads out too, unless Show hidden
-is on; a playlist that hides its videos does not, since only the library's own query knows its videos.
+is on: the server says so (a `Download`'s `hidden`), and someone who hides any channel sees no tile
+before the video's channel is known; a playlist that hides its videos does not, since only the library's own query knows its videos.
 
 ## Channels and playlists
 

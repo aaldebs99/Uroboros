@@ -338,8 +338,6 @@ export type DownloadProgress = z.infer<typeof DownloadProgress>;
 export const DownloadVideo = z
   .object({
     channel: z.string().nullable(),
-    /** As a library entry's: whether the caller hides the channel from the library. */
-    channelKey: z.string().nullable(),
     duration: z.number().nullable(),
     thumbnailUrl: z.string().nullable(),
   })
@@ -389,6 +387,11 @@ export const Download = z
     audioOnly: z.boolean().default(false),
     /** Null until the server knows it (a replica of the release before never says). */
     video: DownloadVideo.nullable().default(null),
+    /**
+     * Its owner hides the video's channel from the library (docs/library.md "Hiding from the
+     * library"), or hides some channel while this one's isn't known yet.
+     */
+    hidden: z.boolean().default(false),
   })
   .openapi("Download");
 export type Download = z.infer<typeof Download>;

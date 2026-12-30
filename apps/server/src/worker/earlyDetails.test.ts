@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fixture, type Step } from "@uroboros/ytdlp/testing";
 import { pino } from "pino";
@@ -96,9 +96,6 @@ describe("a video still downloading", () => {
       state: "running",
       video: { channel: "Blender", duration: 596 },
     });
-    expect(d?.video?.channelKey).toBe(
-      Buffer.from(JSON.stringify(["generic", "id", "UC1"])).toString("base64url"),
-    );
     const res = await thumbnailOf(a, deps, d?.id ?? "");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/jpeg");
@@ -184,9 +181,70 @@ describe("a video still downloading", () => {
     await eventually(async () => {
       expect((await shown(u))?.progress?.phase).toBe("downloading");
     });
-    expect((await shown(u))?.video?.channel).toBe("Kept channel");
-    expect(await readFile(join(h.root, "media/kept/thumbnail.jpg"), "utf8")).toBe("kept");
+    // Time for a filing that shouldn't happen to land.
+    await new Promise((later) => setTimeout(later, 200));
+    expect(
+      await testDb.db
+        .selectFrom("media")
+        .select(["channel", "thumbnail_key"])
+        .where("extractor", "=", "generic")
+        .where("video_id", "=", "early-4")
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ channel: "Kept channel", thumbnail_key: "media/kept/thumbnail.jpg" });
     await go();
     await done;
+  });
+});
+
+describe("a download in a channel its owner hides from the library", () => {
+  const hide = (u: SignedIn, extractor: string, value: string) =>
+    testDb.db
+      .insertInto("hidden_channels")
+      .values({ user_id: u.userId, extractor, kind: "id", value })
+      .execute();
+  const media = (videoId: string) =>
+    testDb.db
+      .insertInto("media")
+      .values({ extractor: "generic", video_id: videoId, channel: "Blender", channel_id: "UC1" })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+
+  it("is hidden for them alone, though the channel has no video in their library", async () => {
+    const [a, b] = [await user(), await user()];
+    await queuedFetch(testDb.db, "hid-1", [a, b]);
+    await media("hid-1");
+    await hide(a, "generic", "UC1");
+    expect(await shown(a)).toMatchObject({ hidden: true, video: { channel: "Blender" } });
+    expect(await shown(b)).toMatchObject({ hidden: false, video: { channel: "Blender" } });
+  });
+
+  it("counts as hidden until its channel is known, once they hide any", async () => {
+    const [a, b] = [await user(), await user()];
+    await queuedFetch(testDb.db, "hid-2", [a, b]);
+    await hide(a, "generic", "UC-other");
+    expect(await shown(a)).toMatchObject({ hidden: true, video: null });
+    expect(await shown(b)).toMatchObject({ hidden: false, video: null });
+    await media("hid-2");
+    expect(await shown(a)).toMatchObject({ hidden: false });
+  });
+
+  it("goes by the channel they moved the video to", async () => {
+    const a = await user();
+    await queuedFetch(testDb.db, "hid-3", [a]);
+    const { id } = await media("hid-3");
+    await testDb.db
+      .insertInto("media_edits")
+      .values({
+        user_id: a.userId,
+        media_id: id,
+        channel: "Mine",
+        channel_extractor: "youtube",
+        channel_id: "UC9",
+      })
+      .execute();
+    await hide(a, "generic", "UC1");
+    expect(await shown(a)).toMatchObject({ hidden: false, video: { channel: "Mine" } });
+    await hide(a, "youtube", "UC9");
+    expect(await shown(a)).toMatchObject({ hidden: true });
   });
 });

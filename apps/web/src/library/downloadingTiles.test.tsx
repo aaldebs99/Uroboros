@@ -14,7 +14,6 @@ import { LibraryPage, type LibraryViewFilters } from "./LibraryPage";
 
 vi.mock("@/api/liveEvents", () => ({ followLiveEvents: vi.fn() }));
 
-const CHANNEL = "WyJ5b3V0dWJlIiwiaWQiLCJVQzEiXQ";
 const entry = {
   id: "0190a3f2-7c1e-7000-8000-0000000000b1",
   mediaId: "0190a3f2-7c1e-7000-8000-0000000000b2",
@@ -38,7 +37,6 @@ const entry = {
 };
 const VIDEO = {
   channel: "Blender",
-  channelKey: CHANNEL,
   duration: 596,
   thumbnailUrl: "/api/downloads/x/thumbnail?v=1",
 };
@@ -56,7 +54,6 @@ async function library(
   o: {
     kind?: "video" | "audio";
     filters?: LibraryViewFilters;
-    hides?: boolean;
     entries?: () => unknown[] | Promise<unknown[]>;
   } = {},
 ) {
@@ -69,18 +66,6 @@ async function library(
     "GET /api/downloads": () => Response.json(active),
     "GET /api/library": async () =>
       Response.json({ entries: await (o.entries?.() ?? [entry]), nextCursor: null }),
-    "GET /api/library/channels": () =>
-      Response.json([
-        {
-          key: CHANNEL,
-          name: "Blender",
-          extractor: "youtube",
-          count: 3,
-          latestUpload: null,
-          coverThumbnailUrl: null,
-          hideFromLibrary: o.hides === true,
-        },
-      ]),
   });
   await renderInRouter(
     <LiveEventsProvider>
@@ -163,11 +148,11 @@ describe("videos still downloading, in the Library", () => {
   );
 
   it("stay out while their channel is hidden from the library, unless Show hidden is on", async () => {
-    await library([running()], { hides: true });
+    await library([running({ hidden: true })]);
     await loaded();
     expect(tiles()).toHaveLength(0);
     document.body.innerHTML = "";
-    await library([running()], { hides: true, filters: { showHidden: true } });
+    await library([running({ hidden: true })], { filters: { showHidden: true } });
     expect(await tile()).toBeInTheDocument();
   });
 

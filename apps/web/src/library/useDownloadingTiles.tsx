@@ -2,7 +2,6 @@ import type { LibraryKind } from "@uroboros/contract";
 import type { ReactNode } from "react";
 
 import { useActiveDownloads, useLandingDownloads } from "@/api/downloads";
-import { useChannels } from "@/api/library";
 import { DownloadingTile } from "@/downloads/DownloadingTile";
 
 /**
@@ -17,14 +16,9 @@ export function useDownloadingTiles(
 ): ReactNode[] {
   const active = useActiveDownloads().data ?? [];
   const landing = useLandingDownloads();
-  const channels = useChannels();
-  // Until it is known which channels are hidden, none of theirs may flash by.
-  if (!shown || (channels.isPending && !showHidden)) return [];
-  const hidden = new Set(
-    showHidden ? [] : channels.data?.filter((c) => c.hideFromLibrary).map((c) => c.key),
-  );
+  if (!shown) return [];
   return [...active.filter((d) => d.state === "running"), ...landing]
     .filter((d) => d.audioOnly === (kind === "audio"))
-    .filter((d) => d.video?.channelKey == null || !hidden.has(d.video.channelKey))
+    .filter((d) => showHidden || !d.hidden)
     .map((d) => <DownloadingTile key={d.id} download={d} />);
 }
