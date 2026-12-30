@@ -1,7 +1,8 @@
 import { act, render } from "@testing-library/react";
 import { StrictMode, useRef } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
+import { Player } from "./Player";
 import { useReleasedMedia } from "./releaseMedia";
 
 function Media({ src, mediaKey }: { src: string; mediaKey?: string }) {
@@ -13,7 +14,7 @@ function Media({ src, mediaKey }: { src: string; mediaKey?: string }) {
 const shown = (within: ParentNode = document) => within.querySelector("video") as HTMLVideoElement;
 const later = () => act(() => vi.advanceTimersByTimeAsync(0));
 
-let load: ReturnType<typeof vi.spyOn>;
+let load: MockInstance<HTMLMediaElement["load"]>;
 beforeEach(() => {
   vi.useFakeTimers();
   load = vi.spyOn(HTMLMediaElement.prototype, "load").mockReturnValue(undefined);
@@ -60,5 +61,29 @@ describe("useReleasedMedia", () => {
     await later();
     expect(v).toHaveAttribute("src", "blob:http://localhost/1");
     expect(load.mock.contexts).not.toContain(v);
+  });
+
+  it("is what the player does with its video once it closes", async () => {
+    const noop = () => undefined;
+    const { unmount } = render(
+      <Player
+        src="/v"
+        title="t"
+        start={0}
+        autoPlay={false}
+        seek={null}
+        chapters={[]}
+        subtitles={[]}
+        onTime={noop}
+        onPause={noop}
+        onEnded={noop}
+      />,
+    );
+    const v = shown();
+    expect(v).toHaveAttribute("src", "/v");
+    unmount();
+    await later();
+    expect(v).not.toHaveAttribute("src");
+    expect(load.mock.contexts).toContain(v);
   });
 });
