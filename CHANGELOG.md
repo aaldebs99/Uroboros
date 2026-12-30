@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.10](https://github.com/aaldebs99/Uroboros/compare/0.2.9...0.2.10) (2026-12-30)
+
+
+### Bug Fixes
+
+* **web:** a video no longer hangs at its start after a few hover previews ([#54](https://github.com/aaldebs99/Uroboros/issues/54)) ([6c932af](https://github.com/aaldebs99/Uroboros/commit/6c932affbb9cca9c4a15ddabf6dc876e1baf64bb))
+
+
+### Dependencies
+
+* **npm:** update package @hono/zod-openapi (1.7.0 → 1.7.1) ([#51](https://github.com/aaldebs99/Uroboros/issues/51)) ([076e76e](https://github.com/aaldebs99/Uroboros/commit/076e76efc6bc9b3f7d7a65612918ece95884a277))
+* **npm:** update package @tanstack/react-query (5.108.10 → 5.108.11) ([#52](https://github.com/aaldebs99/Uroboros/issues/52)) ([2e48d10](https://github.com/aaldebs99/Uroboros/commit/2e48d100e2663041ef5a9b68c05bf665a82b0748))
+* **npm:** update package radix-ui (1.10.0 → 1.10.1) ([#50](https://github.com/aaldebs99/Uroboros/issues/50)) ([a9d3107](https://github.com/aaldebs99/Uroboros/commit/a9d310780634de3c564034bcda3ac2f4c839a1c6))
+
 ## [0.2.9](https://github.com/aaldebs99/Uroboros/compare/0.2.8...0.2.9) (2026-12-29)
 
 
