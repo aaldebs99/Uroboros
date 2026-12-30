@@ -28,9 +28,9 @@ const ALL = NotificationPrefs.parse({
   toast: yes(TOAST_TOPICS),
 });
 
-const put = (u: SignedIn, body: unknown) =>
+const patch = (u: SignedIn, body: unknown) =>
   app(u).request("/api/me/notifications", {
-    method: "PUT",
+    method: "PATCH",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -50,19 +50,36 @@ describe("which notifications a person wants", () => {
       push: { ...ALL.push, finished: true, live: false },
       toast: { large_downloads: false },
     };
-    const res = await put(alice, chosen);
+    const res = await patch(alice, chosen);
     expect(res.status).toBe(200);
     expect(NotificationPrefs.parse(await res.json())).toEqual(chosen);
     expect(await getPrefs(t.db, alice.userId)).toEqual(chosen);
     // And back on.
-    await put(alice, ALL);
+    await patch(alice, ALL);
     expect(await getPrefs(t.db, alice.userId)).toEqual(ALL);
   });
 
-  it("refuses the three switches of the release before, changing nothing", async () => {
+  it("changes only what it is told, whatever another device chose meanwhile", async () => {
     const alice = await person();
-    expect((await put(alice, { downloads: false, shares: true, groups: true })).status).toBe(400);
+    await patch(alice, { push: { finished: false } });
+    // A page that never heard of that turns something else off, and on.
+    const res = await patch(alice, { bell: { live: false }, push: { groups: false } });
+    expect(NotificationPrefs.parse(await res.json())).toEqual({
+      ...ALL,
+      bell: { ...ALL.bell, live: false },
+      push: { ...ALL.push, finished: false, groups: false },
+    });
+    // And at the same moment, on a person's first choice too.
+    const bob = await person();
+    await Promise.all(NOTICE_TOPICS.map(async (topic) => patch(bob, { bell: { [topic]: false } })));
+    expect(Object.values((await getPrefs(t.db, bob.userId)).bell)).not.toContain(true);
+  });
+
+  it("refuses a push for rate limits' sake as nothing, and a choice that is no yes or no", async () => {
+    const alice = await person();
+    await patch(alice, { push: { rate_limits: false } });
     expect(await getPrefs(t.db, alice.userId)).toEqual(ALL);
+    expect((await patch(alice, { bell: { finished: "no" } })).status).toBe(400);
   });
 
   it("keeps the release before's switches in step, for a rollback", async () => {
@@ -74,9 +91,9 @@ describe("which notifications a person wants", () => {
         .where("user_id", "=", alice.userId)
         .executeTakeFirst();
     // Its Downloads switch covers five kinds: on while any of them is pushed.
-    await put(alice, { ...ALL, push: { ...ALL.push, finished: false, shares: false } });
+    await patch(alice, { ...ALL, push: { ...ALL.push, finished: false, shares: false } });
     expect(await old()).toEqual({ downloads: true, shares: false, groups: true });
-    await put(alice, {
+    await patch(alice, {
       ...ALL,
       push: {
         ...ALL.push,
@@ -92,8 +109,8 @@ describe("which notifications a person wants", () => {
 
   it("says who among several turned a kind off, in one place alone", async () => {
     const [alice, bob, carol] = [await person(), await person(), await person()];
-    await put(alice, { ...ALL, bell: { ...ALL.bell, rate_limits: false } });
-    await put(bob, { ...ALL, toast: { large_downloads: false } });
+    await patch(alice, { ...ALL, bell: { ...ALL.bell, rate_limits: false } });
+    await patch(bob, { ...ALL, toast: { large_downloads: false } });
     const all = [alice.userId, bob.userId, carol.userId];
     const off = (where: "bell" | "toast", topic: "rate_limits" | "large_downloads") =>
       turnedOffAmong(t.db, where, all, topic);

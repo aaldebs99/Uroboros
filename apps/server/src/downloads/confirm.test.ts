@@ -148,6 +148,25 @@ describe("the toast that asks about a held download", () => {
     expect(await asks(quiet, id)).toBe(false);
   });
 
+  it("goes from every open page when its tick goes, and comes back with it", async () => {
+    const cat = await signedIn(t.db, { username: "dscat" });
+    const id = await held(cat, "ds-7");
+    const bus = testBus(t);
+    await bus.ready;
+    for (const on of [false, true]) {
+      const told = nextMessage(bus, "uroboros_downloads");
+      const res = await h.app(cat).request("/api/me/notifications", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ toast: { large_downloads: on } }),
+      });
+      expect(res.status).toBe(200);
+      expect(JSON.parse(await told)).toEqual({ kind: "state", downloadId: id, userId: cat.userId });
+      expect(await asks(cat, id)).toBe(on);
+    }
+    await bus.close();
+  });
+
   it("is its owner's alone to dismiss: 404 for anyone else, an admin too", async () => {
     const id = await held(ann, "ds-4");
     const admin = await signedIn(t.db, { username: "dsadmin", role: "admin" });

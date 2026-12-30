@@ -2916,6 +2916,98 @@
         ],
         "type": "object"
       },
+      "NotificationPrefsPatch": {
+        "properties": {
+          "bell": {
+            "properties": {
+              "copies": {
+                "type": "boolean"
+              },
+              "failed": {
+                "type": "boolean"
+              },
+              "finished": {
+                "type": "boolean"
+              },
+              "groups": {
+                "type": "boolean"
+              },
+              "large_downloads": {
+                "type": "boolean"
+              },
+              "live": {
+                "type": "boolean"
+              },
+              "new_videos": {
+                "type": "boolean"
+              },
+              "rate_limits": {
+                "type": "boolean"
+              },
+              "recordings": {
+                "type": "boolean"
+              },
+              "shares": {
+                "type": "boolean"
+              },
+              "stream_checks": {
+                "type": "boolean"
+              },
+              "subscription_checks": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "push": {
+            "properties": {
+              "copies": {
+                "type": "boolean"
+              },
+              "failed": {
+                "type": "boolean"
+              },
+              "finished": {
+                "type": "boolean"
+              },
+              "groups": {
+                "type": "boolean"
+              },
+              "large_downloads": {
+                "type": "boolean"
+              },
+              "live": {
+                "type": "boolean"
+              },
+              "new_videos": {
+                "type": "boolean"
+              },
+              "recordings": {
+                "type": "boolean"
+              },
+              "shares": {
+                "type": "boolean"
+              },
+              "stream_checks": {
+                "type": "boolean"
+              },
+              "subscription_checks": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "toast": {
+            "properties": {
+              "large_downloads": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "NowPlaying": {
         "nullable": true,
         "properties": {
@@ -10906,12 +10998,12 @@
           "push"
         ]
       },
-      "put": {
+      "patch": {
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NotificationPrefs"
+                "$ref": "#/components/schemas/NotificationPrefsPatch"
               }
             }
           },
@@ -10929,7 +11021,7 @@
             "description": "The choices"
           }
         },
-        "summary": "Choose which kinds of notification the caller gets, in the bell and pushed",
+        "summary": "Turn kinds of notification on or off, in the bell, pushed or as a toast that asks",
         "tags": [
           "push"
         ]

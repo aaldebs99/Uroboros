@@ -1,9 +1,10 @@
 import { createRoute, type OpenAPIHono } from "@hono/zod-openapi";
-import { NotificationPrefs } from "@uroboros/contract";
+import { NotificationPrefs, NotificationPrefsPatch } from "@uroboros/contract";
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { currentPrincipal } from "../api/principal.ts";
-import { getPrefs, setPrefs } from "./prefs.ts";
+import { republishHeld } from "../downloads/sizeToast.ts";
+import { getPrefs, patchPrefs } from "./prefs.ts";
 
 const prefs = {
   description: "The choices",
@@ -18,13 +19,13 @@ const getRoute = createRoute({
   responses: { 200: prefs },
 });
 
-const putRoute = createRoute({
-  method: "put",
+const patchRoute = createRoute({
+  method: "patch",
   path: "/api/me/notifications",
   tags: ["push"],
-  summary: "Choose which kinds of notification the caller gets, in the bell and pushed",
+  summary: "Turn kinds of notification on or off, in the bell, pushed or as a toast that asks",
   request: {
-    body: { required: true, content: { "application/json": { schema: NotificationPrefs } } },
+    body: { required: true, content: { "application/json": { schema: NotificationPrefsPatch } } },
   },
   responses: { 200: prefs },
 });
@@ -32,7 +33,11 @@ const putRoute = createRoute({
 /** The caller's notification choices (docs/push.md). */
 export function registerNotificationPrefRoutes(app: OpenAPIHono, db: Kysely<Database>): void {
   app.openapi(getRoute, async (c) => c.json(await getPrefs(db, currentPrincipal(c).userId), 200));
-  app.openapi(putRoute, async (c) =>
-    c.json(await setPrefs(db, currentPrincipal(c).userId, c.req.valid("json")), 200),
-  );
+  app.openapi(patchRoute, async (c) => {
+    const { userId } = currentPrincipal(c);
+    const patch = c.req.valid("json");
+    const prefs = await patchPrefs(db, userId, patch);
+    if (patch.toast !== undefined) await republishHeld(db, userId);
+    return c.json(prefs, 200);
+  });
 }

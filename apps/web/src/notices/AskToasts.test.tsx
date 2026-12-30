@@ -10,6 +10,7 @@ import { download } from "@/test/downloadsPage";
 import { fakeApi, type Handler } from "@/test/fakeApi";
 import { renderInRouter } from "@/test/render";
 
+import { askRoomQuery } from "./askRoom";
 import { AskToasts } from "./AskToasts";
 
 const GB = 1024 ** 3;
@@ -39,9 +40,9 @@ afterEach(() => {
 });
 
 /** A window `md` and up, or a phone's. */
-function windowIs(desktop: boolean) {
+function windowIs(desktop: boolean, tall = desktop) {
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: desktop && query === DESKTOP_QUERY,
+    matches: query === DESKTOP_QUERY ? desktop : query === askRoomQuery(1) && tall,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   }));
@@ -54,13 +55,21 @@ async function app(downloads: Download[], over: Record<string, Handler> = {}) {
     state.downloads = state.downloads.filter((d) => d.id !== gone);
     return new Response(null, { status: 204 });
   };
+  const putOff = (gone: string) => () => {
+    state.downloads = state.downloads.map((d) =>
+      d.id === gone && d.sizeHold !== null
+        ? { ...d, sizeHold: { ...d.sizeHold, toast: false } }
+        : d,
+    );
+    return new Response(null, { status: 204 });
+  };
   const calls = fakeApi({
     "GET /api/downloads": () => Response.json(state.downloads),
     ...Object.fromEntries(
       downloads.flatMap((d) => [
         [`POST /api/downloads/${d.id}/confirm`, drop(d.id)],
         [`POST /api/downloads/${d.id}/cancel`, drop(d.id)],
-        [`POST /api/downloads/${d.id}/dismiss`, () => new Response(null, { status: 204 })],
+        [`POST /api/downloads/${d.id}/dismiss`, putOff(d.id)],
       ]),
     ),
     ...over,
@@ -145,9 +154,76 @@ describe("the toasts that ask", () => {
   });
 
   it("asks nothing of one dismissed elsewhere, or not held", async () => {
-    await app([held(1, false), make(2)]);
+    windowIs(true);
+    await app([held(1, false), make(2), held(3)]);
+    // The third is on screen, so the list has loaded.
+    expect(await screen.findByText("Video 3")).toBeInTheDocument();
+    expect(cards()).toHaveLength(1);
+  });
+
+  it("keep their places as others come and the list is told of anew", async () => {
+    windowIs(true);
+    const at = (d: Download, minute: number) => ({
+      ...d,
+      createdAt: `2026-11-22T10:0${String(minute)}:00.000Z`,
+    });
+    // As the live events leave the list: the latest one told of first.
+    await app([at(held(2), 2), at(held(3), 3), at(held(1), 1)]);
+    await screen.findByText("Video 1");
+    expect(cards().map((c) => /Video \d/.exec(c.textContent)?.[0])).toEqual([
+      "Video 1",
+      "Video 2",
+      "Video 3",
+    ]);
+  });
+
+  it("stays dismissed though an older answer about the list comes in late", async () => {
+    let late: (r: Response) => void = () => undefined;
+    let lists = 0;
+    const seen = { dismissed: false };
+    let saved: () => void = () => undefined;
+    const saving = new Promise<void>((done) => {
+      saved = done;
+    });
+    await app([held(1)], {
+      "GET /api/downloads": (init) => {
+        if (++lists !== 2) return Response.json([held(1, !seen.dismissed)]);
+        // The second, asked for before the X and answered after it.
+        return new Promise<Response>((done, fail) => {
+          late = done;
+          init?.signal?.addEventListener("abort", () => {
+            fail(new DOMException("aborted", "AbortError"));
+          });
+        });
+      },
+      [`POST /api/downloads/${id(1)}/confirm`]: () =>
+        Response.json({ code: "internal", message: "no" }, { status: 500 }),
+      [`POST /api/downloads/${id(1)}/dismiss`]: async () => {
+        await saving;
+        seen.dismissed = true;
+        return new Response(null, { status: 204 });
+      },
+    });
+    // An answer that fails, which has the list asked for again.
+    await userEvent.click(await screen.findByRole("button", { name: "Download Video 1" }));
+    await waitFor(() => {
+      expect(lists).toBe(2);
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => {
+      expect(screen.queryByText("Large download needs your OK")).toBeNull();
+    });
+    const settled = () =>
+      act(async () => {
+        await new Promise((done) => setTimeout(done, 50));
+      });
+    // It comes in while the dismissal is still being saved, then that is saved.
+    late(Response.json([held(1)]));
+    await settled();
     expect(screen.queryByText("Large download needs your OK")).toBeNull();
-    expect(screen.queryByRole("list", { name: "Waiting for your answer" })).toBeNull();
+    saved();
+    await settled();
+    expect(screen.queryByText("Large download needs your OK")).toBeNull();
   });
 
   it("asks of up to three at once on a desktop, each apart", async () => {
@@ -165,8 +241,9 @@ describe("the toasts that ask", () => {
   it.each([
     ["more than three on a desktop", true, 4, "About 136.8 GB in all."],
     ["more than one on a phone", false, 2, "About 68.4 GB in all."],
-  ])("folds %s into one that leads to Downloads", async (_what, desktop, count, total) => {
-    windowIs(desktop);
+    ["more than one in a short window", "short", 2, "About 68.4 GB in all."],
+  ] as const)("folds %s into one that leads to Downloads", async (_what, size, count, total) => {
+    windowIs(size !== false, size === true);
     const { posts } = await app(Array.from({ length: count }, (_, i) => held(i + 1)));
     expect(
       await screen.findByText(`${String(count)} large downloads need your OK`),

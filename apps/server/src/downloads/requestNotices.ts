@@ -89,12 +89,12 @@ export function readyNotice(
  * only one of two settles that finish together through.
  */
 async function claim(db: Kysely<Database>, requestId: string) {
-  const res = await sql<{ user_id: string; title: string | null }>`
+  const res = await sql<{ user_id: string; title: string | null; ready_told: number }>`
     UPDATE download_requests r SET noticed_at = now()
     WHERE r.id = ${requestId} AND r.noticed_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM downloads d
         WHERE d.request_id = r.id AND d.state IN ('queued', 'running'))
-    RETURNING r.user_id, r.title`.execute(db);
+    RETURNING r.user_id, r.title, r.ready_told`.execute(db);
   return res.rows[0];
 }
 
@@ -120,17 +120,25 @@ async function noticeOne(db: Kysely<Database>, notify: JobQueue<NotifyJob>, requ
     .map((d) => ({ title: d.title ?? d.video_id, message: d.error_message }));
   if (done.length + failed.length === 0) return;
   const request = { id: requestId, title: r.title };
+  // More of it is ready than when they were last told: a retry that failed again brings nothing new.
+  const more = done.length > r.ready_told;
   const listed = await sendNotice(
     { db, notify },
     {
       userId: r.user_id,
       ...readyNotice(request, done, failed),
       // Someone who turned failures off still hears of the videos that are ready.
-      ...(done.length > 0 && failed.length > 0 ? { instead: readyNotice(request, done, []) } : {}),
+      ...(failed.length > 0 && more ? { instead: readyNotice(request, done, []) } : {}),
     },
   );
-  // What the bell said of it before (it failed, then a retry worked) is no longer so.
-  if (!listed) await withdrawNotice(db, r.user_id, tagOf(requestId));
+  await db
+    .updateTable("download_requests")
+    .set({ ready_told: done.length })
+    .where("id", "=", requestId)
+    .execute();
+  // What the bell said of it before (it failed, then a retry worked) is no longer so. After a retry
+  // that failed again, what it said is ready still is.
+  if (!listed && (more || done.length === 0)) await withdrawNotice(db, r.user_id, tagOf(requestId));
 }
 
 /**

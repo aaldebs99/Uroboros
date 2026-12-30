@@ -91,16 +91,18 @@ Every one is on until they turn it off.
 | `live`, `stream_checks`             | a saved channel going live; its checks failing               | `streams`            |
 | `shares`, `groups`                  | something shared with the person; being added to a group     | `shares`, `groups`   |
 
-- `GET` and `PUT /api/me/notifications` read and replace them all (`{ bell, push, toast }`, yes or
-  no for every kind each has). `notification_prefs` keeps those turned off (`bell_off`, `push_off`,
-  `toast_off`), so a kind added later starts on. Its older columns (`downloads`, `shares`, `groups`) are the release before's three
+- `GET /api/me/notifications` reads them all (`{ bell, push, toast }`, yes or no for every kind each
+  has), and `PATCH` changes those it names and answers them all, so a page left open on one device
+  undoes nothing chosen on another. `notification_prefs` keeps those turned off (`bell_off`,
+  `push_off`, `toast_off`), so a kind added later starts on. Its older columns (`downloads`, `shares`, `groups`) are the release before's three
   switches, which only stopped pushes: written still, read no more, for a later release to drop.
 - `sendNotice` takes the notice's `topic`, which decides its icon, and reads the choices once. A
   subscription's or a stream channel's own switch (`push: false`) stops that one's pushes whatever
   the choice here; both must be on for a push.
 - A pasted link that partly failed is `failed`. Where someone turned that off and not `finished`, it
-  tells them what is ready instead (`instead`), in the bell and on the devices apart. A link whose
-  new outcome isn't listed takes its old one out of the list, so a retry that worked leaves no
+  tells them what is ready instead (`instead`), in the bell and on the devices apart, once: a retry
+  that fails again has nothing new to say (`download_requests.ready_told` counts what they were told
+  of). A link whose new outcome isn't listed takes its old one out of the list, so a retry that worked leaves no
   "Failed" behind.
 - Rate limits are never pushed, so they have no Push: each waiting video of a playlist files its own.
 - A choice is about what comes next: turning Bell off leaves what is already listed. "Ready to pick",
@@ -118,11 +120,15 @@ now ([downloads.md](downloads.md#large-downloads)), with Download, Cancel and an
   of them when it is answered on one, or from the Downloads page.
 - **The X puts it off, not away.** `POST /api/downloads/{id}/dismiss` keeps when
   (`downloads.size_toast_dismissed_at`) and tells their open pages; the download still waits on
-  Downloads. Being held again later (cancelled, then retried) asks anew. Only its owner can dismiss it.
-- **Several.** A desktop shows three at once and a phone one; more fold into one toast with the count
-  and the total, whose Review leads to Downloads and whose X puts them all off.
-- **Where.** In the toasts' corner, the passing toasts after them (`--asks` is the room they take),
-  under dialogs and the bell's panel. A public link's page has none.
+  Downloads. Being held again later (cancelled, then retried) asks anew; someone else wanting the
+  same video, which runs the fetch again, does not. Only its owner can dismiss it.
+- **Several.** The oldest first, so each keeps its place as others come. Three show at once where a
+  window has the height for them, and one on a phone or in a short window (`notices/askRoom.ts`);
+  more fold into one toast with the count and the total, whose Review leads to Downloads and whose X
+  puts them all off.
+- **Where.** In the toasts' corner, the passing toasts after them (`--asks` is the room they take,
+  which a phone's page also leaves at its end), under dialogs and the bell's panel, and at the bottom
+  right while the mini player has the top right. A public link's page has none.
 - Turned off as toasts, large downloads still wait, and tell the person in the bell and on their
   devices as they chose.
 

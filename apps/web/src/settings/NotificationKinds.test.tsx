@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { NotificationPrefs } from "@uroboros/contract";
+import { NotificationPrefs, NotificationPrefsPatch } from "@uroboros/contract";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -42,10 +42,15 @@ function server(
   const calls = fakeApi({
     "GET /api/downloads": () => Response.json([]),
     [`GET ${URL_PATH}`]: () => Response.json(state.saved),
-    [`PUT ${URL_PATH}`]: async (init) => {
+    [`PATCH ${URL_PATH}`]: async (init) => {
       const refused = await answer(++state.saves);
       if (refused !== null) return refused;
-      state.saved = NotificationPrefs.parse(JSON.parse(init?.body as string));
+      const patch = NotificationPrefsPatch.parse(JSON.parse(init?.body as string));
+      state.saved = NotificationPrefs.parse({
+        bell: { ...state.saved.bell, ...patch.bell },
+        push: { ...state.saved.push, ...patch.push },
+        toast: { ...state.saved.toast, ...patch.toast },
+      });
       return Response.json(state.saved);
     },
   });
@@ -102,6 +107,38 @@ describe("NotificationKinds", () => {
       expect(state.saved).toEqual(notificationPrefs({ push: ["groups", "large_downloads"] }));
     });
     expect(tick("Downloads: Large downloads, Bell")).toBeChecked();
+  });
+
+  it("saves only its own tick, and shows what another device chose meanwhile", async () => {
+    const { state, calls } = server();
+    renderWithQuery(<NotificationKinds />);
+    await loaded("People: Groups, Bell");
+    // Turned off on the person's phone, which this page hasn't heard of.
+    state.saved = notificationPrefs({ push: ["finished"] });
+    await userEvent.click(tick("People: Groups, Bell"));
+    await waitFor(() => {
+      expect(state.saved).toEqual(notificationPrefs({ bell: ["groups"], push: ["finished"] }));
+    });
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ bell: { groups: false } });
+    await waitFor(() => {
+      expect(tick("Downloads: Finished downloads, Push")).not.toBeChecked();
+    });
+  });
+
+  it("offers to try again when the choices can't be read", async () => {
+    let up = false;
+    fakeApi({
+      [`GET ${URL_PATH}`]: () =>
+        up
+          ? Response.json(notificationPrefs())
+          : // The three switches of a server on the release before, while it is being updated.
+            Response.json({ downloads: true, shares: true, groups: true }),
+    });
+    renderWithQuery(<NotificationKinds />);
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    up = true;
+    await userEvent.click(retry);
+    await loaded("People: Groups, Bell");
   });
 
   it("turns a toast off, and has the list of downloads asked again so it goes", async () => {

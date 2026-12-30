@@ -100,7 +100,7 @@ function ShellFrame({ me }: { me: Me }) {
   return (
     <div
       className={cn(
-        "page-glow min-h-dvh pt-12 pb-[calc(3.625rem+var(--mini-bar)+env(safe-area-inset-bottom))] md:pt-14 md:pb-0",
+        "page-glow min-h-dvh pt-12 pb-[calc(3.625rem+var(--mini-bar)+env(safe-area-inset-bottom)+var(--asks,0rem))] md:pt-14 md:pb-0",
         watching ? null : mini ? "md:pl-18" : "md:pl-60",
       )}
     >

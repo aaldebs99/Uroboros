@@ -9,6 +9,7 @@ export {
 } from "./nowPlaying.ts";
 export {
   NotificationPrefs,
+  NotificationPrefsPatch,
   PUSH_LABEL_CHARS,
   PushDevice,
   PushDeviceId,

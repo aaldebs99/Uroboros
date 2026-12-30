@@ -282,6 +282,34 @@ describe("Ready and Failed notifications", () => {
     });
   });
 
+  it("a retry that fails again says nothing twice of what was ready already", async () => {
+    const u = await signedIn(t.db, { username: "rn-again" });
+    await turnOff(t.db, u.userId, { bell: ["failed"], push: ["failed"] });
+    const req = await request(u.userId);
+    const done = await download(u.userId, req, "done", { title: "Good" });
+    const bad = await download(u.userId, req, "failed", { title: "Bad" });
+    const retry = async (state: "done" | "failed") => {
+      await retryDownload(h.ctx, { userId: u.userId, role: "member", via: "session" }, bad);
+      await settle(bad, state);
+      await noticeFinishedRequests(deps(), [bad]);
+    };
+    const pushes = async () => (await notices(u.userId)).map((x) => x.message.title);
+    await noticeFinishedRequests(deps(), [done, bad]);
+    expect(await pushes()).toEqual(["Ready: Good"]);
+    await t.db.updateTable("notices").set({ read_at: new Date() }).execute();
+    await retry("failed");
+    expect(await pushes()).toEqual(["Ready: Good"]);
+    // Still in the list, as they left it.
+    expect(await listedNotices(t.db, u.userId)).toMatchObject([{ title: "Ready: Good" }]);
+    expect((await listedNotices(t.db, u.userId))[0]?.read_at).not.toBeNull();
+    // Once it works, there is something new to say.
+    await retry("done");
+    expect((await pushes()).sort()).toEqual([
+      "2 videos from Blender shorts are ready",
+      "Ready: Good",
+    ]);
+  });
+
   it("a retry that works clears the failure, even with Finished off in the bell", async () => {
     const u = await signedIn(t.db, { username: "rn-cleared" });
     await turnOff(t.db, u.userId, { bell: ["finished"] });

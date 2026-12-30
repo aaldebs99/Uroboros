@@ -13,6 +13,7 @@ import {
   useChangeNotification,
   useNotificationPrefs,
 } from "@/api/notificationPrefs";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SettingsGroup, SettingsRow } from "@/components/ui/settings-row";
 import { notify } from "@/components/ui/sonner";
@@ -168,7 +169,16 @@ export function NotificationKinds() {
   const save = useChangeNotification((error) => {
     notify.error(`Could not save: ${errorText(error)}`);
   });
-  if (prefs.isError) return <p className="text-sm text-destructive">{errorText(prefs.error)}</p>;
+  if (prefs.isError && prefs.data === undefined) {
+    return (
+      <div className="flex items-center gap-3 text-sm">
+        <p className="text-destructive">{errorText(prefs.error)}</p>
+        <Button variant="secondary" size="compact" onClick={() => void prefs.refetch()}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
   return (
     <SettingsGroup
       title="What you hear about"

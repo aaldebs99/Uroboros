@@ -8,6 +8,9 @@ import { listedNotices, turnOff } from "../../test/notices.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import { confirmDownload, dispatchFor } from "../downloads/dispatch.ts";
+import { downloadRows, toDownloads } from "../downloads/serialize.ts";
+import { dismissSizeToast } from "../downloads/sizeToast.ts";
+import { clearNotices } from "../notices/store.ts";
 import type { NotifyJob } from "../downloads/queues.ts";
 import type { WorkerDeps } from "./deps.ts";
 import { createCancelRegistry, fetchProcessor } from "./fetch.ts";
@@ -120,6 +123,35 @@ describe("a fetch larger than the limit", () => {
     expect(await listedNotices(t.db, quiet.userId)).toEqual([]);
     const pushes = await queuedData<NotifyJob>(t.db, "notify");
     expect(pushes.filter((j) => j.userId === quiet.userId)).toEqual([]);
+  });
+
+  it("says nothing again to someone already asked, when another person wants the same video", async () => {
+    const dee = await signedIn(t.db, { username: "lgdee" });
+    const eve = await signedIn(t.db, { username: "lgeve" });
+    const deps = await depsFor(picked(5000, 60_000));
+    const run = fetchProcessor(deps, createCancelRegistry());
+    await run(fetchJob(await queuedFetch(t.db, "big-shared", [dee])));
+    const [row] = await rowsOf("big-shared");
+    await dismissSizeToast(t.db, dee.userId, row?.id ?? "");
+    await clearNotices(t.db, dee.userId);
+
+    await run(fetchJob(await queuedFetch(t.db, "big-shared", [eve])));
+    const rows = await rowsOf("big-shared");
+    expect(rows.map((r) => r.size_held_bytes)).toEqual(["5000", "5000"]);
+    // Dee's hold is the one she dismissed; Eve's is new.
+    expect(rows[0]?.size_held_at).toEqual(row?.size_held_at);
+    const listed = await downloadRows(t.db, { userId: null, ids: rows.map((r) => r.id) });
+    const toasts = (await toDownloads(h.ctx, listed)).map((d) => [d.owner.id, d.sizeHold?.toast]);
+    expect(new Map(toasts as [string, boolean][])).toEqual(
+      new Map([
+        [dee.userId, false],
+        [eve.userId, true],
+      ]),
+    );
+    expect(await listedNotices(t.db, dee.userId)).toEqual([]);
+    expect(await listedNotices(t.db, eve.userId)).toHaveLength(1);
+    const pushes = await queuedData<NotifyJob>(t.db, "notify");
+    expect(pushes.filter((j) => j.userId === dee.userId)).toHaveLength(1);
   });
 
   it("goes ahead when yt-dlp can't say the size, or under the limit", async () => {

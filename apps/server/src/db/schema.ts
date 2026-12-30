@@ -298,6 +298,8 @@ export interface DownloadRequestsTable {
   created_at: Created;
   expires_at: Defaulted<Date | string>;
   noticed_at: Timestamp | null;
+  /** How many of its videos were ready when its person was last told of it. */
+  ready_told: Defaulted<number>;
   /** A live link waiting for its broadcast to end (docs/downloads.md "Live links"): when it began. */
   live_since: Timestamp | null;
 }

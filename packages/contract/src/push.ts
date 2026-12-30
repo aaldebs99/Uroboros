@@ -73,3 +73,14 @@ export const NotificationPrefs = z
   })
   .openapi("NotificationPrefs");
 export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
+
+/** Some kinds turned on or off; those left out stay as they are, whatever set them last. */
+export const NotificationPrefsPatch = z
+  .object({
+    bell: choices(NOTICE_TOPICS).partial(),
+    push: choices(PUSH_TOPICS).partial(),
+    toast: choices(TOAST_TOPICS).partial(),
+  })
+  .partial()
+  .openapi("NotificationPrefsPatch");
+export type NotificationPrefsPatch = z.infer<typeof NotificationPrefsPatch>;

@@ -6,7 +6,7 @@ import {
 } from "@uroboros/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { getJson, putJson } from "./client";
+import { getJson, patchJson } from "./client";
 import { downloadKeys } from "./downloads";
 
 const PATH = "/api/me/notifications";
@@ -32,10 +32,10 @@ const changed = (prefs: NotificationPrefs, c: NotificationChange): NotificationP
 });
 
 /**
- * Turns one kind on or off, shown at once. A save sends every choice, so they go one at a time and
- * each reads the choices as they stand when it goes: several quick ticks all stick, and one that
- * couldn't be saved is put back alone, `onFailed` saying why. (Not `mutate`'s own `onError`: that runs
- * for the latest of several alone.)
+ * Turns one kind on or off, shown at once. Only the change is sent, so it undoes nothing another
+ * device chose since this page last asked; the answer brings those in. One that couldn't be saved
+ * is put back alone, `onFailed` saying why. (Not `mutate`'s own `onError`: that runs for the latest
+ * of several alone.)
  */
 export function useChangeNotification(onFailed: (error: unknown) => void) {
   const client = useQueryClient();
@@ -44,13 +44,10 @@ export function useChangeNotification(onFailed: (error: unknown) => void) {
   };
   return useMutation({
     mutationKey: notificationKey,
+    // One at a time, so quick ticks of one box end as the last of them says.
     scope: { id: "notifications" },
-    mutationFn: async (c: NotificationChange) => {
-      const now =
-        client.getQueryData<NotificationPrefs>(notificationKey) ??
-        (await getJson(PATH, NotificationPrefs));
-      return putJson(PATH, NotificationPrefs, changed(now, c));
-    },
+    mutationFn: (c: NotificationChange) =>
+      patchJson(PATH, NotificationPrefs, { [c.where]: { [c.topic]: c.on } }),
     onMutate: async (c) => {
       await client.cancelQueries({ queryKey: notificationKey });
       apply(c);
@@ -59,14 +56,13 @@ export function useChangeNotification(onFailed: (error: unknown) => void) {
       apply({ ...c, on: !c.on });
       onFailed(error);
     },
-    // What asks in a toast is the server's to say.
-    onSuccess: (_prefs, c) => {
+    onSuccess: (prefs, c) => {
+      // Not while others still wait to be saved: the answer hasn't heard of those.
+      if (client.isMutating({ mutationKey: notificationKey }) === 1) {
+        client.setQueryData(notificationKey, prefs);
+      }
+      // What asks in a toast is the server's to say.
       if (c.where === "toast") void client.invalidateQueries({ queryKey: downloadKeys.active });
     },
-    // The last of them asks what the server has, should another tab have changed something.
-    onSettled: () =>
-      client.isMutating({ mutationKey: notificationKey }) === 1
-        ? client.invalidateQueries({ queryKey: notificationKey })
-        : undefined,
   });
 }

@@ -200,7 +200,8 @@ notice, "Large download needs your OK" ("Video is about 34.2 GB, over the 30 GB 
 their list and pushed, unless they turned large downloads off there ([push.md](push.md#choosing)),
 whatever a subscription's own switch says, since the download waits on them. Dispatch passes held
 downloads by. Every open page of theirs also asks in a toast that stays until they answer or dismiss
-it, on whichever device ([push.md](push.md#asking)).
+it, on whichever device ([push.md](push.md#asking)). Someone already held is asked and told once:
+another person wanting the same video runs the fetch again, which leaves their hold as it was.
 
 The Downloads page shows a held download as "Needs your OK" with the estimate, the limit (its
 `sizeHold` in the contract), Download anyway and Cancel. Download anyway

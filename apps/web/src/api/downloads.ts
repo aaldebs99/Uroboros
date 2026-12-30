@@ -206,6 +206,8 @@ export const confirmDownload = (id: string) =>
  * devices as the server tells them.
  */
 export async function dismissSizeToasts(client: QueryClient, ids: readonly string[]) {
+  // A list asked for before this would bring them back.
+  await client.cancelQueries({ queryKey: downloadKeys.active });
   client.setQueryData<Download[]>(downloadKeys.active, (old) =>
     old?.map((d) =>
       d.sizeHold !== null && ids.includes(d.id)
@@ -213,9 +215,14 @@ export async function dismissSizeToasts(client: QueryClient, ids: readonly strin
         : d,
     ),
   );
-  await Promise.all(
-    ids.map((id) => postNoContent(`/api/downloads/${encodeURIComponent(id)}/dismiss`)),
-  );
+  try {
+    await Promise.all(
+      ids.map((id) => postNoContent(`/api/downloads/${encodeURIComponent(id)}/dismiss`)),
+    );
+  } finally {
+    // What the server has now: those it couldn't dismiss, and whatever the list cancelled had.
+    void client.invalidateQueries({ queryKey: downloadKeys.active });
+  }
 }
 
 /**

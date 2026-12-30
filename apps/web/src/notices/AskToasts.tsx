@@ -9,17 +9,14 @@ import {
   cancelDownload,
   confirmDownload,
   dismissSizeToasts,
-  downloadKeys,
   useActiveDownloads,
 } from "@/api/downloads";
 import { Button } from "@/components/ui/button";
 import { notify, TOAST_CARD } from "@/components/ui/sonner";
 import { formatLimit } from "@/downloads/format";
-import { DESKTOP_QUERY, useMediaQuery } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
-/** How many ask at once, each in a toast of its own; more fold into one that leads to Downloads. */
-const ROOM = { desktop: 3, phone: 1 };
+import { useAskRoom } from "./askRoom";
 
 /** Tall enough to touch on phones. */
 const touch = "max-md:h-11";
@@ -86,7 +83,10 @@ function LargeDownload({
       notify.error(errorText(error));
     },
     // Whatever came of it, perhaps an answer given on another device first.
-    onSettled: () => client.invalidateQueries({ queryKey: ["api", "downloads"] }),
+    // Not awaited: the X and a second try don't wait for the list.
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ["api", "downloads"] });
+    },
   });
   const busy = answer.isPending || answer.isSuccess;
   return (
@@ -168,29 +168,33 @@ function useOwnRoom() {
  * (docs/push.md#asking): large downloads, for now. They come from the server's own list of what
  * waits, kept current by the live events, so an answer or an X on one device takes them off all of
  * them, and a reload brings back what is still open. In the toasts' corner, the passing ones after
- * them; under dialogs and the bell's panel, which they would otherwise cover for good.
+ * them; under dialogs and the bell's panel, which they would otherwise cover for good, and at the
+ * bottom while the mini player has that corner (`--asks-top`, index.css).
  */
 export function AskToasts() {
   const client = useQueryClient();
-  const desktop = useMediaQuery(DESKTOP_QUERY);
+  const room = useAskRoom();
   const onDownloads = useRouterState({ select: (s) => s.location.pathname === "/downloads" });
   const active = useActiveDownloads();
   const box = useOwnRoom();
-  const holds = (active.data ?? []).filter((d) => d.sizeHold?.toast === true);
+  // The oldest first, so each keeps its place as others come (the live events put the latest told
+  // of first), and nobody's answer lands on another's.
+  const holds = (active.data ?? [])
+    .filter((d) => d.sizeHold?.toast === true)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   const dismiss = (ids: string[]) => {
     dismissSizeToasts(client, ids).catch((error: unknown) => {
       notify.error(errorText(error));
-      void client.invalidateQueries({ queryKey: downloadKeys.active });
     });
   };
-  const folded = holds.length > (desktop ? ROOM.desktop : ROOM.phone);
+  const folded = holds.length > room;
   // On Downloads each has its row, buttons and all: one that only leads there says nothing new.
   const shown = holds.length > 0 && !(folded && onDownloads);
   return (
     <div
       ref={box}
       aria-live="polite"
-      className="pointer-events-none fixed right-4 bottom-[calc(3.625rem+var(--mini-bar)+env(safe-area-inset-bottom)+0.75rem)] left-4 z-40 md:top-18 md:right-18 md:bottom-auto md:left-auto"
+      className="pointer-events-none fixed right-4 bottom-[calc(3.625rem+var(--mini-bar)+env(safe-area-inset-bottom)+0.75rem)] left-4 z-40 md:top-(--asks-top) md:right-18 md:bottom-(--asks-bottom) md:left-auto"
     >
       {shown ? (
         <ul aria-label="Waiting for your answer" className="grid">
