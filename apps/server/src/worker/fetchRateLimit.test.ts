@@ -3,7 +3,7 @@ import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signedIn } from "../../test/auth.ts";
 import { seededDefault } from "../../test/downloads.ts";
-import { listedNotices } from "../../test/notices.ts";
+import { listedNotices, turnOff } from "../../test/notices.ts";
 import { holdSite, loggedLimits, queuedPushes } from "../../test/rateLimits.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
@@ -271,6 +271,16 @@ describe("what a fetch's rate limit tells", () => {
     }
     // And the log holds the limit, not the passes.
     expect(await loggedLimits(testDb.db, "rl8.example")).toHaveLength(1);
+  });
+
+  it("tells only those who want rate limits in their bell", async () => {
+    const { data, waiting } = await queuedFor("rl12.example", 2);
+    const [quiet, other] = waiting.map((w) => w.userId);
+    await turnOff(testDb.db, quiet ?? "", { bell: ["rate_limits"] });
+    await holdSite(testDb.db, "rl12.example");
+    await requeued(fetchProcessor(await h.deps({ steps: [] }), createCancelRegistry())(job(data)));
+    expect(await listedNotices(testDb.db, quiet ?? "")).toEqual([]);
+    expect(await listedNotices(testDb.db, other ?? "")).toHaveLength(1);
   });
 
   it("tells no one again after they clear their bell while it still waits", async () => {

@@ -1,50 +1,73 @@
-import type { NoticeKind, NotificationPrefs } from "@uroboros/contract";
+import type { NoticeKind, PushTopic } from "@uroboros/contract";
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { publishDownloadEvent } from "../downloads/events.ts";
 import type { NotifyJob } from "../downloads/queues.ts";
 import type { JobQueue } from "../jobs/queues.ts";
-import { wantsNotice } from "../push/prefs.ts";
+import { getPrefs } from "../push/prefs.ts";
 import type { Message } from "../push/pusher.ts";
 import type { Urgency } from "../push/sender.ts";
 import { enqueueNotice } from "../subscriptions/notices.ts";
-import { fileNotice } from "./store.ts";
+import { dropNotice, fileNotice } from "./store.ts";
 
-/** The Settings › Notifications switch that mutes each kind's pushes; subscriptions have one each. */
-const PREF = {
-  downloads: "downloads",
+/** Each kind's icon in the bell. */
+const KIND = {
+  finished: "downloads",
+  failed: "downloads",
+  copies: "downloads",
+  large_downloads: "downloads",
+  recordings: "downloads",
+  new_videos: "subscriptions",
+  subscription_checks: "subscriptions",
+  live: "streams",
+  stream_checks: "streams",
   shares: "shares",
   groups: "groups",
-  subscriptions: null,
-  // Pushed as each channel's own switch says (docs/streams.md#channels), as subscriptions are.
-  streams: null,
-} as const satisfies Record<NoticeKind, keyof NotificationPrefs | null>;
+} as const satisfies Record<PushTopic, NoticeKind>;
 
 export interface NoticeDeps {
   db: Kysely<Database>;
   notify: JobQueue<NotifyJob>;
 }
 
+/** What to say, and the kind of notice it is, which the person may have turned off. */
+export interface Saying {
+  topic: PushTopic;
+  message: Message;
+  urgency: Urgency;
+}
+
 /**
- * Tells someone something (docs/push.md): files it in their list, which every open tab hears of
- * at once, then pushes it to their devices unless they muted the kind (or `push` is false: a
- * subscription's own switch). The list keeps everything; the switches only stop pushes.
+ * Tells someone something (docs/push.md): files it in the list under their bell, which every open
+ * tab hears of at once, and pushes it to their devices, each unless they turned its kind off there
+ * (docs/push.md#choosing). `push: false` (a subscription's or a channel's own switch) stops the
+ * push whatever they chose. `instead` is said where the notice's own kind is off and its isn't.
+ * Returns whether the bell has it, one or the other.
  */
 export async function sendNotice(
   deps: NoticeDeps,
-  notice: {
-    userId: string;
-    kind: NoticeKind;
-    message: Message;
-    urgency: Urgency;
-    push?: boolean;
-  },
+  notice: Saying & { userId: string; push?: boolean; instead?: Saying },
+): Promise<boolean> {
+  const { userId, instead } = notice;
+  const prefs = await getPrefs(deps.db, userId);
+  const sayings: Saying[] = instead === undefined ? [notice] : [notice, instead];
+  const listed = sayings.find((s) => prefs.bell[s.topic]);
+  if (listed !== undefined) {
+    await fileNotice(deps.db, userId, KIND[listed.topic], listed.message);
+    await publishDownloadEvent(deps.db, { kind: "notice", userId });
+  }
+  const pushed = notice.push === false ? undefined : sayings.find((s) => prefs.push[s.topic]);
+  if (pushed !== undefined) {
+    await enqueueNotice(deps.notify, userId, pushed.message, pushed.urgency);
+  }
+  return listed !== undefined;
+}
+
+/** Takes the notice with `tag` out of the person's list: what it says is no longer so. */
+export async function withdrawNotice(
+  db: Kysely<Database>,
+  userId: string,
+  tag: string,
 ): Promise<void> {
-  const { userId, kind, message, urgency } = notice;
-  await fileNotice(deps.db, userId, kind, message);
-  await publishDownloadEvent(deps.db, { kind: "notice", userId });
-  if (notice.push === false) return;
-  const pref = PREF[kind];
-  if (pref !== null && !(await wantsNotice(deps.db, userId, pref))) return;
-  await enqueueNotice(deps.notify, userId, message, urgency);
+  if (await dropNotice(db, userId, tag)) await publishDownloadEvent(db, { kind: "notice", userId });
 }

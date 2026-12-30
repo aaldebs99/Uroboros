@@ -22,6 +22,6 @@ export async function noticeAdded(
   message: Message,
 ): Promise<void> {
   for (const userId of people) {
-    await sendNotice({ db, notify }, { userId, kind: "groups", message, urgency: "normal" });
+    await sendNotice({ db, notify }, { userId, topic: "groups", message, urgency: "normal" });
   }
 }

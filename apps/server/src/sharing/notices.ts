@@ -49,6 +49,6 @@ export async function noticeShared(
   message: Message,
 ): Promise<void> {
   for (const userId of people) {
-    await sendNotice({ db, notify }, { userId, kind: "shares", message, urgency: "normal" });
+    await sendNotice({ db, notify }, { userId, topic: "shares", message, urgency: "normal" });
   }
 }

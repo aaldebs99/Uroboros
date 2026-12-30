@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signedIn } from "../../test/auth.ts";
 import { queuedData } from "../../test/jobs.ts";
 import { seedEntry } from "../../test/library.ts";
-import { listedNotices } from "../../test/notices.ts";
+import { listedNotices, turnOff } from "../../test/notices.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import type { ExportJob, NotifyJob } from "../downloads/queues.ts";
@@ -141,6 +141,17 @@ describe("making a copy without sponsors", () => {
     expect(await listedNotices(t.db, copy.userId)).toMatchObject([
       { kind: "downloads", title: "Ready to save", tag: `export-${copy.id}` },
     ]);
+  });
+
+  it("says nothing to a person who turned copies off", async () => {
+    const copy = await queuedCopy();
+    await turnOff(t.db, copy.userId, { bell: ["copies"], push: ["copies"] });
+    const { deps } = await depsFor({ steps: [{ writeFile: OUTPUT, content: "mp4 bytes" }] });
+    await exportProcessor(deps).process(job(copy.id));
+    expect(await rowOf(copy.id)).toMatchObject({ state: "done" });
+    expect(await listedNotices(t.db, copy.userId)).toEqual([]);
+    const pushes = await queuedData<NotifyJob>(t.db, "notify");
+    expect(pushes.filter((j) => j.userId === copy.userId)).toEqual([]);
   });
 
   it("moves on to the CPU when the GPU fails before any output, and remembers it", async () => {

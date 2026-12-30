@@ -4,7 +4,7 @@ import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signedIn, type SignedIn } from "../../test/auth.ts";
 import { seededDefault } from "../../test/downloads.ts";
-import { listedNotices } from "../../test/notices.ts";
+import { listedNotices, turnOff } from "../../test/notices.ts";
 import { holdSite, loggedLimits, queuedPushes } from "../../test/rateLimits.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
@@ -174,5 +174,15 @@ describe("what a probe's rate limit tells", () => {
     expect((await listedNotices(testDb.db, someone.userId)).map((n) => n.tag)).toEqual([
       `rate-limit:request:${id}`,
     ]);
+  });
+
+  it("tells nothing to a person who turned rate limits off in their bell", async () => {
+    const someone = await signedIn(testDb.db, { username: "prl-off" });
+    await turnOff(testDb.db, someone.userId, { bell: ["rate_limits"] });
+    const id = await request("https://prl8.example/watch?v=a", "download", someone.userId);
+    await holdSite(testDb.db, "prl8.example");
+    await run(id, await h.deps({ steps: [] }));
+    expect((await load(id)).retryAt).not.toBeNull();
+    expect(await listedNotices(testDb.db, someone.userId)).toEqual([]);
   });
 });

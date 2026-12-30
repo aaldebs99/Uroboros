@@ -95,7 +95,7 @@ export async function holdForSize(deps: WorkerDeps, data: FetchJob, bytes: numbe
       { db: deps.db, notify: deps.queues.notify },
       {
         userId: r.user_id,
-        kind: "downloads",
+        topic: "large_downloads",
         message: {
           title: "Large download needs your OK",
           body: `${r.title ?? r.video_id} is about ${bytesText(bytes)}, over the ${limit} limit.`,

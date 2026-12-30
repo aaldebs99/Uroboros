@@ -5,7 +5,7 @@ import type { NotifyJob } from "./queues.ts";
 import { signedIn } from "../../test/auth.ts";
 import { downloadHarness, seededDefault } from "../../test/downloads.ts";
 import { seedEntry } from "../../test/library.ts";
-import { listedNotices } from "../../test/notices.ts";
+import { listedNotices, turnOff } from "../../test/notices.ts";
 import { TestDb } from "../../test/testDb.ts";
 import type { DownloadsTable } from "../db/schema.ts";
 import { retryDownload } from "./dispatch.ts";
@@ -76,6 +76,7 @@ const settle = (id: string, state: "done" | "failed", error: string | null = nul
 describe("Ready and Failed notifications", () => {
   it("words one, many and failures", () => {
     expect(readyNotice({ id: "r1", title: "Mix" }, [{ title: "One", entryId: "e1" }], [])).toEqual({
+      topic: "finished",
       message: { title: "Ready: One", path: "/library/e1", tag: "request-r1" },
       urgency: "normal",
     });
@@ -90,6 +91,7 @@ describe("Ready and Failed notifications", () => {
       [],
     );
     expect(many).toEqual({
+      topic: "finished",
       message: {
         title: "4 videos from Mix are ready",
         body: "A\nB\nC",
@@ -111,6 +113,7 @@ describe("Ready and Failed notifications", () => {
     expect(
       readyNotice({ id: "r1", title: "Mix" }, [], [{ title: "One", message: "Video unavailable" }]),
     ).toEqual({
+      topic: "failed",
       message: {
         title: "Failed: One",
         body: "Video unavailable",
@@ -126,6 +129,7 @@ describe("Ready and Failed notifications", () => {
         [{ title: "B", message: null }],
       ),
     ).toEqual({
+      topic: "failed",
       message: {
         title: "1 of 2 downloads failed",
         body: "B",
@@ -231,18 +235,64 @@ describe("Ready and Failed notifications", () => {
     expect(await notices(u.userId)).toHaveLength(1);
   });
 
-  it("downloads turned off pushes nothing, but lists the notice", async () => {
-    const u = await signedIn(t.db, { username: "rn-off" });
-    await t.db
-      .insertInto("notification_prefs")
-      .values({ user_id: u.userId, downloads: false })
-      .execute();
+  /** What a request that came to `states` told the person who turned `off` off. */
+  async function told(states: ("done" | "failed")[], off: Parameters<typeof turnOff>[2]) {
+    const u = await signedIn(t.db, { username: `rn-off${String(++n)}` });
+    await turnOff(t.db, u.userId, off);
     const req = await request(u.userId);
-    const d = await download(u.userId, req, "done");
+    const ids: string[] = [];
+    for (const [i, state] of states.entries()) {
+      ids.push(await download(u.userId, req, state, { title: `V${String(i + 1)}` }));
+    }
+    await noticeFinishedRequests(deps(), ids);
+    return {
+      bell: (await listedNotices(t.db, u.userId)).map((x) => x.title),
+      push: (await notices(u.userId)).map((x) => x.message.title),
+    };
+  }
+
+  it("finished and failed downloads are turned off apart", async () => {
+    const quiet = { bell: [], push: [] };
+    const finished = { bell: ["finished" as const], push: ["finished" as const] };
+    const failed = { bell: ["failed" as const], push: ["failed" as const] };
+    expect(await told(["done"], finished)).toEqual(quiet);
+    expect(await told(["failed"], finished)).toEqual({
+      bell: ["Failed: V1"],
+      push: ["Failed: V1"],
+    });
+    expect(await told(["failed"], failed)).toEqual(quiet);
+    expect(await told(["done"], failed)).toEqual({ bell: ["Ready: V1"], push: ["Ready: V1"] });
+  });
+
+  it("a part-failed request tells someone who turned failures off what is ready", async () => {
+    const mixed = ["done", "failed", "done"] as const;
+    const ready = "2 videos from Blender shorts are ready";
+    const failures = "1 of 3 downloads failed";
+    expect(await told([...mixed], { bell: ["failed"], push: ["failed"] })).toEqual({
+      bell: [ready],
+      push: [ready],
+    });
+    expect(await told([...mixed], { push: ["failed"] })).toEqual({
+      bell: [failures],
+      push: [ready],
+    });
+    expect(await told([...mixed], { bell: ["failed", "finished"] })).toEqual({
+      bell: [],
+      push: [failures],
+    });
+  });
+
+  it("a retry that works clears the failure, even with Finished off in the bell", async () => {
+    const u = await signedIn(t.db, { username: "rn-cleared" });
+    await turnOff(t.db, u.userId, { bell: ["finished"] });
+    const req = await request(u.userId);
+    const d = await download(u.userId, req, "running", { title: "Retried" });
+    await settle(d, "failed", "boom");
     await noticeFinishedRequests(deps(), [d]);
-    expect(await notices(u.userId)).toEqual([]);
-    expect(await listedNotices(t.db, u.userId)).toMatchObject([
-      { kind: "downloads", tag: `request-${req}` },
-    ]);
+    expect(await listedNotices(t.db, u.userId)).toMatchObject([{ title: "Failed: Retried" }]);
+    await retryDownload(h.ctx, { userId: u.userId, role: "member", via: "session" }, d);
+    await settle(d, "done");
+    await noticeFinishedRequests(deps(), [d]);
+    expect(await listedNotices(t.db, u.userId)).toEqual([]);
   });
 });

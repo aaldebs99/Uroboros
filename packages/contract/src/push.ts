@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { NOTICE_TOPICS, PUSH_TOPICS } from "./notices.ts";
 
 /** The longest device label the server keeps; a longer one is cut, not refused. */
 export const PUSH_LABEL_CHARS = 64;
@@ -55,8 +56,15 @@ export const PushEndpointStatus = z
   .openapi("PushEndpointStatus");
 export type PushEndpointStatus = z.infer<typeof PushEndpointStatus>;
 
-/** Which kinds of push notification a person gets (docs/sharing.md); all of them by default. */
+/** Yes or no for each of `topics`, none left out. */
+const choices = <T extends string>(topics: readonly T[]) =>
+  z.object(Object.fromEntries(topics.map((t) => [t, z.boolean()])) as Record<T, z.ZodBoolean>);
+
+/**
+ * Which notices a person gets (docs/push.md#choosing), each kind on its own: `bell` files it in the
+ * list under the bell, `push` sends it to their devices. All of them by default.
+ */
 export const NotificationPrefs = z
-  .object({ downloads: z.boolean(), shares: z.boolean(), groups: z.boolean() })
+  .object({ bell: choices(NOTICE_TOPICS), push: choices(PUSH_TOPICS) })
   .openapi("NotificationPrefs");
 export type NotificationPrefs = z.infer<typeof NotificationPrefs>;

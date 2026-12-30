@@ -218,7 +218,16 @@ export {
   SaveClipAnswer,
   SaveClipBody,
 } from "./savedClips.ts";
-export { MarkNoticesReadBody, Notice, NoticeKind, NoticeList } from "./notices.ts";
+export {
+  MarkNoticesReadBody,
+  Notice,
+  NOTICE_TOPICS,
+  NoticeKind,
+  NoticeList,
+  type NoticeTopic,
+  PUSH_TOPICS,
+  type PushTopic,
+} from "./notices.ts";
 export {
   DEFAULT_SPONSORBLOCK,
   DEFAULT_SPONSORBLOCK_COLORS,

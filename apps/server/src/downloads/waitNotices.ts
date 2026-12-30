@@ -1,13 +1,14 @@
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { fileNoticesOnce } from "../notices/store.ts";
+import { bellOffAmong } from "../push/prefs.ts";
 import type { Message } from "../push/pusher.ts";
 import { publishDownloadEvents } from "./events.ts";
 
 /**
  * A person's item held by a site's rate limit (docs/downloads.md "Rate limits"): each waiting
  * download, each waiting pasted link, and each download whose subtitles wait gets one entry in its
- * person's bell, never pushed. Told once: the passes that wait out a cooldown come back here and
+ * person's bell, never pushed, unless they turned rate limits off there. Told once: the passes that wait out a cooldown come back here and
  * file nothing more.
  */
 
@@ -31,9 +32,11 @@ async function fileOnce(
   db: Kysely<Database>,
   notices: { userId: string; message: Message & { tag: string } }[],
 ): Promise<void> {
+  const off = await bellOffAmong(db, [...new Set(notices.map((n) => n.userId))], "rate_limits");
+  const wanted = notices.filter((n) => !off.has(n.userId));
   const told = await fileNoticesOnce(
     db,
-    notices.map((n) => ({ ...n, kind: "downloads" as const })),
+    wanted.map((n) => ({ ...n, kind: "downloads" as const })),
   );
   await publishDownloadEvents(
     db,

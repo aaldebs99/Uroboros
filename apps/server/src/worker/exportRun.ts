@@ -359,7 +359,7 @@ async function storeCopy(
     { db: deps.db, notify: deps.queues.notify },
     {
       userId: row.user_id,
-      kind: "downloads",
+      topic: "copies",
       message: {
         title: "Ready to save",
         body: readyBody(row.title ?? row.video_id, clipOf(row)),

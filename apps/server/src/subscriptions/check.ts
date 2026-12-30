@@ -186,7 +186,7 @@ async function runCheck(
     const titles = result.announce.map((c) => c.title ?? c.videoId);
     await sendNotice(noticeDeps(deps), {
       userId: sub.user_id,
-      kind: "subscriptions",
+      topic: "new_videos",
       message: newVideosNotice(sub, titles),
       urgency: "normal",
       push: sub.notify,
@@ -257,7 +257,7 @@ export function checkProcessor(deps: WorkerDeps, signal?: AbortSignal) {
       if (failures === FAILING_AFTER) {
         await sendNotice(noticeDeps(deps), {
           userId: sub.user_id,
-          kind: "subscriptions",
+          topic: "subscription_checks",
           message: failingNotice(sub, failure.message),
           urgency: "high",
           push: sub.notify,

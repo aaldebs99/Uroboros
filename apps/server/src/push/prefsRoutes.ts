@@ -14,7 +14,7 @@ const getRoute = createRoute({
   method: "get",
   path: "/api/me/notifications",
   tags: ["push"],
-  summary: "Which kinds of notification the caller gets (all by default)",
+  summary: "Which kinds of notification the caller gets, in the bell and pushed (all by default)",
   responses: { 200: prefs },
 });
 
@@ -22,7 +22,7 @@ const putRoute = createRoute({
   method: "put",
   path: "/api/me/notifications",
   tags: ["push"],
-  summary: "Choose which kinds of notification the caller gets",
+  summary: "Choose which kinds of notification the caller gets, in the bell and pushed",
   request: {
     body: { required: true, content: { "application/json": { schema: NotificationPrefs } } },
   },

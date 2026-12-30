@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signedIn, type SignedIn } from "../../test/auth.ts";
 import { downloadScenario, fetchJob, queuedFetch } from "../../test/fetchJobs.ts";
 import { queuedData } from "../../test/jobs.ts";
-import { listedNotices } from "../../test/notices.ts";
+import { listedNotices, turnOff } from "../../test/notices.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import { confirmDownload, dispatchFor } from "../downloads/dispatch.ts";
@@ -108,6 +108,18 @@ describe("a fetch larger than the limit", () => {
     const data = await queuedFetch(t.db, "big-1", []);
     await fetchProcessor(await depsFor(picked(5000)), createCancelRegistry())(fetchJob(data));
     expect((await rowsOf("big-1")).map((r) => r.state)).toEqual(["done", "done"]);
+  });
+
+  it("holds it all the same for someone who turned its notices off, telling them nothing", async () => {
+    const quiet = await signedIn(t.db, { username: "lgquiet" });
+    await turnOff(t.db, quiet.userId, { bell: ["large_downloads"], push: ["large_downloads"] });
+    const data = await queuedFetch(t.db, "big-quiet", [quiet]);
+    const run = fetchProcessor(await depsFor(picked(5000, 60_000)), createCancelRegistry());
+    await run(fetchJob(data));
+    expect((await rowsOf("big-quiet"))[0]).toMatchObject({ size_held_bytes: "5000" });
+    expect(await listedNotices(t.db, quiet.userId)).toEqual([]);
+    const pushes = await queuedData<NotifyJob>(t.db, "notify");
+    expect(pushes.filter((j) => j.userId === quiet.userId)).toEqual([]);
   });
 
   it("goes ahead when yt-dlp can't say the size, or under the limit", async () => {

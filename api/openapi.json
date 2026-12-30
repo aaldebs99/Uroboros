@@ -2787,20 +2787,116 @@
       },
       "NotificationPrefs": {
         "properties": {
-          "downloads": {
-            "type": "boolean"
+          "bell": {
+            "properties": {
+              "copies": {
+                "type": "boolean"
+              },
+              "failed": {
+                "type": "boolean"
+              },
+              "finished": {
+                "type": "boolean"
+              },
+              "groups": {
+                "type": "boolean"
+              },
+              "large_downloads": {
+                "type": "boolean"
+              },
+              "live": {
+                "type": "boolean"
+              },
+              "new_videos": {
+                "type": "boolean"
+              },
+              "rate_limits": {
+                "type": "boolean"
+              },
+              "recordings": {
+                "type": "boolean"
+              },
+              "shares": {
+                "type": "boolean"
+              },
+              "stream_checks": {
+                "type": "boolean"
+              },
+              "subscription_checks": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "finished",
+              "failed",
+              "copies",
+              "large_downloads",
+              "recordings",
+              "rate_limits",
+              "new_videos",
+              "subscription_checks",
+              "live",
+              "stream_checks",
+              "shares",
+              "groups"
+            ],
+            "type": "object"
           },
-          "groups": {
-            "type": "boolean"
-          },
-          "shares": {
-            "type": "boolean"
+          "push": {
+            "properties": {
+              "copies": {
+                "type": "boolean"
+              },
+              "failed": {
+                "type": "boolean"
+              },
+              "finished": {
+                "type": "boolean"
+              },
+              "groups": {
+                "type": "boolean"
+              },
+              "large_downloads": {
+                "type": "boolean"
+              },
+              "live": {
+                "type": "boolean"
+              },
+              "new_videos": {
+                "type": "boolean"
+              },
+              "recordings": {
+                "type": "boolean"
+              },
+              "shares": {
+                "type": "boolean"
+              },
+              "stream_checks": {
+                "type": "boolean"
+              },
+              "subscription_checks": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "finished",
+              "failed",
+              "copies",
+              "large_downloads",
+              "recordings",
+              "new_videos",
+              "subscription_checks",
+              "live",
+              "stream_checks",
+              "shares",
+              "groups"
+            ],
+            "type": "object"
           }
         },
         "required": [
-          "downloads",
-          "shares",
-          "groups"
+          "bell",
+          "push"
         ],
         "type": "object"
       },
@@ -10755,7 +10851,7 @@
             "description": "The choices"
           }
         },
-        "summary": "Which kinds of notification the caller gets (all by default)",
+        "summary": "Which kinds of notification the caller gets, in the bell and pushed (all by default)",
         "tags": [
           "push"
         ]
@@ -10783,7 +10879,7 @@
             "description": "The choices"
           }
         },
-        "summary": "Choose which kinds of notification the caller gets",
+        "summary": "Choose which kinds of notification the caller gets, in the bell and pushed",
         "tags": [
           "push"
         ]
