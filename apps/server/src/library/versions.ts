@@ -30,7 +30,9 @@ export const versionsOf = (revision: string): string => `${revision}${VERSION}%`
 
 /**
  * Makes `renditionId` the entry's current version, keeping the one it played as another. Answers
- * false when the entry is gone (the copy then belongs to no one, and the reaper takes it).
+ * false when the entry is gone (the copy then belongs to no one, and the reaper takes it), or when
+ * another of the person's entries plays that copy already (a person has a copy once): that entry
+ * keeps it, and this one stays as it was.
  */
 export async function addVersion(
   tx: Transaction<Database>,
@@ -52,9 +54,7 @@ export async function addVersion(
     .where("user_id", "=", entry.user_id)
     .where("rendition_id", "=", renditionId)
     .executeTakeFirst();
-  if (other !== undefined) {
-    throw new ApiError("conflict", "another of your library's entries plays that copy");
-  }
+  if (other !== undefined) return false;
   await tx
     .insertInto("entry_versions")
     .values({ entry_id: entryId, rendition_id: entry.rendition_id })
@@ -135,6 +135,9 @@ const isVersion = async (tx: Transaction<Database>, entryId: string, renditionId
     .where("rendition_id", "=", renditionId)
     .executeTakeFirst()) !== undefined;
 
+const playedElsewhere = () =>
+  new ApiError("conflict", "another of your library's entries plays that copy");
+
 /** Makes one of the entry's versions its current one (PUT /api/library/{id}/version). */
 export async function setVersion(
   db: Kysely<Database>,
@@ -148,7 +151,7 @@ export async function setVersion(
     if (!(await isVersion(tx, entryId, versionId))) {
       throw new ApiError("not_found", "no such version of this entry");
     }
-    await addVersion(tx, entryId, versionId);
+    if (!(await addVersion(tx, entryId, versionId))) throw playedElsewhere();
   });
 }
 
@@ -181,13 +184,25 @@ export async function deleteVersion(
       .innerJoin("renditions as r", "r.id", "v.rendition_id")
       .select("v.rendition_id")
       .where("v.entry_id", "=", entryId)
+      // A copy another of their entries plays can't be this one's too.
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom("library_entries as e")
+              .select("e.id")
+              .where("e.user_id", "=", userId)
+              .whereRef("e.rendition_id", "=", "v.rendition_id"),
+          ),
+        ),
+      )
       .orderBy("r.created_at", "desc")
       .orderBy("r.id", "desc")
       .executeTakeFirst();
     if (next === undefined) {
       throw new ApiError("conflict", "this is the entry's only version: remove the entry instead");
     }
-    await addVersion(tx, entryId, next.rendition_id);
+    if (!(await addVersion(tx, entryId, next.rendition_id))) throw playedElsewhere();
     await tx
       .deleteFrom("entry_versions")
       .where("entry_id", "=", entryId)
@@ -210,6 +225,18 @@ export async function replaceRendition(
     .updateTable("library_entries")
     .set({ rendition_id: renditionId })
     .where("rendition_id", "=", old)
+    // A person has a copy once: whoever has the new one already keeps this entry as it is.
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom("library_entries as mine")
+            .select("mine.id")
+            .where("mine.rendition_id", "=", renditionId)
+            .whereRef("mine.user_id", "=", "library_entries.user_id"),
+        ),
+      ),
+    )
     .executeTakeFirst();
   await sql`
     UPDATE renditions n SET skip_segments = o.skip_segments, sponsor_highlight = o.sponsor_highlight,

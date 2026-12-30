@@ -89,6 +89,47 @@ async function storedRendition(
   );
 }
 
+/**
+ * Whether one of the person's entries plays, or keeps as a version, any copy of this video at this
+ * profile's revision: the newest stored copy may be another person's refetch, or one they switched
+ * away from (docs/library.md "Versions"), so the entry's own copy needn't be it.
+ */
+async function holdsCopy(
+  tx: Transaction<Database>,
+  userId: string,
+  mediaId: string,
+  profileId: string,
+  revision: string,
+): Promise<boolean> {
+  const held = await tx
+    .selectFrom("library_entries as e")
+    .innerJoin("renditions as r", "r.media_id", "e.media_id")
+    .select("e.id")
+    .where("e.user_id", "=", userId)
+    .where("e.media_id", "=", mediaId)
+    .where("r.profile_id", "=", profileId)
+    .where((eb) =>
+      eb.or([
+        eb("r.profile_revision", "=", revision),
+        eb("r.profile_revision", "like", versionsOf(revision)),
+      ]),
+    )
+    .where((eb) =>
+      eb.or([
+        eb("e.rendition_id", "=", eb.ref("r.id")),
+        eb.exists(
+          eb
+            .selectFrom("entry_versions as v")
+            .select("v.entry_id")
+            .whereRef("v.entry_id", "=", "e.id")
+            .whereRef("v.rendition_id", "=", "r.id"),
+        ),
+      ]),
+    )
+    .executeTakeFirst();
+  return held !== undefined;
+}
+
 /** Something of the request is pending again, so its next finish notifies again. */
 async function reopenNotice(db: Kysely<Database>, requestId: string): Promise<void> {
   await db
@@ -97,6 +138,28 @@ async function reopenNotice(db: Kysely<Database>, requestId: string): Promise<vo
     .where("id", "=", requestId)
     .where("noticed_at", "is not", null)
     .execute();
+}
+
+/** The stored copy as the person's new entry; false when they have the video already. */
+async function entryOnStored(
+  tx: Transaction<Database>,
+  input: QueueInput,
+  stored: { id: string; media_id: string },
+  revision: string,
+): Promise<boolean> {
+  if (await holdsCopy(tx, input.userId, stored.media_id, input.profile.id, revision)) return false;
+  const entry = await tx
+    .insertInto("library_entries")
+    .values({
+      user_id: input.userId,
+      media_id: stored.media_id,
+      rendition_id: stored.id,
+      subscription_id: input.subscriptionId ?? null,
+    })
+    .onConflict((oc) => oc.columns(["user_id", "rendition_id"]).doNothing())
+    .returning("id")
+    .executeTakeFirst();
+  return entry !== undefined;
 }
 
 /**
@@ -120,19 +183,8 @@ export async function queueDownload(
     .executeTakeFirst();
   if (active !== undefined) return { outcome: "skipped", downloadId: null };
   const stored = await storedRendition(tx, extractor, input.videoId, input.profile.id, revision);
-  if (stored !== undefined) {
-    const entry = await tx
-      .insertInto("library_entries")
-      .values({
-        user_id: input.userId,
-        media_id: stored.media_id,
-        rendition_id: stored.id,
-        subscription_id: input.subscriptionId ?? null,
-      })
-      .onConflict((oc) => oc.columns(["user_id", "rendition_id"]).doNothing())
-      .returning("id")
-      .executeTakeFirst();
-    if (entry === undefined) return { outcome: "skipped", downloadId: null };
+  if (stored !== undefined && !(await entryOnStored(tx, input, stored, revision))) {
+    return { outcome: "skipped", downloadId: null };
   }
   const row = await tx
     .insertInto("downloads")

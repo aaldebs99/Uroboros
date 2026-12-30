@@ -11,6 +11,7 @@ interface MenuRow {
   extractor: string;
   /** Null once the file's format profile is gone. */
   profile_name: string | null;
+  profile_owner: string | null;
 }
 
 /** What a tile's ⋮ menu offers beyond the entry's own fields. */
@@ -68,7 +69,9 @@ export async function menuFactsFor(
   return (row) => ({
     webpageUrl: row.page_url,
     sponsorSegmentsRefetchable: refetchable.has(row.rendition_id),
-    refetchable: own && canRefetch(row.extractor, row.page_url, row.profile_name !== null),
+    refetchable:
+      own &&
+      canRefetch(row.extractor, row.page_url, row.profile_name !== null, row.profile_owner, userId),
     playlistIds: playlists.get(row.id) ?? [],
   });
 }

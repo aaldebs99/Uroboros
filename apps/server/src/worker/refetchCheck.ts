@@ -207,8 +207,10 @@ async function better(
   info: VideoInfo | null,
 ): Promise<string | null> {
   const height = info?.height ?? null;
-  if (height !== null && copy.height !== null && height > copy.height) {
-    return `${String(height)}p now`;
+  if (height !== null && copy.height !== null && height !== copy.height) {
+    // Never a lower one (the high formats missing that time, or the profile capped lower since):
+    // it would replace the better copy for everyone.
+    return height > copy.height ? `${String(height)}p now` : null;
   }
   const stored = storedFingerprint(copy.source_formats);
   if (info === null || stored === null) return null;
@@ -227,7 +229,7 @@ async function checkOnce(
   const profile = await getProfile(deps.db, job.profileId);
   // Gone from their library, or the profile with it: nothing to make better.
   if (copy === undefined || copy.webpage_url === null || profile === undefined) return null;
-  const info = await probeAsProfile(deps, job.userId, copy.webpage_url, profile);
+  const info = await probeAsProfile(deps, job.userId, copy.webpage_url, profile, "subscription");
   const stored = copy.height === null ? "the stored copy" : `${String(copy.height)}p`;
   const found = await better(deps, copy, info);
   if (found === null) {
@@ -258,6 +260,8 @@ export function refetchCheckProcessor(deps: WorkerDeps) {
       try {
         run = await checkOnce(deps, job.data, round);
       } catch (err) {
+        // The site cools down: this round is asked once it has.
+        if (err instanceof RequeueError) throw err;
         deps.logger.warn(
           { err, mediaId: job.data.mediaId },
           "asking again for a better copy failed",

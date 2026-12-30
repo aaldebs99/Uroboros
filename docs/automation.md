@@ -422,11 +422,16 @@ with the copy the owner's entry plays: its height, and its [source fingerprint](
 resolution, as when a creator edits a video).
 
 - **Neither higher nor a new encode** (or nothing known either way): it waits for the next hour (put
-  back on the queue, spending no attempt), until the hours run out.
+  back on the queue, spending no attempt), until the hours run out. A lower resolution is never
+  fetched, even in other files: the high formats may be missing that time, or the profile capped
+  lower since, and it would replace the better copy for everyone. While YouTube cools down from a
+  rate limit the check asks nothing and waits (docs/downloads.md "Rate limits"), and a limit it
+  meets starts the cooldown; neither is logged as a failed round.
 - **Higher, or a new encode:** it queues a download for the owner (in their Downloads, with the subscription), under
   a revision of its own like a [refetch's](library.md#versions), marked as the better copy of the one
   stored (`downloads.upgrade_of_rendition_id`). When it lands it **replaces** that copy for everyone
-  whose entry plays it, owner or not, their entries carried over as they are; its SponsorBlock
+  whose entry plays it, owner or not, their entries carried over as they are (but for someone with
+  another entry on the better copy already, whose entry stays); its SponsorBlock
   segments come over when the new copy has none yet. The low copy is nobody's then, and the reaper
   takes it (its copies without sponsors and clips go with it, as a stopped recording's do). An
   upgrade's download schedules no checks of its own: the video's job goes on with its hours,

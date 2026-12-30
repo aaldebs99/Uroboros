@@ -76,8 +76,9 @@ function isCurrent(
 const ms = (t: number) => Math.round(t * 1000) / 1000;
 
 /**
- * The copy as its person (whose SponsorBlock setting is `settings`) sees it. A clip keeps its range
- * and is always current: nothing in it depends on what is skipped.
+ * The copy as its person (whose SponsorBlock setting is `settings`) sees it. A copy is current only
+ * while its entry plays the version it was made from; a clip keeps its range and is current for
+ * as long, since nothing in it depends on what is skipped.
  */
 export function describeExport(row: Described, settings: SponsorBlockSettings): Export {
   const cuts = Spans.safeParse(row.cuts);

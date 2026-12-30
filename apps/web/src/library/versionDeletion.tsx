@@ -2,11 +2,11 @@ import type { LibraryItem } from "@uroboros/contract";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { errorText } from "@/api/client";
-import { deleteVersion, itemKey } from "@/api/library";
+import { deleteVersion } from "@/api/library";
 import { useConfirm } from "@/components/ui/confirm";
 import { notify } from "@/components/ui/sonner";
 
-import { fetchedWhen } from "./VersionTitle";
+import { fetchedWhen, versionChanged } from "./VersionTitle";
 
 /**
  * Delete this version, from the watch page's ⋮ menu (docs/library.md "Versions"): on the person's
@@ -29,7 +29,7 @@ export function useVersionDeletion(item: LibraryItem) {
             destructive: true,
             onConfirm: () => {
               deleteVersion(item.id, current.id)
-                .then(() => client.invalidateQueries({ queryKey: itemKey(item.id) }))
+                .then(() => versionChanged(client, item.id))
                 .catch((err: unknown) => {
                   notify.error(errorText(err));
                 });

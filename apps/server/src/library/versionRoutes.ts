@@ -64,7 +64,7 @@ const deleteVersionRoute = createRoute({
   responses: {
     204: { description: "Removed" },
     404: error("No such entry of the caller's own, or no such version of it"),
-    409: error("Its only version: remove the entry instead"),
+    409: error("Its only version (remove the entry instead), or none other can play"),
   },
 });
 

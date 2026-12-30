@@ -4,11 +4,13 @@ import { signedIn, type SignedIn } from "../../test/auth.ts";
 import { seededDefault } from "../../test/downloads.ts";
 import { downloadScenario, fetchJob } from "../../test/fetchJobs.ts";
 import { liveJobs } from "../../test/jobs.ts";
+import { holdSite } from "../../test/rateLimits.ts";
 import { insertSubscription } from "../../test/listings.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import { queueDownload } from "../downloads/dispatch.ts";
 import type { FetchJob, RefetchCheckJob } from "../downloads/queues.ts";
+import { activeCooldown } from "../downloads/rateLimits.ts";
 import { RequeueError } from "../jobs/errors.ts";
 import { markOrphans, sweepRenditions } from "../storage/reaper.ts";
 import type { WorkerDeps } from "./deps.ts";
@@ -276,6 +278,51 @@ describe("a check", () => {
       ["nothing", "Asked again (3 of 3): still 240p"],
       ["did_something", "Asked again (3 of 3): a new encode now, fetching it to replace 240p"],
     ]);
+  });
+
+  it("never trades the stored copy for a lower one", async () => {
+    const u = await user();
+    const v = await subscribed(u, today, HOURS, "1111");
+    // The high formats missing this time, say: 144p in another file.
+    await refetchCheckProcessor(await deps(await answering(144, "2222")))(job(v, u, 25));
+    const upgrades = await t.db
+      .selectFrom("downloads")
+      .select("id")
+      .where("video_id", "=", v.videoId)
+      .where("upgrade_of_rendition_id", "is not", null)
+      .execute();
+    expect(upgrades).toEqual([]);
+    expect((await events(v.mediaId)).map((e) => [e.outcome, e.summary])).toEqual([
+      ["nothing", "Asked again (3 of 3): still 240p"],
+    ]);
+  });
+
+  it("asks nothing while YouTube cools down, and a limit it meets makes it cool down", async () => {
+    const u = await user();
+    const v = await subscribed(u);
+    try {
+      await holdSite(t.db, "youtube.com");
+      const held = refetchCheckProcessor(await deps(await answering(2160)))(job(v, u, 25));
+      await expect(held).rejects.toBeInstanceOf(RequeueError);
+      await t.db.deleteFrom("site_cooldowns").execute();
+      const limited: Scenario = {
+        steps: [],
+        variants: [
+          {
+            whenArg: "--dump-single-json",
+            steps: [{ stderr: "ERROR: [youtube] x: HTTP Error 429: Too Many Requests\n" }],
+            exitCode: 1,
+          },
+        ],
+      };
+      const run = refetchCheckProcessor(await deps(limited))(job(v, u, 25));
+      await expect(run).rejects.toBeInstanceOf(RequeueError);
+      expect(await activeCooldown(t.db, "youtube.com", "site")).not.toBeNull();
+      // Neither is a failed round: it is asked once the site has cooled down.
+      expect(await events(v.mediaId)).toEqual([]);
+    } finally {
+      await t.db.deleteFrom("site_cooldowns").execute();
+    }
   });
 
   it("stops once the video is gone from its owner's library", async () => {

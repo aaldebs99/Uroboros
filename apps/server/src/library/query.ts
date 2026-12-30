@@ -364,6 +364,7 @@ export const ENTRY_COLUMNS = [
   "r.video_codec",
   "r.sponsor_label",
   "p.name as profile_name",
+  "p.user_id as profile_owner",
   "wp.position_s",
   "wp.duration_s",
   "wp.watched",
@@ -404,6 +405,8 @@ export interface EntryRow {
   video_codec: string | null;
   sponsor_label: SponsorBlockLabel | null;
   profile_name: string | null;
+  /** Whose the profile is: null for a built-in one. */
+  profile_owner: string | null;
   position_s: number | null;
   duration_s: number | null;
   watched: boolean | null;

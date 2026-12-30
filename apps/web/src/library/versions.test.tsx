@@ -86,6 +86,65 @@ describe("an entry's versions", () => {
     });
   });
 
+  it("plays the one picked from where the viewer is, in a session of its own", async () => {
+    const SID = vid(600);
+    const url = `/api/library/${ID}/playback/sessions/${SID}`;
+    const session = {
+      id: SID,
+      state: "running",
+      mode: "encode",
+      quality: "720",
+      encoder: "libx264",
+      width: 1280,
+      height: 720,
+      bitrate: null,
+      reason: "picked",
+      url,
+      masterUrl: `${url}/master.m3u8`,
+      error: null,
+    };
+    let picked = false;
+    const calls = fakeApi({
+      // The version playing is its file's: the stream URL says which.
+      [`GET /api/library/${ID}`]: () =>
+        Response.json({
+          ...versioned,
+          qualities: ["1080", "720"],
+          streamUrl: `${item.streamUrl}?v=${picked ? "first" : "newest"}`,
+          versions: [
+            { ...newest, current: !picked },
+            { ...first, current: picked },
+          ],
+        }),
+      [`PUT /api/library/${ID}/version`]: () => {
+        picked = true;
+        return new Response(null, { status: 204 });
+      },
+      "GET /api/exports": () => Response.json([]),
+      [`POST /api/library/${ID}/playback`]: () => Response.json(session, { status: 201 }),
+      [`GET ${url}`]: () => Response.json(session),
+      [`DELETE ${url}`]: () => new Response(null, { status: 204 }),
+    });
+    const sessions = () =>
+      calls.filter((c) => c.method === "POST" && c.path === `/api/library/${ID}/playback`);
+    await renderInRouter(<ItemPage entryId={ID} />);
+    await userEvent.click(await screen.findByRole("button", { name: "play to 0:30" }));
+    await userEvent.click(screen.getByRole("button", { name: "quality 720p" }));
+    await waitFor(() => {
+      expect(sessions()).toHaveLength(1);
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Big Buck Bunny: 2 versions" }));
+    await userEvent.click(
+      within(await screen.findByRole("menu")).getByRole("menuitemradio", {
+        name: new RegExp(`^Big Buck Bunny${fetchedWhen(first.fetchedAt)}`),
+      }),
+    );
+    await waitFor(() => {
+      expect(sessions()).toHaveLength(2);
+    });
+    expect(sessions()[1]?.body).toMatchObject({ quality: "720", start: 30 });
+  });
+
   it("shows a plain title with one version", async () => {
     fakeApi({ [`GET /api/library/${ID}`]: () => Response.json({ ...item, versions: [newest] }) });
     await renderInRouter(<ItemPage entryId={ID} />);

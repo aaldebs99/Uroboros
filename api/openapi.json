@@ -11140,7 +11140,7 @@
                 }
               }
             },
-            "description": "Its only version: remove the entry instead"
+            "description": "Its only version (remove the entry instead), or none other can play"
           }
         },
         "summary": "Remove one of the caller's own entry's versions; the newest left plays",

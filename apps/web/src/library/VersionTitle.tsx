@@ -1,9 +1,10 @@
 import type { EntryVersion } from "@uroboros/contract";
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { errorText } from "@/api/client";
+import { exportsKey } from "@/api/exports";
 import { itemKey, setVersion } from "@/api/library";
 import {
   DropdownMenu,
@@ -20,6 +21,16 @@ import { LabeledTitle } from "./SponsorLabel";
 /** When a version was fetched, in the viewer's own words and time zone: "Dec 30, 2026, 2:05 PM". */
 export const fetchedWhen = (iso: string) =>
   new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
+/**
+ * After the version playing changed: the item again (its file, its URLs), and the copies to save,
+ * since one cut from the version before isn't current now and Save mustn't hand it out.
+ */
+export const versionChanged = (client: QueryClient, entryId: string) =>
+  Promise.all([
+    client.invalidateQueries({ queryKey: itemKey(entryId) }),
+    client.invalidateQueries({ queryKey: exportsKey }),
+  ]);
 
 /** A version's resolution, "1080p", or nothing for a file without video. */
 const resolution = (v: EntryVersion) => (v.height === null ? null : `${String(v.height)}p`);
@@ -48,7 +59,7 @@ export function VersionTitle({
   const pick = (id: string) => {
     if (id === current.id) return;
     setVersion(entryId, id)
-      .then(() => client.invalidateQueries({ queryKey: itemKey(entryId) }))
+      .then(() => versionChanged(client, entryId))
       .catch((err: unknown) => {
         notify.error(errorText(err));
       });
@@ -69,7 +80,11 @@ export function VersionTitle({
               className="mt-1 size-5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
             />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-w-[min(32rem,calc(100vw-2rem))]">
+          {/* However many versions there are, the list scrolls within the window. */}
+          <DropdownMenuContent
+            align="start"
+            className="max-h-(--radix-dropdown-menu-content-available-height) max-w-[min(32rem,calc(100vw-2rem))] overflow-y-auto"
+          >
             <DropdownMenuLabel>Versions</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={current.id} onValueChange={pick}>
               {versions.map((v) => (

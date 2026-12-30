@@ -49,6 +49,8 @@ interface Choice {
   broken: boolean;
   /** Where the player (re)starts. */
   start: number;
+  /** The version playing, by its file's URL (docs/library.md "Versions"). */
+  version: string;
 }
 
 /**
@@ -75,7 +77,14 @@ export function WatchPlayer({
     quality: "original",
     broken: false,
     start: shared.start,
+    version: item.streamUrl,
   });
+  // Another version picked, or the one playing deleted: it plays from where the viewer is, in a
+  // session of its own when one plays (adjusted during render, React's pattern for state that
+  // answers to a prop).
+  if (choice.version !== item.streamUrl) {
+    setChoice((c) => ({ ...c, version: item.streamUrl, broken: false, start: position.current }));
+  }
   const [session, setSession] = useState<PlaybackSession | null>(null);
   const [stats, setStats] = useState(false);
   const { onTime } = shared;
@@ -132,7 +141,7 @@ export function WatchPlayer({
   };
   const player = viaSession ? (
     <SessionPlayer
-      key={`${choice.quality} ${String(choice.broken)} ${String(choice.start)}`}
+      key={`${choice.version} ${choice.quality} ${String(choice.broken)} ${String(choice.start)}`}
       {...props}
       playbackUrl={item.playbackUrl}
       native={native}

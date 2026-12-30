@@ -104,7 +104,15 @@ export async function getItem(
     audioCodec: row.audio_codec,
     playbackUrl: `/api/library/${entryId}/playback`,
     sharedBy: seen.own ? null : seen.owner_name,
-    refetchable: seen.own && canRefetch(row.extractor, row.webpage_url, row.profile_id !== null),
+    refetchable:
+      seen.own &&
+      canRefetch(
+        row.extractor,
+        row.webpage_url,
+        row.profile_name !== null,
+        row.profile_owner,
+        userId,
+      ),
     versions,
     ...detailsFacts(row, userId, seen.own),
     ...playbackFacts(row, maxShort),
@@ -112,14 +120,21 @@ export async function getItem(
 }
 
 /**
- * Whether an entry's video can be fetched again (docs/library.md "Versions"): one from a site, by
- * a format profile that still exists; an upload has nowhere to come from.
+ * Whether `userId` can fetch an entry's video again (docs/library.md "Versions"): one from a site,
+ * by a format profile that still exists and is built in or theirs (an entry added from a share
+ * may play a copy made with the sharer's own profile); an upload has nowhere to come from.
  */
 export const canRefetch = (
   extractor: string,
   webpageUrl: string | null,
   hasProfile: boolean,
-): boolean => extractor !== "upload" && webpageUrl !== null && hasProfile;
+  profileOwner: string | null,
+  userId: string,
+): boolean =>
+  extractor !== "upload" &&
+  webpageUrl !== null &&
+  hasProfile &&
+  (profileOwner === null || profileOwner === userId);
 
 /** The caller's YouTube playlists holding this video. */
 function youtubePlaylists(

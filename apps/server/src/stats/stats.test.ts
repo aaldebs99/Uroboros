@@ -291,4 +291,33 @@ describe("Admin › Stats", () => {
     expect(AdminStats.parse(await res.json()).files.total).toBe(5);
     expect((await app(ann).request("/api/admin/stats")).status).toBe(403);
   });
+
+  it("counts a kept version as its person's, not as waiting to be deleted", async () => {
+    const before = await adminStats(t.db);
+    const old = await stored({ bytes: 500, container: "mp4" });
+    const profile = await seededDefault(t.db);
+    const newer = await t.db
+      .insertInto("renditions")
+      .values({
+        media_id: old.mediaId,
+        profile_id: profile.id,
+        profile_revision: `${profile.revision}~v-1`,
+        storage_key: `${old.mediaId}/v.mp4`,
+        size_bytes: 700,
+        container: "mp4",
+        video_codec: "h264",
+        audio_codec: "aac",
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    const e = await entry(ben, { mediaId: old.mediaId, renditionId: newer.id }, 0);
+    await t.db
+      .insertInto("entry_versions")
+      .values({ entry_id: e, rendition_id: old.renditionId })
+      .execute();
+    const after = await adminStats(t.db);
+    expect(after.unclaimed).toEqual(before.unclaimed);
+    const bytes = (st: typeof before) => st.people.find((p) => p.userId === ben.userId)?.bytes ?? 0;
+    expect(bytes(after)).toBe(bytes(before) + 500 + 700);
+  });
 });

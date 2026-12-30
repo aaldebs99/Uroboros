@@ -3,7 +3,7 @@ import { ApiError } from "../api/errors.ts";
 import type { Database } from "../db/schema.ts";
 import { dispatchFor, queueDownload, type DownloadContext } from "../downloads/dispatch.ts";
 import { publishDownloadEvent } from "../downloads/events.ts";
-import type { ProfileRow } from "../downloads/profiles.ts";
+import { getProfile, type ProfileRow } from "../downloads/profiles.ts";
 import { versionRevision } from "./versions.ts";
 
 const ACTIVE = ["queued", "running"] as const;
@@ -33,6 +33,22 @@ export async function entryToRefetch(db: Kysely<Database>, userId: string, entry
 }
 
 export type RefetchEntry = Awaited<ReturnType<typeof entryToRefetch>>;
+
+/**
+ * The profile a refetch of `entry` fetches with: its copy's, while that is built in or the
+ * caller's own. An entry added from a share may play a copy made with the sharer's own profile,
+ * which isn't theirs to use (their account's deletion takes it, and they may change it).
+ */
+export async function refetchProfile(
+  db: Kysely<Database>,
+  entry: RefetchEntry,
+  userId: string,
+): Promise<ProfileRow | undefined> {
+  const profile = entry.profile_id === null ? undefined : await getProfile(db, entry.profile_id);
+  return profile !== undefined && (profile.user_id === null || profile.user_id === userId)
+    ? profile
+    : undefined;
+}
 
 /** A refetch of `entryId` already on its way: its download queued or running. */
 async function refetching(db: Kysely<Database>, entryId: string): Promise<boolean> {
@@ -64,7 +80,11 @@ export async function requestRefetch(
 ): Promise<void> {
   const entry = await entryToRefetch(db, userId, entryId);
   if (ctx === undefined) throw new ApiError("unavailable", "downloads are not available");
-  if (entry.webpage_url === null || entry.profile_id === null || entry.extractor === "upload") {
+  if (
+    entry.webpage_url === null ||
+    entry.extractor === "upload" ||
+    (await refetchProfile(db, entry, userId)) === undefined
+  ) {
     throw new ApiError("conflict", "this video can't be fetched again");
   }
   if (await refetching(db, entry.id)) {
