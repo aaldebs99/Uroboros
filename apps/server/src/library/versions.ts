@@ -213,8 +213,9 @@ export async function deleteVersion(
 
 /**
  * An automatic refetch's better copy (docs/automation.md "A better copy") takes the place of `old`
- * for everyone whose entry plays it; the SponsorBlock segments go with it when the new copy has
- * none yet. Answers how many entries moved.
+ * for everyone whose entry plays it. Its SponsorBlock segments are its own: the old copy's times
+ * may not fit it (a trimmed video, a profile that cuts the file), and a copy whose lookup failed is
+ * asked again by the quiet refresh. Answers how many entries moved.
  */
 export async function replaceRendition(
   tx: Transaction<Database>,
@@ -238,11 +239,5 @@ export async function replaceRendition(
       ),
     )
     .executeTakeFirst();
-  await sql`
-    UPDATE renditions n SET skip_segments = o.skip_segments, sponsor_highlight = o.sponsor_highlight,
-      sponsor_label = o.sponsor_label, skips_refreshed_at = o.skips_refreshed_at
-    FROM renditions o
-    WHERE n.id = ${renditionId} AND o.id = ${old} AND n.skip_segments = '[]'::jsonb
-      AND o.skip_segments <> '[]'::jsonb`.execute(tx);
   return Number(moved.numUpdatedRows);
 }

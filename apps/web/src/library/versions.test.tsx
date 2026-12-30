@@ -145,6 +145,42 @@ describe("an entry's versions", () => {
     expect(sessions()[1]?.body).toMatchObject({ quality: "720", start: 30 });
   });
 
+  it("keeps a paused video paused as another version comes in", async () => {
+    let picked = false;
+    fakeApi({
+      [`GET /api/library/${ID}`]: () =>
+        Response.json({
+          ...versioned,
+          streamUrl: `${item.streamUrl}?v=${picked ? "first" : "newest"}`,
+          versions: [
+            { ...newest, current: !picked },
+            { ...first, current: picked },
+          ],
+        }),
+      [`PUT /api/library/${ID}/version`]: () => {
+        picked = true;
+        return new Response(null, { status: 204 });
+      },
+      "GET /api/exports": () => Response.json([]),
+    });
+    await renderInRouter(<ItemPage entryId={ID} />);
+    const player = await screen.findByTestId("player");
+    expect(player).toHaveAttribute("data-autoplay", "true");
+    await userEvent.click(screen.getByRole("button", { name: "play to 0:30" }));
+    await userEvent.click(screen.getByRole("button", { name: "pause" }));
+    await userEvent.click(screen.getByRole("button", { name: "Big Buck Bunny: 2 versions" }));
+    await userEvent.click(
+      within(await screen.findByRole("menu")).getByRole("menuitemradio", {
+        name: new RegExp(`^Big Buck Bunny${fetchedWhen(first.fetchedAt)}`),
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("player")).toHaveAttribute("data-src", `${item.streamUrl}?v=first`);
+    });
+    expect(screen.getByTestId("player")).toHaveAttribute("data-start", "30");
+    expect(screen.getByTestId("player")).toHaveAttribute("data-autoplay", "false");
+  });
+
   it("shows a plain title with one version", async () => {
     fakeApi({ [`GET /api/library/${ID}`]: () => Response.json({ ...item, versions: [newest] }) });
     await renderInRouter(<ItemPage entryId={ID} />);

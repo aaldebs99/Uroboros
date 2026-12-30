@@ -253,7 +253,7 @@ describe("LiveEventsProvider and the library", () => {
     expect(client.getQueryState(itemKey(ENTRY))?.isInvalidated).toBe(false);
   });
 
-  it("fetches a refetched entry again once its new version is in (docs/library.md)", () => {
+  it("fetches a refetched entry and the copies to save again once its new version is in (docs/library.md)", () => {
     const { client, deliver } = renderLive();
     deliver({
       kind: "event",
@@ -267,6 +267,8 @@ describe("LiveEventsProvider and the library", () => {
       },
     });
     expect(client.getQueryState(itemKey(ENTRY))?.isInvalidated).toBe(true);
+    // A copy cut from the version before isn't current now.
+    expect(client.getQueryState(exportsKey)?.isInvalidated).toBe(true);
   });
 
   it("says a Refetch found the same file, offering to fetch it anyway (docs/library.md)", async () => {

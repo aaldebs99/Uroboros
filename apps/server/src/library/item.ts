@@ -44,7 +44,6 @@ export async function getItem(
       "m.uploaded_by",
       "e.rendition_id",
       "r.storage_key",
-      "r.profile_id",
       "r.skip_segments",
       "r.sponsor_highlight",
       "r.audio_codec",
@@ -62,7 +61,6 @@ export async function getItem(
           uploaded_by: string | null;
           rendition_id: string;
           storage_key: string;
-          profile_id: string | null;
           skip_segments: unknown;
           sponsor_highlight: number | null;
           audio_codec: string | null;

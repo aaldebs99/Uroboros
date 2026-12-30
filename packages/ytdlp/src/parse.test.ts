@@ -176,7 +176,11 @@ describe("lenient validation", () => {
       ["hls-720", null, {}],
       ["bare", null, {}],
     ]);
-    expect(info.formats[2]?.url).toBeNull();
+    expect(info.formats.map((f) => f.url)).toEqual([
+      "https://rr1.googlevideo.com/videoplayback?itag=137&lmt=1734567890123456&clen=99",
+      "https://cdn.example/720.m3u8",
+      null,
+    ]);
   });
 
   it("still requires an id", () => {

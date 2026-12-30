@@ -51,6 +51,8 @@ interface Choice {
   start: number;
   /** The version playing, by its file's URL (docs/library.md "Versions"). */
   version: string;
+  /** Whether it plays at once: not when the version changed under a paused video. */
+  play: boolean;
 }
 
 /**
@@ -73,21 +75,36 @@ export function WatchPlayer({
   const caps = useMemo(() => capabilities(item), [item]);
   const native = useMemo(() => hasNativeHls(), []);
   const position = useRef(shared.start);
+  const element = useRef<HTMLVideoElement | null>(null);
   const [choice, setChoice] = useState<Choice>({
     quality: "original",
     broken: false,
     start: shared.start,
     version: item.streamUrl,
+    play: true,
   });
-  // Another version picked, or the one playing deleted: it plays from where the viewer is, in a
-  // session of its own when one plays (adjusted during render, React's pattern for state that
-  // answers to a prop).
+  // Another version picked, the one playing deleted, or a refetch landed: it goes on from where
+  // the viewer is, paused if they had paused, in a session of its own when one plays (adjusted
+  // during render, React's pattern for state that answers to a prop).
   if (choice.version !== item.streamUrl) {
-    setChoice((c) => ({ ...c, version: item.streamUrl, broken: false, start: position.current }));
+    setChoice((c) => ({
+      ...c,
+      version: item.streamUrl,
+      broken: false,
+      start: position.current,
+      play: !(element.current?.paused ?? false),
+    }));
   }
   const [session, setSession] = useState<PlaybackSession | null>(null);
   const [stats, setStats] = useState(false);
-  const { onTime } = shared;
+  const { onTime, onVideo } = shared;
+  const seeVideo = useCallback(
+    (video: HTMLVideoElement | null) => {
+      element.current = video;
+      onVideo?.(video);
+    },
+    [onVideo],
+  );
   const track = useCallback(
     (at: number, duration: number) => {
       position.current = at;
@@ -106,7 +123,12 @@ export function WatchPlayer({
               value: choice.quality,
               options: qualityChoices(item),
               onChange: (q) => {
-                setChoice((c) => ({ ...c, quality: q as Quality, start: position.current }));
+                setChoice((c) => ({
+                  ...c,
+                  quality: q as Quality,
+                  start: position.current,
+                  play: true,
+                }));
               },
             }
       }
@@ -127,6 +149,8 @@ export function WatchPlayer({
   ) : undefined;
   const props = {
     ...shared,
+    autoPlay: shared.autoPlay && choice.play,
+    onVideo: seeVideo,
     onTime: track,
     title: title ?? item.title,
     chapters: item.chapters,
@@ -161,7 +185,7 @@ export function WatchPlayer({
         src={item.streamUrl}
         start={choice.start}
         onError={() => {
-          setChoice((c) => ({ ...c, broken: true, start: position.current }));
+          setChoice((c) => ({ ...c, broken: true, start: position.current, play: true }));
         }}
       />
     </Suspense>

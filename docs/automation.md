@@ -433,9 +433,11 @@ resolution, as when a creator edits a video).
   a revision of its own like a [refetch's](library.md#versions), marked as the better copy of the one
   stored (`downloads.upgrade_of_rendition_id`). When it lands it **replaces** that copy for everyone
   whose entry plays it, owner or not, their entries carried over as they are (but for someone with
-  another entry on the better copy already, whose entry stays); its SponsorBlock
-  segments come over when the new copy has none yet. The low copy is nobody's then, and the reaper
-  takes it (its copies without sponsors and clips go with it, as a stopped recording's do). An
+  another entry on the better copy already, whose entry stays). Its SponsorBlock segments are its
+  own, looked up as it is fetched: the old copy's times may not fit it. Its download asks the site
+  anew, perhaps much later (after a cooldown or a retry), so a copy that comes out lower than the
+  stored one replaces nothing and is left to the reaper. The low copy is nobody's then, and the
+  reaper takes it (its copies without sponsors and clips go with it, as a stopped recording's do). An
   upgrade's download schedules no checks of its own: the video's job goes on with its hours,
   against the copy now played.
 

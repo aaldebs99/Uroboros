@@ -9,6 +9,7 @@ import { insertSubscription } from "../../test/listings.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import { queueDownload } from "../downloads/dispatch.ts";
+import { downloadRows } from "../downloads/serialize.ts";
 import type { FetchJob, RefetchCheckJob } from "../downloads/queues.ts";
 import { activeCooldown } from "../downloads/rateLimits.ts";
 import { RequeueError } from "../jobs/errors.ts";
@@ -232,9 +233,33 @@ describe("a check", () => {
       upgrade_of_rendition_id: old.rendition_id,
       subscription_id: v.subscriptionId,
     });
+    // The upgrade is a version of the owner's entry (no downloading tile of its own), before it
+    // lands and after; the subscription's first download is none.
+    const owners = await t.db
+      .selectFrom("library_entries")
+      .select("id")
+      .where("user_id", "=", u.userId)
+      .where("media_id", "=", v.mediaId)
+      .executeTakeFirstOrThrow();
+    const versionOf = async () =>
+      (await downloadRows(t.db, { userId: u.userId }))
+        .filter((d) => d.video_id === v.videoId)
+        .map((d) => [d.upgrade_of_rendition_id === null, d.version_of]);
+    expect(await versionOf()).toEqual(
+      expect.arrayContaining([
+        [true, null],
+        [false, owners.id],
+      ]),
+    );
     const info = { extractor: "youtube", id: v.videoId, upload_date: today };
     await t.db.deleteFrom("jobs").where("queue", "=", "probe").execute();
     await fetchAll(await deps(await downloadScenario([], info)));
+    expect(await versionOf()).toEqual(
+      expect.arrayContaining([
+        [true, null],
+        [false, owners.id],
+      ]),
+    );
     // An upgrade asks nothing again of its own: the video's own check goes on.
     expect(await checks()).toEqual([]);
     const now = await t.db
@@ -257,6 +282,37 @@ describe("a check", () => {
     expect((await events(v.mediaId)).map((e) => [e.outcome, e.summary])).toEqual([
       ["did_something", "Asked again (3 of 3): 2160p now, fetching it to replace 240p"],
       ["did_something", "Replaced 240p with 240p for 2 entries"],
+    ]);
+  });
+
+  it("keeps the stored copy when the better one comes out lower", async () => {
+    const u = await user();
+    const v = await subscribed(u);
+    const old = await t.db
+      .selectFrom("library_entries")
+      .select("rendition_id")
+      .where("user_id", "=", u.userId)
+      .where("media_id", "=", v.mediaId)
+      .executeTakeFirstOrThrow();
+    // Stored at 1080p; the check sees 2160p, but the download that follows gets 240p.
+    await t.db
+      .updateTable("renditions")
+      .set({ height: 1080 })
+      .where("id", "=", old.rendition_id)
+      .execute();
+    await refetchCheckProcessor(await deps(await answering(2160)))(job(v, u, 25));
+    await t.db.deleteFrom("jobs").where("queue", "=", "probe").execute();
+    const info = { extractor: "youtube", id: v.videoId, upload_date: today };
+    await fetchAll(await deps(await downloadScenario([], info)));
+    const now = await t.db
+      .selectFrom("library_entries")
+      .select("rendition_id")
+      .where("media_id", "=", v.mediaId)
+      .execute();
+    expect(now).toEqual([{ rendition_id: old.rendition_id }]);
+    expect((await events(v.mediaId)).map((e) => [e.outcome, e.summary])).toEqual([
+      ["did_something", "Asked again (3 of 3): 2160p now, fetching it to replace 1080p"],
+      ["nothing", "The better copy came out 240p: kept 1080p"],
     ]);
   });
 

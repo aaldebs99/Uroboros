@@ -270,8 +270,9 @@ re-encoded:
   ready, answers with it; a failed one is reset and made again in its own row. A file with nothing
   the person skips, skipped segments that cover the whole file, or an audio file in a container a
   copy can't write is refused. Once a copy is ready, Save › Without sponsors on the item page saves
-  it straight away, as long as it is `current`: cut from the segments the file has now, by the
-  setting its person has now. After a SponsorBlock refetch or a change of setting, the old copy
+  it straight away, as long as it is `current`: cut from the version its entry plays now
+  ([versions](library.md#versions)), by the segments that file has now and the setting its person
+  has now. After a SponsorBlock refetch or a change of setting, the old copy
   stays under Copies to save, and Without sponsors asks for a new one with the new cuts.
 - **The job for a video** (`src/worker/exportRun.ts`) runs on replicas that run sessions, one copy
   at a time. It trims each kept range from the decoded frames and samples, joins them
@@ -310,8 +311,9 @@ cutting its SponsorBlock segments: `POST /api/library/{id}/export` with `{ "clip
 - **Asking**: the range is at least a second long and inside the file (an end within a second past
   it ends at the end; a file whose length isn't known can't be clipped), rounded to milliseconds
   (`src/exports/clip.ts`). The same range answers the same copy; a clip and a copy without sponsors
-  never answer for each other. Everything in the range stays, segments and all, so a clip never goes
-  stale (`current` is always true) and a shared one doesn't change with its owner's settings.
+  never answer for each other. Everything in the range stays, segments and all, so a clip stays
+  `current` while its entry plays the version it was cut from, whatever is skipped, and a shared one
+  doesn't change with its owner's settings.
 - **The release before**: the row keeps the range (`clip_start`, `clip_end`) and also its
   complement as `cuts`, so a worker of the release before, which reads only `cuts`, makes the same
   clip from the job rather than the whole video.

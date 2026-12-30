@@ -46,6 +46,8 @@ function landed(client: QueryClient, download: Download): void {
   landDownload(client, download, refreshLibraryLists(client));
   if (download.versionOf !== null) {
     void client.invalidateQueries({ queryKey: itemKey(download.versionOf) });
+    // A copy cut from the version before isn't current now: Save asks for a new one.
+    void client.invalidateQueries({ queryKey: exportsKey });
   }
 }
 

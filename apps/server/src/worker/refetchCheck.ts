@@ -52,9 +52,31 @@ function isNew(uploadDate: string | null, now = Date.now()): boolean {
 }
 
 /**
+ * Whether the copy that landed is lower than the one it was fetched to replace: its download asked
+ * the site anew (perhaps much later, after a cooldown or a retry), so it may have got less than the
+ * check saw.
+ */
+async function landedLower(
+  tx: Transaction<Database>,
+  old: string,
+  landed: string,
+): Promise<boolean> {
+  const rows = await tx
+    .selectFrom("renditions")
+    .select(["id", "height"])
+    .where("id", "in", [old, landed])
+    .execute();
+  const height = (id: string) => rows.find((r) => r.id === id)?.height ?? null;
+  const before = height(old);
+  const after = height(landed);
+  return before !== null && after !== null && after < before;
+}
+
+/**
  * As a fetch settles, in its transaction: each subscription's download of a new YouTube video
- * schedules its checks, and an automatic refetch's better copy replaces the one it was fetched for.
- * Answers the replacements, to log once committed.
+ * schedules its checks, and an automatic refetch's better copy replaces the one it was fetched for
+ * (never by a lower one: that is left to the reaper). Answers the replacements, to log once
+ * committed.
  */
 export async function afterSettled(
   deps: WorkerDeps,
@@ -62,17 +84,16 @@ export async function afterSettled(
   data: FetchJob,
   rendition: { id: string; media_id: string },
   rows: readonly Settled[],
-): Promise<{ old: string; userId: string; subscriptionId: string | null; moved: number }[]> {
+): Promise<
+  { old: string; userId: string; subscriptionId: string | null; moved: number; kept: boolean }[]
+> {
   const replaced = [];
   for (const r of rows) {
-    if (r.upgrade_of_rendition_id === null) continue;
-    const moved = await replaceRendition(tx, r.upgrade_of_rendition_id, rendition.id);
-    replaced.push({
-      old: r.upgrade_of_rendition_id,
-      userId: r.user_id,
-      subscriptionId: r.subscription_id,
-      moved,
-    });
+    const old = r.upgrade_of_rendition_id;
+    if (old === null) continue;
+    const kept = await landedLower(tx, old, rendition.id);
+    const moved = kept ? 0 : await replaceRendition(tx, old, rendition.id);
+    replaced.push({ old, userId: r.user_id, subscriptionId: r.subscription_id, moved, kept });
   }
   const hours = deps.autoRefetchHours ?? [];
   const first = hours[0];
@@ -124,8 +145,10 @@ export async function noteReplaced(
     };
     await noteTaskEvent(deps, {
       task: "auto_refetch",
-      outcome: "did_something",
-      summary: `Replaced ${p(r.old)} with ${p(rendition.id)} for ${String(r.moved)} ${r.moved === 1 ? "entry" : "entries"}`,
+      outcome: r.kept ? "nothing" : "did_something",
+      summary: r.kept
+        ? `The better copy came out ${p(rendition.id)}: kept ${p(r.old)}`
+        : `Replaced ${p(r.old)} with ${p(rendition.id)} for ${String(r.moved)} ${r.moved === 1 ? "entry" : "entries"}`,
       userId: r.userId,
       subscriptionId: r.subscriptionId,
       mediaId: rendition.media_id,
