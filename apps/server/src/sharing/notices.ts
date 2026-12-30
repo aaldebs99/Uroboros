@@ -41,7 +41,7 @@ export function sharedNotice(
   };
 }
 
-/** Tells each person a share newly reaches (pushed unless they turned shared-with-me pushes off). */
+/** Tells each person a share newly reaches, in the bell and pushed, each unless they turned shares off there. */
 export async function noticeShared(
   db: Kysely<Database>,
   notify: JobQueue<NotifyJob>,

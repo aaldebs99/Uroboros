@@ -32,6 +32,9 @@
   :root:has([data-mini-player][data-corner="top-right"]) {
     --asks-top: auto;
     --asks-bottom: 1rem;
+    /* The passing toasts stay at the top and need leave them no room there. Over the root's own
+       style, where AskToasts keeps the height. */
+    --asks: 0rem !important;
   }
 }
 @media (width < 48rem) {

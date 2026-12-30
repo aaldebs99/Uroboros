@@ -142,9 +142,9 @@ the same two; the web says "The site is limiting requests. Trying again at 14:05
 never fails anything, however long it lasts; a person can cancel a waiting download.
 
 Each waiting download, and each waiting pasted link or search, gets one entry in its person's bell
-("Waiting: <title>", `<site> is limiting requests. It will try again on its own.`), never pushed,
-unless they turned rate limits off there ([push.md](push.md#choosing);
-`src/downloads/waitNotices.ts`). It is told when the item starts waiting (its `error_kind`
+("Waiting: <title>", `<site> is limiting requests. It will try again on its own.`), never pushed
+(`src/downloads/waitNotices.ts`). Someone who turned rate limits off in the bell gets no entry
+([push.md](push.md#choosing)). It is told when the item starts waiting (its `error_kind`
 becomes `rate_limited`), and tagged by the item (`rate-limit:download:<id>`,
 `rate-limit:request:<id>`) and filed only if that tag isn't there, so the passes that wait out the
 cooldown never file it again or mark it unread, even for someone who cleared their bell meanwhile;

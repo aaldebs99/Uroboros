@@ -27,6 +27,7 @@ function AskCard({
   detail,
   size,
   busy,
+  dismissLabel,
   onDismiss,
   children,
 }: {
@@ -34,6 +35,8 @@ function AskCard({
   detail?: string;
   size: string;
   busy: boolean;
+  /** The X's name, which says what it puts off. */
+  dismissLabel: string;
   onDismiss: () => void;
   children: ReactNode;
 }) {
@@ -51,7 +54,7 @@ function AskCard({
       <Button
         variant="ghost"
         size="icon"
-        aria-label="Dismiss"
+        aria-label={dismissLabel}
         disabled={busy}
         className="absolute top-1 right-1 size-9 rounded-full max-md:size-11"
         onClick={onDismiss}
@@ -95,6 +98,7 @@ function LargeDownload({
       detail={name}
       size={`About ${formatLimit(hold.expectedBytes)}, over the ${formatLimit(hold.limitBytes)} limit.`}
       busy={busy}
+      dismissLabel={`Dismiss ${name}`}
       onDismiss={onDismiss}
     >
       <Button
@@ -132,6 +136,7 @@ function ManyLargeDownloads({ holds, onDismiss }: { holds: Download[]; onDismiss
       title={`${String(holds.length)} large downloads need your OK`}
       size={`About ${formatLimit(total)} in all.`}
       busy={false}
+      dismissLabel="Dismiss all"
       onDismiss={onDismiss}
     >
       <Button asChild size="compact" className={touch}>
@@ -197,7 +202,7 @@ export function AskToasts() {
       className="pointer-events-none fixed right-4 bottom-[calc(3.625rem+var(--mini-bar)+env(safe-area-inset-bottom)+0.75rem)] left-4 z-40 md:top-(--asks-top) md:right-18 md:bottom-(--asks-bottom) md:left-auto"
     >
       {shown ? (
-        <ul aria-label="Waiting for your answer" className="grid">
+        <ul aria-label="Waiting for your answer" className="grid justify-items-end">
           {folded ? (
             <li className="pointer-events-auto max-md:pt-3 md:pb-3">
               <ManyLargeDownloads

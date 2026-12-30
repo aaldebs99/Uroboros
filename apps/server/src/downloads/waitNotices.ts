@@ -7,9 +7,9 @@ import { publishDownloadEvents } from "./events.ts";
 
 /**
  * A person's item held by a site's rate limit (docs/downloads.md "Rate limits"): each waiting
- * download, each waiting pasted link, and each download whose subtitles wait gets one entry in its
- * person's bell, never pushed, unless they turned rate limits off there. Told once: the passes that wait out a cooldown come back here and
- * file nothing more.
+ * download, each waiting pasted link, and each download whose subtitles wait gets one entry in
+ * its person's bell, unless they turned rate limits off there; it is never pushed. Told once:
+ * the passes that wait out a cooldown come back here and file nothing more.
  */
 
 const body = (site: string) => `${site} is limiting requests. It will try again on its own.`;

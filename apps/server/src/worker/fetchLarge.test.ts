@@ -154,6 +154,29 @@ describe("a fetch larger than the limit", () => {
     expect(pushes.filter((j) => j.userId === dee.userId)).toHaveLength(1);
   });
 
+  it("still tells the others, and goes on, when telling one of them fails", async () => {
+    const [fay, gus] = [
+      await signedIn(t.db, { username: "lgfay" }),
+      await signedIn(t.db, { username: "lggus" }),
+    ];
+    const data = await queuedFetch(t.db, "big-untold", [fay, gus]);
+    const deps = await depsFor(picked(5000, 60_000));
+    const real = deps.queues.notify;
+    let adds = 0;
+    const notify = Object.assign(Object.create(real) as typeof real, {
+      add: (...args: Parameters<typeof real.add>) =>
+        ++adds === 1 ? Promise.reject(new Error("the database is away")) : real.add(...args),
+    });
+    // Not thrown: the job would run again, and find everyone held and asked already.
+    await fetchProcessor(
+      { ...deps, queues: { ...deps.queues, notify } },
+      createCancelRegistry(),
+    )(fetchJob(data));
+    expect(adds).toBe(2);
+    const pushes = await queuedData<NotifyJob>(t.db, "notify");
+    expect(pushes.filter((j) => [fay.userId, gus.userId].includes(j.userId))).toHaveLength(1);
+  });
+
   it("goes ahead when yt-dlp can't say the size, or under the limit", async () => {
     for (const [videoId, bytes] of [
       ["unknown-size", null],

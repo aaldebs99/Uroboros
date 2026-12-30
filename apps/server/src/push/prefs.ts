@@ -113,7 +113,7 @@ export async function turnedOffAmong(
     .selectFrom("notification_prefs")
     .select("user_id")
     .where("user_id", "in", userIds)
-    .where(sql<boolean>`${topic} = ANY(${sql.ref(`${where}_off`)})`)
+    .where(sql<boolean>`${topic} = ANY(${where === "bell" ? sql`bell_off` : sql`toast_off`})`)
     .execute();
   return new Set(rows.map((r) => r.user_id));
 }

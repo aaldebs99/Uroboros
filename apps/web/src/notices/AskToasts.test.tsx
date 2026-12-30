@@ -127,7 +127,7 @@ describe("the toasts that ask", () => {
           answer = done;
         }),
     });
-    await userEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss Video 1" }));
     // Before the server has answered.
     await waitFor(() => {
       expect(screen.queryByText("Large download needs your OK")).toBeNull();
@@ -143,7 +143,7 @@ describe("the toasts that ask", () => {
       [`POST /api/downloads/${id(1)}/dismiss`]: away,
       [`POST /api/downloads/${id(1)}/confirm`]: away,
     });
-    await userEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss Video 1" }));
     expect(await screen.findByText("The server failed. Try again later.")).toBeInTheDocument();
     const again = await screen.findByRole("button", { name: "Download Video 1" });
     await userEvent.click(again);
@@ -209,7 +209,7 @@ describe("the toasts that ask", () => {
     await waitFor(() => {
       expect(lists).toBe(2);
     });
-    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss Video 1" }));
     await waitFor(() => {
       expect(screen.queryByText("Large download needs your OK")).toBeNull();
     });
@@ -231,6 +231,10 @@ describe("the toasts that ask", () => {
     const { posts } = await app([held(1), held(2), held(3)]);
     await screen.findByText("Video 3");
     expect(cards()).toHaveLength(3);
+    // Each X says which it puts off.
+    for (const n of [1, 2, 3]) {
+      expect(screen.getByRole("button", { name: `Dismiss Video ${String(n)}` })).toBeEnabled();
+    }
     await userEvent.click(screen.getByRole("button", { name: "Download Video 2" }));
     await waitFor(() => {
       expect(cards()).toHaveLength(2);
@@ -251,7 +255,7 @@ describe("the toasts that ask", () => {
     expect(cards()).toHaveLength(1);
     expect(screen.getByText(total)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("href", "/downloads");
-    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss all" }));
     await waitFor(() => {
       expect(screen.queryByText(/need your OK/)).toBeNull();
     });

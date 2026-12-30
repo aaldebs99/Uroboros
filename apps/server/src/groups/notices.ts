@@ -14,7 +14,7 @@ export function addedNotice(actor: string, group: { id: string; name: string }):
   };
 }
 
-/** Tells each person added to a group (pushed unless they turned group pushes off). */
+/** Tells each person added to a group, in the bell and pushed, each unless they turned groups off there. */
 export async function noticeAdded(
   db: Kysely<Database>,
   notify: JobQueue<NotifyJob>,

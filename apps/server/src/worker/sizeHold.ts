@@ -100,20 +100,26 @@ export async function holdForSize(deps: WorkerDeps, data: FetchJob, bytes: numbe
   );
   const limit = bytesText(deps.limits.largeDownloadBytes);
   for (const r of held.filter((h) => !before.has(h.id))) {
-    await sendNotice(
-      { db: deps.db, notify: deps.queues.notify },
-      {
-        userId: r.user_id,
-        topic: "large_downloads",
-        message: {
-          title: "Large download needs your OK",
-          body: `${r.title ?? r.video_id} is about ${bytesText(bytes)}, over the ${limit} limit.`,
-          path: "/downloads",
-          tag: `large:${r.id}`,
+    try {
+      await sendNotice(
+        { db: deps.db, notify: deps.queues.notify },
+        {
+          userId: r.user_id,
+          topic: "large_downloads",
+          message: {
+            title: "Large download needs your OK",
+            body: `${r.title ?? r.video_id} is about ${bytesText(bytes)}, over the ${limit} limit.`,
+            path: "/downloads",
+            tag: `large:${r.id}`,
+          },
+          urgency: "normal",
         },
-        urgency: "normal",
-      },
-    );
+      );
+    } catch (err) {
+      // Not thrown: the fetch would run again, find everyone asked already, and tell no one. Their
+      // open pages ask all the same, from the hold itself.
+      deps.logger.error({ err, downloadId: r.id }, "a large download's notice failed");
+    }
   }
   for (const userId of new Set(held.map((r) => r.user_id))) await dispatchFor(deps, userId);
 }

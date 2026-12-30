@@ -1,8 +1,8 @@
 import { z } from "@hono/zod-openapi";
 
 /**
- * The notification list (docs/push.md#the-list-in-the-app): everything the server told a person,
- * pushed to their devices or not, for the bell in the top bar.
+ * The notification list (docs/push.md#the-list-in-the-app), for the bell in the top bar: what the
+ * server told a person, of the kinds they keep there (`NotificationPrefs`), pushed or not.
  */
 
 /**
