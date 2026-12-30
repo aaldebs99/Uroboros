@@ -1,6 +1,7 @@
 import { fixture, type Scenario } from "@uroboros/ytdlp/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signedIn, type SignedIn } from "../../test/auth.ts";
+import { seedClip } from "../../test/clips.ts";
 import { seededDefault } from "../../test/downloads.ts";
 import { downloadScenario, fetchJob } from "../../test/fetchJobs.ts";
 import { liveJobs } from "../../test/jobs.ts";
@@ -283,6 +284,53 @@ describe("a check", () => {
       ["did_something", "Asked again (3 of 3): 2160p now, fetching it to replace 240p"],
       ["did_something", "Replaced 240p with 240p for 2 entries"],
     ]);
+  });
+
+  it("keeps the copy a clip was cut from, and the link sharing it, as a version", async () => {
+    const u = await user();
+    const v = await subscribed(u);
+    const entry = await t.db
+      .selectFrom("library_entries")
+      .select(["id", "rendition_id"])
+      .where("user_id", "=", u.userId)
+      .where("media_id", "=", v.mediaId)
+      .executeTakeFirstOrThrow();
+    const clip = await seedClip(t.db, u.userId, { entryId: entry.id });
+    await t.db
+      .insertInto("clip_shares")
+      .values({
+        owner_id: u.userId,
+        export_id: clip.exportId,
+        entry_id: entry.id,
+        mode: "link",
+        code: `c-${clip.exportId}`,
+      })
+      .execute();
+    await refetchCheckProcessor(await deps(await answering(2160)))(job(v, u, 25));
+    await t.db.deleteFrom("jobs").where("queue", "=", "probe").execute();
+    const info = { extractor: "youtube", id: v.videoId, upload_date: today };
+    await fetchAll(await deps(await downloadScenario([], info)));
+    const now = await t.db
+      .selectFrom("library_entries")
+      .select("rendition_id")
+      .where("id", "=", entry.id)
+      .executeTakeFirstOrThrow();
+    expect(now.rendition_id).not.toBe(entry.rendition_id);
+    await markOrphans(t.db);
+    await sweepRenditions(t.db, -1000);
+    const kept = await t.db
+      .selectFrom("entry_versions")
+      .select("rendition_id")
+      .where("entry_id", "=", entry.id)
+      .execute();
+    expect(kept).toEqual([{ rendition_id: entry.rendition_id }]);
+    const shared = await t.db
+      .selectFrom("clip_shares")
+      .innerJoin("exports", "exports.id", "clip_shares.export_id")
+      .select("exports.id")
+      .where("exports.id", "=", clip.exportId)
+      .execute();
+    expect(shared).toEqual([{ id: clip.exportId }]);
   });
 
   it("keeps the stored copy when the better one comes out lower", async () => {

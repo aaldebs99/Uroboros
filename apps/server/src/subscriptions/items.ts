@@ -48,10 +48,7 @@ export async function listItems(
   let q = db
     .selectFrom("subscription_items as i")
     .leftJoin("downloads as d", "d.id", "i.download_id")
-    .leftJoin("library_entries as e", (j) =>
-      j.onRef("e.rendition_id", "=", "d.rendition_id").on("e.user_id", "=", userId),
-    )
-    .select([
+    .select((eb) => [
       "i.extractor",
       "i.video_id",
       "i.title",
@@ -63,7 +60,22 @@ export async function listItems(
       "i.due_at",
       "i.download_id",
       "d.state as download_state",
-      "e.id as entry_id",
+      // The caller's entry of the video: the download's copy may since have been replaced by a
+      // better one, or another version may play (docs/library.md "Versions"). The one playing that
+      // copy first, then one this subscription brought, then the newest; one per item.
+      eb
+        .selectFrom("library_entries as e")
+        .innerJoin("media as m", "m.id", "e.media_id")
+        .select("e.id")
+        .where("e.user_id", "=", userId)
+        .where("d.state", "=", "done")
+        .whereRef("m.extractor", "=", "d.extractor")
+        .whereRef("m.video_id", "=", "d.video_id")
+        .orderBy(sql`e.rendition_id = d.rendition_id DESC NULLS LAST`)
+        .orderBy(sql`e.subscription_id = ${subscriptionId}::uuid DESC NULLS LAST`)
+        .orderBy("e.added_at", "desc")
+        .limit(1)
+        .as("entry_id"),
     ])
     .where("i.subscription_id", "=", subscriptionId);
   if (cursor !== undefined) {

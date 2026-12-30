@@ -213,8 +213,10 @@ export async function deleteVersion(
 
 /**
  * An automatic refetch's better copy (docs/automation.md "A better copy") takes the place of `old`
- * for everyone whose entry plays it. Its SponsorBlock segments are its own: the old copy's times
- * may not fit it (a trimmed video, a profile that cuts the file), and a copy whose lookup failed is
+ * for everyone whose entry plays it. An entry with a clip or a copy without sponsors cut from `old`
+ * keeps it as a version, so neither (nor a link sharing the clip) goes with the file; every other
+ * entry lets it go to the reaper. Its SponsorBlock segments are its own: the old copy's times may
+ * not fit it (a trimmed video, a profile that cuts the file), and a copy whose lookup failed is
  * asked again by the quiet refresh. Answers how many entries moved.
  */
 export async function replaceRendition(
@@ -238,6 +240,26 @@ export async function replaceRendition(
         ),
       ),
     )
-    .executeTakeFirst();
-  return Number(moved.numUpdatedRows);
+    .returning("id")
+    .execute();
+  if (moved.length > 0) {
+    await tx
+      .insertInto("entry_versions")
+      .columns(["entry_id", "rendition_id"])
+      .expression((eb) =>
+        eb
+          .selectFrom("exports")
+          .select(["entry_id", "rendition_id"])
+          .distinct()
+          .where("rendition_id", "=", old)
+          .where(
+            "entry_id",
+            "in",
+            moved.map((e) => e.id),
+          ),
+      )
+      .onConflict((oc) => oc.doNothing())
+      .execute();
+  }
+  return moved.length;
 }

@@ -437,7 +437,7 @@ resolution, as when a creator edits a video).
   own, looked up as it is fetched: the old copy's times may not fit it. Its download asks the site
   anew, perhaps much later (after a cooldown or a retry), so a copy that comes out lower than the
   stored one replaces nothing and is left to the reaper. The low copy is nobody's then, and the
-  reaper takes it (its copies without sponsors and clips go with it, as a stopped recording's do). An
+  reaper takes it, but for an entry with a clip or a copy without sponsors cut from it: that entry keeps it as a version, so neither, nor a link sharing the clip, goes with the file. An
   upgrade's download schedules no checks of its own: the video's job goes on with its hours,
   against the copy now played.
 
