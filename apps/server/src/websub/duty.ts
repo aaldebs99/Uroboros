@@ -75,7 +75,8 @@ async function ask(
     row.channel_id,
     error === null
       ? { outcome: "did_something", summary: `${what}; the hub will confirm`, startedAt }
-      : { outcome: "failed", summary: `${what}: the hub refused`, detail: error, startedAt },
+      : // The detail says why: the hub's answer, or why it was never reached.
+        { outcome: "failed", summary: `${what}: the request failed`, detail: error, startedAt },
   );
 }
 

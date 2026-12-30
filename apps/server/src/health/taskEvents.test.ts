@@ -222,6 +222,11 @@ describe("GET /api/admin/task-events", () => {
   it("refuses everyone else, and a cursor it didn't make", async () => {
     expect((await app(ann).request("/api/admin/task-events")).status).toBe(403);
     expect((await app(root).request("/api/admin/task-events?before=nope")).status).toBe(400);
+    const cursor = (parts: string[]) =>
+      `/api/admin/task-events?before=${Buffer.from(JSON.stringify(parts)).toString("base64url")}`;
+    // A part JavaScript reads but Postgres wouldn't: an id that isn't one, a time it won't cast.
+    expect((await app(root).request(cursor(["2026-01-01", "x"]))).status).toBe(400);
+    expect((await app(root).request(cursor(["1", randomUUID()]))).status).toBe(400);
     expect((await app(root).request("/api/admin/task-events?task=nope")).status).toBe(400);
   });
 });

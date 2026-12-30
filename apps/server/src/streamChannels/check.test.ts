@@ -172,6 +172,22 @@ describe("a channel's live check", () => {
     expect(r.live_state).toBe("upcoming");
     expect(r.release_at?.getTime()).toBe(at * 1000);
     expect(await listedNotices(t.db, ch.userId)).toEqual([]);
+    // The same time again, then a new one, then called off: each says what it saw.
+    const soon = (release: number) =>
+      answering("soon", "is_upcoming", {
+        formats: [],
+        timestamp: null,
+        release_timestamp: release,
+      });
+    await run(ch.id, await soon(at));
+    await run(ch.id, await soon(at + 3600));
+    await run(ch.id, OFFLINE);
+    expect((await events(ch.id)).map((e) => [e.outcome, e.summary.split(" for ")[0]])).toEqual([
+      ["did_something", "Scheduled"],
+      ["nothing", "Still scheduled"],
+      ["did_something", "Rescheduled"],
+      ["did_something", "No longer scheduled"],
+    ]);
   });
 
   it("learns a YouTube channel's lasting id, keeping its handle as another key", async () => {

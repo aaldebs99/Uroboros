@@ -217,13 +217,14 @@ async function inUse(db: Kysely<Database>, key: string): Promise<boolean> {
 
 /**
  * Deletes trashed files, then their trash rows; a failed delete stays for the next pass, and a key
- * some row uses again is only dropped from the trash. Returns how many files went.
+ * some row uses again is only dropped from the trash. Returns how many files went and how many
+ * could not be deleted.
  */
 export async function emptyTrash(
   db: Kysely<Database>,
   store: MediaStore,
   logger: Logger,
-): Promise<number> {
+): Promise<{ deleted: number; failed: number }> {
   const keys = await db
     .selectFrom("storage_trash")
     .select("key")
@@ -231,6 +232,7 @@ export async function emptyTrash(
     .limit(TRASH_BATCH)
     .execute();
   let deleted = 0;
+  let failed = 0;
   for (const { key } of keys) {
     try {
       if (key.endsWith("/")) {
@@ -243,10 +245,11 @@ export async function emptyTrash(
       }
       await db.deleteFrom("storage_trash").where("key", "=", key).execute();
     } catch (err) {
+      failed++;
       logger.warn({ err, key }, "deleting a reaped file failed; retrying on the next pass");
     }
   }
-  return deleted;
+  return { deleted, failed };
 }
 
 /**
@@ -265,11 +268,11 @@ export async function reapOnce(
     const { swept: renditions, bytes } = await sweepRenditions(db, graceMs);
     const media = await sweepMedia(db, graceMs);
     const scrubs = await sweepScrubOrphans(db);
-    const files = await emptyTrash(db, store, logger);
+    const { deleted: files, failed } = await emptyTrash(db, store, logger);
     if (renditions + media + scrubs + files > 0) {
       logger.info({ ...marks, renditions, media, scrubs, files }, "the reaper freed storage");
     }
-    const run = reapRun({ marked: marks.marked, renditions, bytes, media, files });
+    const run = reapRun({ marked: marks.marked, renditions, bytes, media, files, failed });
     await noteTaskEvent({ db, logger }, { task: "storage_cleanup", ...run, startedAt });
     return { ...marks, renditions, media, scrubs, files };
   } catch (err) {

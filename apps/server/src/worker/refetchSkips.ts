@@ -29,6 +29,21 @@ const FAILED = { found: null, total: null, highlight: false };
  * failure it only logs. The leader's re-check (`recheck`) also notes how it went in Admin › Health's
  * Events.
  */
+/** What a re-check found, as Events says it: the segments, or only the highlight or label. */
+function lookedUp(
+  same: boolean,
+  sameSegments: boolean,
+  count: number,
+): Pick<TaskRun, "outcome" | "summary"> {
+  if (same) return { outcome: "nothing", summary: "SponsorBlock's segments are unchanged" };
+  return {
+    outcome: "did_something",
+    summary: sameSegments
+      ? "SponsorBlock's highlight or label changed"
+      : `SponsorBlock's segments changed: ${String(count)} now`,
+  };
+}
+
 export function refetchSkipsProcessor(deps: WorkerDeps) {
   return async (job: { data: SkipsJob }): Promise<void> => {
     const { entryId, userId } = job.data;
@@ -84,18 +99,11 @@ export function refetchSkipsProcessor(deps: WorkerDeps) {
         })
         .where("id", "=", entry.rendition_id)
         .execute();
+      const sameSegments =
+        JSON.stringify(storedSegments(entry.skip_segments)) === JSON.stringify(segments);
       const same =
-        JSON.stringify(storedSegments(entry.skip_segments)) === JSON.stringify(segments) &&
-        entry.sponsor_highlight === highlight &&
-        entry.sponsor_label === label;
-      await logged(
-        same
-          ? { outcome: "nothing", summary: "SponsorBlock's segments are unchanged" }
-          : {
-              outcome: "did_something",
-              summary: `SponsorBlock's segments changed: ${String(segments.length)} now`,
-            },
-      );
+        sameSegments && entry.sponsor_highlight === highlight && entry.sponsor_label === label;
+      await logged(lookedUp(same, sameSegments, segments.length));
       if (quiet && same) return;
       const settings = await sponsorBlockOf(deps.db, userId);
       await tell({

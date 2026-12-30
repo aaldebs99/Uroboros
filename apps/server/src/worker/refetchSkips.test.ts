@@ -266,6 +266,8 @@ describe("refetching a video's SponsorBlock segments (docs/automation.md#sponsor
     await refetchSkipsProcessor(await depsWith(fakeSponsorBlock({ [id]: same })))(job(true));
     const newer = { segments: [{ start: 9, end: 12, category: "sponsor" as const }], highlight: 5 };
     await refetchSkipsProcessor(await depsWith(fakeSponsorBlock({ [id]: newer })))(job(true));
+    const moved = { ...newer, highlight: 7 };
+    await refetchSkipsProcessor(await depsWith(fakeSponsorBlock({ [id]: moved })))(job(true));
     const failing = fakeSponsorBlock({ [id]: new SponsorBlockError("SponsorBlock answered 503") });
     await refetchSkipsProcessor(await depsWith(failing))(job(true));
     const logged = await testDb.db
@@ -286,6 +288,12 @@ describe("refetching a video's SponsorBlock segments (docs/automation.md#sponsor
         ...base,
         outcome: "did_something",
         summary: "SponsorBlock's segments changed: 1 now",
+        detail: null,
+      },
+      {
+        ...base,
+        outcome: "did_something",
+        summary: "SponsorBlock's highlight or label changed",
         detail: null,
       },
       {

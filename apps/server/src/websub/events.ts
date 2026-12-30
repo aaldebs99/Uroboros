@@ -8,15 +8,19 @@ import { noteTaskEvent, type TaskRun } from "../health/taskEvents.ts";
  * and each answer it calls back with, for the channel's subscriptions.
  */
 
-/** Whose a channel's push is: the one subscription that wants it, or several people's. */
+/**
+ * Whose a channel's push is: the one subscription that wants it, or several people's. Once none
+ * wants it (push turned off, or paused: why it is stopped), those that follow the channel.
+ */
 async function whose(db: Kysely<Database>, channelId: string) {
-  const subs = await db
+  const all = await db
     .selectFrom("subscriptions")
-    .select(["id", "user_id", "title", "url"])
+    .select(["id", "user_id", "title", "url", "push", "enabled"])
     .where("source_id", "=", channelId)
-    .where("push", "=", true)
     .orderBy("created_at")
     .execute();
+  const wanting = all.filter((s) => s.push && s.enabled);
+  const subs = wanting.length > 0 ? wanting : all;
   const [first] = subs;
   if (first === undefined) return { subject: channelId };
   const name = first.title ?? first.url;

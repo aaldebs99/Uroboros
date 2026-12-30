@@ -151,6 +151,20 @@ describe("the WebSub duty", () => {
     await pass();
     expect(google.asked.map((f) => f.get("hub.mode"))).toEqual(["subscribe", "unsubscribe"]);
     expect(google.asked[1]?.has("hub.secret")).toBe(false);
+    // Push is off, but the stop is still logged as that subscription's.
+    expect(
+      await t.db
+        .selectFrom("task_events")
+        .select(["summary", "subscription_id"])
+        .orderBy("at")
+        .execute(),
+    ).toEqual([
+      {
+        summary: "Asked YouTube's hub to push new videos; the hub will confirm",
+        subscription_id: id,
+      },
+      { summary: "Asked YouTube's hub to stop pushing; the hub will confirm", subscription_id: id },
+    ]);
     expect(await topics()).toMatchObject([{ wanted: "unsubscribe" }]);
     await pass();
     expect(google.asked).toHaveLength(2);
@@ -189,6 +203,15 @@ describe("the WebSub duty", () => {
     expect(await topics()).toEqual([]);
   });
 
+  it("names the subscription that wants a channel's push, not one paused", async () => {
+    await subscription({ enabled: false, next_check_at: null });
+    const active = await subscription();
+    await websubReconciler(withBase(BASE), hub().fetchImpl)();
+    expect(
+      await t.db.selectFrom("task_events").select(["subject", "subscription_id"]).execute(),
+    ).toMatchObject([{ subscription_id: active }]);
+  });
+
   it("notes why the hub refused", async () => {
     const owner = await subscription();
     await websubReconciler(withBase(BASE), hub(500).fetchImpl)();
@@ -201,7 +224,7 @@ describe("the WebSub duty", () => {
     expect(logged).toEqual([
       {
         outcome: "failed",
-        summary: "Asked YouTube's hub to push new videos: the hub refused",
+        summary: "Asked YouTube's hub to push new videos: the request failed",
         detail: "the hub answered 500",
         subscription_id: owner,
       },

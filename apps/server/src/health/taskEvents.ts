@@ -86,6 +86,9 @@ interface EventsCursor {
 
 const encode = (c: EventsCursor) => Buffer.from(JSON.stringify([c.at, c.id])).toString("base64url");
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const badCursor = () => new ApiError("bad_request", "not a valid cursor");
+
 /** Throws `bad_request` for anything this server did not make. */
 function decode(raw: string): EventsCursor {
   try {
@@ -94,7 +97,8 @@ function decode(raw: string): EventsCursor {
       Array.isArray(parsed) &&
       parsed.length === 2 &&
       parsed.every((p) => typeof p === "string") &&
-      !Number.isNaN(Date.parse(parsed[0] as string))
+      !Number.isNaN(Date.parse(parsed[0] as string)) &&
+      UUID.test(parsed[1] as string)
     ) {
       const [at, id] = parsed as [string, string];
       return { at, id };
@@ -102,7 +106,14 @@ function decode(raw: string): EventsCursor {
   } catch {
     // reported below
   }
-  throw new ApiError("bad_request", "not a valid cursor");
+  throw badCursor();
+}
+
+/** A time JavaScript reads but Postgres doesn't ("1") fails the cast (22007, 22008): it's 400. */
+function badCursorTime(err: unknown): never {
+  const code = (err as { code?: string }).code;
+  if (code === "22007" || code === "22008" || code === "22P02") throw badCursor();
+  throw err;
 }
 
 export interface TaskEventsQuery {
@@ -154,7 +165,8 @@ export async function listTaskEvents(
     .orderBy("t.at", "desc")
     .orderBy("t.id", "desc")
     .limit(TASK_EVENTS_PAGE + 1)
-    .execute();
+    .execute()
+    .catch(badCursorTime);
   const page = rows.slice(0, TASK_EVENTS_PAGE);
   const entryOf = await viewerEntries(
     db,

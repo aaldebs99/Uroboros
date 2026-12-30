@@ -119,6 +119,20 @@ describe("Admin › Health's Events", () => {
     expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
   });
 
+  it("keeps what it read, and says so, when a page fails", async () => {
+    fakeApi({
+      "GET /api/admin/task-events": (_, url) =>
+        url.searchParams.get("before") === "c1"
+          ? Response.json({ code: "internal", message: "the server failed" }, { status: 500 })
+          : Response.json({ events: [check, failed], nextCursor: "c1" }),
+    });
+    await renderInRouter(<TaskEvents />);
+    await screen.findByRole("table", { name: "Events" });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Show older" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/^Couldn't refresh: /);
+    expect(screen.getAllByRole("row")).toHaveLength(3);
+  });
+
   it("says how long a run took, however short", () => {
     expect([40, 420, 12_400, 185_000].map(runTime)).toEqual([
       "under 0.1 s",

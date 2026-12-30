@@ -9,6 +9,8 @@ export interface ReapResult {
   bytes: number;
   media: number;
   files: number;
+  /** Trashed files the store refused to delete: they stay for the next pass. */
+  failed: number;
 }
 
 const UNITS = ["B", "KB", "MB", "GB", "TB"];
@@ -35,6 +37,11 @@ export function reapRun(r: ReapResult): Pick<TaskRun, "outcome" | "summary"> {
     r.files > 0 ? `removed ${many(r.files, "key", "keys")} from storage` : null,
     r.marked > 0 ? `marked ${many(r.marked, "file", "files")} to delete in a day` : null,
   ].filter((p): p is string => p !== null);
+  if (r.failed > 0) {
+    // Storage that refuses deletes keeps growing: the pass failed, whatever else it did.
+    const failed = `${many(r.failed, "file", "files")} could not be deleted; retrying on the next pass`;
+    return { outcome: "failed", summary: [failed, ...parts].join(", ") };
+  }
   if (parts.length === 0) return { outcome: "nothing", summary: "Nothing to clean up" };
   const text = parts.join(", ");
   return { outcome: "did_something", summary: text.charAt(0).toUpperCase() + text.slice(1) };
