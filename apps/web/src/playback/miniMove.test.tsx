@@ -67,6 +67,7 @@ async function playing({ desktop = true } = {}) {
       pointerId: 1,
       pointerType,
       button: 0,
+      buttons: 1,
       clientX: 800 + dx * n,
       clientY: 600 + dy * n,
     });
@@ -129,6 +130,26 @@ describe("dragging the mini player", () => {
     fireEvent.pointerCancel(picture, { pointerId: 1, clientX: 400, clientY: 200 });
     expect(card).toHaveAttribute("data-corner", "bottom-right");
     expect(card.style.translate).toBe("");
+  });
+
+  it("goes where it was let go when its video ended meanwhile, though it shows nowhere then", async () => {
+    const { card, drag, picture } = await playing();
+    drag(picture, 0, -400, { up: false });
+    vi.mocked(card.getBoundingClientRect).mockReturnValue(new DOMRect());
+    fireEvent.pointerUp(picture, { pointerId: 1, clientX: 800, clientY: 200 });
+    expect(readMiniCorner()).toBe("top-right");
+  });
+
+  it("forgets a press let go off the card, before it was a drag", async () => {
+    const { card, picture } = await playing();
+    const mouse = { pointerId: 1, pointerType: "mouse", button: 0 };
+    fireEvent.pointerDown(picture, { ...mouse, buttons: 1, clientX: 990, clientY: 500 });
+    // Released outside, which the card never hears of; then the mouse passes over it.
+    fireEvent.pointerMove(picture, { ...mouse, buttons: 0, clientX: 800, clientY: 600 });
+    expect(card.style.translate).toBe("");
+    fireEvent.pointerMove(picture, { ...mouse, buttons: 0, clientX: 700, clientY: 550 });
+    expect(card.style.translate).toBe("");
+    expect(card).not.toHaveAttribute("data-moving");
   });
 
   it("is where it was left, or at the bottom right over a junk place", async () => {

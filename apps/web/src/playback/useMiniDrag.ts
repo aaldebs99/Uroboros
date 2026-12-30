@@ -46,6 +46,11 @@ const calm = () =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** Where the card is for a pointer at `e`: held within `area`, from where it was picked up. */
+function carried(d: Drag, from: NonNullable<Drag["from"]>, e: PointerEvent, area: Area) {
+  return within(from.home, from.dx + e.clientX - d.x, from.dy + e.clientY - d.y, area);
+}
+
 /** Lets go of `el`: `change` puts it where it belongs, and it glides there from where it showed. */
 function glide(el: HTMLElement, change: () => void): void {
   const before = el.getBoundingClientRect();
@@ -96,7 +101,12 @@ export function useMiniDrag() {
       past === undefined
         ? { x: 0, y: 0 }
         : { x: (e.clientX - past.x) / ms, y: (e.clientY - past.y) / ms };
-    settle(el, cornerFor(el.getBoundingClientRect(), speed, room(el)));
+    // Not measured now: a player that closed meanwhile (its video ended) shows nowhere.
+    const { home } = d.from;
+    const area = room(el);
+    const to = carried(d, d.from, e, area);
+    const card = { ...home, left: home.left + to.x, top: home.top + to.y };
+    settle(el, cornerFor(card, speed, area));
   };
   const handlers = {
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
@@ -112,12 +122,18 @@ export function useMiniDrag() {
       const [dx, dy] = [e.clientX - d.x, e.clientY - d.y];
       const el = e.currentTarget;
       if (d.from === null) {
+        // Let go off the card, before it had the pointer's capture: that press is over.
+        if (e.buttons === 0) {
+          drag.current = null;
+          return;
+        }
         if (Math.hypot(dx, dy) < SLOP) return;
         dragged.current = true;
         const shows = el.getBoundingClientRect();
         el.style.transition = "none";
         place(el, 0, 0);
-        const home = el.getBoundingClientRect();
+        const { left, top, width, height } = el.getBoundingClientRect();
+        const home = { left, top, width, height };
         d.from = { home, dx: shows.left - home.left, dy: shows.top - home.top };
         el.dataset.moving = "";
         el.setPointerCapture(e.pointerId);
@@ -126,7 +142,7 @@ export function useMiniDrag() {
         ...d.recent.filter((r) => e.timeStamp - r.t <= RECENT_MS),
         { x: e.clientX, y: e.clientY, t: e.timeStamp },
       ];
-      const to = within(d.from.home, d.from.dx + dx, d.from.dy + dy, room(el));
+      const to = carried(d, d.from, e, room(el));
       place(el, to.x, to.y);
     },
     onPointerUp: (e: PointerEvent<HTMLElement>) => {
