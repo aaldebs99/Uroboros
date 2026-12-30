@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 /** How many ask at once, each in a toast of its own; more fold into one that leads to Downloads. */
 const ROOM = { desktop: 3, phone: 1 };
 
-/** 44px to touch on phones. */
+/** Tall enough to touch on phones. */
 const touch = "max-md:h-11";
 
 /** A toast that asks: what waits, the ways to answer, and an X that puts it off. */
