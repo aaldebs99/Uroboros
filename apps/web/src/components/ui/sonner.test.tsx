@@ -34,20 +34,21 @@ afterEach(() => {
 });
 
 describe("toasts", () => {
-  it("come in at the top right from md up, under the top bar", async () => {
+  it("come in at the top right from md up, under the top bar and what asks", async () => {
     windowIs(true);
     const list = await toaster(<Toaster aboveTabBar />);
     expect(list).toHaveAttribute("data-y-position", "top");
     expect(list).toHaveAttribute("data-x-position", "right");
-    expect(list.style.getPropertyValue("--offset-top")).toBe("4.5rem");
+    expect(list.style.getPropertyValue("--offset-top")).toBe("calc(4.5rem + var(--asks, 0rem))");
   });
 
-  it("come in at the bottom right on phones, above the bottom tabs and the mini player", async () => {
+  it("come in at the bottom right on phones, above the bottom tabs, the mini player and what asks", async () => {
     windowIs(false);
     const list = await toaster(<Toaster aboveTabBar />);
     expect(list).toHaveAttribute("data-y-position", "bottom");
     expect(list).toHaveAttribute("data-x-position", "right");
-    const above = "calc(3.625rem + var(--mini-bar) + env(safe-area-inset-bottom) + 0.75rem)";
+    const above =
+      "calc(3.625rem + var(--mini-bar) + env(safe-area-inset-bottom) + 0.75rem + var(--asks, 0rem))";
     expect(list.style.getPropertyValue("--offset-bottom")).toBe(above);
     expect(list.style.getPropertyValue("--mobile-offset-bottom")).toBe(above);
     expect(list.style.getPropertyValue("--mobile-offset-right")).toBe("1rem");

@@ -782,6 +782,10 @@
               },
               "limitBytes": {
                 "type": "integer"
+              },
+              "toast": {
+                "default": false,
+                "type": "boolean"
               }
             },
             "required": [
@@ -2787,21 +2791,221 @@
       },
       "NotificationPrefs": {
         "properties": {
-          "downloads": {
-            "type": "boolean"
+          "bell": {
+            "properties": {
+              "copies": {
+                "type": "boolean"
+              },
+              "failed": {
+                "type": "boolean"
+              },
+              "finished": {
+                "type": "boolean"
+              },
+              "groups": {
+                "type": "boolean"
+              },
+              "large_downloads": {
+                "type": "boolean"
+              },
+              "live": {
+                "type": "boolean"
+              },
+              "new_videos": {
+                "type": "boolean"
+              },
+              "rate_limits": {
+                "type": "boolean"
+              },
+              "recordings": {
+                "type": "boolean"
+              },
+              "shares": {
+                "type": "boolean"
+              },
+              "stream_checks": {
+                "type": "boolean"
+              },
+              "subscription_checks": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "finished",
+              "failed",
+              "copies",
+              "large_downloads",
+              "recordings",
+              "rate_limits",
+              "new_videos",
+              "subscription_checks",
+              "live",
+              "stream_checks",
+              "shares",
+              "groups"
+            ],
+            "type": "object"
           },
-          "groups": {
-            "type": "boolean"
+          "push": {
+            "properties": {
+              "copies": {
+                "type": "boolean"
+              },
+              "failed": {
+                "type": "boolean"
+              },
+              "finished": {
+                "type": "boolean"
+              },
+              "groups": {
+                "type": "boolean"
+              },
+              "large_downloads": {
+                "type": "boolean"
+              },
+              "live": {
+                "type": "boolean"
+              },
+              "new_videos": {
+                "type": "boolean"
+              },
+              "recordings": {
+                "type": "boolean"
+              },
+              "shares": {
+                "type": "boolean"
+              },
+              "stream_checks": {
+                "type": "boolean"
+              },
+              "subscription_checks": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "finished",
+              "failed",
+              "copies",
+              "large_downloads",
+              "recordings",
+              "new_videos",
+              "subscription_checks",
+              "live",
+              "stream_checks",
+              "shares",
+              "groups"
+            ],
+            "type": "object"
           },
-          "shares": {
-            "type": "boolean"
+          "toast": {
+            "properties": {
+              "large_downloads": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "large_downloads"
+            ],
+            "type": "object"
           }
         },
         "required": [
-          "downloads",
-          "shares",
-          "groups"
+          "bell",
+          "push",
+          "toast"
         ],
+        "type": "object"
+      },
+      "NotificationPrefsPatch": {
+        "properties": {
+          "bell": {
+            "properties": {
+              "copies": {
+                "type": "boolean"
+              },
+              "failed": {
+                "type": "boolean"
+              },
+              "finished": {
+                "type": "boolean"
+              },
+              "groups": {
+                "type": "boolean"
+              },
+              "large_downloads": {
+                "type": "boolean"
+              },
+              "live": {
+                "type": "boolean"
+              },
+              "new_videos": {
+                "type": "boolean"
+              },
+              "rate_limits": {
+                "type": "boolean"
+              },
+              "recordings": {
+                "type": "boolean"
+              },
+              "shares": {
+                "type": "boolean"
+              },
+              "stream_checks": {
+                "type": "boolean"
+              },
+              "subscription_checks": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "push": {
+            "properties": {
+              "copies": {
+                "type": "boolean"
+              },
+              "failed": {
+                "type": "boolean"
+              },
+              "finished": {
+                "type": "boolean"
+              },
+              "groups": {
+                "type": "boolean"
+              },
+              "large_downloads": {
+                "type": "boolean"
+              },
+              "live": {
+                "type": "boolean"
+              },
+              "new_videos": {
+                "type": "boolean"
+              },
+              "recordings": {
+                "type": "boolean"
+              },
+              "shares": {
+                "type": "boolean"
+              },
+              "stream_checks": {
+                "type": "boolean"
+              },
+              "subscription_checks": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "toast": {
+            "properties": {
+              "large_downloads": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
         "type": "object"
       },
       "NowPlaying": {
@@ -7671,6 +7875,40 @@
         ]
       }
     },
+    "/api/downloads/{id}/dismiss": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Dismissed; the download still waits for an OK"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such download"
+          }
+        },
+        "summary": "Dismiss the toast asking about the caller's large download, on all their devices",
+        "tags": [
+          "downloads"
+        ]
+      }
+    },
     "/api/downloads/{id}/retry": {
       "post": {
         "parameters": [
@@ -10755,17 +10993,17 @@
             "description": "The choices"
           }
         },
-        "summary": "Which kinds of notification the caller gets (all by default)",
+        "summary": "Which kinds of notification the caller gets, in the bell and pushed (all by default)",
         "tags": [
           "push"
         ]
       },
-      "put": {
+      "patch": {
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NotificationPrefs"
+                "$ref": "#/components/schemas/NotificationPrefsPatch"
               }
             }
           },
@@ -10783,7 +11021,7 @@
             "description": "The choices"
           }
         },
-        "summary": "Choose which kinds of notification the caller gets",
+        "summary": "Turn kinds of notification on or off, in the bell, pushed or as a toast that asks",
         "tags": [
           "push"
         ]

@@ -46,8 +46,9 @@ skill, this skill wins. The existing files are listed in each reference.
    `aria-describedby` for help and errors, and `role="progressbar"` with values. Icons are
    lucide at 18–22px; an icon-only button has an `aria-label`.
 7. **Toasts report outcomes; notices persist.** What an action came to (queued, saved, failed)
-   is a Sonner toast. A condition the page keeps (cookies expiring) is a notice. Never show a
-   fake percentage.
+   is a Sonner toast. A condition the page keeps (cookies expiring) is a notice. Only what waits
+   on the person's decision asks in a toast that stays
+   ([feedback](references/feedback-and-containers.md#toasts)). Never show a fake percentage.
 8. **One breakpoint, `md` (48rem).** Above it: the top bar and the side navigation. Below it: the slim top
    bar, whose menu button opens the navigation as a drawer, and the **bottom tab bar**. Nothing
    may widen a 375px page. Touch targets are at least 44px. At every width a section's page title

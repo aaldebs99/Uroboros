@@ -66,19 +66,77 @@ Besides the test (`POST /api/me/push/devices/{id}/test`, a tap opening Settings)
 people things through `sendNotice` (`apps/server/src/notices/send.ts`): what subscriptions find and
 a subscription that keeps failing ([automation.md](automation.md)), finished and failed downloads, a
 download held for its owner's OK because it is large ([downloads.md](downloads.md#large-downloads)), a
-copy ready to save ([transcoding.md](transcoding.md)), what is shared with someone and being added
-to a group ([sharing.md](sharing.md)). It files the notice in the person's
-[list](#the-list-in-the-app), then pushes it through the `notify` queue ([jobs.md](jobs.md)), whose
-consumer sends with `Pusher.notify(userId, message, urgency)` to all of the person's devices. A
-person turns the download, share and group pushes off in Settings › Notifications (`GET` and `PUT
-/api/me/notifications`; subscriptions have their own switch each). The switches only stop pushes:
-the list keeps everything.
+copy ready to save ([transcoding.md](transcoding.md)), a stream channel going live
+([streams.md](streams.md#channels)), what is shared with someone and being added to a group
+([sharing.md](sharing.md)). It files the notice in the person's [list](#the-list-in-the-app), then
+pushes it through the `notify` queue ([jobs.md](jobs.md)), whose consumer sends with
+`Pusher.notify(userId, message, urgency)` to all of the person's devices, each as far as the person
+[chose](#choosing).
+
+## Choosing
+
+Settings › Notifications lists every kind of notice (the contract's `NoticeTopic`), each with ticks
+that work apart: **Bell** files it in the list, **Push** sends it to the person's devices, and
+**Toast**, for a kind that [asks them something](#asking), keeps it on screen until they answer.
+Every one is on until they turn it off.
+
+| Kind                                | What it is about                                             | Its icon in the bell |
+| ----------------------------------- | ------------------------------------------------------------ | -------------------- |
+| `finished`, `failed`                | a pasted link's downloads; one with any failure is `failed`  | `downloads`          |
+| `copies`                            | a copy or clip ready to save                                 | `downloads`          |
+| `large_downloads`                   | one held for the person's OK                                 | `downloads`          |
+| `recordings`                        | a recording that stopped, or a broadcast that wasn't fetched | `downloads`          |
+| `rate_limits` (Bell alone)          | a download, link or subtitles waiting out a site's limit     | `downloads`          |
+| `new_videos`, `subscription_checks` | what a subscription found; its checks failing                | `subscriptions`      |
+| `live`, `stream_checks`             | a saved channel going live; its checks failing               | `streams`            |
+| `shares`, `groups`                  | something shared with the person; being added to a group     | `shares`, `groups`   |
+
+- `GET /api/me/notifications` reads them all (`{ bell, push, toast }`, yes or no for every kind each
+  has), and `PATCH` changes those it names and answers them all, so a page left open on one device
+  undoes nothing chosen on another. `notification_prefs` keeps those turned off (`bell_off`,
+  `push_off`, `toast_off`), so a kind added later starts on. Its older columns (`downloads`, `shares`, `groups`) are the release before's three
+  switches, which only stopped pushes: written still, read no more, for a later release to drop.
+- `sendNotice` takes the notice's `topic`, which decides its icon, and reads the choices once. A
+  subscription's or a stream channel's own switch (`push: false`) stops that one's pushes whatever
+  the choice here; both must be on for a push.
+- A pasted link that partly failed is `failed`. Where someone turned that off and not `finished`, it
+  tells them what is ready instead (`instead`), in the bell and on the devices apart, once: a retry
+  that fails again has nothing new to say (`download_requests.ready_told` counts what they were told
+  of). A link whose new outcome isn't listed takes its old one out of the list, so a retry that worked leaves no
+  "Failed" behind.
+- Rate limits are never pushed, so they have no Push: each waiting video of a playlist files its own.
+- A choice is about what comes next: turning Bell off leaves what is already listed. "Ready to pick",
+  "In progress" and the tab's toasts are no notices, and always show.
+
+## Asking
+
+Something that waits on the person's own decision asks in a toast that stays: a large download, for
+now ([downloads.md](downloads.md#large-downloads)), with Download, Cancel and an X
+(`apps/web/src/notices/AskToasts.tsx`).
+
+- **It is the server's.** The toast is no message kept anywhere: it shows while the thing waits, read
+  from the list of active downloads every open page already follows (`sizeHold.toast` in the
+  contract). So it is on every device of theirs at once, comes back after a reload, and goes from all
+  of them when it is answered on one, or from the Downloads page.
+- **The X puts it off, not away.** `POST /api/downloads/{id}/dismiss` keeps when
+  (`downloads.size_toast_dismissed_at`) and tells their open pages; the download still waits on
+  Downloads. Being held again later (cancelled, then retried) asks anew; someone else wanting the
+  same video, which runs the fetch again, does not. Only its owner can dismiss it.
+- **Several.** The oldest first, so each keeps its place as others come. Three show at once where a
+  window has the height for them, and one on a phone or in a short window (`notices/askRoom.ts`);
+  more fold into one toast with the count and the total, whose Review leads to Downloads and whose X
+  puts them all off.
+- **Where.** In the toasts' corner, the passing toasts after them (`--asks` is the room they take,
+  which a phone's page also leaves at its end), under dialogs and the bell's panel, and at the bottom
+  right while the mini player has the top right. A public link's page has none.
+- Turned off as toasts, large downloads still wait, and tell the person in the bell and on their
+  devices as they chose.
 
 ## The list in the app
 
-The bell in the top bar lists what the server told a person, whether it was pushed or not (push may
-be off, muted, or the device asleep), so it is also how someone without push hears of a finished
-download.
+The bell in the top bar lists what the server told a person, but for the kinds they
+[turned off](#choosing) there, whether it was pushed or not (push may be off, unwanted, or the
+device asleep), so it is also how someone without push hears of a finished download.
 
 - **The table.** `notices` holds the kind (`downloads`, `shares`, `subscriptions`, `groups` or
   `streams`, a saved stream channel gone live: [streams.md](streams.md#channels)), the

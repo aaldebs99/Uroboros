@@ -8,7 +8,7 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 import { DOWNLOAD_ERROR_TEXT, rateLimitWait } from "./errorText";
 import { LoginHint } from "./LoginHint";
 import { YtDlpDetails } from "./YtDlpDetails";
-import { formatBytes, progressDetail } from "./format";
+import { formatLimit, progressDetail } from "./format";
 
 /** The badge, the detail and, only with a real fraction, the percentage and the glowing bar. */
 function StateLine({
@@ -56,9 +56,6 @@ function Failure({ download }: { download: Download }) {
   );
 }
 
-/** "30 GB", "34.2 GB": a limit reads better without its ".0". */
-const size = (bytes: number) => formatBytes(bytes).replace(".0 ", " ");
-
 /** Held for its owner's OK (docs/downloads.md "Large downloads"): how large, and the way on. */
 function SizeHold({
   hold,
@@ -70,7 +67,7 @@ function SizeHold({
   return (
     <div className="grid justify-items-start gap-2">
       <p className="text-sm text-muted-foreground">
-        About {size(hold.expectedBytes)}, over the {size(hold.limitBytes)} limit.
+        About {formatLimit(hold.expectedBytes)}, over the {formatLimit(hold.limitBytes)} limit.
       </p>
       <Button variant="secondary" onClick={onConfirm}>
         Download anyway

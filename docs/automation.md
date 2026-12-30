@@ -402,7 +402,9 @@ subscription's page is not marked. With auto-download off, a check that left at 
 three titles, opening the subscription's page, where they are picked; a newer one replaces it (tag
 `subscription-<id>`). The third failed check in a
 row sends "<subscription>: checks are failing" at high urgency, once per failing streak. Each
-subscription can turn its pushes off; its notices still reach the list.
+subscription can turn its pushes off; its notices still reach the list. New videos and failing
+checks can also be turned off for every subscription at once, in the list and on the devices apart
+([push.md](push.md#choosing)).
 
 ## Retention and Keep
 

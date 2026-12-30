@@ -268,7 +268,7 @@ describe("DownloadsPage", () => {
     const GB = 1024 ** 3;
     const held = download({
       state: "queued",
-      sizeHold: { expectedBytes: Math.round(34.2 * GB), limitBytes: 30 * GB },
+      sizeHold: { expectedBytes: Math.round(34.2 * GB), limitBytes: 30 * GB, toast: true },
     });
     const calls = api({
       "GET /api/downloads": () => Response.json([held]),

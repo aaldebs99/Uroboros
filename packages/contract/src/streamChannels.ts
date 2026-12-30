@@ -75,7 +75,7 @@ export const StreamChannel = z
     /** The link that plays it while it is live. */
     liveUrl: z.string(),
     checkMinutes: LiveCheckMinutes,
-    /** Whether going live pushes a notification to the caller's devices (the bell lists it anyway). */
+    /** Whether going live is pushed to the caller's devices, as far as they want channels pushed. */
     notify: z.boolean(),
     /** Whether it shows at the top of the caller's Library while it is live. */
     showInLibrary: z.boolean(),

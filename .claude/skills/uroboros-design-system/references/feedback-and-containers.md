@@ -27,6 +27,17 @@ Sonner (`components/ui/sonner.tsx`, mounted once in `root.tsx`), restyled.
   `animation-play-state: paused`. Under `prefers-reduced-motion` the line isn't drawn.
 - **When to use one:** a toast reports what an action came to. Never use one for page state,
   validation (that stays inline) or progress.
+- **A toast that asks** (`notices/AskToasts.tsx`) is the one kind that stays: something waits on the
+  person's own decision (a large download). The same card (`TOAST_CARD`) with no timer line: a
+  `text-warning` glyph, the question at 500, what it is about (two lines), a muted line with the
+  figures, then its answers as compact buttons (primary, and tonal destructive for Cancel), 44px on
+  phones, and a ghost X at the top right that puts it off. It is drawn from what the server says
+  still waits, so it is the same on every device; never keep one in the tab's memory. In the toasts'
+  corner, the passing ones after it (`--asks`), under dialogs and panels (`z-40`), and at the bottom
+  right while the mini player is in the top right. Oldest first, so none moves under the pointer.
+  Three at once where the window is tall enough and one on a phone or in a short one; more fold into
+  one with "Review". Each kind that asks has a Toast tick
+  in Settings › Notifications.
 
 ## Status badges
 
@@ -135,6 +146,8 @@ Flat rows with no card: a label column on the left, and rules between rows.
 - The right column holds the muted description (12px) on the left and the control at the right
   edge (`flex items-center justify-between gap-4`).
 - Below `md` the columns stack: label, description, control.
+- Several choices on one row (SponsorBlock's Show and Skip, Notifications' Bell, Push and Toast) sit side by
+  side, each with its word beside it. A row that lacks one keeps its place empty, so they line up.
 - A group of sections gets a section heading (16/700) and optionally a muted line.
 - A secret the server keeps for someone (a saved site login's password) is write-only: an "Add …"
   button opens a form dialog that takes it with `autoComplete="new-password"` (so the browser

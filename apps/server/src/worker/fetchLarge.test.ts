@@ -4,10 +4,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signedIn, type SignedIn } from "../../test/auth.ts";
 import { downloadScenario, fetchJob, queuedFetch } from "../../test/fetchJobs.ts";
 import { queuedData } from "../../test/jobs.ts";
-import { listedNotices } from "../../test/notices.ts";
+import { listedNotices, turnOff } from "../../test/notices.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import { confirmDownload, dispatchFor } from "../downloads/dispatch.ts";
+import { downloadRows, toDownloads } from "../downloads/serialize.ts";
+import { dismissSizeToast } from "../downloads/sizeToast.ts";
+import { clearNotices } from "../notices/store.ts";
 import type { NotifyJob } from "../downloads/queues.ts";
 import type { WorkerDeps } from "./deps.ts";
 import { createCancelRegistry, fetchProcessor } from "./fetch.ts";
@@ -108,6 +111,70 @@ describe("a fetch larger than the limit", () => {
     const data = await queuedFetch(t.db, "big-1", []);
     await fetchProcessor(await depsFor(picked(5000)), createCancelRegistry())(fetchJob(data));
     expect((await rowsOf("big-1")).map((r) => r.state)).toEqual(["done", "done"]);
+  });
+
+  it("holds it all the same for someone who turned its notices off, telling them nothing", async () => {
+    const quiet = await signedIn(t.db, { username: "lgquiet" });
+    await turnOff(t.db, quiet.userId, { bell: ["large_downloads"], push: ["large_downloads"] });
+    const data = await queuedFetch(t.db, "big-quiet", [quiet]);
+    const run = fetchProcessor(await depsFor(picked(5000, 60_000)), createCancelRegistry());
+    await run(fetchJob(data));
+    expect((await rowsOf("big-quiet"))[0]).toMatchObject({ size_held_bytes: "5000" });
+    expect(await listedNotices(t.db, quiet.userId)).toEqual([]);
+    const pushes = await queuedData<NotifyJob>(t.db, "notify");
+    expect(pushes.filter((j) => j.userId === quiet.userId)).toEqual([]);
+  });
+
+  it("says nothing again to someone already asked, when another person wants the same video", async () => {
+    const dee = await signedIn(t.db, { username: "lgdee" });
+    const eve = await signedIn(t.db, { username: "lgeve" });
+    const deps = await depsFor(picked(5000, 60_000));
+    const run = fetchProcessor(deps, createCancelRegistry());
+    await run(fetchJob(await queuedFetch(t.db, "big-shared", [dee])));
+    const [row] = await rowsOf("big-shared");
+    await dismissSizeToast(t.db, dee.userId, row?.id ?? "");
+    await clearNotices(t.db, dee.userId);
+
+    await run(fetchJob(await queuedFetch(t.db, "big-shared", [eve])));
+    const rows = await rowsOf("big-shared");
+    expect(rows.map((r) => r.size_held_bytes)).toEqual(["5000", "5000"]);
+    // Dee's hold is the one she dismissed; Eve's is new.
+    expect(rows[0]?.size_held_at).toEqual(row?.size_held_at);
+    const listed = await downloadRows(t.db, { userId: null, ids: rows.map((r) => r.id) });
+    const toasts = (await toDownloads(h.ctx, listed)).map((d) => [d.owner.id, d.sizeHold?.toast]);
+    expect(new Map(toasts as [string, boolean][])).toEqual(
+      new Map([
+        [dee.userId, false],
+        [eve.userId, true],
+      ]),
+    );
+    expect(await listedNotices(t.db, dee.userId)).toEqual([]);
+    expect(await listedNotices(t.db, eve.userId)).toHaveLength(1);
+    const pushes = await queuedData<NotifyJob>(t.db, "notify");
+    expect(pushes.filter((j) => j.userId === dee.userId)).toHaveLength(1);
+  });
+
+  it("still tells the others, and goes on, when telling one of them fails", async () => {
+    const [fay, gus] = [
+      await signedIn(t.db, { username: "lgfay" }),
+      await signedIn(t.db, { username: "lggus" }),
+    ];
+    const data = await queuedFetch(t.db, "big-untold", [fay, gus]);
+    const deps = await depsFor(picked(5000, 60_000));
+    const real = deps.queues.notify;
+    let adds = 0;
+    const notify = Object.assign(Object.create(real) as typeof real, {
+      add: (...args: Parameters<typeof real.add>) =>
+        ++adds === 1 ? Promise.reject(new Error("the database is away")) : real.add(...args),
+    });
+    // Not thrown: the job would run again, and find everyone held and asked already.
+    await fetchProcessor(
+      { ...deps, queues: { ...deps.queues, notify } },
+      createCancelRegistry(),
+    )(fetchJob(data));
+    expect(adds).toBe(2);
+    const pushes = await queuedData<NotifyJob>(t.db, "notify");
+    expect(pushes.filter((j) => [fay.userId, gus.userId].includes(j.userId))).toHaveLength(1);
   });
 
   it("goes ahead when yt-dlp can't say the size, or under the limit", async () => {

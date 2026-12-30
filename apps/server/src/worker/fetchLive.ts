@@ -129,7 +129,7 @@ export async function holdForEnd(
       { db: deps.db, notify: deps.queues.notify },
       {
         userId: r.user_id,
-        kind: "downloads",
+        topic: "recordings",
         message: {
           title: "Recording stopped",
           body: `${r.title ?? r.video_id} downloads from its VOD once the broadcast ends.`,

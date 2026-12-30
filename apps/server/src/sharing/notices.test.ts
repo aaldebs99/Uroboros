@@ -6,7 +6,7 @@ import type { NotifyJob } from "../downloads/queues.ts";
 import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
 import { downloadHarness } from "../../test/downloads.ts";
 import { seedEntry } from "../../test/library.ts";
-import { listedNotices } from "../../test/notices.ts";
+import { listedNotices, turnOff } from "../../test/notices.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { createApp } from "../api/app.ts";
 import { sharedNotice } from "./notices.ts";
@@ -98,10 +98,7 @@ describe("shared with you", () => {
 
   it("someone who turned shares off gets no push, only the notice in their list", async () => {
     const dave = await signedIn(t.db, { username: "sndave" });
-    await t.db
-      .insertInto("notification_prefs")
-      .values({ user_id: dave.userId, shares: false })
-      .execute();
+    await turnOff(t.db, dave.userId, { push: ["shares"] });
     const e = await seedEntry(t.db, alice.userId);
     await put(alice, `/api/shares/entry/${e.entryId}/people`, {
       people: [{ kind: "user", id: dave.userId }],
@@ -111,5 +108,17 @@ describe("shared with you", () => {
     expect(await listedNotices(t.db, dave.userId)).toMatchObject([
       { kind: "shares", path: `/library/${e.entryId}` },
     ]);
+  });
+
+  it("someone who turned shares off in the bell too hears nothing", async () => {
+    const erin = await signedIn(t.db, { username: "snerin" });
+    await turnOff(t.db, erin.userId, { bell: ["shares"], push: ["shares"] });
+    const e = await seedEntry(t.db, alice.userId);
+    await put(alice, `/api/shares/entry/${e.entryId}/people`, {
+      people: [{ kind: "user", id: erin.userId }],
+      expiresAt: null,
+    });
+    expect(await notices(erin.userId)).toEqual([]);
+    expect(await listedNotices(t.db, erin.userId)).toEqual([]);
   });
 });

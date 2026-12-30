@@ -15,6 +15,9 @@
   --ui-scale: 1;
   /* The room the mini player's bar takes above the phones' tabs, while there is one. */
   --mini-bar: 0rem;
+  /* Where the toasts that ask are from md up (notices/AskToasts.tsx): under the top bar. */
+  --asks-top: 4.5rem;
+  --asks-bottom: auto;
   /* The width of the side navigation that shows beside the page, which the mini player stays off. */
   --side-nav: 0rem;
 }
@@ -24,6 +27,14 @@
   }
   :root:has([data-side-nav="mini"]) {
     --side-nav: 4.5rem;
+  }
+  /* The mini player has that corner: at the bottom, off its picture and buttons. */
+  :root:has([data-mini-player][data-corner="top-right"]) {
+    --asks-top: auto;
+    --asks-bottom: 1rem;
+    /* The passing toasts stay at the top and need leave them no room there. Over the root's own
+       style, where AskToasts keeps the height. */
+    --asks: 0rem !important;
   }
 }
 @media (width < 48rem) {

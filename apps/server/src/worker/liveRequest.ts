@@ -102,7 +102,7 @@ async function failWaiting(
     { db: deps.db, notify: deps.queues.notify },
     {
       userId: req.user_id,
-      kind: "downloads",
+      topic: "recordings",
       message: {
         title: "Broadcast not downloaded",
         body: `${req.title ?? req.url}: ${message}.`,
