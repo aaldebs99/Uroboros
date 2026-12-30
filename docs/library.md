@@ -137,7 +137,8 @@ not the library's pages.
 After them, under the same conditions, come the person's videos downloading now
 (`apps/web/src/library/useDownloadingTiles.tsx`): the video's thumbnail dimmed under a spinner, its
 title and channel, and how far it is, leading to Downloads. Audio shows its own, the downloads
-with an audio-only profile. A download only waiting in the queue has no tile, whatever it waits for.
+with an audio-only profile. An empty library doesn't say "Nothing here yet." while it shows one.
+A download only waiting in the queue has no tile, whatever it waits for.
 One that finishes keeps its tile until the library's list has the video; one that fails or is
 cancelled loses it. A channel hidden from the library keeps its downloads out too, unless Show hidden
 is on: the server says so (a `Download`'s `hidden`), and someone who hides any channel sees no tile
