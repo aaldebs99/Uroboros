@@ -75,6 +75,21 @@ describe("Save with a clip picked", () => {
     ).toHaveAttribute("href", fileUrl);
   });
 
+  it("makes again a finished clip cut from another version", async () => {
+    const calls = fakeApi({
+      [`POST /api/library/${ID}/export`]: () => Response.json(copy(), { status: 201 }),
+      "GET /api/exports": () =>
+        Response.json([copy({ state: "done", fileUrl: "/old-version", current: false })]),
+    });
+    await renderInRouter(<SaveFile item={{ id: ID, sponsorSegments: [] }} clip={CLIP} />);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    const menu = await screen.findByRole("dialog", { name: "Save" });
+    fireEvent.click(await within(menu).findByRole("button", { name: "This clip (1:02–1:30)" }));
+    await waitFor(() => {
+      expect(calls.find((c) => c.method === "POST")?.body).toEqual({ clip: CLIP });
+    });
+  });
+
   it("saves at once a finished clip to the end, which the server ended at the file's end", async () => {
     const fileUrl = "/api/exports/0190a3f2-7c1e-7000-8000-0000000000e2/file";
     // Asked to the player's end, a frame past the file's (1000): it cuts only what precedes it.

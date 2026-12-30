@@ -87,6 +87,8 @@ export async function workerHarness(db: Kysely<Database>, limit = 3) {
         sponsorBlock: fakeSponsorBlock(),
         // No test reaches YouTube: a check's feed read fails, so it lists with the fake yt-dlp.
         fetchFeed: () => Promise.reject(new Error("no network in tests")),
+        // Nor a source's server: a copy's fingerprint holds what yt-dlp says, no ETag.
+        fetchSource: () => Promise.reject(new Error("no network in tests")),
         streams: { concurrency: 1, replayBytes: 4_000_000_000 },
       };
     },

@@ -22,7 +22,8 @@ import { usePickedClip } from "./usePickedClip";
 import { useQuietSkipsRefresh } from "./useQuietSkipsRefresh";
 import { useSavedClipView } from "./useSavedClipView";
 import { WatchBack } from "./WatchBack";
-import { LabeledTitle, SponsorLabel } from "./SponsorLabel";
+import { SponsorLabel } from "./SponsorLabel";
+import { VersionTitle } from "./VersionTitle";
 import { PlayerPlaceholder } from "./playerFrame";
 
 function Description({ text }: { text: string }) {
@@ -202,8 +203,10 @@ export function ItemPage({
             }}
           />
           <div className="grid gap-1">
-            <LabeledTitle
+            <VersionTitle
+              entryId={it.id}
               title={it.title}
+              versions={it.versions}
               label={
                 it.sponsorLabel === null ? null : (
                   <SponsorLabel label={it.sponsorLabel} size="title" />

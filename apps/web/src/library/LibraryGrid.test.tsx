@@ -57,6 +57,7 @@ const tile = (over: Partial<LibraryPageEntry> = {}): LibraryPageEntry => ({
   channelKey: "a2V5",
   webpageUrl: null,
   sponsorSegmentsRefetchable: false,
+  refetchable: false,
   playlistIds: [],
   sponsorLabel: null,
   ...over,
@@ -160,6 +161,23 @@ describe("a library tile's ⋮ menu", () => {
     await waitFor(() => {
       expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/refetch"))).toBe(true);
     });
+  });
+
+  it("fetches the video again as a new version where it can be", async () => {
+    const { calls, sheet } = await openMenu(tile({ refetchable: true }), {
+      [`POST /api/library/${ID}/refetch`]: () => new Response(null, { status: 202 }),
+    });
+    await userEvent.click(within(sheet).getByRole("button", { name: "Refetch" }));
+    await waitFor(() => {
+      expect(
+        calls.some((c) => c.method === "POST" && c.path === `/api/library/${ID}/refetch`),
+      ).toBe(true);
+    });
+  });
+
+  it("offers no Refetch where the video can't be fetched again", async () => {
+    const { sheet } = await openMenu(tile());
+    expect(rows(sheet)).not.toContain("Refetch");
   });
 
   it("marks a watched video unwatched", async () => {

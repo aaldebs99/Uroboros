@@ -140,6 +140,7 @@ export async function startApi(
     limits: config.downloads,
     logger,
     publicBaseUrl: config.push.publicBaseUrl,
+    autoRefetchHours: config.worker.autoRefetchHours,
   };
   let attached = false;
   // Who this replica is, as it checks in for Admin › Health (docs/health.md).

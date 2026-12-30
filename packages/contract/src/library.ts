@@ -70,6 +70,11 @@ export const LibraryPageEntry = LibraryEntry.extend({
    */
   sponsorSegmentsRefetchable: z.boolean().default(false),
   /**
+   * The caller's own video from a site: they may fetch it again as a new version
+   * (`POST /api/library/{id}/refetch`), as the item says. False from a replica that doesn't say.
+   */
+  refetchable: z.boolean().default(false),
+  /**
    * The caller's own playlists holding it, for Save to playlist over several videos; none on
    * someone else's library and from a replica that doesn't say.
    */
@@ -106,6 +111,35 @@ export const OriginalDetails = z
   })
   .openapi("OriginalDetails");
 export type OriginalDetails = z.infer<typeof OriginalDetails>;
+
+/**
+ * One stored copy of an entry's video (docs/library.md "Versions"): its first download, or a
+ * refetch. The entry plays its current one, and its share links and Save follow it.
+ */
+export const EntryVersion = z
+  .object({
+    id: z.uuid(),
+    /** The video's title when this copy was fetched. */
+    title: z.string().nullable(),
+    fetchedAt: z.iso.datetime(),
+    width: z.number().int().nullable(),
+    height: z.number().int().nullable(),
+    sizeBytes: z.number().int().nonnegative(),
+    current: z.boolean(),
+  })
+  .openapi("EntryVersion");
+export type EntryVersion = z.infer<typeof EntryVersion>;
+
+/** Which of an entry's versions to play (`PUT /api/library/{id}/version`). */
+export const SetVersionBody = z.object({ versionId: z.uuid() }).openapi("SetVersionBody");
+export type SetVersionBody = z.infer<typeof SetVersionBody>;
+
+/**
+ * Refetch (`POST /api/library/{id}/refetch`): the site is asked first, and nothing is fetched when
+ * it still has the same file, unless `force` (Fetch anyway).
+ */
+export const RefetchBody = z.object({ force: z.boolean().default(false) }).openapi("RefetchBody");
+export type RefetchBody = z.infer<typeof RefetchBody>;
 
 /** One entry with what its page and player need. */
 export const LibraryItem = LibraryEntry.extend({
@@ -154,6 +188,13 @@ export const LibraryItem = LibraryEntry.extend({
   /** The caller's own details are showing; `original` holds the ones they replaced. */
   edited: z.boolean().default(false),
   original: OriginalDetails.nullable().default(null),
+  /**
+   * The caller's own downloaded video, from a site: they may fetch it again as a new version
+   * (`POST /api/library/{id}/refetch`).
+   */
+  refetchable: z.boolean().default(false),
+  /** The caller's own entry's versions, newest first; empty for one seen through a share. */
+  versions: z.array(EntryVersion).default([]),
   ...PlaybackFacts.shape,
 }).openapi("LibraryItem");
 export type LibraryItem = z.infer<typeof LibraryItem>;

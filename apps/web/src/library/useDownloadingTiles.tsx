@@ -17,8 +17,12 @@ export function useDownloadingTiles(
   const active = useActiveDownloads().data ?? [];
   const landing = useLandingDownloads();
   if (!shown) return [];
-  return [...active.filter((d) => d.state === "running"), ...landing]
-    .filter((d) => d.audioOnly === (kind === "audio"))
-    .filter((d) => showHidden || !d.hidden)
-    .map((d) => <DownloadingTile key={d.id} download={d} />);
+  return (
+    [...active.filter((d) => d.state === "running"), ...landing]
+      // A refetch's video is in the library already (docs/library.md "Versions").
+      .filter((d) => d.versionOf === null)
+      .filter((d) => d.audioOnly === (kind === "audio"))
+      .filter((d) => showHidden || !d.hidden)
+      .map((d) => <DownloadingTile key={d.id} download={d} />)
+  );
 }

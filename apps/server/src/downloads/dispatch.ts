@@ -6,6 +6,7 @@ import type { Principal } from "../auth/guard.ts";
 import { lockKey } from "../shared/lockKeys.ts";
 import type { DownloadLimits } from "../storage/config.ts";
 import { publishCancel, publishDownloadEvent } from "./events.ts";
+import { partsOf, versionsOf } from "../library/versions.ts";
 import { fetchKey } from "./fetchKey.ts";
 import { argsOf, type ProfileArgs, type ProfileRow } from "./profiles.ts";
 import type { DownloadQueues, FetchJob } from "./queues.ts";
@@ -21,6 +22,11 @@ export interface DownloadContext {
    * push only with one (docs/automation.md#checks).
    */
   publicBaseUrl?: string | null;
+  /**
+   * Hours after a subscription's download of a new YouTube video at which it is asked again for a
+   * better copy (`UROBOROS_AUTO_REFETCH_HOURS`, docs/automation.md); unset or empty: never.
+   */
+  autoRefetchHours?: readonly number[];
 }
 
 const ACTIVE = ["queued", "running"] as const;
@@ -41,15 +47,29 @@ export interface QueueInput {
   priority?: 0 | 1;
   /** A subscription check's new video: "New from" goes out once it is in the library. */
   announce?: boolean;
+  /**
+   * The revision to fetch under, the profile's otherwise: a refetch's own (`versionRevision`), so it
+   * always fetches and stores another copy (docs/library.md "Versions").
+   */
+  revision?: string;
+  /** A refetch of this entry: the copy becomes its new version rather than an entry of its own. */
+  versionForEntryId?: string;
+  /** An automatic refetch's better copy, replacing this rendition for everyone who plays it. */
+  upgradeOfRenditionId?: string;
 }
 
 export type QueueOutcome = "done" | "queued" | "skipped";
 
+/**
+ * The stored copy a download of this profile revision takes: the newest of the revision's and its
+ * versions' (docs/library.md "Versions").
+ */
 async function storedRendition(
   tx: Transaction<Database>,
   extractor: string,
   videoId: string,
-  profile: ProfileRow,
+  profileId: string,
+  revision: string,
 ): Promise<{ id: string; media_id: string } | undefined> {
   return (
     tx
@@ -58,13 +78,63 @@ async function storedRendition(
       .select(["r.id", "r.media_id"])
       .where("m.extractor", "=", extractor)
       .where("m.video_id", "=", videoId)
-      .where("r.profile_id", "=", profile.id)
-      .where("r.profile_revision", "=", profile.revision)
+      .where("r.profile_id", "=", profileId)
+      .where((eb) =>
+        eb.or([
+          eb("r.profile_revision", "=", revision),
+          eb("r.profile_revision", "like", versionsOf(revision)),
+        ]),
+      )
+      .where("r.profile_revision", "not like", partsOf(revision))
+      .orderBy("r.created_at", "desc")
+      .orderBy("r.id", "desc")
       // The reaper deletes a rendition under FOR UPDATE: this waits for it, then sees it gone and
       // fetches anew, or holds it until the entry below is committed (docs/automation.md).
       .forKeyShare()
       .executeTakeFirst()
   );
+}
+
+/**
+ * Whether one of the person's entries plays, or keeps as a version, any copy of this video at this
+ * profile's revision: the newest stored copy may be another person's refetch, or one they switched
+ * away from (docs/library.md "Versions"), so the entry's own copy needn't be it.
+ */
+async function holdsCopy(
+  tx: Transaction<Database>,
+  userId: string,
+  mediaId: string,
+  profileId: string,
+  revision: string,
+): Promise<boolean> {
+  const held = await tx
+    .selectFrom("library_entries as e")
+    .innerJoin("renditions as r", "r.media_id", "e.media_id")
+    .select("e.id")
+    .where("e.user_id", "=", userId)
+    .where("e.media_id", "=", mediaId)
+    .where("r.profile_id", "=", profileId)
+    .where((eb) =>
+      eb.or([
+        eb("r.profile_revision", "=", revision),
+        eb("r.profile_revision", "like", versionsOf(revision)),
+      ]),
+    )
+    .where("r.profile_revision", "not like", partsOf(revision))
+    .where((eb) =>
+      eb.or([
+        eb("e.rendition_id", "=", eb.ref("r.id")),
+        eb.exists(
+          eb
+            .selectFrom("entry_versions as v")
+            .select("v.entry_id")
+            .whereRef("v.entry_id", "=", "e.id")
+            .whereRef("v.rendition_id", "=", "r.id"),
+        ),
+      ]),
+    )
+    .executeTakeFirst();
+  return held !== undefined;
 }
 
 /** Something of the request is pending again, so its next finish notifies again. */
@@ -77,17 +147,46 @@ async function reopenNotice(db: Kysely<Database>, requestId: string): Promise<vo
     .execute();
 }
 
+/** The stored copy as the person's new entry; false when they have the video already. */
+async function entryOnStored(
+  tx: Transaction<Database>,
+  input: QueueInput,
+  stored: { id: string; media_id: string },
+  revision: string,
+): Promise<boolean> {
+  if (await holdsCopy(tx, input.userId, stored.media_id, input.profile.id, revision)) return false;
+  const entry = await tx
+    .insertInto("library_entries")
+    .values({
+      user_id: input.userId,
+      media_id: stored.media_id,
+      rendition_id: stored.id,
+      subscription_id: input.subscriptionId ?? null,
+    })
+    .onConflict((oc) => oc.columns(["user_id", "rendition_id"]).doNothing())
+    .returning("id")
+    .executeTakeFirst();
+  return entry !== undefined;
+}
+
+/** What `queueDownload` came to; `mediaId` is the stored video's when it is `done` at once. */
+export interface Queued {
+  outcome: QueueOutcome;
+  downloadId: string | null;
+  mediaId: string | null;
+}
+
+const SKIPPED: Queued = { outcome: "skipped", downloadId: null, mediaId: null };
+
 /**
  * Records one download for a person: `skipped` if they already have it or are already getting
  * it, `done` (with a library entry) if the rendition is stored, otherwise `queued` to wait for a
  * dispatch slot. The profile's arguments are snapshotted on the row.
  */
-export async function queueDownload(
-  tx: Transaction<Database>,
-  input: QueueInput,
-): Promise<{ outcome: QueueOutcome; downloadId: string | null }> {
+export async function queueDownload(tx: Transaction<Database>, input: QueueInput): Promise<Queued> {
   const extractor = input.extractor.toLowerCase();
-  const key = fetchKey(extractor, input.videoId, input.profile.id, input.profile.revision);
+  const revision = input.revision ?? input.profile.revision;
+  const key = fetchKey(extractor, input.videoId, input.profile.id, revision);
   const active = await tx
     .selectFrom("downloads")
     .select("id")
@@ -95,21 +194,10 @@ export async function queueDownload(
     .where("fetch_key", "=", key)
     .where("state", "in", ACTIVE)
     .executeTakeFirst();
-  if (active !== undefined) return { outcome: "skipped", downloadId: null };
-  const stored = await storedRendition(tx, extractor, input.videoId, input.profile);
-  if (stored !== undefined) {
-    const entry = await tx
-      .insertInto("library_entries")
-      .values({
-        user_id: input.userId,
-        media_id: stored.media_id,
-        rendition_id: stored.id,
-        subscription_id: input.subscriptionId ?? null,
-      })
-      .onConflict((oc) => oc.columns(["user_id", "rendition_id"]).doNothing())
-      .returning("id")
-      .executeTakeFirst();
-    if (entry === undefined) return { outcome: "skipped", downloadId: null };
+  if (active !== undefined) return SKIPPED;
+  const stored = await storedRendition(tx, extractor, input.videoId, input.profile.id, revision);
+  if (stored !== undefined && !(await entryOnStored(tx, input, stored, revision))) {
+    return SKIPPED;
   }
   const row = await tx
     .insertInto("downloads")
@@ -117,7 +205,7 @@ export async function queueDownload(
       user_id: input.userId,
       request_id: input.requestId,
       profile_id: input.profile.id,
-      profile_revision: input.profile.revision,
+      profile_revision: revision,
       args: JSON.stringify(argsOf(input.profile)),
       extractor,
       video_id: input.videoId,
@@ -127,6 +215,8 @@ export async function queueDownload(
       priority: input.priority ?? 0,
       subscription_id: input.subscriptionId ?? null,
       announce: input.announce ?? false,
+      version_for_entry_id: input.versionForEntryId ?? null,
+      upgrade_of_rendition_id: input.upgradeOfRenditionId ?? null,
       ...(stored === undefined
         ? {}
         : { state: "done" as const, rendition_id: stored.id, finished_at: new Date() }),
@@ -134,7 +224,9 @@ export async function queueDownload(
     .returning("id")
     .executeTakeFirstOrThrow();
   if (stored === undefined && input.requestId !== null) await reopenNotice(tx, input.requestId);
-  return { outcome: stored === undefined ? "queued" : "done", downloadId: row.id };
+  return stored === undefined
+    ? { outcome: "queued", downloadId: row.id, mediaId: null }
+    : { outcome: "done", downloadId: row.id, mediaId: stored.media_id };
 }
 
 /** A download row's fetch, as a job: everything a worker needs is on the row (the snapshot). */

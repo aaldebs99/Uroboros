@@ -121,6 +121,31 @@ describe("sharing with a clip picked", () => {
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({ clip: CLIP });
   });
 
+  it("makes the clip again when the copy there was cut from another version", async () => {
+    const NEW = id(3);
+    let made = false;
+    const calls = await open({
+      "GET /api/exports": () =>
+        Response.json([
+          copy(CLIP, { state: "done", current: false }),
+          ...(made ? [copy(CLIP, { id: NEW })] : []),
+        ]),
+      [`POST /api/library/${ENTRY}/export`]: () => {
+        made = true;
+        return Response.json(copy(CLIP, { id: NEW }), { status: 201 });
+      },
+      [`GET /api/shares/clip/${NEW}`]: () => Response.json(state("clip", { id: NEW })),
+      [`PUT /api/shares/clip/${NEW}/link`]: () => Response.json(state("clip", { id: NEW, link })),
+    });
+    await userEvent.click(await screen.findByRole("switch", { name: "Public link" }));
+    await waitFor(() => {
+      expect(calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.path}`)).toEqual([
+        `POST /api/library/${ENTRY}/export`,
+        `PUT /api/shares/clip/${NEW}/link`,
+      ]);
+    });
+  });
+
   it("shares a clip running to the end, which the server ends at the file's end", async () => {
     let made = false;
     const calls = await open(

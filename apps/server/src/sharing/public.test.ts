@@ -84,7 +84,9 @@ describe("public links", () => {
     const item = PublicItem.parse(
       await (await anon(`/api/public/s/${code}/items/${film.entryId}`)).json(),
     );
-    expect(item.streamUrl).toBe(`/api/public/s/${code}/items/${film.entryId}/stream`);
+    expect(item.streamUrl).toMatch(
+      new RegExp(`^/api/public/s/${code}/items/${film.entryId}/stream\\?v=[0-9a-f]{8}$`),
+    );
     expect(item.fileUrl).toBeNull();
     const stream = await anon(item.streamUrl);
     expect(stream.status).toBe(200);

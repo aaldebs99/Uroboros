@@ -21,18 +21,23 @@ const ACTIVE = ["queued", "running"] as const;
 
 const olderThan = (ms: number) => sql<Date>`now() - make_interval(secs => ${ms / 1000})`;
 
-/** Marks renditions no entry references, and unmarks those that gained one again. */
+/**
+ * Marks renditions no entry plays or keeps as a version (docs/library.md "Versions"), and unmarks
+ * those that gained one again.
+ */
 export async function markOrphans(
   db: Kysely<Database>,
 ): Promise<{ marked: number; unmarked: number }> {
   const marked = await sql`
     UPDATE renditions r SET orphaned_at = now()
     WHERE r.orphaned_at IS NULL
-      AND NOT EXISTS (SELECT 1 FROM library_entries e WHERE e.rendition_id = r.id)`.execute(db);
+      AND NOT EXISTS (SELECT 1 FROM library_entries e WHERE e.rendition_id = r.id)
+      AND NOT EXISTS (SELECT 1 FROM entry_versions v WHERE v.rendition_id = r.id)`.execute(db);
   const unmarked = await sql`
     UPDATE renditions r SET orphaned_at = NULL
     WHERE r.orphaned_at IS NOT NULL
-      AND EXISTS (SELECT 1 FROM library_entries e WHERE e.rendition_id = r.id)`.execute(db);
+      AND (EXISTS (SELECT 1 FROM library_entries e WHERE e.rendition_id = r.id)
+        OR EXISTS (SELECT 1 FROM entry_versions v WHERE v.rendition_id = r.id))`.execute(db);
   return {
     marked: Number(marked.numAffectedRows ?? 0n),
     unmarked: Number(unmarked.numAffectedRows ?? 0n),
@@ -69,6 +74,12 @@ async function sweepOne(db: Kysely<Database>, id: string): Promise<number | null
       .where("rendition_id", "=", id)
       .executeTakeFirst();
     if (used !== undefined) return null;
+    const kept = await tx
+      .selectFrom("entry_versions")
+      .select("entry_id")
+      .where("rendition_id", "=", id)
+      .executeTakeFirst();
+    if (kept !== undefined) return null;
     // A rendition whose profile is gone (its owner's account deleted) has no fetch to wait for.
     if (r.profile_id !== null) {
       const m = await tx

@@ -1,5 +1,6 @@
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
+import { canRefetch } from "./versions.ts";
 import { refetchableAmong } from "./skipRefetch.ts";
 
 /** A library page's row, as far as its tile's ⋮ menu goes. */
@@ -7,12 +8,17 @@ interface MenuRow {
   id: string;
   rendition_id: string;
   page_url: string | null;
+  extractor: string;
+  /** Null once the file's format profile is gone. */
+  profile_name: string | null;
+  profile_owner: string | null;
 }
 
 /** What a tile's ⋮ menu offers beyond the entry's own fields. */
 interface MenuFacts {
   webpageUrl: string | null;
   sponsorSegmentsRefetchable: boolean;
+  refetchable: boolean;
   playlistIds: string[];
 }
 
@@ -37,8 +43,9 @@ async function playlistsOf(
 /**
  * What each tile's ⋮ menu on a library page offers, as the item would say (docs/library.md): Open
  * on original site, Refresh SponsorBlock segments on a file of the caller's own (`own`) that
- * allows it, and the caller's playlists holding each of their own entries (Save to playlist), asked
- * in one query each for the whole page.
+ * allows it, Refetch on their own video from a site (docs/library.md "Versions"), and the caller's
+ * playlists holding each of their own entries (Save to playlist), asked in one query each for the
+ * whole page.
  */
 export async function menuFactsFor(
   db: Kysely<Database>,
@@ -62,6 +69,9 @@ export async function menuFactsFor(
   return (row) => ({
     webpageUrl: row.page_url,
     sponsorSegmentsRefetchable: refetchable.has(row.rendition_id),
+    refetchable:
+      own &&
+      canRefetch(row.extractor, row.page_url, row.profile_name !== null, row.profile_owner, userId),
     playlistIds: playlists.get(row.id) ?? [],
   });
 }

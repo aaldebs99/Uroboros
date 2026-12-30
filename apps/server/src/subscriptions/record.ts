@@ -3,6 +3,7 @@ import type { Database, SubscriptionItemsTable } from "../db/schema.ts";
 import { dispatchFor, queueDownload } from "../downloads/dispatch.ts";
 import { publishDownloadEvent } from "../downloads/events.ts";
 import { getProfile } from "../downloads/profiles.ts";
+import { betterCopyOfStored } from "../library/betterCopy.ts";
 import type { WorkerDeps } from "../worker/deps.ts";
 import { candidateKey, type Candidate } from "./listing.ts";
 import { noticeNewVideos } from "./videoNotices.ts";
@@ -120,6 +121,15 @@ export async function recordAndQueue(
         });
         row.download_id = out.downloadId;
         if (out.downloadId !== null) ids.push(out.downloadId);
+        if (out.mediaId !== null) {
+          await betterCopyOfStored(deps, tx, {
+            userId: sub.user_id,
+            subscriptionId: sub.id,
+            profile,
+            mediaId: out.mediaId,
+            extractor: d.c.extractor,
+          });
+        }
       }
       rows.push(row);
     }

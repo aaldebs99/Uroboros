@@ -3,6 +3,7 @@ import { ApiError } from "../api/errors.ts";
 import { dispatchFor, queueDownload, type DownloadContext } from "../downloads/dispatch.ts";
 import { publishDownloadEvent } from "../downloads/events.ts";
 import { getProfile } from "../downloads/profiles.ts";
+import { betterCopyOfStored } from "../library/betterCopy.ts";
 import { ownSubscription } from "./store.ts";
 
 /**
@@ -41,6 +42,15 @@ export async function downloadItem(
       subscriptionId: sub.id,
       priority: 0,
     });
+    if (out.mediaId !== null) {
+      await betterCopyOfStored(ctx, tx, {
+        userId,
+        subscriptionId: sub.id,
+        profile,
+        mediaId: out.mediaId,
+        extractor: item.extractor,
+      });
+    }
     await tx
       .updateTable("subscription_items")
       .set({

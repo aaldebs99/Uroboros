@@ -399,6 +399,12 @@ export const Download = z
      * library"), or hides some channel while this one's isn't known yet.
      */
     hidden: z.boolean().default(false),
+    /**
+     * A refetch (docs/library.md "Versions"): the library entry whose new version it fetches, which
+     * the library already shows; an automatic refetch's better copy (docs/automation.md): its
+     * owner's entry it replaces the copy of. Null for every other download.
+     */
+    versionOf: Id.nullable().default(null),
   })
   .openapi("Download");
 export type Download = z.infer<typeof Download>;
@@ -443,6 +449,17 @@ export const DownloadEvent = z
       total: z.number().int().min(0).nullable().default(null),
       highlight: z.boolean().default(false),
       quiet: z.boolean().default(false),
+    }),
+    /**
+     * How the person's Refetch of an entry went (docs/library.md "Versions"): its new version is
+     * being fetched (`queued`), the site still has the same file, so nothing was (`same`, for a
+     * Fetch anyway), or asking the site failed (`failed`, saying why).
+     */
+    z.object({
+      type: z.literal("refetch"),
+      entryId: Id,
+      outcome: z.enum(["queued", "same", "failed"]),
+      error: z.string().nullable(),
     }),
   ])
   .openapi("DownloadEvent");

@@ -29,6 +29,12 @@ export interface ProbeOptions extends YtDlpOptions {
    * neither fails it (`notFromStart`).
    */
   liveFromStart?: boolean;
+  /**
+   * The one video, as a download with this format selector would take it (a format profile's, its
+   * order in `extraArgs`): the chosen format's height and the rest, so the server can tell whether
+   * a better copy than the stored one has appeared (docs/automation.md).
+   */
+  format?: string;
   /** Hears yt-dlp's answer as it came, before it is checked (a stream keeps it for its pull). */
   onAnswer?: (raw: unknown) => void;
   /**
@@ -75,6 +81,7 @@ export async function probe(url: string, options: ProbeOptions = {}): Promise<Pr
   ];
   if (options.flat === true) own.push("--flat-playlist");
   if (options.liveFromStart === true) own.push("--live-from-start");
+  if (options.format !== undefined) own.push("--no-playlist", "--format", options.format);
   if (options.stream !== undefined) {
     const { quality, videoCodecs } = options.stream;
     own.push(

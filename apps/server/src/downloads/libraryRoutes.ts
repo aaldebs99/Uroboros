@@ -240,7 +240,8 @@ export async function serve(
   const headers: Record<string, string> = {
     "content-type": type,
     "accept-ranges": "bytes",
-    "cache-control": "private, max-age=86400",
+    // A file saved by name is fetched once, and its entry may play another version later.
+    "cache-control": filename === null ? "private, max-age=86400" : "private, no-store",
     "content-length": String(range === null ? stat.size : range.end - range.start + 1),
     ...(filename === null ? {} : { "content-disposition": disposition(filename) }),
     ...(range === null

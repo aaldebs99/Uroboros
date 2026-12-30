@@ -1,5 +1,5 @@
 import { DownloadErrorKind, type Download, type DownloadVideo } from "@uroboros/contract";
-import type { Kysely, Selectable } from "kysely";
+import { sql, type Kysely, type Selectable } from "kysely";
 import type { Database, DownloadsTable } from "../db/schema.ts";
 import { channelKey } from "../library/channelKey.ts";
 import { eff } from "../library/edits.ts";
@@ -22,6 +22,8 @@ export type DownloadRow = Selectable<DownloadsTable> & {
   webpage_url: string | null;
   duration: number | null;
   thumbnail_key: string | null;
+  /** The library entry it is a new version of (docs/library.md "Versions"); null for most. */
+  version_of: string | null;
 };
 
 const iso = (d: Date | null) => (d === null ? null : d.toISOString());
@@ -54,6 +56,13 @@ export async function downloadRows(
       "m.webpage_url",
       "m.duration",
       "m.thumbnail_key",
+      // The entry a refetch makes a new version of, or (an automatic refetch's better copy) the
+      // owner's entry playing the copy it replaces, then the one it brought.
+      sql<string | null>`coalesce(d.version_for_entry_id, (
+        SELECT e.id FROM library_entries e
+        WHERE d.upgrade_of_rendition_id IS NOT NULL AND e.user_id = d.user_id
+          AND e.rendition_id IN (d.upgrade_of_rendition_id, d.rendition_id)
+        ORDER BY e.added_at DESC LIMIT 1))`.as("version_of"),
     ])
     .$if(opts.userId !== null, (qb) => qb.where("d.user_id", "=", opts.userId ?? ""))
     .$if(opts.ids !== undefined, (qb) => qb.where("d.id", "in", opts.ids ?? []))
@@ -130,6 +139,7 @@ export async function toDownloads(ctx: DownloadContext, rows: DownloadRow[]): Pr
       audioOnly: (r.args as { audioOnly?: unknown }).audioOnly === true,
       video: videoOf(r),
       hidden: isHidden(r, hidden.get(r.user_id)),
+      versionOf: r.version_of,
     };
   });
 }
