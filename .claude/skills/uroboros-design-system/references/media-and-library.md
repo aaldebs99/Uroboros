@@ -205,8 +205,10 @@ custom properties (accent, radius, font) and, for the timeline only, `library/pl
 `playback/MiniPlayer.tsx`, what plays off its page, or what another device plays, paused. The player
 in it is the real one, cut down to its picture and timeline (`.uro-mini-frame` in `player.css`).
 
-- **From `md` up:** a card 24px from the bottom right, 352px wide until its top left corner is dragged
-  (256 to 960px, kept 16:9, within the window; the arrow keys too): `bg-popover`,
+- **From `md` up:** a card 24px from a corner of the room under the top bar and beside the side
+  navigation (`--side-nav`), the bottom right until it is dragged to another, where it glides in 200ms.
+  It is 352px wide until its free corner, the one facing the middle of the page, is dragged
+  (256 to 960px, kept 16:9, within that room; the arrow keys too, and with Shift they move it): `bg-popover`,
   `rounded-[0.75rem]`, `shadow-menu`, the picture with the title under it. A press on the picture plays
   or pauses, its icon a 48px `bg-overlay` circle in the middle. Expand is a 36px circle at the top left
   and Close at the top right. The timeline, with its previews and chapters, runs over a row with the

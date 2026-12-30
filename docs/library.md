@@ -369,11 +369,11 @@ unwatched); the item page resumes where the person left off.
 
 ## Mini player
 
-A video or stream that plays as its page is left goes on in the mini player: a card at the bottom
-right, on phones a bar above the tabs. A paused or finished one closes with its page, and opening
+A video or stream that plays as its page is left goes on in the mini player: a card in a corner
+of the page, the bottom right at first, on phones a bar above the tabs. A paused or finished one closes with its page, and opening
 another watch page replaces it. A press on the picture plays or pauses, Expand puts the player back on
 its page, and its own timeline works there, with the scrub previews and chapters. The card has the time
-and mute under the timeline, and dragging its top left corner resizes it, which this browser remembers. A swipe down on the phones' bar closes it, in place of Close. In a playlist the
+and mute under the timeline, and dragging the corner that faces the middle of the page resizes it. Dragged by anything else it follows the pointer, never over the top bar or the side navigation, and let go it glides to the corner it was going to (`playback/useMiniDrag.ts`); with that resize corner focused, Shift and an arrow key do the same. This browser remembers its size and its corner. A swipe down on the phones' bar closes it, in place of Close. In a playlist the
 next video follows in it. The player's page-wide keys are off meanwhile. Public links have none.
 
 The shell has one player (`apps/web/src/playback/`): `PlaybackProvider` renders it into an element of

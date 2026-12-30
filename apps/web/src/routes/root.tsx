@@ -176,6 +176,7 @@ function ShellFrame({ me }: { me: Me }) {
       </header>
       {watching ? null : (
         <aside
+          data-side-nav={mini ? "mini" : "full"}
           className={cn(
             "fixed top-14 bottom-0 left-0 z-20 hidden bg-background md:block",
             mini ? "w-18" : "w-60",
