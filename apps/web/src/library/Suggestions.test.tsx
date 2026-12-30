@@ -1,15 +1,21 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeApi } from "@/test/fakeApi";
 import { itemFixture } from "@/test/libraryItem";
 import { renderInRouter } from "@/test/render";
+import { withTextTracks } from "@/test/textTracks";
 
 import { setPreviewSound } from "./previewSound";
 import { Suggestions } from "./Suggestions";
 
+let restoreTracks: () => void;
+beforeEach(() => {
+  restoreTracks = withTextTracks();
+});
 afterEach(() => {
+  restoreTracks();
   setPreviewSound(false);
 });
 
@@ -76,6 +82,7 @@ describe("Suggestions", () => {
     });
     expect(video).toHaveAttribute("src", previewUrl);
     expect(video.muted).toBe(true);
+    expect(video).toBeInTheDocument();
   });
 
   it("has each video's ⋮, the library tile's rows, beside its row's link", async () => {
