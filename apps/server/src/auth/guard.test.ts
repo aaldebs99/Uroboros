@@ -111,7 +111,7 @@ describe("the API guard", () => {
     expect(res.status).toBe(200);
   });
 
-  it("refuses a bearer token on admin, token, password, session, push and site-login routes", async () => {
+  it("refuses a bearer token on admin, token, password, session, push, site-login and site-cookie routes", async () => {
     const s = await signedIn(testDb.db, { username: "dave", role: "admin" });
     const secret = newSecret();
     tokens.set(secret, s.userId);
@@ -122,6 +122,7 @@ describe("the API guard", () => {
       "me/sessions",
       "me/push",
       "me/site-logins",
+      "me/site-cookies",
     ]) {
       const res = await req(`/api/${prefix}/x`, { headers: { authorization: `Bearer ${secret}` } });
       expect([prefix, res.status]).toEqual([prefix, 403]);

@@ -45,6 +45,7 @@ import { registerPreviewRoutes } from "../previews/routes.ts";
 import type { UploadContext } from "../uploads/store.ts";
 import { registerSubscriptionRoutes } from "../subscriptions/routes.ts";
 import { registerWebsubRoutes } from "../websub/routes.ts";
+import { registerSiteCookieRoutes } from "../siteCookies/routes.ts";
 import { registerSiteLoginRoutes } from "../siteLogins/routes.ts";
 import type { PlaybackBus } from "../transcode/bus.ts";
 import {
@@ -358,6 +359,7 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   registerNoticeRoutes(app, deps.db);
   registerPreviewRoutes(app, deps.db, deps.generatePreviews);
   registerSiteLoginRoutes(app, deps.db, deps.secretsKey ?? null);
+  registerSiteCookieRoutes(app, deps.db, deps.secretsKey ?? null);
   registerSubscriptionRoutes(app, deps.downloads);
   registerWebsubRoutes(app, deps.downloads);
   registerUploadRoutes(app, uploadContext(deps));

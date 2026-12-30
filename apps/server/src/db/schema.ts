@@ -33,6 +33,7 @@ import type { ReplicasTable } from "./healthSchema.ts";
 import type { RateLimitEventsTable, SiteCooldownsTable } from "./rateLimitsSchema.ts";
 import type { TaskEventsTable } from "./taskEventsSchema.ts";
 import type { MediaEditsTable } from "./editsSchema.ts";
+import type { SiteCookiesTable } from "./siteCookiesSchema.ts";
 import type { SaveLinksTable } from "./saveLinksSchema.ts";
 import type { NowPlayingTable, WatchProgressTable } from "./watchingSchema.ts";
 import type { SavedClipsTable } from "./savedClipsSchema.ts";
@@ -398,6 +399,7 @@ export interface Database extends StreamsTables {
   oidc_grants: OidcGrantsTable;
   api_tokens: ApiTokensTable;
   site_logins: SiteLoginsTable;
+  site_cookies: SiteCookiesTable;
   push_device_tombstones: PushDeviceTombstonesTable;
   format_profiles: FormatProfilesTable;
   user_default_profiles: UserDefaultProfilesTable;

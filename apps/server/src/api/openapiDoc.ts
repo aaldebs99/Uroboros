@@ -8,8 +8,9 @@ const OVERVIEW = `Everything the web app does goes through this API, so a script
 **With a token** (scripts): create a personal API token in the web app under Account › Tokens
 and send it as \`Authorization: Bearer <token>\`. A token acts as its owner, needs no CSRF header,
 and is refused (403) on \`/api/admin/*\`, \`/api/me/tokens*\`, \`/api/me/password\`,
-\`/api/me/sessions*\`, \`/api/me/push*\` and \`/api/me/site-logins*\`, so a leaked token cannot
-mint another, act as an admin, change the password, move notifications or touch saved site logins.
+\`/api/me/sessions*\`, \`/api/me/push*\`, \`/api/me/site-logins*\` and \`/api/me/site-cookies*\`,
+so a leaked token cannot mint another, act as an admin, change the password, move notifications or
+touch saved site logins and cookies.
 Click **Authorize** above and paste a token to try the routes here.
 
 A token reaches only what its scopes name: \`api\` for every route here, \`mcp\` for the MCP

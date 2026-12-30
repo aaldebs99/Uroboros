@@ -69,7 +69,7 @@ const PUBLIC_PREFIXES = ["/api/docs", "/api/auth/oidc/", "/api/public/"];
 
 /**
  * Routes a token must never reach: it cannot mint a successor, act as admin, move push, or read
- * or replace the saved site logins.
+ * or replace the saved site logins and cookies.
  */
 const TOKEN_REFUSED = [
   "/api/admin",
@@ -78,6 +78,7 @@ const TOKEN_REFUSED = [
   "/api/me/sessions",
   "/api/me/push",
   "/api/me/site-logins",
+  "/api/me/site-cookies",
 ];
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
