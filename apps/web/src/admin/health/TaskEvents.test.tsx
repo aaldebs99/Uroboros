@@ -107,7 +107,7 @@ describe("Admin › Health's Events", () => {
 
   it("shows older runs a page at a time", async () => {
     await shown((url) =>
-      url.searchParams.get("before") === "c1"
+      url.searchParams.get("cursor") === "c1"
         ? { events: [recheck], nextCursor: null }
         : { events: [check, failed], nextCursor: "c1" },
     );
@@ -122,7 +122,7 @@ describe("Admin › Health's Events", () => {
   it("keeps what it read, and says so, when a page fails", async () => {
     fakeApi({
       "GET /api/admin/task-events": (_, url) =>
-        url.searchParams.get("before") === "c1"
+        url.searchParams.get("cursor") === "c1"
           ? Response.json({ code: "internal", message: "the server failed" }, { status: 500 })
           : Response.json({ events: [check, failed], nextCursor: "c1" }),
     });
@@ -134,10 +134,12 @@ describe("Admin › Health's Events", () => {
   });
 
   it("says how long a run took, however short", () => {
-    expect([40, 420, 12_400, 185_000].map(runTime)).toEqual([
+    expect([40, 420, 9_970, 12_400, 59_700, 185_000].map(runTime)).toEqual([
       "under 0.1 s",
       "0.4 s",
+      "10 s",
       "12 s",
+      "1 min",
       "3 min",
     ]);
   });

@@ -32,8 +32,8 @@ function Whose({ event: e }: { event: TaskEvent }) {
       <span className="break-words">{e.subject}</span>
     ) : (
       <Link
-        to="/subscriptions/$id"
-        params={{ id: e.subscriptionId }}
+        to="/subscriptions/$subscriptionId"
+        params={{ subscriptionId: e.subscriptionId }}
         className="break-words text-primary hover:underline"
       >
         {e.subject}

@@ -18,17 +18,6 @@ interface Outcome {
 
 const FAILED = { found: null, total: null, highlight: false };
 
-/**
- * The probe queue's `skips` jobs (docs/automation.md#sponsorblock): asks SponsorBlock for a video's
- * segments again, every category's, its highlight and its whole-video label, and puts them on the
- * file, for everyone whose entry it is. A failure keeps what it had. Either way the person who
- * asked hears how it went (a `skips` event: the segments their own setting shows or skips, of all
- * SponsorBlock has, and whether there is a highlight); an entry that is gone hears nothing. A quiet
- * refresh (the entry's page opening, or the re-check of a new video) says something only when the
- * segments, the highlight or the label changed, and its event is marked quiet, for no toast; a
- * failure it only logs. The leader's re-check (`recheck`) also notes how it went in Admin › Health's
- * Events.
- */
 /** What a re-check found, as Events says it: the segments, or only the highlight or label. */
 function lookedUp(
   same: boolean,
@@ -44,6 +33,17 @@ function lookedUp(
   };
 }
 
+/**
+ * The probe queue's `skips` jobs (docs/automation.md#sponsorblock): asks SponsorBlock for a video's
+ * segments again, every category's, its highlight and its whole-video label, and puts them on the
+ * file, for everyone whose entry it is. A failure keeps what it had. Either way the person who
+ * asked hears how it went (a `skips` event: the segments their own setting shows or skips, of all
+ * SponsorBlock has, and whether there is a highlight); an entry that is gone hears nothing. A quiet
+ * refresh (the entry's page opening, or the re-check of a new video) says something only when the
+ * segments, the highlight or the label changed, and its event is marked quiet, for no toast; a
+ * failure it only logs. The leader's re-check (`recheck`) also notes how it went in Admin › Health's
+ * Events.
+ */
 export function refetchSkipsProcessor(deps: WorkerDeps) {
   return async (job: { data: SkipsJob }): Promise<void> => {
     const { entryId, userId } = job.data;

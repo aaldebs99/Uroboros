@@ -23,11 +23,11 @@ export interface TaskEventsFilter {
 }
 
 /** The query string for a page of Events: the filter, and the page before's cursor. */
-function taskEventsPath(filter: TaskEventsFilter, before: string | null): string {
+function taskEventsPath(filter: TaskEventsFilter, cursor: string | null): string {
   const q = new URLSearchParams();
   if (filter.task !== null) q.set("task", filter.task);
   if (filter.outcome !== null) q.set("outcome", filter.outcome);
-  if (before !== null) q.set("before", before);
+  if (cursor !== null) q.set("cursor", cursor);
   const query = q.toString();
   return `/api/admin/task-events${query === "" ? "" : `?${query}`}`;
 }

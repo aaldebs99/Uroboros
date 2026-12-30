@@ -91,12 +91,13 @@ with the rest, until "Show older" is used. Each row says:
 
 - when it ran, as the rate limits do;
 - the task, and how it went: **Did something** (it changed or recorded something), **Nothing to
-  do**, or **Failed**, with the failure's message (redacted, as every yt-dlp stderr line is, up to
-  1000 characters);
+  do**, or **Failed**, with the failure's message when there is one, up to 1000 characters (yt-dlp's
+  redacted, as every stderr line is; a database, storage or hub error as it came);
 - what it did, in a line;
 - whose it was: the person whose subscription or saved stream channel it ran for, and its name (as
-  it was, once it is deleted), linked when it is your own subscription; a run of the server's own
-  upkeep names no one. A video it was about links to your library when you hold it;
+  it was, once it is deleted), linked when it is your own subscription. A SponsorBlock re-check of a
+  video names the first person to have its file in their library; a run of the server's own upkeep
+  names no one. A video it was about links to your library when you hold it;
 - how long it took.
 
 | Task                  | Logged                                                                                                              | Each run says                                                                                                                                                                                        |

@@ -36,11 +36,11 @@ const taskEventsRoute = createRoute({
     query: z.object({
       task: TaskKind.optional().openapi({ param: { name: "task", in: "query" } }),
       outcome: TaskOutcome.optional().openapi({ param: { name: "outcome", in: "query" } }),
-      before: z
+      cursor: z
         .string()
         .max(512)
         .optional()
-        .openapi({ param: { name: "before", in: "query" } }),
+        .openapi({ param: { name: "cursor", in: "query" } }),
     }),
   },
   responses: {
