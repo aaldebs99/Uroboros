@@ -253,6 +253,22 @@ describe("LiveEventsProvider and the library", () => {
     expect(client.getQueryState(itemKey(ENTRY))?.isInvalidated).toBe(false);
   });
 
+  it("fetches a refetched entry again once its new version is in (docs/library.md)", () => {
+    const { client, deliver } = renderLive();
+    deliver({
+      kind: "event",
+      event: {
+        type: "state",
+        download: downloadFixture({
+          id: `0190a3f2-7c1e-7000-8000-${"9".repeat(12)}`,
+          state: "done",
+          versionOf: ENTRY,
+        }),
+      },
+    });
+    expect(client.getQueryState(itemKey(ENTRY))?.isInvalidated).toBe(true);
+  });
+
   it("fetches them again when an upload of the person's is filed", () => {
     const { client, deliver } = renderLive();
     const marked = cacheLists(client);

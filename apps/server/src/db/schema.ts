@@ -26,6 +26,7 @@ import type { HiddenChannelsTable, UserPreferencesTable } from "./preferencesSch
 import type { ReplicasTable } from "./healthSchema.ts";
 import type { RateLimitEventsTable, SiteCooldownsTable } from "./rateLimitsSchema.ts";
 import type { TaskEventsTable } from "./taskEventsSchema.ts";
+import type { EntryVersionsTable } from "./versionsSchema.ts";
 import type { MediaEditsTable } from "./editsSchema.ts";
 import type { SaveLinksTable } from "./saveLinksSchema.ts";
 import type { NowPlayingTable, WatchProgressTable } from "./watchingSchema.ts";
@@ -179,6 +180,8 @@ export interface RenditionsTable {
    */
   skips_refreshed_at: Timestamp | null;
   orphaned_at: Timestamp | null;
+  /** The video's title when this copy was fetched (docs/library.md "Versions"). */
+  title: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Created;
 }
 
@@ -338,6 +341,10 @@ export interface DownloadsTable {
   announce: Defaulted<boolean>;
   /** Held since then for its broadcast to end, its recording having failed (docs/downloads.md "Live links"). */
   end_wait_since: Timestamp | null;
+  /** A refetch: it makes a new version of this entry rather than an entry of its own. */
+  version_for_entry_id: ColumnType<string | null, string | null | undefined, string | null>;
+  /** An automatic refetch's better copy: it replaces this rendition for everyone who plays it. */
+  upgrade_of_rendition_id: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 /** `sources`: a playlist someone queued from a preview. */
@@ -470,6 +477,7 @@ export interface Database extends StreamsTables {
   site_cooldowns: SiteCooldownsTable;
   rate_limit_events: RateLimitEventsTable;
   task_events: TaskEventsTable;
+  entry_versions: EntryVersionsTable;
   replicas: ReplicasTable;
   jobs: JobsTable;
   job_limits: JobLimitsTable;

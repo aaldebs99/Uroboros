@@ -17,6 +17,7 @@ import { registerDownloadRoutes } from "../downloads/routes.ts";
 import { registerEventRoutes, type EventHub } from "../downloads/sse.ts";
 import { registerLibraryBulkRoutes } from "../library/bulkRoutes.ts";
 import { registerItemRoutes } from "../library/itemRoutes.ts";
+import { registerVersionRoutes } from "../library/versionRoutes.ts";
 import { registerSaveLinkRoutes } from "../library/saveLinkRoutes.ts";
 import { MAX_SHORT } from "../transcode/ladder.ts";
 import { registerPreferenceRoutes } from "../library/preferences.ts";
@@ -347,6 +348,7 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
   // Before the item routes: `/api/library/clips` is the clips, not an entry.
   registerSavedClipRoutes(app, deps.db, clipsOn(opts));
   registerItemRoutes(app, deps.db, deps.store, deps.downloads?.queues.probe, maxShortOf(deps));
+  registerVersionRoutes(app, deps.db, deps.downloads);
   registerPlaylistRoutes(app, deps.db);
   registerSharingRoutes(app, deps.db, deps.downloads?.queues.notify, clipsOn(opts));
   registerGroupRoutes(app, deps.db, deps.downloads?.queues.notify, clipsOn(opts));

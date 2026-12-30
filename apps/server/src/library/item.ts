@@ -11,6 +11,8 @@ import { base, ENTRY_COLUMNS, toEntry, type EntryRow } from "./query.ts";
 import { sponsorBlockOf } from "./preferences.ts";
 import { refetchSource } from "./skipRefetch.ts";
 import { sponsorSegmentsFor } from "./sponsorSegments.ts";
+import { streamUrl } from "./thumbnailUrl.ts";
+import { entryVersions } from "./versions.ts";
 import { playbackFacts, type RenditionPlayback } from "../transcode/itemFacts.ts";
 import { scrubUrlOf } from "../previews/scrubRoutes.ts";
 
@@ -41,6 +43,8 @@ export async function getItem(
       "m.webpage_url",
       "m.uploaded_by",
       "e.rendition_id",
+      "r.storage_key",
+      "r.profile_id",
       "r.skip_segments",
       "r.sponsor_highlight",
       "r.audio_codec",
@@ -57,26 +61,30 @@ export async function getItem(
           webpage_url: string | null;
           uploaded_by: string | null;
           rendition_id: string;
+          storage_key: string;
+          profile_id: string | null;
           skip_segments: unknown;
           sponsor_highlight: number | null;
           audio_codec: string | null;
         } & RenditionPlayback)
     | undefined;
   if (row === undefined) throw new ApiError("not_found", "no such library entry");
-  const [subs, sources, playlists, refetchable, sponsorBlock, scrubUrl] = await Promise.all([
-    db
-      .selectFrom("subtitles")
-      .select(["id", "lang", "name", "automatic"])
-      .where("media_id", "=", row.media_id)
-      .orderBy("automatic")
-      .orderBy("lang")
-      .execute(),
-    seen.own ? youtubePlaylists(db, userId, row) : [],
-    seen.own ? playlistsHolding(db, userId, entryId) : [],
-    seen.own ? refetchSource(db, row.rendition_id).then((s) => s !== null) : false,
-    sponsorBlockOf(db, userId),
-    scrubUrlOf(db, row.media_id, `/api/library/${entryId}`),
-  ]);
+  const [subs, sources, playlists, refetchable, sponsorBlock, scrubUrl, versions] =
+    await Promise.all([
+      db
+        .selectFrom("subtitles")
+        .select(["id", "lang", "name", "automatic"])
+        .where("media_id", "=", row.media_id)
+        .orderBy("automatic")
+        .orderBy("lang")
+        .execute(),
+      seen.own ? youtubePlaylists(db, userId, row) : [],
+      seen.own ? playlistsHolding(db, userId, entryId) : [],
+      seen.own ? refetchSource(db, row.rendition_id).then((s) => s !== null) : false,
+      sponsorBlockOf(db, userId),
+      scrubUrlOf(db, row.media_id, `/api/library/${entryId}`),
+      seen.own ? entryVersions(db, entryId, row.rendition_id) : [],
+    ]);
   const chapters = Chapters.safeParse(row.chapters);
   return {
     ...toEntry(row, seen.own),
@@ -87,7 +95,7 @@ export async function getItem(
     sponsorHighlight: row.sponsor_highlight,
     sponsorSegmentsRefetchable: refetchable,
     subtitles: subs.map((s) => ({ ...s, url: `/api/library/${entryId}/subtitles/${s.id}` })),
-    streamUrl: `/api/library/${entryId}/stream`,
+    streamUrl: streamUrl(`/api/library/${entryId}/stream`, row.storage_key),
     scrubUrl,
     webpageUrl: row.webpage_url,
     sources,
@@ -96,10 +104,22 @@ export async function getItem(
     audioCodec: row.audio_codec,
     playbackUrl: `/api/library/${entryId}/playback`,
     sharedBy: seen.own ? null : seen.owner_name,
+    refetchable: seen.own && canRefetch(row.extractor, row.webpage_url, row.profile_id !== null),
+    versions,
     ...detailsFacts(row, userId, seen.own),
     ...playbackFacts(row, maxShort),
   };
 }
+
+/**
+ * Whether an entry's video can be fetched again (docs/library.md "Versions"): one from a site, by
+ * a format profile that still exists; an upload has nowhere to come from.
+ */
+export const canRefetch = (
+  extractor: string,
+  webpageUrl: string | null,
+  hasProfile: boolean,
+): boolean => extractor !== "upload" && webpageUrl !== null && hasProfile;
 
 /** The caller's YouTube playlists holding this video. */
 function youtubePlaylists(

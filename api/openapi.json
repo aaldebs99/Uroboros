@@ -811,6 +811,12 @@
           "url": {
             "type": "string"
           },
+          "versionOf": {
+            "default": null,
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
           "video": {
             "$ref": "#/components/schemas/DownloadVideo"
           },
@@ -1317,6 +1323,47 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "EntryVersion": {
+        "properties": {
+          "current": {
+            "type": "boolean"
+          },
+          "fetchedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "height": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sizeBytes": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": {
+            "nullable": true,
+            "type": "string"
+          },
+          "width": {
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "fetchedAt",
+          "width",
+          "height",
+          "sizeBytes",
+          "current"
         ],
         "type": "object"
       },
@@ -2018,6 +2065,10 @@
                 },
                 "type": "array"
               },
+              "refetchable": {
+                "default": false,
+                "type": "boolean"
+              },
               "scrubUrl": {
                 "default": null,
                 "nullable": true,
@@ -2066,6 +2117,13 @@
               "subtitles": {
                 "items": {
                   "$ref": "#/components/schemas/SubtitleTrack"
+                },
+                "type": "array"
+              },
+              "versions": {
+                "default": [],
+                "items": {
+                  "$ref": "#/components/schemas/EntryVersion"
                 },
                 "type": "array"
               },
@@ -2156,6 +2214,10 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "refetchable": {
+                "default": false,
+                "type": "boolean"
               },
               "sponsorSegmentsRefetchable": {
                 "default": false,
@@ -4121,6 +4183,18 @@
         ],
         "type": "object"
       },
+      "RefetchQueued": {
+        "properties": {
+          "downloadId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "downloadId"
+        ],
+        "type": "object"
+      },
       "RenameClipBody": {
         "properties": {
           "name": {
@@ -4429,6 +4503,18 @@
           "userAgent",
           "createdAt",
           "lastSeenAt"
+        ],
+        "type": "object"
+      },
+      "SetVersionBody": {
+        "properties": {
+          "versionId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "versionId"
         ],
         "type": "object"
       },
@@ -10321,6 +10407,67 @@
         ]
       }
     },
+    "/api/library/{id}/refetch": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefetchQueued"
+                }
+              }
+            },
+            "description": "Queued: its download is in the caller's Downloads"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such entry of the caller's own"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Nowhere to fetch it from, or already being fetched again"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Downloads are not available"
+          }
+        },
+        "summary": "Fetch the video again as a new version of the caller's own entry",
+        "tags": [
+          "library"
+        ]
+      }
+    },
     "/api/library/{id}/save-link": {
       "post": {
         "parameters": [
@@ -10857,6 +11004,113 @@
           }
         },
         "summary": "Replace an uploaded video's thumbnail: a JPEG, PNG or WebP image (its uploader only)",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/api/library/{id}/version": {
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetVersionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Its current version now"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such entry of the caller's own, or no such version of it"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Another of the caller's entries plays that copy"
+          }
+        },
+        "summary": "Play another of the caller's own entry's versions",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/api/library/{id}/versions/{versionId}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "versionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No such entry of the caller's own, or no such version of it"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Its only version: remove the entry instead"
+          }
+        },
+        "summary": "Remove one of the caller's own entry's versions; the newest left plays",
         "tags": [
           "library"
         ]

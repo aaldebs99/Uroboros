@@ -392,6 +392,11 @@ export const Download = z
      * library"), or hides some channel while this one's isn't known yet.
      */
     hidden: z.boolean().default(false),
+    /**
+     * A refetch (docs/library.md "Versions"): the library entry whose new version it fetches, which
+     * the library already shows; null for every other download.
+     */
+    versionOf: Id.nullable().default(null),
   })
   .openapi("Download");
 export type Download = z.infer<typeof Download>;

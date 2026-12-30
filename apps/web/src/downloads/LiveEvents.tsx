@@ -1,4 +1,4 @@
-import type { DownloadProgress } from "@uroboros/contract";
+import type { Download, DownloadProgress } from "@uroboros/contract";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
@@ -38,6 +38,17 @@ function refetchAll(client: QueryClient): void {
 }
 
 /**
+ * A download that finished: the library's lists are fetched again, its tile staying until they have
+ * it, and a refetch's entry, whose new version it is (docs/library.md "Versions").
+ */
+function landed(client: QueryClient, download: Download): void {
+  landDownload(client, download, refreshLibraryLists(client));
+  if (download.versionOf !== null) {
+    void client.invalidateQueries({ queryKey: itemKey(download.versionOf) });
+  }
+}
+
+/**
  * The shell's one live stream (shared by this browser's tabs, `followLiveEvents`): download changes
  * go into the person's cached lists (and fetch a subscription's activity holding the download
  * again), progress into a map by fetch key, and a notice, previews or nowPlaying nudge fetches the
@@ -64,9 +75,7 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             return;
           case "state":
             // Before it leaves the active list, which says whether it ran.
-            if (event.download.state === "done") {
-              landDownload(client, event.download, refreshLibraryLists(client));
-            }
+            if (event.download.state === "done") landed(client, event.download);
             applyDownloadChange(client, lists, { download: event.download });
             // A playlist's counts moved, or its last video settled.
             void client.invalidateQueries({ queryKey: downloadKeys.batches });

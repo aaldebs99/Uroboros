@@ -18,7 +18,7 @@ import { publicClip } from "./clipPublic.ts";
 import { describeTarget } from "./targets.ts";
 import { playbackFacts } from "../transcode/itemFacts.ts";
 import { platformName } from "../library/platform.ts";
-import { thumbnailUrl } from "../library/thumbnailUrl.ts";
+import { thumbnailUrl, streamUrl } from "../library/thumbnailUrl.ts";
 import { scrubUrlOf } from "../previews/scrubRoutes.ts";
 
 type Db = Kysely<Database>;
@@ -186,7 +186,7 @@ export async function publicItem(
     ),
     sponsorHighlight: extra.sponsor_highlight,
     subtitles: subs.map((s) => ({ ...s, url: `${base}/subtitles/${s.id}` })),
-    streamUrl: `${base}/stream`,
+    streamUrl: streamUrl(`${base}/stream`, e.storage_key),
     scrubUrl,
     fileUrl: e.allow_download ? `${base}/file` : null,
     container: e.container,

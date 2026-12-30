@@ -282,6 +282,15 @@ attempt. Dispatch passes held downloads by.
 sits on a tmpfs in compose ([Scratch space](#scratch-space)) and a file over about 48 GiB can't
 reach S3 at all (5 MiB parts, 10,000 of them); a filesystem library holds it on its own disk.
 
+## Refetch
+
+A video already stored is fetched again only by **Refetch** ([library.md](library.md#versions)):
+asking for it again otherwise takes the stored copy. A refetch's download is queued under a revision
+of its own (`<revision>~v-<time>`) and a fetch key no other download shares, carries the entry it is
+for (`downloads.version_for_entry_id`), and settles as that entry's new version rather than an entry
+of its own. A later download of the same profile revision takes the newest copy stored under it or
+its versions (`storedRendition`, the fetch's `storedCopy`).
+
 ## Cancel and retry
 
 Cancelling marks that person's download `cancelled`. Only when no other active download waits on

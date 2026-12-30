@@ -1,0 +1,197 @@
+import type { EntryVersion } from "@uroboros/contract";
+import { sql, type Kysely, type Transaction } from "kysely";
+import { ApiError } from "../api/errors.ts";
+import type { Database } from "../db/schema.ts";
+
+/**
+ * Versions (docs/library.md "Versions"): a library entry plays one rendition, its current version
+ * (`library_entries.rendition_id`); a refetch stores another copy under a revision of its own and
+ * makes it the entry's current one, keeping the one before in `entry_versions` to switch back to.
+ */
+
+const VERSION = "~v-";
+
+/**
+ * A refetch's revision: the profile's, marked as a version and made unique by the time, so no
+ * fetch key names it (a refetch always fetches) and the copies never collide.
+ */
+export function versionRevision(revision: string): string {
+  // A version's revision is its base's: refetching a version refetches the profile's revision.
+  const base = revision.split(VERSION)[0] ?? revision;
+  return `${base}${VERSION}${Date.now().toString(36)}`;
+}
+
+/**
+ * The `LIKE` pattern of `revision`'s versions: a download of `revision` takes a rendition stored
+ * under it or under one of these, the newest first (a later download gets the newest copy).
+ * Revisions are hex, so the pattern needs no escaping.
+ */
+export const versionsOf = (revision: string): string => `${revision}${VERSION}%`;
+
+/**
+ * Makes `renditionId` the entry's current version, keeping the one it played as another. Answers
+ * false when the entry is gone (the copy then belongs to no one, and the reaper takes it).
+ */
+export async function addVersion(
+  tx: Transaction<Database>,
+  entryId: string,
+  renditionId: string,
+): Promise<boolean> {
+  const entry = await tx
+    .selectFrom("library_entries")
+    .select(["id", "user_id", "rendition_id"])
+    .where("id", "=", entryId)
+    .forUpdate()
+    .executeTakeFirst();
+  if (entry === undefined) return false;
+  if (entry.rendition_id === renditionId) return true;
+  // A person has a copy once: another of their entries playing it (added from a share) keeps it.
+  const other = await tx
+    .selectFrom("library_entries")
+    .select("id")
+    .where("user_id", "=", entry.user_id)
+    .where("rendition_id", "=", renditionId)
+    .executeTakeFirst();
+  if (other !== undefined) {
+    throw new ApiError("conflict", "another of your library's entries plays that copy");
+  }
+  await tx
+    .insertInto("entry_versions")
+    .values({ entry_id: entryId, rendition_id: entry.rendition_id })
+    .onConflict((oc) => oc.doNothing())
+    .execute();
+  await tx
+    .deleteFrom("entry_versions")
+    .where("entry_id", "=", entryId)
+    .where("rendition_id", "=", renditionId)
+    .execute();
+  await tx
+    .updateTable("library_entries")
+    .set({ rendition_id: renditionId })
+    .where("id", "=", entryId)
+    .execute();
+  return true;
+}
+
+/** The entry's versions, newest first, its current one marked; for its owner's item. */
+export async function entryVersions(
+  db: Kysely<Database>,
+  entryId: string,
+  current: string,
+): Promise<EntryVersion[]> {
+  const rows = await db
+    .selectFrom("renditions as r")
+    .innerJoin("media as m", "m.id", "r.media_id")
+    .select([
+      "r.id",
+      sql<string | null>`coalesce(r.title, m.title)`.as("title"),
+      "r.created_at",
+      "r.width",
+      "r.height",
+      "r.size_bytes",
+    ])
+    .where((eb) =>
+      eb.or([
+        eb("r.id", "=", current),
+        eb(
+          "r.id",
+          "in",
+          eb.selectFrom("entry_versions").select("rendition_id").where("entry_id", "=", entryId),
+        ),
+      ]),
+    )
+    .orderBy("r.created_at", "desc")
+    .orderBy("r.id", "desc")
+    .execute();
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    fetchedAt: new Date(r.created_at).toISOString(),
+    width: r.width,
+    height: r.height,
+    sizeBytes: Number(r.size_bytes),
+    current: r.id === current,
+  }));
+}
+
+/** The caller's own entry, locked, with its current version; `not_found` otherwise. */
+async function ownEntryForUpdate(tx: Transaction<Database>, userId: string, entryId: string) {
+  const entry = await tx
+    .selectFrom("library_entries")
+    .select(["id", "rendition_id"])
+    .where("id", "=", entryId)
+    .where("user_id", "=", userId)
+    .forUpdate()
+    .executeTakeFirst();
+  if (entry === undefined) throw new ApiError("not_found", "no such entry");
+  return entry;
+}
+
+const isVersion = async (tx: Transaction<Database>, entryId: string, renditionId: string) =>
+  (await tx
+    .selectFrom("entry_versions")
+    .select("rendition_id")
+    .where("entry_id", "=", entryId)
+    .where("rendition_id", "=", renditionId)
+    .executeTakeFirst()) !== undefined;
+
+/** Makes one of the entry's versions its current one (PUT /api/library/{id}/version). */
+export async function setVersion(
+  db: Kysely<Database>,
+  userId: string,
+  entryId: string,
+  versionId: string,
+): Promise<void> {
+  await db.transaction().execute(async (tx) => {
+    const entry = await ownEntryForUpdate(tx, userId, entryId);
+    if (entry.rendition_id === versionId) return;
+    if (!(await isVersion(tx, entryId, versionId))) {
+      throw new ApiError("not_found", "no such version of this entry");
+    }
+    await addVersion(tx, entryId, versionId);
+  });
+}
+
+/**
+ * Removes one of the entry's versions (DELETE /api/library/{id}/versions/{versionId}); the current
+ * one's place goes to the newest left. Its file goes once nothing plays or keeps it. The only
+ * version can't go: removing the entry does that.
+ */
+export async function deleteVersion(
+  db: Kysely<Database>,
+  userId: string,
+  entryId: string,
+  versionId: string,
+): Promise<void> {
+  await db.transaction().execute(async (tx) => {
+    const entry = await ownEntryForUpdate(tx, userId, entryId);
+    if (entry.rendition_id !== versionId) {
+      if (!(await isVersion(tx, entryId, versionId))) {
+        throw new ApiError("not_found", "no such version of this entry");
+      }
+      await tx
+        .deleteFrom("entry_versions")
+        .where("entry_id", "=", entryId)
+        .where("rendition_id", "=", versionId)
+        .execute();
+      return;
+    }
+    const next = await tx
+      .selectFrom("entry_versions as v")
+      .innerJoin("renditions as r", "r.id", "v.rendition_id")
+      .select("v.rendition_id")
+      .where("v.entry_id", "=", entryId)
+      .orderBy("r.created_at", "desc")
+      .orderBy("r.id", "desc")
+      .executeTakeFirst();
+    if (next === undefined) {
+      throw new ApiError("conflict", "this is the entry's only version: remove the entry instead");
+    }
+    await addVersion(tx, entryId, next.rendition_id);
+    await tx
+      .deleteFrom("entry_versions")
+      .where("entry_id", "=", entryId)
+      .where("rendition_id", "=", versionId)
+      .execute();
+  });
+}

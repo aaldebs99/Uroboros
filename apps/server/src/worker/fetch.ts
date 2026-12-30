@@ -32,6 +32,7 @@ import {
 import { subtitleStep } from "./subtitleStep.ts";
 import { storeSubtitles, type FoundSubtitle } from "./subtitles.ts";
 import { queuePreview } from "../previews/queue.ts";
+import { addVersion, versionsOf } from "../library/versions.ts";
 import {
   filedInfo,
   finishedDetails,
@@ -60,11 +61,8 @@ async function dispatchUsers(deps: WorkerDeps, rows: { user_id: string }[]): Pro
   for (const userId of new Set(rows.map((r) => r.user_id))) await dispatchFor(deps, userId);
 }
 
-/**
- * The stored rendition for this fetch, if any (a retry, or someone else's fetch finished); or, by
- * `revision`, one it stored under a revision of its own (a recording stopped early).
- */
-async function existingRendition(deps: WorkerDeps, data: FetchJob, revision = data.revision) {
+/** The rendition this fetch stored under `revision` (its own, or a recording's stopped early). */
+async function existingRendition(deps: WorkerDeps, data: FetchJob, revision: string) {
   return deps.db
     .selectFrom("renditions as r")
     .innerJoin("media as m", "m.id", "r.media_id")
@@ -73,6 +71,29 @@ async function existingRendition(deps: WorkerDeps, data: FetchJob, revision = da
     .where("m.video_id", "=", data.videoId)
     .where("r.profile_id", "=", data.profileId)
     .where("r.profile_revision", "=", revision)
+    .executeTakeFirst();
+}
+
+/**
+ * A stored copy this fetch may take instead of running (a retry, or someone else's fetch
+ * finished): its revision's, or the newest of its versions' (docs/library.md "Versions").
+ */
+async function storedCopy(deps: WorkerDeps, data: FetchJob) {
+  return deps.db
+    .selectFrom("renditions as r")
+    .innerJoin("media as m", "m.id", "r.media_id")
+    .select(["r.id", "r.media_id"])
+    .where("m.extractor", "=", data.extractor)
+    .where("m.video_id", "=", data.videoId)
+    .where("r.profile_id", "=", data.profileId)
+    .where((eb) =>
+      eb.or([
+        eb("r.profile_revision", "=", data.revision),
+        eb("r.profile_revision", "like", versionsOf(data.revision)),
+      ]),
+    )
+    .orderBy("r.created_at", "desc")
+    .orderBy("r.id", "desc")
     .executeTakeFirst();
 }
 
@@ -106,10 +127,15 @@ export async function settleDone(
       })
       .where("fetch_key", "=", data.fetchKey)
       .where("state", "in", ACTIVE)
-      .returning(["id", "user_id", "subscription_id"])
+      .returning(["id", "user_id", "subscription_id", "version_for_entry_id"])
       .execute();
-    // One active download per person and fetch key, so one entry each, carrying its subscription.
+    // One active download per person and fetch key, so one entry each, carrying its subscription;
+    // a refetch's copy is its entry's new version instead (docs/library.md "Versions").
     for (const r of rows) {
+      if (r.version_for_entry_id !== null) {
+        await addVersion(tx, r.version_for_entry_id, rendition.id);
+        continue;
+      }
       await supersedeStopped(tx, data, rendition, r.user_id);
       await tx
         .insertInto("library_entries")
@@ -237,6 +263,7 @@ async function store(
       skip_segments: JSON.stringify(sponsor.segments),
       sponsor_highlight: sponsor.highlight,
       sponsor_label: sponsor.label,
+      title: info.title,
     })
     .onConflict((oc) => oc.columns(["media_id", "profile_id", "profile_revision"]).doNothing())
     .execute();
@@ -390,7 +417,7 @@ export function fetchProcessor(deps: WorkerDeps, cancels: CancelRegistry) {
   return async (job: FetchJobLike): Promise<void> => {
     const data = job.data;
     if ((await waitingUsers(deps, data.fetchKey)).length === 0) return;
-    const stored = await existingRendition(deps, data);
+    const stored = await storedCopy(deps, data);
     if (stored !== undefined && (await settleDone(deps, data, stored))) return;
     // A site that is rate-limiting this server is not asked: the fetch waits, queued.
     await waitForSite(deps, job);

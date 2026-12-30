@@ -33,7 +33,8 @@ export const Export = z
     /**
      * Cut from the segments the video's file has now: false once a SponsorBlock refetch changed
      * them (docs/automation.md#sponsorblock), when asking again makes a new copy. Always true for a
-     * clip, which keeps everything in its range.
+     * clip, which keeps everything in its range. False for either once its entry plays another
+     * version of the video (docs/library.md "Versions").
      */
     current: z.boolean(),
     /** The range a clip keeps (docs/sharing.md#clips); null for a copy without sponsors. */

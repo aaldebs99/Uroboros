@@ -6,6 +6,7 @@ import type { Principal } from "../auth/guard.ts";
 import { lockKey } from "../shared/lockKeys.ts";
 import type { DownloadLimits } from "../storage/config.ts";
 import { publishCancel, publishDownloadEvent } from "./events.ts";
+import { versionsOf } from "../library/versions.ts";
 import { fetchKey } from "./fetchKey.ts";
 import { argsOf, type ProfileArgs, type ProfileRow } from "./profiles.ts";
 import type { DownloadQueues, FetchJob } from "./queues.ts";
@@ -41,15 +42,29 @@ export interface QueueInput {
   priority?: 0 | 1;
   /** A subscription check's new video: "New from" goes out once it is in the library. */
   announce?: boolean;
+  /**
+   * The revision to fetch under, the profile's otherwise: a refetch's own (`versionRevision`), so it
+   * always fetches and stores another copy (docs/library.md "Versions").
+   */
+  revision?: string;
+  /** A refetch of this entry: the copy becomes its new version rather than an entry of its own. */
+  versionForEntryId?: string;
+  /** An automatic refetch's better copy, replacing this rendition for everyone who plays it. */
+  upgradeOfRenditionId?: string;
 }
 
 export type QueueOutcome = "done" | "queued" | "skipped";
 
+/**
+ * The stored copy a download of this profile revision takes: the newest of the revision's and its
+ * versions' (docs/library.md "Versions").
+ */
 async function storedRendition(
   tx: Transaction<Database>,
   extractor: string,
   videoId: string,
-  profile: ProfileRow,
+  profileId: string,
+  revision: string,
 ): Promise<{ id: string; media_id: string } | undefined> {
   return (
     tx
@@ -58,8 +73,15 @@ async function storedRendition(
       .select(["r.id", "r.media_id"])
       .where("m.extractor", "=", extractor)
       .where("m.video_id", "=", videoId)
-      .where("r.profile_id", "=", profile.id)
-      .where("r.profile_revision", "=", profile.revision)
+      .where("r.profile_id", "=", profileId)
+      .where((eb) =>
+        eb.or([
+          eb("r.profile_revision", "=", revision),
+          eb("r.profile_revision", "like", versionsOf(revision)),
+        ]),
+      )
+      .orderBy("r.created_at", "desc")
+      .orderBy("r.id", "desc")
       // The reaper deletes a rendition under FOR UPDATE: this waits for it, then sees it gone and
       // fetches anew, or holds it until the entry below is committed (docs/automation.md).
       .forKeyShare()
@@ -87,7 +109,8 @@ export async function queueDownload(
   input: QueueInput,
 ): Promise<{ outcome: QueueOutcome; downloadId: string | null }> {
   const extractor = input.extractor.toLowerCase();
-  const key = fetchKey(extractor, input.videoId, input.profile.id, input.profile.revision);
+  const revision = input.revision ?? input.profile.revision;
+  const key = fetchKey(extractor, input.videoId, input.profile.id, revision);
   const active = await tx
     .selectFrom("downloads")
     .select("id")
@@ -96,7 +119,7 @@ export async function queueDownload(
     .where("state", "in", ACTIVE)
     .executeTakeFirst();
   if (active !== undefined) return { outcome: "skipped", downloadId: null };
-  const stored = await storedRendition(tx, extractor, input.videoId, input.profile);
+  const stored = await storedRendition(tx, extractor, input.videoId, input.profile.id, revision);
   if (stored !== undefined) {
     const entry = await tx
       .insertInto("library_entries")
@@ -117,7 +140,7 @@ export async function queueDownload(
       user_id: input.userId,
       request_id: input.requestId,
       profile_id: input.profile.id,
-      profile_revision: input.profile.revision,
+      profile_revision: revision,
       args: JSON.stringify(argsOf(input.profile)),
       extractor,
       video_id: input.videoId,
@@ -127,6 +150,8 @@ export async function queueDownload(
       priority: input.priority ?? 0,
       subscription_id: input.subscriptionId ?? null,
       announce: input.announce ?? false,
+      version_for_entry_id: input.versionForEntryId ?? null,
+      upgrade_of_rendition_id: input.upgradeOfRenditionId ?? null,
       ...(stored === undefined
         ? {}
         : { state: "done" as const, rendition_id: stored.id, finished_at: new Date() }),

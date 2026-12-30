@@ -117,6 +117,7 @@ export async function toDownloads(ctx: DownloadContext, rows: DownloadRow[]): Pr
       audioOnly: (r.args as { audioOnly?: unknown }).audioOnly === true,
       video: videoOf(r),
       hidden: isHidden(r, hidden.get(r.user_id)),
+      versionOf: r.version_for_entry_id,
     };
   });
 }

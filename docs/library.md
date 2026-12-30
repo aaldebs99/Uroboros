@@ -322,6 +322,36 @@ for a day. An item the caller uploaded is `editable`: its title, description, ch
 can be changed for everyone ([uploads.md](uploads.md#editing)). Any other video of their own is
 `personalEditable`: they may give it details of their own (below).
 
+## Versions
+
+A video of a person's own that came from a site can be fetched again: **Refetch**, in every ⋮ menu
+(`POST /api/library/{id}/refetch`, `src/library/refetch.ts`), when the item and the tile say it is
+`refetchable` (not an upload, its page known, its format profile still there). It is a download
+like any other, in the person's Downloads and signed in with their logins, of the entry's profile
+as it is now, under a revision of its own (`<revision>~v-<time>`, `versionRevision` in
+`src/library/versions.ts`), so it never takes the stored copy and always fetches. When it lands, the
+copy becomes the entry's **current version** (`library_entries.rendition_id`) and the one it played
+stays as another version (`entry_versions`); the download carries the entry (`versionOf`), so the
+entry's page fetches its item again and the Library shows no downloading tile for it. A second
+Refetch while one is on its way answers 409.
+
+The item lists the person's own entry's `versions`, newest first: the video's title when each copy
+was fetched (`renditions.title`), when, its size and resolution, and which plays. With more than one,
+the watch page's title is a menu of them, each its title with its date and time below (and its
+resolution), the playing one checked; picking another plays it (`PUT /api/library/{id}/version`).
+**Delete this version**, in the watch page's ⋮ menu, removes the one playing after asking, and the
+newest left plays (`DELETE /api/library/{id}/versions/{versionId}`); the only version can't go, as
+removing the entry does that. Versions are a person's own: someone else with the video keeps their
+copy, and a share, Save and a save link follow the version its owner plays now. A copy without
+sponsors or a clip made from another version isn't `current` and is made again when asked for.
+
+The stream URL carries a hash of the file's storage key (`?v=`), as a thumbnail's does, so a browser
+never plays its cached copy of the version before; a file saved by name isn't cached at all. A new
+download of the video in the same profile revision, by anyone, takes the newest stored copy of that
+revision or its versions. The reaper deletes a copy only once no entry plays it or keeps it as a
+version (`entry_versions` holds it `RESTRICT`, so a replica of the release before, which doesn't
+know the table, can't delete it either).
+
 ## Your own details
 
 A person can give any video in their library a title, description and channel of their own, from
