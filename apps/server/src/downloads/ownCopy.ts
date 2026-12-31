@@ -31,6 +31,13 @@ const under = (row: Fetched, revision: string) => ({
   fetch_key: fetchKey(row.extractor, row.video_id, row.profile_id, revision),
 });
 
+/**
+ * What every end of a download sets: a yes is over with the try it was for, and there is nothing
+ * left to offer. On the row itself, as whatever queues it again may know nothing of cookies (a
+ * replica of the release before); its revision still says it had them.
+ */
+export const NO_COOKIES = { cookies_ok_at: null, cookies_offered_at: null } as const;
+
 /** What puts a download under its owner's yes: a fetch of its own, with their cookies. */
 export const withYes = (row: Fetched, userId: string) => ({
   ...under(row, ownRevision(row.profile_revision, userId)),
@@ -41,6 +48,5 @@ export const withYes = (row: Fetched, userId: string) => ({
 /** What ends it: the download waits on the fetch everyone's do, without cookies, as it did before. */
 export const withoutYes = (row: Fetched) => ({
   ...under(row, plainRevision(row.profile_revision)),
-  cookies_ok_at: null,
-  cookies_offered_at: null,
+  ...NO_COOKIES,
 });

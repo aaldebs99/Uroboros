@@ -1,3 +1,4 @@
+import { linkSite } from "@uroboros/contract/cookies";
 import { YOUTUBE_SEARCH_RESULTS, type PreviewEntry, type PreviewGroup } from "@uroboros/contract";
 import { sql, type Selectable } from "kysely";
 import {
@@ -159,8 +160,9 @@ async function queueVideo(
       url,
       title,
       profile,
-      // Looked at with the person's cookies, at their word: so it is downloaded.
-      withCookies: deps.ytdlp.cookies !== undefined,
+      // Looked at with the person's cookies, at their word: so it is downloaded, from that site. A
+      // video the link leads to elsewhere (an article's YouTube one) asks for that site's by itself.
+      withCookies: deps.ytdlp.cookies !== undefined && linkSite(url) === linkSite(req.url),
     });
     await tx
       .updateTable("download_requests")
@@ -319,6 +321,16 @@ async function cookiesFor(
   return takeCookies(deps.db, deps.ytdlp.secretsKey, req.user_id, req.url);
 }
 
+/** A link the Downloads page listed, and perhaps a toast asked about, that came to something at last. */
+async function noLongerStuck(deps: Deps, req: Pick<RequestRow, "id" | "user_id">): Promise<void> {
+  await deps.db
+    .updateTable("download_requests")
+    .set({ cookies_offered_at: null })
+    .where("id", "=", req.id)
+    .execute();
+  await publishDownloadEvent(deps.db, { kind: "requests", userId: req.user_id });
+}
+
 /**
  * A link their cookies didn't help either (docs/downloads.md "Cookies"): told as a failed download
  * is, since they answered a toast, perhaps on another page, and no second one asks.
@@ -342,6 +354,38 @@ async function tellFailedWithCookies(
       urgency: "high",
     },
   );
+}
+
+/**
+ * A look that failed: waits out its site's rate limit (throws), or records why. The page lists it,
+ * and it is offered the person's cookies, unless it had them.
+ */
+async function lookFailed(
+  deps: Deps,
+  req: Parameters<typeof waitIfProbeLimited>[1],
+  hadCookies: boolean,
+  err: unknown,
+): Promise<void> {
+  if (!hadCookies) await waitIfProbeLimited(deps, req, err);
+  else if (isRateLimit(err)) await waitWithoutCookies(deps, req);
+  const failure = toDownloadError(err);
+  deps.logger.warn({ err, requestId: req.id }, "probe failed");
+  await deps.db
+    .updateTable("download_requests")
+    .set({
+      state: "failed",
+      error_kind: failure.kind,
+      error_message: failure.message,
+      stderr_tail: failure.stderrTail,
+      // Kept where it had them, for the page to say so: nothing looks at a failed link again but
+      // another yes.
+      ...(hadCookies ? {} : { cookies_ok_at: null }),
+    })
+    .where("id", "=", req.id)
+    .execute();
+  if (hadCookies) await tellFailedWithCookies(deps, req, failure.message);
+  else await offerForRequest(deps.db, deps.ytdlp.secretsKey, req.id);
+  await publishDownloadEvent(deps.db, { kind: "requests", userId: req.user_id });
 }
 
 /**
@@ -375,29 +419,11 @@ export function probeProcessor(deps: Deps) {
       if (req.state === "waiting") await recheck(deps, req);
       else await resolve(deps, req, cookies);
       if (cookies === null) await probeAnswered(deps, req);
+      if (cookies !== null || req.retry_at !== null) await noLongerStuck(deps, req);
     } catch (err) {
       // Waiting for a broadcast to end: back to the queue, to look again later.
       if (err instanceof RequeueError) throw err;
-      if (cookies === null) await waitIfProbeLimited(deps, req, err);
-      else if (isRateLimit(err)) await waitWithoutCookies(deps, req);
-      const failure = toDownloadError(err);
-      deps.logger.warn({ err, requestId: req.id }, "probe failed");
-      await deps.db
-        .updateTable("download_requests")
-        .set({
-          state: "failed",
-          error_kind: failure.kind,
-          error_message: failure.message,
-          stderr_tail: failure.stderrTail,
-          // Kept where it had them, for the page to say so: nothing looks at a failed link again
-          // but another yes.
-          ...(cookies === null ? { cookies_ok_at: null } : {}),
-        })
-        .where("id", "=", req.id)
-        .execute();
-      if (cookies === null) await offerForRequest(deps.db, deps.ytdlp.secretsKey, req.id);
-      else await tellFailedWithCookies(deps, req, failure.message);
-      await publishDownloadEvent(deps.db, { kind: "requests", userId: req.user_id });
+      await lookFailed(deps, req, cookies !== null, err);
     }
   };
 }

@@ -54,7 +54,12 @@ function Failure({ download, mine }: { download: Download; mine: boolean }) {
       {mine && download.withCookies ? <CookiesFailed kind={download.errorKind} /> : null}
       <LoginHint kind={download.errorKind} />
       {mine && cookiesMayHelp(download.errorKind ?? "unknown") ? (
-        <TryWithCookies kind="download" id={download.id} site={download.site} />
+        <TryWithCookies
+          kind="download"
+          id={download.id}
+          name={download.title ?? download.url}
+          site={download.site}
+        />
       ) : null}
       <YtDlpDetails lines={download.stderrTail} />
     </div>
@@ -103,7 +108,12 @@ function Notes({
         <div className="grid gap-1">
           <p className="text-sm text-muted-foreground">{rateLimitWait(download.retryAt)}</p>
           {queued && mine ? (
-            <TryWithCookies kind="download" id={download.id} site={download.site} />
+            <TryWithCookies
+              kind="download"
+              id={download.id}
+              name={download.title ?? download.url}
+              site={download.site}
+            />
           ) : null}
         </div>
       ) : null}

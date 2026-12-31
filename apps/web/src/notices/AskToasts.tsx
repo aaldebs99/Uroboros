@@ -15,6 +15,7 @@ import { useCookieOffers } from "@/api/siteCookies";
 import { Button } from "@/components/ui/button";
 import { notify } from "@/components/ui/sonner";
 import { formatLimit } from "@/downloads/format";
+import { useAskForCookies } from "@/downloads/TryWithCookies";
 
 import { AskCard, askButton } from "./AskCard";
 import { useAskRoom } from "./askRoom";
@@ -154,6 +155,7 @@ export function AskToasts() {
   const large = holds.length > 0 && !(folded && onDownloads);
   // After those, while there is room: a phone asks one thing at a time.
   const [offer, ...later] = useCookieOffers().data ?? [];
+  const using = useAskForCookies();
   const cookies = offer !== undefined && (large ? (folded ? 1 : holds.length) : 0) < room;
   return (
     <div
@@ -189,11 +191,12 @@ export function AskToasts() {
           )}
           {cookies ? (
             <li className="pointer-events-auto max-md:pt-3 md:pb-3">
-              <CookiesAsk offers={[offer, ...later]} />
+              <CookiesAsk offers={[offer, ...later]} busy={using.busy} onUse={using.ask} />
             </li>
           ) : null}
         </ul>
       ) : null}
+      {using.dialog}
     </div>
   );
 }

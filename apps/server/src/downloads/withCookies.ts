@@ -58,9 +58,10 @@ async function forDownload(
     throw new ApiError("conflict", MOVED_ON);
   }
   await needCookiesFor(ctx.db, key, userId, row.url);
+  const own = withYes(row, userId);
   const moved = await ctx.db
     .updateTable("downloads")
-    .set({ ...AFRESH, ...withYes(row, userId) })
+    .set({ ...AFRESH, ...own })
     .where("id", "=", id)
     .where("state", "=", row.state)
     .where("fetch_key", "=", row.fetch_key)
@@ -73,8 +74,10 @@ async function forDownload(
       throw err;
     });
   if (moved === undefined) throw new ApiError("conflict", MOVED_ON);
-  // The shared fetch it waited on goes when nobody else does.
+  // The shared fetch it waited on goes when nobody else does; and one of its own, put off till a
+  // cooldown ends (a replica of the release before does that), makes way for the one that runs now.
   await stopFetchIfUnwanted(ctx, row.fetch_key);
+  await ctx.queues.download.removeQueued(own.fetch_key);
   if (row.request_id !== null) {
     await ctx.db
       .updateTable("download_requests")
@@ -124,7 +127,15 @@ async function forRequest(
     if (updated === undefined) return false;
     // One waiting out a cooldown is put off till it ends: this one runs now.
     await ctx.queues.probe.removeQueued(probeJobId(id), tx);
-    await ctx.queues.probe.add("probe", { requestId: id }, { key: probeJobId(id) }, tx);
+    const added = await ctx.queues.probe.add(
+      "probe",
+      { requestId: id },
+      { key: probeJobId(id) },
+      tx,
+    );
+    // The job of its last look, still ending: nothing would look at it again after that.
+    if (!added)
+      throw new ApiError("conflict", "it is still being looked at: try again in a moment");
     return true;
   });
   if (!moved) throw new ApiError("conflict", MOVED_ON);

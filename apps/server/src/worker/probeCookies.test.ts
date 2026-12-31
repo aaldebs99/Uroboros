@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { fixture, type Scenario } from "@uroboros/ytdlp/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { signedIn, type SignedIn } from "../../test/auth.ts";
 import { COOKIES_KEY, cookiesText, haveCookies } from "../../test/cookies.ts";
 import { busFor, nextMessage } from "../../test/bus.ts";
 import { seededDefault } from "../../test/downloads.ts";
+import { eventually } from "../../test/eventually.ts";
 import { liveJobs } from "../../test/jobs.ts";
 import { listedNotices } from "../../test/notices.ts";
 import { holdSite } from "../../test/rateLimits.ts";
@@ -111,6 +113,62 @@ describe("a pasted link and saved cookies", () => {
     const [d] = await downloads();
     expect(d?.cookies_ok_at).not.toBeNull();
     expect(d?.profile_revision).toContain(user.userId);
+  });
+
+  it("has another site's for none of it: the video it leads to asks for its own", async () => {
+    // An article whose video is YouTube's, and cookies saved for both.
+    await haveCookies(testDb.db, user.userId, "news.example");
+    const id = await pasted("https://news.example/story");
+    await look(id, WALL);
+    await yes(id);
+    await look(id, await answered("probe-video.json"));
+    expect(await h.lastCopied("seen")).toBe(cookiesText("news.example"));
+    const [d] = await downloads();
+    expect(d?.url).toContain("youtube.com");
+    expect(d).toMatchObject({ cookies_ok_at: null });
+    expect(d?.profile_revision).not.toContain(user.userId);
+  });
+
+  it("takes its toast down, and tells the pages, once it has become a download by itself", async () => {
+    await holdSite(testDb.db, "youtube.com", "site", 3_600_000);
+    const id = await pasted();
+    await look(id, WALL);
+    expect((await load(id)).cookies_offered_at).not.toBeNull();
+    await testDb.db.deleteFrom("site_cooldowns").execute();
+    const bus = await busFor(testDb.db);
+    try {
+      const heard: string[] = [];
+      bus.on("uroboros_downloads", (m) => heard.push(m));
+      await look(id, { steps: [{ stdout: await fixture("probe-video.json") }] });
+      expect(await load(id)).toMatchObject({ state: "queued", cookies_offered_at: null });
+      await eventually(() => {
+        const events = heard.map((m) => JSON.parse(m) as { kind: string });
+        expect(events.some((e) => e.kind === "requests")).toBe(true);
+        return Promise.resolve();
+      });
+    } finally {
+      await bus.close();
+    }
+  });
+
+  it("refuses a yes while its last look is still ending, rather than leave it with no job", async () => {
+    const id = await pasted();
+    await look(id, WALL);
+    await h.queues.probe.add("probe", { requestId: id }, { key: `probe|${id}` });
+    await testDb.db
+      .updateTable("jobs")
+      .set({
+        state: "running",
+        locked_by: randomUUID(),
+        locked_until: new Date(Date.now() + 60_000),
+      })
+      .where("key", "=", `probe|${id}`)
+      .execute();
+    await expect(yes(id)).rejects.toThrow(/still being looked at/);
+    expect(await load(id)).toMatchObject({ state: "failed" });
+    await testDb.db.deleteFrom("jobs").where("key", "=", `probe|${id}`).execute();
+    await yes(id);
+    expect(await load(id)).toMatchObject({ state: "probing" });
   });
 
   it("lists a playlist with them, which leaves its videos for the person to decide", async () => {

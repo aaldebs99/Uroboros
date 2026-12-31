@@ -10,6 +10,7 @@ import { thumbnailUrl } from "../library/thumbnailUrl.ts";
 import { turnedOffAmong } from "../push/prefs.ts";
 import { latestProgress } from "./events.ts";
 import type { DownloadContext } from "./dispatch.ts";
+import { isOwnRevision } from "./ownCopy.ts";
 
 export type DownloadRow = Selectable<DownloadsTable> & {
   owner_name: string;
@@ -135,7 +136,8 @@ export async function toDownloads(ctx: DownloadContext, rows: DownloadRow[]): Pr
       sizeHold: sizeHoldOf(r, ctx.limits.largeDownloadBytes, noToasts),
       endWaitSince: r.state === "queued" ? iso(r.end_wait_since) : null,
       site: r.upgrade_of_rendition_id === null ? linkSite(r.url) : null,
-      withCookies: r.cookies_ok_at !== null && r.state !== "done" && r.state !== "cancelled",
+      withCookies:
+        isOwnRevision(r.profile_revision) && r.state !== "done" && r.state !== "cancelled",
       createdAt: r.created_at.toISOString(),
       startedAt: iso(r.started_at),
       finishedAt: iso(r.finished_at),

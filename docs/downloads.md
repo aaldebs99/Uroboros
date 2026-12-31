@@ -662,8 +662,11 @@ nothing ever uses them by itself, and nothing mentions them to someone who saved
   route of theirs is under `/api/me/site-cookies`, which an API token never reaches, and none takes
   another person's download, an admin's request included. The web asks each time, saying what it
   risks.
-- **What a yes covers.** That download, with its retries after a dropped connection, until it ends;
-  Retry goes without them. For a link: looking at it and, when it is one video, downloading it. A
+- **What a yes covers.** That download, with its retries after a dropped connection (never after the
+  site's own refusal), until it ends;
+  Retry goes without them. Being held for its size doesn't end it: whoever lets it go on, it is the
+  same download. For a link: looking at it and, when it is one video of that same site, downloading it;
+  a video it leads to elsewhere (an article's YouTube one) is tried without, and asks for its own. A
   playlist opened with them says so (`withCookies`), and its picker has a tick, off to begin with, to
   download the picked videos with them too (`useCookies`); otherwise each is tried without, and asks if
   it fails.
@@ -675,7 +678,8 @@ nothing ever uses them by itself, and nothing mentions them to someone who saved
 - **A copy of one's own.** What a person can see signed in, others here may not. So a download with
   cookies goes under a revision of its own (`<revision>~mine-<user id>`, `downloads/ownCopy.ts`): its
   own fetch, which nobody else waits on, and its own stored file, which nobody else's download takes.
-  Its owner can share it as any other. A copy everyone's downloads take is used first, when there is
+  Its owner can share it as any other. What is kept per video and not per copy (its details, thumbnail,
+  subtitles and hover preview) is shared as ever, among those who have that video themselves. A copy everyone's downloads take is used first, when there is
   one, and the site isn't asked.
 - **Rate limits.** A run with cookies doesn't wait out the site's cooldown, and neither starts nor
   clears one: it is the account that is asked. When the account is limited too, that ends the yes: the
@@ -687,7 +691,7 @@ nothing ever uses them by itself, and nothing mentions them to someone who saved
   `/dev/shm`), gone when the run ends; what a process killed outright left goes when the next starts.
   yt-dlp also writes the cookies into a video's `.info.json`, and with `--embed-metadata` puts that in
   an MKV: such a run writes it into the private folder, never into the video, and it is stored without
-  them. Its cache, where some sites' sign-in tokens go for the next run to find, is off
+  them, and without any request header that might be a token. Its cache, where some sites' sign-in tokens go for the next run to find, is off
   (`--no-cache-dir`), and their values are scrubbed from the kept stderr lines.
 
 When a download or link fails so, or starts to wait, and its owner has cookies for the site, a toast

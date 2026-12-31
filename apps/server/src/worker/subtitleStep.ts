@@ -172,7 +172,9 @@ export async function subtitleStep(
     const have = await storedLangs(deps.db, { extractor: data.extractor, videoId: data.videoId });
     if (pickSubtitles(file.info, choice, have).length === 0) return NONE;
     const site = siteOf(data.url);
-    const cooling = await activeCooldown(deps.db, site, "subtitles");
+    // The server's limit, not that of a person asked as themselves (docs/downloads.md "Cookies").
+    const cooling =
+      run.signIn.cookies === undefined ? await activeCooldown(deps.db, site, "subtitles") : null;
     if (cooling !== null) return { ...NONE, outcome: "held", heldUntil: cooling };
     const got = await fetchPicked(deps, {
       url: data.url,

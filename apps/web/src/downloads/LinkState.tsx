@@ -20,7 +20,12 @@ export function LookingAtLink({ link }: { link: DownloadRequest | undefined }) {
       {waiting === null ? null : (
         <>
           <p className="text-sm text-muted-foreground">{rateLimitWait(waiting)}</p>
-          <TryWithCookies kind="request" id={link?.id ?? ""} site={link?.site ?? null} />
+          <TryWithCookies
+            kind="request"
+            id={link?.id ?? ""}
+            name={link?.title ?? link?.url ?? ""}
+            site={link?.site ?? null}
+          />
         </>
       )}
     </div>
@@ -35,7 +40,12 @@ export function FailedLink({ link }: { link: DownloadRequest }) {
       {link.withCookies ? <CookiesFailed kind={link.errorKind} /> : null}
       <LoginHint kind={link.errorKind} />
       {cookiesMayHelp(link.errorKind ?? "unknown") ? (
-        <TryWithCookies kind="request" id={link.id} site={link.site} />
+        <TryWithCookies
+          kind="request"
+          id={link.id}
+          name={link.title ?? link.url}
+          site={link.site}
+        />
       ) : null}
       <YtDlpDetails lines={link.stderrTail} />
     </div>

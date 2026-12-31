@@ -4,6 +4,7 @@ import type { Database } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
 import { dispatchFor, stopFetchIfUnwanted, type DownloadContext } from "./dispatch.ts";
 import { publishDownloadEvent } from "./events.ts";
+import { NO_COOKIES } from "./ownCopy.ts";
 
 /**
  * A pasted playlist or channel as a whole (docs/downloads.md "Cancelling a playlist"): thrown away
@@ -110,7 +111,7 @@ export async function cancelBatch(
   }
   const rows = await ctx.db
     .updateTable("downloads")
-    .set({ state: "cancelled", finished_at: new Date() })
+    .set({ state: "cancelled", finished_at: new Date(), ...NO_COOKIES })
     .where("request_id", "=", id)
     .where("user_id", "=", userId)
     .where("state", "in", ["queued", "running"])

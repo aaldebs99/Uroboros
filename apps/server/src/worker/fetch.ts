@@ -34,7 +34,8 @@ import { subtitleStep } from "./subtitleStep.ts";
 import { storeSubtitles, type FoundSubtitle } from "./subtitles.ts";
 import { queuePreview } from "../previews/queue.ts";
 import { addVersion } from "../library/versions.ts";
-import { accountLimited, cookiesForFetch, signInOf } from "./fetchCookies.ts";
+import { accountLimited, backToShared, cookiesForFetch, signInOf } from "./fetchCookies.ts";
+import { isOwnRevision, NO_COOKIES } from "../downloads/ownCopy.ts";
 import { existingRendition, storedCopy } from "./fetchStored.ts";
 import { fingerprintOf } from "./sourceFingerprint.ts";
 import { afterSettled, noteReplaced } from "./refetchCheck.ts";
@@ -93,6 +94,7 @@ export async function settleDone(
         finished_at: new Date(),
         error_kind: null,
         error_message: null,
+        ...NO_COOKIES,
       })
       .where("fetch_key", "=", data.fetchKey)
       .where("state", "in", ACTIVE)
@@ -271,7 +273,7 @@ async function recordFailure(
       error_message: failure.message,
       stderr_tail: failure.stderrTail,
       attempts: job.attemptsMade + 1,
-      ...(final ? { state: "failed" as const, finished_at: new Date() } : {}),
+      ...(final ? { state: "failed" as const, finished_at: new Date(), ...NO_COOKIES } : {}),
     })
     .where("fetch_key", "=", job.data.fetchKey)
     .where("state", "in", ACTIVE)
@@ -416,7 +418,10 @@ export function fetchProcessor(deps: WorkerDeps, cancels: CancelRegistry) {
     const cookies = await cookiesForFetch(deps, data);
     // A site that is rate-limiting this server is not asked: the fetch waits, queued. One with its
     // person's cookies asks as them.
-    if (cookies === null) await waitForSite(deps, job);
+    if (cookies === null) {
+      if (isOwnRevision(data.revision)) return backToShared(deps, data);
+      await waitForSite(deps, job);
+    }
     const controller = cancels.start(data.fetchKey);
     job.signal?.addEventListener(
       "abort",

@@ -134,6 +134,30 @@ describe("offering cookies", () => {
     });
   });
 
+  it("still asks about a new failure after many that waited and then went through", async () => {
+    const u = await person();
+    const profile = await seededDefault(testDb.db);
+    await testDb.db
+      .insertInto("downloads")
+      .values(
+        Array.from({ length: 120 }, (_, i) => ({
+          user_id: u.userId,
+          url: `http://${SITE}:18765/old-${String(i)}.mp4`,
+          extractor: "generic",
+          video_id: `old-${String(i)}`,
+          profile_id: profile.id,
+          profile_revision: profile.revision,
+          fetch_key: `old-${String(i)}`,
+          args: JSON.stringify({}),
+          state: "done" as const,
+          cookies_offered_at: new Date(Date.now() - 3_600_000),
+        })),
+      )
+      .execute();
+    const id = await fails("of-many", [u]);
+    expect((await offers(u)).map((o) => o.id)).toEqual([id]);
+  });
+
   it("leaves other people's alone", async () => {
     const [u, other] = [await person(), await person()];
     const id = await fails("of-6", [u]);

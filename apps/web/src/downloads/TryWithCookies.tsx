@@ -9,6 +9,8 @@ import { notify } from "@/components/ui/sonner";
 /** Something of the person's that their cookies for `site` could be used for. */
 export interface CookiesTarget extends UseCookiesBody {
   site: string;
+  /** What the question calls it. */
+  name: string;
 }
 
 /**
@@ -19,14 +21,23 @@ export interface CookiesTarget extends UseCookiesBody {
 export function useAskForCookies() {
   const confirm = useConfirm();
   const use = useMyCookies();
-  const ask = ({ kind, id, site }: CookiesTarget) => {
+  const ask = ({ kind, id, site, name }: CookiesTarget) => {
     const what = kind === "download" ? "video" : "link";
+    const risk =
+      kind === "download"
+        ? "yt-dlp will download it signed in as you, and the site may ban your account for it. This covers this video only."
+        : "yt-dlp will look at it signed in as you, and download it so if it is one video. The site may ban your account for it. This covers this link only.";
     confirm.ask({
       title: `Use your ${site} cookies for this ${what}?`,
-      description:
-        kind === "download"
-          ? "yt-dlp will download it signed in as you, and the site may ban your account for it. This covers this video only."
-          : "yt-dlp will look at it signed in as you, and download it so if it is one video. The site may ban your account for it. This covers this link only.",
+      // Named, as another may have taken its place behind the question by the time it is answered.
+      description: (
+        <>
+          <span className="mb-2 line-clamp-2 block font-medium break-words text-foreground">
+            {name}
+          </span>
+          {risk}
+        </>
+      ),
       confirmLabel: "Use my cookies",
       onConfirm: () => {
         use.mutate(
@@ -67,8 +78,9 @@ export function CookiesFailed({ kind }: { kind: DownloadErrorKind | null }) {
 export function TryWithCookies({
   kind,
   id,
+  name,
   site,
-}: Pick<CookiesTarget, "kind" | "id"> & { site: string | null }) {
+}: Omit<CookiesTarget, "site"> & { site: string | null }) {
   const has = useHasCookies(site);
   const { ask, dialog, busy } = useAskForCookies();
   if (site === null || !has) return null;
@@ -80,7 +92,7 @@ export function TryWithCookies({
         className="w-fit max-md:h-11"
         disabled={busy}
         onClick={() => {
-          ask({ kind, id, site });
+          ask({ kind, id, name, site });
         }}
       >
         Try with my cookies

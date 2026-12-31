@@ -35,7 +35,14 @@ async function infoWithCookies(): Promise<string> {
   return JSON.stringify({
     ...info,
     cookies,
-    http_headers: { "User-Agent": "yt-dlp", Cookie: `SID=${SECRET}` },
+    // Some sites' tokens, got with the cookies, are headers of the video's.
+    http_headers: {
+      "User-Agent": "yt-dlp",
+      Referer: URL,
+      Cookie: `SID=${SECRET}`,
+      authorization: "Bearer token-from-the-cookies",
+      "X-Site-Token": "token-from-the-cookies",
+    },
     formats: [{ format_id: "0", url: URL, cookies, http_headers: { cookie: `SID=${SECRET}` } }],
     subtitles: { en: [{ url: URL, ext: "vtt", cookies }] },
   });
@@ -131,7 +138,9 @@ describe("a run with a person's cookies", () => {
     expect(files[0]?.infoJsonPath).toBe(join(run.workDir, "clip.info.json"));
     const written = await readFile(join(run.workDir, "clip.info.json"), "utf8");
     expect(written).not.toContain(SECRET);
+    expect(written).not.toContain("token-from-the-cookies");
     expect(written).toContain('"User-Agent":"yt-dlp"');
+    expect(written).toContain('"Referer"');
     expect(files[0]?.info.title).toBeTruthy();
   });
 

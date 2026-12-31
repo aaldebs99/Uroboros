@@ -5,6 +5,7 @@ import type { Database } from "../db/schema.ts";
 import { getPrefs } from "../push/prefs.ts";
 import { savedSites } from "../siteCookies/forJobs.ts";
 import { publishDownloadEvents } from "./events.ts";
+import { isOwnRevision } from "./ownCopy.ts";
 import { cookiesFit } from "./withCookies.ts";
 
 /**
@@ -58,15 +59,15 @@ export async function offerForDownloads(
   if (key === null || ids.length === 0) return;
   const rows = await db
     .selectFrom("downloads")
-    .select(["id", "user_id", "url", "state", "error_kind", "retry_at"])
+    .select(["id", "user_id", "url", "state", "error_kind", "retry_at", "profile_revision"])
     .where("id", "in", ids)
-    .where("cookies_ok_at", "is", null)
     .where("upgrade_of_rendition_id", "is", null)
     .execute();
   const fit = await helped(
     db,
     key,
-    rows.filter((r) => cookiesFit(r, "queued")),
+    // One of a person's own had them, and got no further.
+    rows.filter((r) => cookiesFit(r, "queued") && !isOwnRevision(r.profile_revision)),
   );
   if (fit.length === 0) return;
   await db
@@ -118,6 +119,9 @@ export async function listOffers(
       .select([...columns, "cookies_offered_at"])
       .where("user_id", "=", userId)
       .where("cookies_offered_at", "is not", null)
+      // Those that went through by themselves since would crowd out what still asks.
+      .where((eb) => eb.or([eb("state", "=", "failed"), eb("error_kind", "=", "rate_limited")]))
+      .where("state", "in", ["failed", table === "downloads" ? "queued" : "probing"])
       .orderBy("cookies_offered_at")
       .limit(MOST)
       .execute();

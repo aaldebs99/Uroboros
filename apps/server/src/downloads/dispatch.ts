@@ -8,7 +8,7 @@ import type { DownloadLimits } from "../storage/config.ts";
 import { publishCancel, publishDownloadEvent } from "./events.ts";
 import { partsOf, versionsOf } from "../library/versions.ts";
 import { fetchKey } from "./fetchKey.ts";
-import { ownRevision, withoutYes } from "./ownCopy.ts";
+import { NO_COOKIES, ownRevision, withoutYes } from "./ownCopy.ts";
 import { argsOf, type ProfileArgs, type ProfileRow } from "./profiles.ts";
 import type { DownloadQueues, FetchJob } from "./queues.ts";
 
@@ -406,7 +406,7 @@ export async function cancelDownload(
   const row = await findDownload(ctx.db, principal, id);
   const updated = await ctx.db
     .updateTable("downloads")
-    .set({ state: "cancelled", finished_at: new Date() })
+    .set({ state: "cancelled", finished_at: new Date(), ...NO_COOKIES })
     .where("id", "=", id)
     .where("state", "in", ACTIVE)
     .returning("id")

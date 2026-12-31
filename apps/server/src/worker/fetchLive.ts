@@ -89,8 +89,11 @@ export function finalFailure(
   job: { data: FetchJob; attemptsMade: number; opts: { attempts?: number | undefined } },
   failure: DownloadFailure,
 ): boolean {
-  // With a person's cookies, only a failure that isn't the site's answer is tried again.
-  const answered = isOwnRevision(job.data.revision) && failure.kind === "unknown";
+  // With a person's cookies, only a failure that isn't the site's answer is tried again; a refusal
+  // (HTTP 403 and its like) is filed as `network`.
+  const answered =
+    isOwnRevision(job.data.revision) &&
+    (failure.kind === "unknown" || failure.stderrTail.some((l) => /HTTP Error 4\d\d/.test(l)));
   return !failure.retry || answered || job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
 }
 

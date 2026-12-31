@@ -1,9 +1,12 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import type { CookiesOffer } from "@uroboros/contract";
+import { useEffect } from "react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { cookieOffersKey } from "@/api/siteCookies";
 import { Toaster } from "@/components/ui/sonner";
 import { fakeApi, type Handler } from "@/test/fakeApi";
 import { renderInRouter } from "@/test/render";
@@ -28,6 +31,16 @@ afterEach(() => {
   });
 });
 
+/** The app's own cache, for a test to do what a live event would. */
+let client: QueryClient | undefined;
+function KeepClient() {
+  const own = useQueryClient();
+  useEffect(() => {
+    client = own;
+  }, [own]);
+  return null;
+}
+
 async function app(offers: CookiesOffer[], over: Record<string, Handler> = {}) {
   const state = { offers };
   const calls = fakeApi({
@@ -47,6 +60,7 @@ async function app(offers: CookiesOffer[], over: Record<string, Handler> = {}) {
   });
   await renderInRouter(
     <>
+      <KeepClient />
       <AskToasts />
       <Toaster />
     </>,
@@ -75,6 +89,31 @@ describe("the toast that offers cookies", () => {
       expect(screen.queryByText("Try with your cookies?")).toBeNull();
     });
     expect(posts(calls)).toEqual([["/api/me/site-cookies/use", { kind: "download", id: id(1) }]]);
+  });
+
+  it("asks about the one it was opened for, by name, though another takes its place meanwhile", async () => {
+    const first = [offer(1), offer(2)];
+    let offers = first;
+    const calls = await app(first, {
+      "GET /api/me/site-cookies/offers": () => Response.json(offers),
+      "POST /api/me/site-cookies/offers/dismiss": () => new Response(null, { status: 204 }),
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Use my cookies for Video 1" }),
+    );
+    const ask = screen.getByRole("alertdialog");
+    expect(ask).toHaveTextContent("Video 1");
+    // Dismissed on another device while the question is open.
+    offers = [offer(2)];
+    await act(async () => {
+      await client?.invalidateQueries({ queryKey: cookieOffersKey });
+    });
+    expect(await screen.findByText("Video 2")).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Video 1");
+    await userEvent.click(within(ask).getByRole("button", { name: "Use my cookies" }));
+    await waitFor(() => {
+      expect(posts(calls)).toEqual([["/api/me/site-cookies/use", { kind: "download", id: id(1) }]]);
+    });
   });
 
   it("says that one waiting out a rate limit goes on by itself", async () => {

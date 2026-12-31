@@ -7,7 +7,7 @@ import { dismissCookieOffers } from "@/api/siteCookies";
 import { Button } from "@/components/ui/button";
 import { notify } from "@/components/ui/sonner";
 import { failureText } from "@/downloads/errorText";
-import { useAskForCookies } from "@/downloads/TryWithCookies";
+import type { CookiesTarget } from "@/downloads/TryWithCookies";
 
 import { AskCard, askButton } from "./AskCard";
 
@@ -20,11 +20,19 @@ function reason(offer: CookiesOffer): string {
 /**
  * Offers the person's own cookies for a download or link that failed or waits (docs/downloads.md
  * "Cookies"): the oldest alone, the next once it is answered, as this is nothing to press on
- * anyone. Its button asks once more, saying what it risks.
+ * anyone. Its button asks once more (`onUse`), saying what it risks; that question is its caller's to
+ * keep, as this card goes when something else needs its place.
  */
-export function CookiesAsk({ offers }: { offers: readonly [CookiesOffer, ...CookiesOffer[]] }) {
+export function CookiesAsk({
+  offers,
+  busy,
+  onUse,
+}: {
+  offers: readonly [CookiesOffer, ...CookiesOffer[]];
+  busy: boolean;
+  onUse: (target: CookiesTarget) => void;
+}) {
   const client = useQueryClient();
-  const { ask, dialog, busy } = useAskForCookies();
   const [offer] = offers;
   const dismiss = (ids: string[]) => {
     dismissCookieOffers(client, ids).catch((error: unknown) => {
@@ -32,45 +40,42 @@ export function CookiesAsk({ offers }: { offers: readonly [CookiesOffer, ...Cook
     });
   };
   return (
-    <>
-      <AskCard
-        icon={Cookie}
-        title="Try with your cookies?"
-        detail={offer.title}
-        note={reason(offer)}
-        busy={busy}
-        dismissLabel={`Dismiss ${offer.title}`}
-        onDismiss={() => {
-          dismiss([offer.id]);
+    <AskCard
+      icon={Cookie}
+      title="Try with your cookies?"
+      detail={offer.title}
+      note={reason(offer)}
+      busy={busy}
+      dismissLabel={`Dismiss ${offer.title}`}
+      onDismiss={() => {
+        dismiss([offer.id]);
+      }}
+    >
+      <Button
+        variant="secondary"
+        size="compact"
+        className={askButton}
+        aria-label={`Use my cookies for ${offer.title}`}
+        disabled={busy}
+        onClick={() => {
+          onUse({ ...offer, name: offer.title });
         }}
       >
+        Use my cookies
+      </Button>
+      {offers.length > 1 ? (
         <Button
-          variant="secondary"
+          variant="quiet"
           size="compact"
           className={askButton}
-          aria-label={`Use my cookies for ${offer.title}`}
           disabled={busy}
           onClick={() => {
-            ask(offer);
+            dismiss(offers.map((o) => o.id));
           }}
         >
-          Use my cookies
+          Dismiss all {String(offers.length)}
         </Button>
-        {offers.length > 1 ? (
-          <Button
-            variant="quiet"
-            size="compact"
-            className={askButton}
-            disabled={busy}
-            onClick={() => {
-              dismiss(offers.map((o) => o.id));
-            }}
-          >
-            Dismiss all {String(offers.length)}
-          </Button>
-        ) : null}
-      </AskCard>
-      {dialog}
-    </>
+      ) : null}
+    </AskCard>
   );
 }
