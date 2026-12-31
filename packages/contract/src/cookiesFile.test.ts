@@ -111,6 +111,26 @@ describe("readCookiesFile", () => {
     expect(sites[0]?.text).toContain("\t0\tblank\t1\n");
   });
 
+  it("reads each browser's own way of writing when a cookie ends", () => {
+    const until = Date.UTC(2027, 11, 30);
+    // yt-dlp writes a Chromium browser's as the browser keeps them: microseconds since 1601.
+    const chrome = (ms: number) => String((BigInt(ms) + 11_644_473_600_000n) * 1000n);
+    const sites = readCookiesFile(
+      file(
+        line(".youtube.com", "TRUE", "/", "TRUE", chrome(until), "LOGIN_INFO", "1"),
+        line(".youtube.com", "TRUE", "/", "TRUE", chrome(Date.UTC(2025, 0, 1)), "gone", "1"),
+        line(".youtube.com", "TRUE", "/", "TRUE", String(until), "milliseconds", "1"),
+        line(".youtube.com", "TRUE", "/", "TRUE", LATER, "seconds", "1"),
+      ),
+      NOW,
+    );
+    expect(sites[0]?.count).toBe(3);
+    // All written as the format has it, in seconds.
+    for (const name of ["LOGIN_INFO", "milliseconds", "seconds"]) {
+      expect(sites[0]?.text).toContain(`\t${LATER}\t${name}\t1\n`);
+    }
+  });
+
   it("skips lines that are no cookie, and any with a control character", () => {
     const sites = readCookiesFile(
       file(

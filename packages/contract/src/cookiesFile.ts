@@ -47,14 +47,28 @@ const HEADER = "# Netscape HTTP Cookie File";
 const HTTP_ONLY = "#HttpOnly_";
 const DOMAIN = /^\.?[a-z\d_](?:[a-z\d_-]*[a-z\d_])?(?:\.[a-z\d_](?:[a-z\d_-]*[a-z\d_])?)*$/i;
 const FLAG = /^(?:TRUE|FALSE)$/;
-/** Seconds since the epoch; some exporters write a fraction, or nothing for a session's cookie. */
-const EXPIRES = /^(\d{1,12})(?:\.\d+)?$/;
+/** A number; some exporters write a fraction, or nothing for a session's cookie. */
+const EXPIRES = /^(\d{1,18})(?:\.\d+)?$/;
+/** Between 1601, where Chromium's times begin, and 1970, in seconds. */
+const FROM_1601 = 11_644_473_600;
+
+/**
+ * An end in seconds since 1970, as the format has it. yt-dlp writes a Chromium browser's as the
+ * browser keeps them, in microseconds since 1601, and others write milliseconds: by their size, no
+ * two of these can be taken for each other.
+ */
+function inSeconds(time: number): number {
+  if (time >= 1e16) return Math.floor(time / 1e6) - FROM_1601;
+  if (time >= 1e14) return Math.floor(time / 1e6);
+  return time >= 1e11 ? Math.floor(time / 1000) : time;
+}
 
 /** When a cookie ends as yt-dlp takes it, "0" for a session's; null when past, or no time at all. */
 function until(expires: string, now: number): string | null {
-  const seconds = expires === "" ? "0" : EXPIRES.exec(expires)?.[1];
-  if (seconds === undefined) return null;
-  return Number(seconds) === 0 || Number(seconds) * 1000 > now ? seconds : null;
+  const time = expires === "" ? "0" : EXPIRES.exec(expires)?.[1];
+  if (time === undefined) return null;
+  const seconds = inSeconds(Number(time));
+  return seconds === 0 || seconds * 1000 > now ? String(seconds) : null;
 }
 
 /** A line's cookie, written as yt-dlp takes it; null for a comment, a bad line or one past its time. */
