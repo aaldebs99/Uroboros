@@ -38,7 +38,7 @@ import { downloadKeys } from "./downloads";
 const libraryKey = ["api", "library"] as const;
 
 /**
- * Fetches the library's lists again (the first page, the grid's pages, the palette's lookup, the
+ * Fetches the library's lists again (the suggestions, the grid's pages, the palette's lookup, the
  * channels), not the entries' own pages: what a finished download or upload changes. Only the lists
  * on screen fetch at once; the rest do when next shown. A fetch already under way starts over, as
  * its answer may predate the change.
@@ -122,11 +122,15 @@ export function useLibraryLookup(f: LibraryFilters, enabled: boolean) {
   });
 }
 
-/** The first page, newest first. */
+/**
+ * The first page as Library › Videos and Audio show it (nothing a playlist or channel of the
+ * caller's hides), newest first: the suggestions beside the player.
+ */
 export function useLibrary() {
   return useQuery({
-    queryKey: libraryKey,
-    queryFn: ({ signal }) => getJson("/api/library", LibraryPage, { signal }),
+    queryKey: [...libraryKey, "suggestions"],
+    queryFn: ({ signal }) =>
+      getJson(`/api/library${libraryQuery({ hidden: false }, null)}`, LibraryPage, { signal }),
     select: (page) => page.entries,
   });
 }

@@ -178,9 +178,9 @@ describe("LiveEventsProvider", () => {
   });
 });
 
-/** The library's lists: the first page, the grid's pages, the palette's lookup, the channels. */
+/** The library's lists: the suggestions, the grid's pages, the palette's lookup, the channels. */
 const LISTS = [
-  ["api", "library"],
+  ["api", "library", "suggestions"],
   ["api", "library", "pages", {}],
   ["api", "library", "lookup", { q: "bunny" }],
   ["api", "library", "channels"],
