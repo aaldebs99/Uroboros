@@ -86,8 +86,15 @@ describe("a run with a person's cookies", () => {
     expect(existsSync(dirname(valueAfter(await failing.argv(), "--cookies")))).toBe(false);
 
     const hanging = await fake({ steps: [{ hang: true }] });
-    const options = { ...hanging.options, cookies: COOKIES, timeoutMs: 200, killGraceMs: 200 };
-    await expect(probe(URL, options)).rejects.toThrow(YtDlpError);
+    const stop = new AbortController();
+    const cancelled = expect(
+      probe(URL, { ...hanging.options, cookies: COOKIES, signal: stop.signal, killGraceMs: 200 }),
+    ).rejects.toMatchObject({ kind: "cancelled" });
+    // Only once it runs, and has its cookies.
+    await vi.waitFor(() => hanging.argv(), { timeout: 10_000 });
+    expect(existsSync(dirname(valueAfter(await hanging.argv(), "--cookies")))).toBe(true);
+    stop.abort();
+    await cancelled;
     expect(existsSync(dirname(valueAfter(await hanging.argv(), "--cookies")))).toBe(false);
   });
 
@@ -115,6 +122,18 @@ describe("a run with a person's cookies", () => {
     expect(error.stderrTail.join("\n")).not.toContain(SECRET);
     // A short value is an ordinary word, which blanking would only make unreadable.
     expect(error.stderrTail.join("\n")).toContain("the site said en is no language");
+  });
+
+  it("blanks the whole of a value that starts with another's, whichever comes first", async () => {
+    const run = await fake({
+      steps: [{ stderr: `ERROR: the site was sent ${SECRET}.signature\n` }],
+      exitCode: 1,
+    });
+    const longer = `.example.org\tTRUE\t/\tTRUE\t0\tSID2\t${SECRET}.signature\n`;
+    const options = { ...run.options, cookies: COOKIES + longer };
+    const error = await probe(URL, options).catch((e: unknown) => e);
+    if (!(error instanceof YtDlpError)) throw new Error("expected the probe to fail");
+    expect(error.stderrTail.join("\n")).not.toContain("signature");
   });
 
   it("keeps what yt-dlp warns of the cookies, which it says nowhere else", async () => {

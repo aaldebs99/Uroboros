@@ -158,6 +158,31 @@ describe("offering cookies", () => {
     expect((await offers(u)).map((o) => o.id)).toEqual([id]);
   });
 
+  it("still asks about a new failure though many wait for cookies since removed", async () => {
+    const u = await person();
+    const profile = await seededDefault(testDb.db);
+    await testDb.db
+      .insertInto("downloads")
+      .values(
+        Array.from({ length: 120 }, (_, i) => ({
+          user_id: u.userId,
+          url: `https://gone.example/${String(i)}.mp4`,
+          extractor: "generic",
+          video_id: `gone-${String(i)}`,
+          profile_id: profile.id,
+          profile_revision: profile.revision,
+          fetch_key: `gone-${String(i)}`,
+          args: JSON.stringify({}),
+          state: "failed" as const,
+          error_kind: "private",
+          cookies_offered_at: new Date(Date.now() - 3_600_000),
+        })),
+      )
+      .execute();
+    const id = await fails("of-gone", [u]);
+    expect((await offers(u)).map((o) => o.id)).toEqual([id]);
+  });
+
   it("leaves other people's alone", async () => {
     const [u, other] = [await person(), await person()];
     const id = await fails("of-6", [u]);

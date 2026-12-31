@@ -1,4 +1,4 @@
-import type { DownloadErrorKind, UseCookiesBody } from "@uroboros/contract";
+import { cookiesMayHelp, type DownloadErrorKind, type UseCookiesBody } from "@uroboros/contract";
 
 import { errorText } from "@/api/client";
 import { useMyCookies, useSiteCookies } from "@/api/siteCookies";
@@ -85,8 +85,9 @@ export function CookiesFailed({
   if (!lines.some((l) => REPLACED.test(l))) {
     return (
       <p className="text-sm text-muted-foreground">
-        Your cookies didn't get it either. They may be for another account or channel than the one
-        that can see it.
+        {cookiesMayHelp(kind ?? "unknown")
+          ? "Your cookies didn't get it either. They may be for another account or channel than the one that can see it."
+          : "It was tried with your cookies."}
       </p>
     );
   }

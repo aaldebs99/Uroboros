@@ -3,6 +3,12 @@ import { Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { notify } from "@/components/ui/sonner";
 
+/** Rejects where the browser refuses, or has no clipboard to give (an address without https). */
+async function copy(value: string): Promise<void> {
+  await navigator.clipboard.writeText(value);
+  notify.success("Copied.");
+}
+
 /** One value to copy, shown whole (it wraps rather than widen the page). */
 export function CopyLine({ label, value }: { label: string; value: string }) {
   return (
@@ -13,8 +19,8 @@ export function CopyLine({ label, value }: { label: string; value: string }) {
         size="icon"
         aria-label={`Copy ${label}`}
         onClick={() => {
-          void navigator.clipboard.writeText(value).then(() => {
-            notify.success("Copied.");
+          copy(value).catch(() => {
+            notify.error("Could not copy it; select it and copy it by hand.");
           });
         }}
       >

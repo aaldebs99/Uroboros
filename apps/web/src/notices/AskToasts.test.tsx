@@ -32,6 +32,15 @@ const make = (n: number, sizeHold: Download["sizeHold"] = null): Download =>
 const held = (n: number, toastOn = true): Download =>
   make(n, { expectedBytes: Math.round(34.2 * GB), limitBytes: 30 * GB, toast: toastOn });
 
+const offer = {
+  kind: "download",
+  id: id(99),
+  title: "Private video",
+  site: "youtube.com",
+  errorKind: "private",
+  waiting: false,
+};
+
 afterEach(() => {
   vi.unstubAllGlobals();
   act(() => {
@@ -84,7 +93,8 @@ async function app(downloads: Download[], over: Record<string, Handler> = {}) {
     expect(calls.some((c) => c.path === "/api/downloads")).toBe(true);
   });
   const posts = () => calls.filter((c) => c.method === "POST").map((c) => c.path);
-  return { posts };
+  const offered = () => calls.some((c) => c.path === "/api/me/site-cookies/offers");
+  return { posts, offered };
 }
 const cards = () =>
   within(screen.getByRole("list", { name: "Waiting for your answer" })).getAllByRole("listitem");
@@ -261,6 +271,34 @@ describe("the toasts that ask", () => {
     });
     expect(posts()).toHaveLength(count);
   });
+
+  it.each([
+    ["after one on a desktop", true, 1, true],
+    ["after two on a desktop", true, 2, true],
+    ["not beside three on a desktop", true, 3, false],
+    ["not beside four folded into one, but after it", true, 4, true],
+    ["not on a phone that has one to ask", false, 1, false],
+    ["not on a phone that has some folded into one", false, 2, false],
+  ] as const)(
+    "ask about cookies last, while there is room: %s",
+    async (_when, desktop, n, asked) => {
+      windowIs(desktop);
+      const calls = await app(
+        Array.from({ length: n }, (_, i) => held(i + 1)),
+        { "GET /api/me/site-cookies/offers": () => Response.json([offer]) },
+      );
+      await screen.findAllByText(/large downloads? needs? your OK/i);
+      await waitFor(() => {
+        expect(calls.offered()).toBe(true);
+      });
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 20));
+      });
+      const last = cards().at(-1);
+      if (asked) expect(last).toHaveTextContent("Try with your cookies?");
+      else expect(screen.queryByText("Try with your cookies?")).toBeNull();
+    },
+  );
 
   it("stays when the other toasts are dismissed, as opening the bell does", async () => {
     const { dismissToasts } = await import("@/components/ui/sonner");

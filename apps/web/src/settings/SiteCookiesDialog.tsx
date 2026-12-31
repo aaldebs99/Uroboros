@@ -22,6 +22,9 @@ import { notify } from "@/components/ui/sonner";
 const COMMAND = "yt-dlp --cookies-from-browser [browser] --cookies cookies.txt";
 const WIKI = "https://github.com/yt-dlp/yt-dlp/wiki";
 const NO_COOKIES = "There are no cookies in that file that are still good.";
+const TOO_LARGE = "That file is too large to be a cookies file.";
+const UNREADABLE =
+  "That file couldn't be read. Reload the page and try again, or choose another file.";
 /** Far more than a browser's every cookie. */
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 /** More sites than this get a search field. */
@@ -73,10 +76,16 @@ function Warning() {
  * Reads the file here, in the browser. What reads it comes only now: it knows every domain ending
  * there is, too much to load with the page.
  */
-async function sitesIn(file: File): Promise<CookiesOfSite[]> {
-  if (file.size > MAX_FILE_BYTES) return [];
-  const { readCookiesFile } = await import("@uroboros/contract/cookies");
-  return readCookiesFile(await file.text());
+async function sitesIn(file: File): Promise<{ sites: CookiesOfSite[]; problem: string | null }> {
+  if (file.size > MAX_FILE_BYTES) return { sites: [], problem: TOO_LARGE };
+  try {
+    const { readCookiesFile } = await import("@uroboros/contract/cookies");
+    const sites = readCookiesFile(await file.text());
+    return { sites, problem: sites.length === 0 ? NO_COOKIES : null };
+  } catch {
+    // The file, or what reads it: a tab from before an update asks for a script that is gone.
+    return { sites: [], problem: UNREADABLE };
+  }
 }
 
 const countText = (n: number) => (n === 1 ? "1 cookie" : `${String(n)} cookies`);
@@ -109,6 +118,10 @@ function SitePicker({
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            // Or it would save what is ticked so far.
+            if (e.key === "Enter") e.preventDefault();
           }}
         />
       ) : null}
@@ -182,23 +195,35 @@ export function SiteCookiesDialog({ onClose }: { onClose: () => void }) {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [problem, setProblem] = useState<string | null>(null);
   const read = async (file: File) => {
-    const found = await sitesIn(file).catch(() => []);
-    setSites(found);
+    const found = await sitesIn(file);
+    setSites(found.sites);
     setPicked(new Set());
-    setProblem(found.length === 0 ? NO_COOKIES : null);
+    setProblem(found.problem);
   };
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     setProblem(null);
+    const saved = new Set<string>();
     save.mutate(
-      sites.filter((s) => picked.has(s.site)),
+      {
+        sites: sites.filter((s) => picked.has(s.site)),
+        onSaved: (site) => {
+          saved.add(site);
+        },
+      },
       {
         onSuccess: () => {
           notify.success(`Saved your cookies for ${[...picked].join(", ")}.`);
           onClose();
         },
         onError: (error) => {
-          setProblem(`Could not save the cookies: ${errorText(error)}`);
+          const left = [...picked].filter((site) => !saved.has(site));
+          setPicked(new Set(left));
+          const what =
+            saved.size === 0
+              ? "Could not save the cookies"
+              : `Saved ${[...saved].join(", ")}, but not ${left.join(", ")}`;
+          setProblem(`${what}: ${errorText(error)}`);
         },
       },
     );

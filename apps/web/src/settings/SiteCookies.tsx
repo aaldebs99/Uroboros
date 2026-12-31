@@ -49,7 +49,8 @@ export function SiteCookies() {
   const confirm = useConfirm();
   const [adding, setAdding] = useState(false);
   if (cookies.isPending) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (cookies.isError) {
+  // Not when only a later fetch failed: the dialog, open over the list, would go with what it holds.
+  if (cookies.isError && cookies.data === undefined) {
     return (
       <Notice tone="destructive" title="Couldn't load your cookies">
         {errorText(cookies.error)}

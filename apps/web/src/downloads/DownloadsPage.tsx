@@ -73,7 +73,9 @@ export function DownloadsPage({ me, requestId }: { me: Me; requestId: string | n
   );
   const list = downloads.data ?? [];
   // The one in its own panel above isn't listed twice.
-  const links = (useStuckLinks().data ?? []).filter((l) => l.id !== active);
+  const stuck = useStuckLinks();
+  const links = (stuck.data ?? []).filter((l) => l.id !== active);
+  const empty = list.length === 0 && links.length === 0 && downloads.isSuccess && stuck.isSuccess;
   return (
     <section className="grid w-full grid-cols-1 gap-6">
       <PageHeader
@@ -118,7 +120,8 @@ export function DownloadsPage({ me, requestId }: { me: Me; requestId: string | n
       <UploadsSection />
       <ExportsSection />
       {downloads.isError ? <p className="text-destructive">{errorText(downloads.error)}</p> : null}
-      {list.length === 0 && links.length === 0 && downloads.isSuccess ? (
+      {stuck.isError ? <p className="text-destructive">{errorText(stuck.error)}</p> : null}
+      {empty ? (
         <EmptyState icon={Download} title="Nothing downloaded yet.">
           Paste a link above to start.
         </EmptyState>

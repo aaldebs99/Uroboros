@@ -1,4 +1,9 @@
-import type { Download, DownloadEvent, DownloadProgress } from "@uroboros/contract";
+import type {
+  Download,
+  DownloadEvent,
+  DownloadProgress,
+  DownloadRequest,
+} from "@uroboros/contract";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
@@ -21,6 +26,18 @@ const Progress = createContext<ReadonlyMap<string, DownloadProgress> | null>(nul
 
 const lists = { list: downloadKeys.list(false), active: downloadKeys.active };
 
+/**
+ * The links open in their panels that failed: a yes to cookies on another device has one looked at
+ * again. Never a preview, whose ticks are its picker's to keep.
+ */
+function refetchFailedLinks(client: QueryClient): void {
+  void client.invalidateQueries({
+    queryKey: downloadKeys.ready,
+    predicate: ({ state }) =>
+      (state.data as Partial<DownloadRequest> | undefined)?.state === "failed",
+  });
+}
+
 /** After a gap in the events: whatever they would have said. */
 function refetchAll(client: QueryClient): void {
   for (const queryKey of [
@@ -38,6 +55,7 @@ function refetchAll(client: QueryClient): void {
     void client.invalidateQueries({ queryKey });
   }
   void client.invalidateQueries({ queryKey: downloadKeys.ready, exact: true });
+  refetchFailedLinks(client);
   void refreshLibraryLists(client);
 }
 
@@ -122,8 +140,8 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             void client.invalidateQueries({ queryKey: streamChannelsKey });
             return;
           case "requests":
-            // Only the list: an open preview's own request is the picker's to keep.
             void client.invalidateQueries({ queryKey: downloadKeys.ready, exact: true });
+            refetchFailedLinks(client);
             // A live link that started or stopped waiting for its broadcast to end.
             void client.invalidateQueries({ queryKey: downloadKeys.broadcasts });
             refreshLiveChannels(client);

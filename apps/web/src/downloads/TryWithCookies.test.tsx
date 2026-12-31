@@ -93,7 +93,7 @@ describe("trying a failed download with one's cookies", () => {
     expect(used()).toEqual([]);
   });
 
-  it("is there while a rate limit is waited out, and not while it runs or waits its turn", async () => {
+  it("is there while a rate limit is waited out", async () => {
     const retryAt = new Date(Date.now() + 600_000).toISOString();
     const limited = { state: "queued", errorKind: "rate_limited", retryAt };
     await page([failed(limited)]);
@@ -106,6 +106,7 @@ describe("trying a failed download with one's cookies", () => {
     ["an account wouldn't help", failed({ errorKind: "geo_blocked" }), {}],
     ["it never may have them", failed({ site: null }), {}],
     ["it is running", failed({ state: "running", errorKind: null }), {}],
+    ["it waits its turn", failed({ state: "queued", errorKind: null }), {}],
     [
       "it is another person's, seen by an admin",
       failed({ owner: { id: admin.id.replace(/1$/, "9"), displayName: "Bo" } }),
@@ -130,6 +131,19 @@ describe("trying a failed download with one's cookies", () => {
     expect(
       screen.getByText("The site is limiting your account too. Wait a while before trying again."),
     ).toBeInTheDocument();
+  });
+
+  it("doesn't tell an admin that another person's limit is on their account", async () => {
+    const owner = { id: admin.id.replace(/1$/, "9"), displayName: "Bo" };
+    await page([failed({ owner, errorKind: "rate_limited", withCookies: true })], { me: admin });
+    expect(await screen.findByText("The site is limiting their account too.")).toBeInTheDocument();
+    expect(screen.queryByText(/your account/)).toBeNull();
+  });
+
+  it("doesn't blame the account for what no account would change", async () => {
+    await page([failed({ errorKind: "storage", withCookies: true })]);
+    expect(await screen.findByText("It was tried with your cookies.")).toBeInTheDocument();
+    expect(screen.queryByText(/another account/)).toBeNull();
   });
 
   it("doesn't promise a retry of what has failed for good", async () => {

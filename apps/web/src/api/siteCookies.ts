@@ -20,12 +20,26 @@ export const useSiteCookies = () =>
     queryFn: ({ signal }) => getJson("/api/me/site-cookies", SiteCookies, { signal }),
   });
 
-/** Saves (or replaces) the caller's cookies for each of these sites, one after another. */
+/**
+ * Saves (or replaces) the caller's cookies for each of these sites, one after another, saying as each
+ * is: those before one that fails stay saved.
+ */
 export const useSaveSiteCookies = () =>
-  useRefreshing(siteCookiesKey, async (sites: readonly { site: string; text: string }[]) => {
-    for (const { site, text } of sites)
-      await putJson(path(site), SiteCookiesView, { cookies: text });
-  });
+  useRefreshing(
+    siteCookiesKey,
+    async ({
+      sites,
+      onSaved,
+    }: {
+      sites: readonly { site: string; text: string }[];
+      onSaved: (site: string) => void;
+    }) => {
+      for (const { site, text } of sites) {
+        await putJson(path(site), SiteCookiesView, { cookies: text });
+        onSaved(site);
+      }
+    },
+  );
 
 export const useRemoveSiteCookies = () =>
   useRefreshing(siteCookiesKey, (site: string) => deleteJson(path(site)));

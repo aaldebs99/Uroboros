@@ -25,8 +25,9 @@ function cookieValues(text: string): string[] {
 
 /** The saved passwords and cookies, which the kept stderr lines must never show. */
 export function secretsOf(options: Pick<YtDlpOptions, "cookies" | "logins">): string[] {
+  // The longest first: blanking one that another starts with would leave the rest of that.
   return [
     ...(options.logins ?? []).map((login) => login.password),
     ...cookieValues(options.cookies ?? ""),
-  ];
+  ].sort((a, b) => b.length - a.length);
 }

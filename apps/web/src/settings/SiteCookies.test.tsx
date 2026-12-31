@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -15,6 +15,9 @@ const cookie = (domain: string, name: string, value: string) =>
   `${domain}\tTRUE\t/\tTRUE\t0\t${name}\t${value}\n`;
 const HEADER = "# Netscape HTTP Cookie File\n";
 const cookiesTxt = (text: string) => new File([text], "cookies.txt", { type: "text/plain" });
+
+const choose = (dialog: HTMLElement, file: File) =>
+  userEvent.upload(within(dialog).getByLabelText("Choose cookies.txt"), file);
 
 const openDialog = async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Add cookies" }));
@@ -146,6 +149,77 @@ describe("SiteCookies", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByText(/saving cookies needs a key/)).toBeInTheDocument();
     expect(within(dialog).getByRole("checkbox", { name: "vimeo.com" })).toBeChecked();
+  });
+
+  it("keeps the dialog, its file and its ticks when the list can't be fetched again", async () => {
+    let up = true;
+    const away = () => Response.json({ code: "internal", message: "no" }, { status: 500 });
+    fakeApi({
+      "GET /api/me/site-cookies": () => (up ? Response.json(none) : away()),
+      "PUT /api/me/site-cookies/vimeo.com": away,
+    });
+    renderWithQuery(<SiteCookies />);
+    const dialog = await openDialog();
+    await choose(dialog, cookiesTxt(HEADER + cookie(".vimeo.com", "a", "1")));
+    await userEvent.click(await within(dialog).findByRole("checkbox", { name: "vimeo.com" }));
+    up = false;
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText(/Could not save the cookies/)).toBeInTheDocument();
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 50));
+    });
+    expect(screen.getByRole("dialog", { name: "Add cookies" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox", { name: "vimeo.com" })).toBeChecked();
+  });
+
+  it("says which were saved when a later one can't be, and leaves the rest to try again", async () => {
+    const calls = fakeApi({
+      "GET /api/me/site-cookies": () => Response.json(none),
+      "PUT /api/me/site-cookies/youtube.com": () => Response.json(youtube),
+      "PUT /api/me/site-cookies/zdf.de": () =>
+        Response.json({ code: "conflict", message: "saving cookies needs a key" }, { status: 409 }),
+    });
+    renderWithQuery(<SiteCookies />);
+    const dialog = await openDialog();
+    await choose(
+      dialog,
+      cookiesTxt(HEADER + cookie(".youtube.com", "a", "1") + cookie(".zdf.de", "a", "1")),
+    );
+    for (const site of ["youtube.com", "zdf.de"])
+      await userEvent.click(await within(dialog).findByRole("checkbox", { name: site }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(
+      await within(dialog).findByText(/Saved youtube\.com, but not zdf\.de:/),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("To save: zdf.de")).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(2);
+  });
+
+  it("doesn't save on Enter in the site search", async () => {
+    const calls = fakeApi({ "GET /api/me/site-cookies": () => Response.json(none) });
+    renderWithQuery(<SiteCookies />);
+    const dialog = await openDialog();
+    const many = Array.from({ length: 9 }, (_, i) => cookie(`site${String(i)}.example`, "a", "1"));
+    await choose(dialog, cookiesTxt(HEADER + many.join("")));
+    await userEvent.click(await within(dialog).findByRole("checkbox", { name: "site3.example" }));
+    await userEvent.type(within(dialog).getByRole("searchbox"), "site4{Enter}");
+    expect(within(dialog).getByRole("checkbox", { name: "site4.example" })).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("says when a file can't be read, or is too large to be one, not that it has no cookies", async () => {
+    fakeApi({ "GET /api/me/site-cookies": () => Response.json(none) });
+    renderWithQuery(<SiteCookies />);
+    const dialog = await openDialog();
+    const broken = cookiesTxt(HEADER);
+    broken.text = () => Promise.reject(new Error("gone"));
+    await choose(dialog, broken);
+    expect(await within(dialog).findByText(/couldn't be read/)).toBeInTheDocument();
+    const huge = cookiesTxt(HEADER);
+    Object.defineProperty(huge, "size", { value: 21 * 1024 * 1024 });
+    await choose(dialog, huge);
+    expect(await within(dialog).findByText(/too large/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/no cookies in that file/i)).toBeNull();
   });
 
   it("lists the saved sites, when each was last used, and removes one after asking", async () => {

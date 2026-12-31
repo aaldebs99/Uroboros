@@ -62,6 +62,7 @@ export function api(over: Parameters<typeof fakeApi>[0] = {}) {
   return fakeApi({
     "GET /api/format-profiles": () => Response.json(profiles),
     "GET /api/downloads": () => Response.json([]),
+    "GET /api/downloads/links": () => Response.json([]),
     ...over,
   });
 }

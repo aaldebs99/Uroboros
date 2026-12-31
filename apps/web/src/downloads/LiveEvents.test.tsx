@@ -70,6 +70,22 @@ describe("LiveEventsProvider", () => {
     for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
+  // Another device may have said yes to cookies for it; a preview's ticks are its picker's to keep.
+  it("fetches an open link that failed again on a requests nudge, and after a gap, but no preview", () => {
+    const { client, deliver } = renderLive();
+    const [failed, choosing] = [downloadKeys.request("failed"), downloadKeys.request("choosing")];
+    for (const message of [
+      { kind: "event", event: { type: "requests" } },
+      { kind: "gap" },
+    ] as const) {
+      client.setQueryData(failed, { state: "failed" });
+      client.setQueryData(choosing, { state: "choosing" });
+      deliver(message);
+      expect(client.getQueryState(failed)?.isInvalidated).toBe(true);
+      expect(client.getQueryState(choosing)?.isInvalidated).toBe(false);
+    }
+  });
+
   it("fetches what cookies are offered for again when the person's requests change, one of those moves on, and after a gap", () => {
     const { client, deliver } = renderLive();
     const fresh = () => {

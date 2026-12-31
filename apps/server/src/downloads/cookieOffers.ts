@@ -123,7 +123,7 @@ export async function listOffers(
       .where((eb) => eb.or([eb("state", "=", "failed"), eb("error_kind", "=", "rate_limited")]))
       .where("state", "in", ["failed", table === "downloads" ? "queued" : "probing"])
       .orderBy("cookies_offered_at")
-      .limit(MOST)
+      // Cut to MOST only below: those for a site whose cookies are gone would crowd out the rest.
       .execute();
   const rows = [
     ...(await open("downloads")).map((r) => ({ ...r, kind: "download" as const })),

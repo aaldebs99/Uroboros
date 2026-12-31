@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api, member, PID, T } from "@/test/downloadsPage";
+import type { Handler } from "@/test/fakeApi";
 import { renderInRouter } from "@/test/render";
 
 import { DownloadsPage } from "./DownloadsPage";
@@ -33,11 +34,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function page(links: unknown[], { cookies = true, requestId = null as string | null } = {}) {
+async function page(
+  links: unknown[],
+  {
+    cookies = true,
+    requestId = null,
+    links: answer,
+  }: { cookies?: boolean; requestId?: string | null; links?: Handler } = {},
+) {
   const state = { links };
   const saved = { site: "youtube.com", state: "ok", savedAt: T, lastUsedAt: null };
   const calls = api({
-    "GET /api/downloads/links": () => Response.json(state.links),
+    "GET /api/downloads/links": answer ?? (() => Response.json(state.links)),
     "GET /api/me/site-cookies": () =>
       Response.json({ enabled: true, sites: cookies ? [saved] : [] }),
     "POST /api/me/site-cookies/use": () => {
@@ -125,6 +133,33 @@ describe("a pasted link that never became a download", () => {
     expect(await waiting.findByRole("button", { name: "Try with my cookies" })).toBeInTheDocument();
     // Nothing to remove while it is still to be looked at.
     expect(waiting.queryByRole("button", { name: /^Remove/ })).toBeNull();
+  });
+
+  it("says when the failed links can't be fetched, rather than that there is nothing", async () => {
+    await page([], {
+      links: () => Response.json({ code: "internal", message: "no" }, { status: 500 }),
+    });
+    expect(await screen.findByText("The server failed. Try again later.")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing downloaded yet.")).toBeNull();
+  });
+
+  it("doesn't say there is nothing before they have come in", async () => {
+    let answer: (r: Response) => void = () => undefined;
+    const calls = await page([], {
+      links: () =>
+        new Promise<Response>((done) => {
+          answer = done;
+        }),
+    });
+    await waitFor(() => {
+      expect(calls.some((c) => c.path === "/api/downloads")).toBe(true);
+    });
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 50));
+    });
+    expect(screen.queryByText("Nothing downloaded yet.")).toBeNull();
+    answer(Response.json([]));
+    expect(await screen.findByText("Nothing downloaded yet.")).toBeInTheDocument();
   });
 
   it("isn't listed a second time under its own panel", async () => {

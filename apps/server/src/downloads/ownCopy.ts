@@ -19,7 +19,7 @@ export const plainRevision = (revision: string): string => revision.split(MINE)[
 export const isOwnRevision = (revision: string, userId?: string): boolean =>
   revision.includes(`${MINE}${userId ?? ""}`);
 
-interface Fetched {
+export interface Fetched {
   extractor: string;
   video_id: string;
   profile_id: string;
@@ -30,6 +30,12 @@ const under = (row: Fetched, revision: string) => ({
   profile_revision: revision,
   fetch_key: fetchKey(row.extractor, row.video_id, row.profile_id, revision),
 });
+
+/** The fetches of this download that a person could be waiting on: everyone's, and their own. */
+export const bothKeys = (row: Fetched, userId: string): string[] =>
+  [plainRevision(row.profile_revision), ownRevision(row.profile_revision, userId)].map(
+    (revision) => under(row, revision).fetch_key,
+  );
 
 /**
  * What every end of a download sets: a yes is over with the try it was for, and there is nothing

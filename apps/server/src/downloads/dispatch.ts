@@ -8,6 +8,7 @@ import type { DownloadLimits } from "../storage/config.ts";
 import { publishCancel, publishDownloadEvent } from "./events.ts";
 import { partsOf, versionsOf } from "../library/versions.ts";
 import { fetchKey } from "./fetchKey.ts";
+import { startAlone } from "./oneAtATime.ts";
 import { NO_COOKIES, ownRevision, withoutYes } from "./ownCopy.ts";
 import { argsOf, type ProfileArgs, type ProfileRow } from "./profiles.ts";
 import type { DownloadQueues, FetchJob } from "./queues.ts";
@@ -409,10 +410,11 @@ export async function cancelDownload(
     .set({ state: "cancelled", finished_at: new Date(), ...NO_COOKIES })
     .where("id", "=", id)
     .where("state", "in", ACTIVE)
-    .returning("id")
+    .returning("fetch_key")
     .executeTakeFirst();
   if (updated === undefined) throw new ApiError("conflict", "this download is not active");
-  await stopFetchIfUnwanted(ctx, row.fetch_key);
+  // As it is now: a yes to their cookies since `row` was read moved it to a fetch of its own.
+  await stopFetchIfUnwanted(ctx, updated.fetch_key);
   await publishDownloadEvent(ctx.db, {
     kind: "state",
     downloadId: id,
@@ -445,21 +447,18 @@ export async function retryDownload(
   id: string,
 ): Promise<void> {
   const row = await findDownload(ctx.db, principal, id);
-  if (row.state !== "failed" && row.state !== "cancelled") {
-    throw new ApiError("conflict", "only a failed or cancelled download can be retried");
-  }
-  try {
-    await ctx.db
+  const updated = await startAlone(ctx.db, row, () =>
+    ctx.db
       .updateTable("downloads")
       // A yes to their cookies was for the try that ended: this one goes without.
       .set({ ...AFRESH, ...withoutYes(row) })
       .where("id", "=", id)
-      .execute();
-  } catch (err) {
-    if ((err as { code?: string }).code === "23505") {
-      throw new ApiError("conflict", "this video is already being downloaded");
-    }
-    throw err;
+      .where("state", "in", ["failed", "cancelled"])
+      .returning("id")
+      .executeTakeFirst(),
+  );
+  if (updated === undefined) {
+    throw new ApiError("conflict", "only a failed or cancelled download can be retried");
   }
   if (row.request_id !== null) await reopenNotice(ctx.db, row.request_id);
   await publishDownloadEvent(ctx.db, {

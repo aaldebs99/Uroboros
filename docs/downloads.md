@@ -42,7 +42,8 @@ request handler.
      site refused is `login_failed`; both point to Settings › Logins ([site logins](#site-logins)).
      Credentials are always a person's own: the server has no account of its own to sign in with.
      Someone who saved cookies for the site can have the link looked at again with them
-     ([Cookies](#cookies)). The Downloads page lists a failed link beside the downloads for a day, or
+     ([Cookies](#cookies)). The Downloads page lists a failed link beside the downloads for a day
+     (longer while a toast still asks about cookies for it), or
      until it is removed (`DELETE /api/downloads/requests/{id}`), as it does one waiting out a rate limit
      or looked at with cookies (`GET /api/downloads/links`, `downloads/stuckLinks.ts`): otherwise
      nothing would show it once its panel or toast is gone.
@@ -658,10 +659,13 @@ nothing ever uses them by itself, and nothing mentions them to someone who saved
   They stay until their owner removes them, or their account goes.
 - **Only at their word.** A run has cookies only for a download, or a pasted link, whose
   `cookies_ok_at` its owner set, with `POST /api/me/site-cookies/use` (`downloads/withCookies.ts`): one
-  that failed in a way an account could change (`cookiesMayHelp`), or waits out a rate limit. Every
-  route of theirs is under `/api/me/site-cookies`, which an API token never reaches, and none takes
-  another person's download, an admin's request included. The web asks each time, saying what it
-  risks.
+  that failed in a way an account could change (`cookiesMayHelp`), or waits out a rate limit; or with
+  `useCookies` as they queue a playlist opened with them (`POST /api/downloads/requests/{id}/queue`).
+  An API token never reaches the routes under `/api/me/site-cookies`; it does reach the queue route,
+  whose own check refuses it `useCookies` (403). None takes another person's download, an admin's
+  request included. The web asks each time, saying what it risks. Neither a yes nor a Retry starts a
+  video that another download of theirs is getting already, with cookies or without
+  (`downloads/oneAtATime.ts`).
 - **What a yes covers.** That download, with its retries after a dropped connection (never after the
   site's own refusal), until it ends;
   Retry goes without them. Being held for its size doesn't end it: whoever lets it go on, it is the

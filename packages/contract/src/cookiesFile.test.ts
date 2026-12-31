@@ -27,6 +27,9 @@ describe("cookieSite", () => {
     ["youtu.be", "youtube.com"],
     ["www.youtube-nocookie.com", "youtube.com"],
     ["fb.watch", "facebook.com"],
+    // Every host a link can have is a name, those JavaScript's own objects have included.
+    ["__proto__", "__proto__"],
+    ["constructor", "constructor"],
   ])("%s is %s", (host, site) => {
     expect(cookieSite(host)).toBe(site);
   });

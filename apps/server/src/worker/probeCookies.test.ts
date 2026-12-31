@@ -76,18 +76,29 @@ describe("a pasted link and saved cookies", () => {
   it("tells the person's pages when it fails, or starts to wait", async () => {
     const bus = await busFor(testDb.db);
     try {
-      const heard = nextMessage(bus, "uroboros_downloads");
-      const other = await signedIn(testDb.db, { username: `pc${String(++n)}` });
-      const id = await pasted();
-      await testDb.db
-        .updateTable("download_requests")
-        .set({ user_id: other.userId })
-        .where("id", "=", id)
-        .execute();
       // Someone without any cookies: the Downloads page lists it all the same.
+      const other = await signedIn(testDb.db, { username: `pc${String(++n)}` });
+      const theirs = async () => {
+        const id = await pasted();
+        await testDb.db
+          .updateTable("download_requests")
+          .set({ user_id: other.userId })
+          .where("id", "=", id)
+          .execute();
+        return id;
+      };
+      const told = { kind: "requests", userId: other.userId };
+      const failing = nextMessage(bus, "uroboros_downloads");
+      await look(await theirs(), WALL);
+      expect(JSON.parse(await failing)).toEqual(told);
+      await holdSite(testDb.db, "youtube.com", "site", 3_600_000);
+      const waiting = nextMessage(bus, "uroboros_downloads");
+      const id = await theirs();
       await look(id, WALL);
-      expect(JSON.parse(await heard)).toEqual({ kind: "requests", userId: other.userId });
+      expect(await load(id)).toMatchObject({ state: "probing", error_kind: "rate_limited" });
+      expect(JSON.parse(await waiting)).toEqual(told);
     } finally {
+      await testDb.db.deleteFrom("site_cooldowns").execute();
       await bus.close();
     }
   });
@@ -222,6 +233,36 @@ describe("a pasted link and saved cookies", () => {
       expect(argvs.length).toBeGreaterThan(0);
       expect(argvs.flat()).not.toContain("--cookies");
     }
+  });
+
+  it("ends the yes once it waits for a broadcast to end, which is looked at without them", async () => {
+    const id = await pasted("https://kick.com/somebody");
+    await haveCookies(testDb.db, user.userId, "kick.com");
+    await look(id, WALL);
+    await yes(id);
+    const live = {
+      ...(JSON.parse(await fixture("probe-video.json")) as object),
+      extractor_key: "Kick",
+      webpage_url: "https://kick.com/somebody",
+      live_status: "is_live",
+    };
+    const { argvs } = await look(id, {
+      steps: [{ stdout: JSON.stringify(live) }],
+      variants: [
+        {
+          whenArg: "--live-from-start",
+          steps: [
+            {
+              stderr:
+                "ERROR: [kick:live] 1: --live-from-start is passed, but there are no formats that can be downloaded from the start. If you want to download from the current time, use --no-live-from-start\n",
+            },
+          ],
+          exitCode: 1,
+        },
+      ],
+    });
+    expect(argvs.flat()).toContain("--cookies");
+    expect(await load(id)).toMatchObject({ state: "waiting", cookies_ok_at: null });
   });
 
   it("goes on at once with them while the site limits the server", async () => {

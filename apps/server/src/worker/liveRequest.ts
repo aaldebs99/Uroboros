@@ -77,6 +77,8 @@ export async function waitForEnd(
       url: info.url ?? req.url,
       title: broadcastTitle(info),
       live_since: info.timestamp === null ? new Date() : new Date(info.timestamp * 1000),
+      // A yes was for this look: those that wait for the end have no cookies, nor fail with any.
+      cookies_ok_at: null,
     })
     .where("id", "=", req.id)
     .execute();

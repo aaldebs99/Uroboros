@@ -7,12 +7,12 @@ import { getDomain } from "tldts";
  */
 
 /** Hosts that are another site's own, cookies and links alike. */
-const ALIASES: Readonly<Record<string, string>> = {
-  "youtu.be": "youtube.com",
-  "youtube-nocookie.com": "youtube.com",
-  "twitter.com": "x.com",
-  "fb.watch": "facebook.com",
-};
+const ALIASES: ReadonlyMap<string, string> = new Map([
+  ["youtu.be", "youtube.com"],
+  ["youtube-nocookie.com", "youtube.com"],
+  ["twitter.com", "x.com"],
+  ["fb.watch", "facebook.com"],
+]);
 
 /**
  * The site a host or a cookie's domain belongs to: its registered name by the public suffix list,
@@ -22,7 +22,7 @@ const ALIASES: Readonly<Record<string, string>> = {
 export function cookieSite(host: string): string {
   const bare = host.toLowerCase().replace(/^\.+|\.+$/g, "");
   const site = getDomain(bare, { allowPrivateDomains: true }) ?? bare;
-  return ALIASES[site] ?? site;
+  return ALIASES.get(site) ?? site;
 }
 
 /** The site whose cookies a link takes, or null for text that is no link. */

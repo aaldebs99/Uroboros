@@ -97,6 +97,8 @@ describe("a fetch and saved cookies", () => {
         formats: [{ format_id: "0", url: "http://127.0.0.1:18765/clip.mp4", cookies }],
       }),
     );
+    // Stored, or there would be nothing of this run's to look through.
+    expect(await downloadOf(testDb.db, u.userId, "ck-trace")).toMatchObject({ state: "done" });
     for (const root of [h.root, h.workDir]) {
       for (const f of await readdir(root, { recursive: true, withFileTypes: true })) {
         if (!f.isFile()) continue;

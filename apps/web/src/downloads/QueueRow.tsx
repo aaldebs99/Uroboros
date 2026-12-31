@@ -48,9 +48,13 @@ function StateLine({
 }
 
 function Failure({ download, mine }: { download: Download; mine: boolean }) {
+  // Said of the account whose cookies it had, which is not that of an admin looking on.
+  const theirs = !mine && download.errorKind === "rate_limited";
   return (
     <div className="grid gap-1">
-      <p className="text-destructive">{failureText(download.errorKind)}</p>
+      <p className="text-destructive">
+        {theirs ? "The site is limiting their account too." : failureText(download.errorKind)}
+      </p>
       {mine && download.withCookies ? (
         <CookiesFailed kind={download.errorKind} site={download.site} lines={download.stderrTail} />
       ) : null}

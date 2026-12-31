@@ -7,6 +7,7 @@ import { savedSites } from "../siteCookies/forJobs.ts";
 import { AFRESH, dispatchFor, stopFetchIfUnwanted, type DownloadContext } from "./dispatch.ts";
 import { publishDownloadEvent } from "./events.ts";
 import { probeJobId } from "./fetchKey.ts";
+import { startAlone } from "./oneAtATime.ts";
 import { withYes } from "./ownCopy.ts";
 
 /**
@@ -59,25 +60,26 @@ async function forDownload(
   }
   await needCookiesFor(ctx.db, key, userId, row.url);
   const own = withYes(row, userId);
-  const moved = await ctx.db
-    .updateTable("downloads")
-    .set({ ...AFRESH, ...own })
-    .where("id", "=", id)
-    .where("state", "=", row.state)
-    .where("fetch_key", "=", row.fetch_key)
-    .returning("id")
-    .executeTakeFirst()
-    .catch((err: unknown) => {
-      if ((err as { code?: string }).code === "23505") {
-        throw new ApiError("conflict", "this video is already being downloaded");
-      }
-      throw err;
-    });
-  if (moved === undefined) throw new ApiError("conflict", MOVED_ON);
-  // The shared fetch it waited on goes when nobody else does; and one of its own, put off till a
-  // cooldown ends (a replica of the release before does that), makes way for the one that runs now.
+  const moved = await startAlone(ctx.db, row, () =>
+    ctx.db.transaction().execute(async (tx) => {
+      const updated = await tx
+        .updateTable("downloads")
+        .set({ ...AFRESH, ...own })
+        .where("id", "=", id)
+        .where("state", "=", row.state)
+        .where("fetch_key", "=", row.fetch_key)
+        .returning("id")
+        .executeTakeFirst();
+      if (updated === undefined) return false;
+      // A job of its own, put off till a cooldown ends (a replica of the release before does that),
+      // makes way for the one that runs now: before the commit, as any dispatch after it may add that.
+      await ctx.queues.download.removeQueued(own.fetch_key, tx);
+      return true;
+    }),
+  );
+  if (!moved) throw new ApiError("conflict", MOVED_ON);
+  // The shared fetch it waited on goes when nobody else does.
   await stopFetchIfUnwanted(ctx, row.fetch_key);
-  await ctx.queues.download.removeQueued(own.fetch_key);
   if (row.request_id !== null) {
     await ctx.db
       .updateTable("download_requests")
