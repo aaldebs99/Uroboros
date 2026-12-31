@@ -59,7 +59,7 @@ function Warning() {
       </Notice>
       <p className="text-xs text-muted-foreground">
         It ends with &quot;You must provide at least one URL&quot;. That&apos;s fine: the file is
-        saved. YouTube cookies got this way soon stop working;{" "}
+        saved. YouTube cookies exported this way soon stop working;{" "}
         <WikiLink page="Extractors#exporting-youtube-cookies">
           yt-dlp says how to get lasting ones
         </WikiLink>
@@ -229,6 +229,12 @@ export function SiteCookiesDialog({ onClose }: { onClose: () => void }) {
                 setPicked(next);
               }}
             />
+          )}
+          {picked.size === 0 ? null : (
+            // Said apart from the list, which may have a ticked one out of sight.
+            <p className="text-sm break-words text-muted-foreground">
+              To save: {[...picked].join(", ")}
+            </p>
           )}
           {problem === null ? null : (
             <p role="alert" className="text-sm text-destructive">

@@ -132,6 +132,14 @@ describe("trying a failed download with one's cookies", () => {
     ).toBeInTheDocument();
   });
 
+  it("doesn't promise a retry of what has failed for good", async () => {
+    await page([failed({ errorKind: "network" })]);
+    expect(
+      await screen.findByText("The site couldn't be reached, or refused."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/It will retry/)).toBeNull();
+  });
+
   it("tries a pasted link that failed, for that link", async () => {
     const { used } = await page([], { request: link() });
     await userEvent.click(await screen.findByRole("button", { name: "Try with my cookies" }));

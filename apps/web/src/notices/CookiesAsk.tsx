@@ -6,7 +6,7 @@ import { errorText } from "@/api/client";
 import { dismissCookieOffers } from "@/api/siteCookies";
 import { Button } from "@/components/ui/button";
 import { notify } from "@/components/ui/sonner";
-import { DOWNLOAD_ERROR_TEXT } from "@/downloads/errorText";
+import { failureText } from "@/downloads/errorText";
 import { useAskForCookies } from "@/downloads/TryWithCookies";
 
 import { AskCard, askButton } from "./AskCard";
@@ -14,7 +14,7 @@ import { AskCard, askButton } from "./AskCard";
 /** Why it is asked: what holds the download, or how it failed, without the way on that text gives. */
 function reason(offer: CookiesOffer): string {
   if (offer.waiting) return `${offer.site} is limiting requests. It will try again by itself.`;
-  return `${DOWNLOAD_ERROR_TEXT[offer.errorKind].split(". ")[0]?.replace(/\.$/, "") ?? ""}.`;
+  return `${failureText(offer.errorKind).split(". ")[0]?.replace(/\.$/, "") ?? ""}.`;
 }
 
 /**

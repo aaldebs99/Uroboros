@@ -102,6 +102,8 @@ describe("SiteCookies", () => {
     await userEvent.type(within(dialog).getByRole("searchbox", { name: "Search sites" }), "vime");
     expect(within(sites).getAllByRole("checkbox")).toHaveLength(1);
     await userEvent.click(within(sites).getByRole("checkbox", { name: "vimeo.com" }));
+    // Both named, though the search hides one of them.
+    expect(within(dialog).getByText("To save: site3.example, vimeo.com")).toBeInTheDocument();
     await userEvent.clear(within(dialog).getByRole("searchbox", { name: "Search sites" }));
     expect(
       within(sites)
