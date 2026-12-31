@@ -33,7 +33,8 @@ export function LinkRow({ link }: { link: DownloadRequest }) {
         <Film className="size-5 text-muted-foreground" aria-hidden />
       </span>
       <div className="grid min-w-0 flex-1 grid-cols-1 content-start gap-1.5">
-        <p className="truncate font-medium">{name}</p>
+        {/* A bare link differs from the next at its end: two lines keep that in sight on a phone. */}
+        <p className="line-clamp-2 font-medium break-all">{name}</p>
         <div className="flex items-center gap-2.5">
           <RequestBadge state={link.state} />
           <span className="min-w-0 truncate text-xs text-muted-foreground">{link.site}</span>
