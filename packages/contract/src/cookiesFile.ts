@@ -60,7 +60,8 @@ const FROM_1601 = 11_644_473_600;
 function inSeconds(time: number): number {
   if (time >= 1e16) return Math.floor(time / 1e6) - FROM_1601;
   if (time >= 1e14) return Math.floor(time / 1e6);
-  return time >= 1e11 ? Math.floor(time / 1000) : time;
+  // Seconds reach 2.5e11 in the year 9999, some sites' "never"; 1e12 milliseconds is 2001.
+  return time >= 1e12 ? Math.floor(time / 1000) : time;
 }
 
 /** When a cookie ends as yt-dlp takes it, "0" for a session's; null when past, or no time at all. */

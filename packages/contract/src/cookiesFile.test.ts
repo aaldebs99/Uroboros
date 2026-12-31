@@ -124,10 +124,13 @@ describe("readCookiesFile", () => {
         line(".youtube.com", "TRUE", "/", "TRUE", chrome(Date.UTC(2025, 0, 1)), "gone", "1"),
         line(".youtube.com", "TRUE", "/", "TRUE", String(until), "milliseconds", "1"),
         line(".youtube.com", "TRUE", "/", "TRUE", LATER, "seconds", "1"),
+        // The end of the year 9999, as some sites say never.
+        line(".youtube.com", "TRUE", "/", "TRUE", "253402300799", "never", "1"),
       ),
       NOW,
     );
-    expect(sites[0]?.count).toBe(3);
+    expect(sites[0]?.count).toBe(4);
+    expect(sites[0]?.text).toContain("\t253402300799\tnever\t1\n");
     // All written as the format has it, in seconds.
     for (const name of ["LOGIN_INFO", "milliseconds", "seconds"]) {
       expect(sites[0]?.text).toContain(`\t${LATER}\t${name}\t1\n`);

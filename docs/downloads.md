@@ -665,7 +665,7 @@ nothing ever uses them by itself, and nothing mentions them to someone who saved
   whose own check refuses it `useCookies` (403). None takes another person's download, an admin's
   request included. The web asks each time, saying what it risks. Neither a yes nor a Retry starts a
   video that another download of theirs is getting already, with cookies or without
-  (`downloads_one_active_video`).
+  (`downloads/oneAtATime.ts`).
 - **What a yes covers.** That download, with its retries after a dropped connection (never after the
   site's own refusal), until it ends;
   Retry goes without them. Being held for its size doesn't end it: whoever lets it go on, it is the
@@ -720,7 +720,6 @@ another file or URL into anything stored or played: its inputs are pinned to med
 fetch, step 6). yt-dlp's own ffprobe calls take no arguments and still open what a fake playlist
 names, but only to read it and throw the answer away, so they add blind requests and nothing more.
 
-## Not yet
+## See also
 
-Subscriptions,
-retention and the reaper are in [automation.md](automation.md).
+Subscriptions, retention and the reaper are in [automation.md](automation.md).

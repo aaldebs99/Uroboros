@@ -195,7 +195,7 @@ describe("SiteCookies", () => {
     expect(calls.filter((c) => c.method === "PUT")).toHaveLength(2);
   });
 
-  it("takes no other file or tick while it saves", async () => {
+  it("takes no other file or tick, and stays, while it saves", async () => {
     let answer: (r: Response) => void = () => undefined;
     fakeApi({
       "GET /api/me/site-cookies": () => Response.json(none),
@@ -213,6 +213,10 @@ describe("SiteCookies", () => {
     expect(await within(dialog).findByRole("button", { name: "Saving…" })).toBeDisabled();
     expect(within(dialog).getByRole("checkbox", { name: "zdf.de" })).toBeDisabled();
     expect(within(dialog).getByLabelText("Choose cookies.txt")).toBeDisabled();
+    // Nor is it closed, as what is on its way can't be called back.
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("dialog", { name: "Add cookies" })).toBeInTheDocument();
     answer(Response.json({ code: "internal", message: "no" }, { status: 500 }));
     expect(await within(dialog).findByText(/Could not save the cookies/)).toBeInTheDocument();
     expect(within(dialog).getByRole("checkbox", { name: "zdf.de" })).toBeEnabled();

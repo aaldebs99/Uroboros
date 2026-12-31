@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { downloadKeys } from "@/api/downloads";
 import { exportsKey } from "@/api/exports";
-import { cookieOffersKey } from "@/api/siteCookies";
+import { cookieOffersKey, siteCookiesKey } from "@/api/siteCookies";
 import { streamChannelsKey } from "@/api/streamChannels";
 import { subscriptionKeys } from "@/api/subscriptions";
 import { itemKey, useLibraryPages } from "@/api/library";
@@ -106,6 +106,19 @@ describe("LiveEventsProvider", () => {
     const other = { ...downloadFixture(), id: ENTRY };
     deliver({ kind: "event", event: { type: "state", download: other } });
     expect(stale()).toBe(false);
+  });
+
+  // Saved or removed on another device: which rows have a button for them depends on it.
+  it("fetches the saved cookies again when the person's requests change, and after a gap", () => {
+    const { client, deliver } = renderLive();
+    for (const message of [
+      { kind: "event", event: { type: "requests" } },
+      { kind: "gap" },
+    ] as const) {
+      client.setQueryData(siteCookiesKey, { enabled: true, sites: [] });
+      deliver(message);
+      expect(client.getQueryState(siteCookiesKey)?.isInvalidated).toBe(true);
+    }
   });
 
   it("fetches the playlists still downloading again after a gap, when their counts may have moved unheard", () => {

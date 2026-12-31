@@ -248,7 +248,8 @@ export function SiteCookiesDialog({ onClose }: { onClose: () => void }) {
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        // What is on its way can't be called back: it stays to say how that went.
+        if (!open && !save.isPending) onClose();
       }}
     >
       <DialogContent className="max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto">
@@ -290,7 +291,7 @@ export function SiteCookiesDialog({ onClose }: { onClose: () => void }) {
           )}
           <DialogFooter>
             <DialogClose asChild>
-              <Button type="button" variant="quiet">
+              <Button type="button" variant="quiet" disabled={save.isPending}>
                 Cancel
               </Button>
             </DialogClose>

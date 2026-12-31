@@ -16,12 +16,15 @@ import {
 import { seededDefault } from "../../test/downloads.ts";
 import { downloadScenario, queuedFetch } from "../../test/fetchJobs.ts";
 import { liveJobs } from "../../test/jobs.ts";
+import { seedEntry } from "../../test/library.ts";
 import { holdSite } from "../../test/rateLimits.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import { cancelDownload, queueDownload, retryDownload } from "../downloads/dispatch.ts";
+import { ownRevision } from "../downloads/ownCopy.ts";
 import { downloadRows, toDownloads } from "../downloads/serialize.ts";
 import { saveLogin } from "../siteLogins/store.ts";
+import { stoppedRevision, supersedeStopped } from "./fetchLive.ts";
 
 const SITE = FETCH_SITE;
 
@@ -298,5 +301,44 @@ describe("a fetch and saved cookies", () => {
     expect((await f.runFetch(mine, "ck-stored", WALL)).argvs).toEqual([]);
     expect(await downloadOf(testDb.db, mine.userId, "ck-stored")).toMatchObject({ state: "done" });
     expect(await lastUsed(mine)).toBeNull();
+  });
+
+  it.each([
+    ["with them after one without", false, true],
+    ["without them after one with", true, false],
+  ])("takes the place of a recording stopped early: %s", async (_how, hadThen, hasNow) => {
+    const u = await f.person();
+    const old = await seedEntry(testDb.db, u.userId);
+    const { profile_id: profileId, profile_revision: plain } = await testDb.db
+      .selectFrom("renditions")
+      .select(["profile_id", "profile_revision"])
+      .where("id", "=", old.renditionId)
+      .executeTakeFirstOrThrow();
+    const under = (cookies: boolean) => (cookies ? ownRevision(plain, u.userId) : plain);
+    await testDb.db
+      .updateTable("renditions")
+      .set({ profile_revision: stoppedRevision(under(hadThen)) })
+      .where("id", "=", old.renditionId)
+      .execute();
+    const whole = await testDb.db
+      .insertInto("renditions")
+      .values({
+        media_id: old.mediaId,
+        profile_id: profileId,
+        profile_revision: under(hasNow),
+        storage_key: `media/${old.mediaId}/whole.mp4`,
+        size_bytes: 10,
+        container: "mp4",
+      })
+      .returning(["id", "media_id"])
+      .executeTakeFirstOrThrow();
+    const data = { profileId: profileId ?? "", revision: under(hasNow) };
+    await testDb.db.transaction().execute((tx) => supersedeStopped(tx, data, whole, u.userId));
+    const entries = await testDb.db
+      .selectFrom("library_entries")
+      .select(["id", "rendition_id"])
+      .where("user_id", "=", u.userId)
+      .execute();
+    expect(entries).toEqual([{ id: old.entryId, rendition_id: whole.id }]);
   });
 });

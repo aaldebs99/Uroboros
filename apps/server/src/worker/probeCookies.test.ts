@@ -241,6 +241,12 @@ describe("a pasted link and saved cookies", () => {
     await haveCookies(testDb.db, user.userId, "kick.com");
     await look(id, WALL);
     await yes(id);
+    // As one from while it waited out a rate limit would be.
+    await testDb.db
+      .updateTable("download_requests")
+      .set({ cookies_offered_at: new Date() })
+      .where("id", "=", id)
+      .execute();
     const live = {
       ...(JSON.parse(await fixture("probe-video.json")) as object),
       extractor_key: "Kick",
@@ -263,7 +269,11 @@ describe("a pasted link and saved cookies", () => {
       ],
     });
     expect(argvs.flat()).toContain("--cookies");
-    expect(await load(id)).toMatchObject({ state: "waiting", cookies_ok_at: null });
+    expect(await load(id)).toMatchObject({
+      state: "waiting",
+      cookies_ok_at: null,
+      cookies_offered_at: null,
+    });
   });
 
   it("ends the yes when its cookies were removed before the look, and never uses later ones", async () => {

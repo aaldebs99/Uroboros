@@ -58,24 +58,29 @@ const onlyWaiter = (deps: Pick<WorkerDeps, "db">, fetchKey: string) =>
     .where("state", "in", ACTIVE)
     .executeTakeFirst();
 
-/** Puts the download on the fetch everyone's go to, without cookies, with `values` besides. */
+/**
+ * Puts the download on the fetch everyone's go to, without cookies, with `values` besides; it fails
+ * with them instead when its person asked for the video again meanwhile, which waits there.
+ */
 async function share(
   deps: WorkerDeps,
   row: NonNullable<Awaited<ReturnType<typeof onlyWaiter>>>,
   values: Updateable<DownloadsTable>,
 ): Promise<void> {
-  await deps.db
-    .updateTable("downloads")
-    .set({
-      ...values,
-      state: "queued",
-      dispatched_at: null,
-      started_at: null,
-      ...withoutYes(row),
-    })
-    .where("id", "=", row.id)
-    .where("state", "in", ACTIVE)
-    .execute();
+  const set = (v: Updateable<DownloadsTable>) =>
+    deps.db
+      .updateTable("downloads")
+      .set({ ...values, ...v })
+      .where("id", "=", row.id)
+      .where("state", "in", ACTIVE)
+      .execute();
+  try {
+    await set({ state: "queued", dispatched_at: null, started_at: null, ...withoutYes(row) });
+  } catch (err) {
+    if ((err as { code?: string }).code !== "23505") throw err;
+    await set({ state: "failed", finished_at: new Date(), retry_at: null, ...NO_COOKIES });
+    await noticeSettled(deps, [row.id]);
+  }
 }
 
 /**

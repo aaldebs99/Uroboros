@@ -14,7 +14,7 @@ import { followLiveEvents } from "@/api/liveEvents";
 import { noticesKey } from "@/api/notices";
 import { playingKey } from "@/api/nowPlaying";
 import { previewsKey } from "@/api/previews";
-import { cookieOffersKey, refreshOffersHolding } from "@/api/siteCookies";
+import { refreshOffersHolding, siteCookiesKey } from "@/api/siteCookies";
 import { refreshLiveChannels, streamChannelsKey } from "@/api/streamChannels";
 import { refreshActivityHolding } from "@/api/subscriptions";
 import { notify } from "@/components/ui/sonner";
@@ -47,7 +47,7 @@ function refetchAll(client: QueryClient): void {
     previewsKey,
     streamChannelsKey,
     playingKey,
-    cookieOffersKey,
+    siteCookiesKey,
     downloadKeys.batches,
     downloadKeys.links,
     downloadKeys.broadcasts,
@@ -152,8 +152,8 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
               downloadKeys.batches,
               // A pasted link failed, waits, or is looked at again.
               downloadKeys.links,
-              // One of theirs failed, or their saved cookies changed.
-              cookieOffersKey,
+              // Their saved cookies changed, or what a toast offers them for (under the same key).
+              siteCookiesKey,
             ]) {
               void client.invalidateQueries({ queryKey });
             }

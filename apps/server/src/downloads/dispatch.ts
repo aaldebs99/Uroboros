@@ -1,14 +1,13 @@
-import { expressionBuilder, sql, type Kysely, type Transaction } from "kysely";
+import { expressionBuilder, type Kysely, type Transaction } from "kysely";
 import type { Logger } from "pino";
 import type { Database, RenditionsTable } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
 import type { Principal } from "../auth/guard.ts";
-import { lockKey } from "../shared/lockKeys.ts";
 import type { DownloadLimits } from "../storage/config.ts";
 import { publishCancel, publishDownloadEvent } from "./events.ts";
 import { partsOf, versionsOf } from "../library/versions.ts";
 import { fetchKey } from "./fetchKey.ts";
-import { startOnce } from "./oneAtATime.ts";
+import { holdDownloads, startAlone } from "./oneAtATime.ts";
 import { NO_COOKIES, ownRevision, withoutYes } from "./ownCopy.ts";
 import { argsOf, type ProfileArgs, type ProfileRow } from "./profiles.ts";
 import type { DownloadQueues, FetchJob } from "./queues.ts";
@@ -240,7 +239,7 @@ export async function queueDownload(tx: Transaction<Database>, input: QueueInput
         ? {}
         : { state: "done" as const, rendition_id: stored.id, finished_at: new Date() }),
     })
-    // Another of theirs for this video, committed since the look above (`downloads_one_active_video`).
+    // Another of theirs on the same fetch, committed since the look above (`downloads_one_active`).
     .onConflict((oc) => oc.doNothing())
     .returning("id")
     .executeTakeFirst();
@@ -356,7 +355,7 @@ async function nextOf(
  */
 export async function dispatchFor(ctx: DownloadContext, userId: string): Promise<number> {
   return ctx.db.transaction().execute(async (tx) => {
-    await sql`SELECT pg_advisory_xact_lock(${lockKey("DOWN", userId)})`.execute(tx);
+    await holdDownloads(tx, userId);
     const rows = [
       ...(await nextOf(tx, userId, false, ctx.limits.maxActivePerUser)),
       ...(await nextOf(tx, userId, true, COOKIES_ACTIVE)),
@@ -451,8 +450,8 @@ export async function retryDownload(
   id: string,
 ): Promise<void> {
   const row = await findDownload(ctx.db, principal, id);
-  const updated = await startOnce(() =>
-    ctx.db
+  const updated = await startAlone(ctx.db, row, (tx) =>
+    tx
       .updateTable("downloads")
       // A yes to their cookies was for the try that ended: this one goes without.
       .set({ ...AFRESH, ...withoutYes(row) })

@@ -154,8 +154,9 @@ Logins, `docs/downloads.md#site-logins`) are sealed with `UROBOROS_SECRETS_KEY` 
 as a per-run private `.netrc`; a job signs in as the person it runs for (`withLoginsOf`), a shared
 fetch as its earliest waiter per site, and `mise run gen:login-sites` refreshes the site list after
 a yt-dlp bump. Their own cookies (`docs/downloads.md#cookies`), sealed the same way, reach yt-dlp only
-for one download or link at a time, each at their word (`cookies_ok_at`, never a token's), and what
-they fetch is that person's copy alone; nothing the server does by itself may ever use them. Tests start RustFS too
+for one download or link at a time, each at their word (`cookies_ok_at`, never a token's), and the file
+they fetch is that person's copy alone (its details, thumbnail, subtitles and hover preview are kept per
+video, as ever); nothing the server does by itself may ever use them. Tests start RustFS too
 (`test/testS3.ts` gives a fresh bucket); job tests drive `@uroboros/ytdlp/testing`'s fake
 binary, whose scenarios can answer per URL (`variants`). No test touches the network.
 

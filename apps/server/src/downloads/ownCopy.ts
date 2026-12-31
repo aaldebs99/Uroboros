@@ -6,7 +6,6 @@ import { fetchKey } from "./fetchKey.ts";
  * own fetch, nobody else waiting on it, and its own stored copy, nobody else's download taking it.
  */
 
-/** Also in `downloads_one_active_video`, which has a person get a video once, with cookies or without. */
 const MINE = "~mine-";
 
 /** The revision `userId`'s downloads of `revision` go under with their cookies. */
@@ -20,7 +19,7 @@ export const plainRevision = (revision: string): string => revision.split(MINE)[
 export const isOwnRevision = (revision: string, userId?: string): boolean =>
   revision.includes(`${MINE}${userId ?? ""}`);
 
-interface Fetched {
+export interface Fetched {
   extractor: string;
   video_id: string;
   profile_id: string;
@@ -31,6 +30,16 @@ const under = (row: Fetched, revision: string) => ({
   profile_revision: revision,
   fetch_key: fetchKey(row.extractor, row.video_id, row.profile_id, revision),
 });
+
+/** Both revisions `userId`'s downloads of `revision` may be under: everyone's, and their own. */
+export const bothRevisions = (revision: string, userId: string): string[] => [
+  plainRevision(revision),
+  ownRevision(revision, userId),
+];
+
+/** The fetches of this download that a person could be waiting on: everyone's, and their own. */
+export const bothKeys = (row: Fetched, userId: string): string[] =>
+  bothRevisions(row.profile_revision, userId).map((revision) => under(row, revision).fetch_key);
 
 /**
  * Whether its owner may ever be asked for their cookies for this download: not for a Refetch, nor an
