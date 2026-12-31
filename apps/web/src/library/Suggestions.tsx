@@ -17,13 +17,14 @@ import { addedAgo, VideoThumbnail } from "./VideoTile";
 const thumb = "w-[40%] min-w-42 max-w-80 shrink-0 rounded-[0.5rem] @6xl:max-w-none";
 
 /**
- * What to watch next, beside the player: for now the newest videos in the library, without the
- * one playing (`currentId`; none beside a stream). One per row, each one link across the whole
- * column: the thumbnail grows with it (`thumb`, capped when stacked under the details) and plays
- * the video's hover preview as a library tile does, always starting muted beside the playing
- * video, and the title, channel and when it was added fill the rest beside it. Over its corner, beside the link
- * rather than in it, the row has the video's ⋮ (`EntryMenu`, a library tile's): at its top right
- * from md up, its bottom right on a phone, the title or the lines under it keeping clear of it.
+ * What to watch next, beside the player: for now the newest videos in the library, leaving out
+ * those the person's playlists or channels hide and the one playing (`currentId`; none beside a
+ * stream). One per row, each one link across the whole column: the thumbnail grows with it
+ * (`thumb`, capped when stacked under the details) and plays the video's hover preview as a library
+ * tile does, always starting muted beside the playing video, and the title, channel and when it was
+ * added fill the rest beside it. Over its corner, beside the link rather than in it, the row has
+ * the video's ⋮ (`EntryMenu`, a library tile's): at its top right from md up, its bottom right on a
+ * phone, the title or the lines under it keeping clear of it.
  */
 export function Suggestions({ currentId }: { currentId?: string }) {
   const library = useLibrary();

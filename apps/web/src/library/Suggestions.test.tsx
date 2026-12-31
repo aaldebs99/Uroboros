@@ -51,6 +51,23 @@ describe("Suggestions", () => {
     expect(within(await screen.findByRole("list")).getAllByRole("listitem")).toHaveLength(1);
   });
 
+  it("leaves out what the person's playlists or channels hide, as their library does", async () => {
+    const shown = { ...itemFixture, id: "0190a3f2-7c1e-7000-8000-0000000000d0", title: "Sintel" };
+    const hidden = { ...itemFixture, id: "0190a3f2-7c1e-7000-8000-0000000000d1", title: "Hidden" };
+    // The server keeps hidden entries out only when asked for `hidden=false`.
+    fakeApi({
+      "GET /api/library": (_init, url) =>
+        Response.json({
+          entries: url.searchParams.get("hidden") === "false" ? [shown] : [shown, hidden],
+          nextCursor: null,
+        }),
+    });
+    await renderInRouter(<Suggestions />);
+    const list = await screen.findByRole("list");
+    expect(within(list).getByRole("link", { name: /Sintel/ })).toBeInTheDocument();
+    expect(within(list).queryByRole("link", { name: /Hidden/ })).toBeNull();
+  });
+
   /** The suggestions beside `itemFixture` playing: Sintel, and the API's other answers. */
   async function besidePlaying(routes: Parameters<typeof fakeApi>[0] = {}) {
     const sintel = { ...itemFixture, id: "0190a3f2-7c1e-7000-8000-0000000000d0", title: "Sintel" };
