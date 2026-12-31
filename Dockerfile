@@ -27,8 +27,8 @@ ARG REVISION=unknown
 # The transcoder (docs/transcoding.md): jellyfin-ffmpeg's Debian 13 package, by release tag and the
 # .deb's sha256 (a custom manager in .renovaterc.json5 moves both). The package name carries the
 # major version (jellyfin-ffmpeg8), so a new major is a reviewed edit, not just a bump.
-ARG JELLYFIN_FFMPEG_VERSION=v8.1.3-2
-ARG JELLYFIN_FFMPEG_SHA256=82bd7422530740af738891c54b548eadf9bb572ff875976eddbe231e6f02482b
+ARG JELLYFIN_FFMPEG_VERSION=v8.1.4-1
+ARG JELLYFIN_FFMPEG_SHA256=0843ff56bfde8a446d3fbd9c27d547e6324efe475d49b548485a95e91f408a5d
 
 # --- build: install the workspace from the lockfile and build the server bundles and the SPA.
 # pnpm is installed from the npm registry (sha512-verified by npm), not via corepack: Node
