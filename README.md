@@ -30,7 +30,7 @@ from your phone as an app. It replaces [ytdl-material](https://github.com/Tzahi1
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/library-dark.webp">
-  <img alt="The library: saved videos in a grid, each with its channel, size and when it was added" src="docs/screenshots/library-light.webp">
+  <img alt="The library: saved videos in a grid, each with its channel, size and when it was added, and the mini player in the corner offering a video another device was playing" src="docs/screenshots/library-light.webp">
 </picture>
 
 <picture>
@@ -40,7 +40,7 @@ from your phone as an app. It replaces [ytdl-material](https://github.com/Tzahi1
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/library-phone-dark.webp">
-  <img alt="The library on a phone" src="docs/screenshots/library-phone-light.webp" width="250">
+  <img alt="The library on a phone, with the mini player's bar above the tabs" src="docs/screenshots/library-phone-light.webp" width="250">
 </picture>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/watch-phone-dark.webp">
