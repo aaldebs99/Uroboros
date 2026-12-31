@@ -26,7 +26,7 @@ async function requestOf(db: Kysely<Database>, userId: string, id: string) {
 /**
  * Deletes a playlist or channel still waiting for its pick, so it leaves Ready to pick at once
  * rather than a day later, or a live link waiting for its broadcast to end (its next look finds it
- * gone); nothing of either was queued. Any other state is a conflict: a probe still looking at the
+ * gone), or a link that failed; nothing of any was queued. Any other state is a conflict: a probe still looking at the
  * link would write into a missing row, and a queued one has videos of its own.
  */
 export async function discardRequest(
@@ -38,13 +38,13 @@ export async function discardRequest(
     .deleteFrom("download_requests")
     .where("id", "=", id)
     .where("user_id", "=", userId)
-    .where("state", "in", ["choosing", "waiting"])
+    .where("state", "in", ["choosing", "waiting", "failed"])
     .executeTakeFirst();
   if (gone.numDeletedRows === 0n) {
     await requestOf(db, userId, id);
     throw new ApiError(
       "conflict",
-      "only a playlist waiting for its pick or a live link waiting for its end can be discarded",
+      "only a playlist waiting for its pick, a live link waiting for its end or a failed link can be discarded",
     );
   }
   await publishDownloadEvent(db, { kind: "requests", userId });

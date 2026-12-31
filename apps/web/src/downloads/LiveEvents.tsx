@@ -32,6 +32,7 @@ function refetchAll(client: QueryClient): void {
     playingKey,
     cookieOffersKey,
     downloadKeys.batches,
+    downloadKeys.links,
     downloadKeys.broadcasts,
   ]) {
     void client.invalidateQueries({ queryKey });
@@ -131,6 +132,8 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
               lists.list,
               lists.active,
               downloadKeys.batches,
+              // A pasted link failed, waits, or is looked at again.
+              downloadKeys.links,
               // One of theirs failed, or their saved cookies changed.
               cookieOffersKey,
             ]) {

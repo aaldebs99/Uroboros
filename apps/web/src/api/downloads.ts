@@ -28,6 +28,8 @@ export const downloadKeys = {
   ready: ["api", "downloads", "requests"] as const,
   /** The caller's queued playlists and channels with videos still waiting, to cancel together. */
   batches: ["api", "downloads", "batches"] as const,
+  /** The caller's pasted links that are no download yet: failed, or waiting (docs/downloads.md "Flow"). */
+  links: ["api", "downloads", "links"] as const,
   /** The caller's live links waiting for their broadcasts to end (docs/downloads.md "Live links"). */
   broadcasts: ["api", "downloads", "broadcasts"] as const,
 };
@@ -90,8 +92,19 @@ export function useWaitingBroadcasts() {
 }
 
 /**
+ * The caller's pasted links that failed as they were looked at, or wait to be, for the queue; the
+ * stream's `requests` nudge says when they change.
+ */
+export function useStuckLinks() {
+  return useQuery({
+    queryKey: downloadKeys.links,
+    queryFn: ({ signal }) => getJson("/api/downloads/links", z.array(DownloadRequest), { signal }),
+  });
+}
+
+/**
  * Throws away a playlist or channel still waiting for its pick, or a live link waiting for its
- * broadcast to end; nothing of either is queued.
+ * broadcast to end, of which nothing is queued; or removes a link that failed.
  */
 export const discardRequest = (id: string) =>
   deleteJson(`/api/downloads/requests/${encodeURIComponent(id)}`);

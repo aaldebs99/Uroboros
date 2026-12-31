@@ -1,4 +1,4 @@
-import type { UseCookiesBody } from "@uroboros/contract";
+import type { DownloadErrorKind, UseCookiesBody } from "@uroboros/contract";
 
 import { errorText } from "@/api/client";
 import { useMyCookies, useSiteCookies } from "@/api/siteCookies";
@@ -50,6 +50,17 @@ export function useAskForCookies() {
 export function useHasCookies(site: string | null): boolean {
   const saved = useSiteCookies().data?.sites ?? [];
   return site !== null && saved.some((s) => s.site === site && s.state === "ok");
+}
+
+/** On what failed though it had the person's cookies: they would think them unused otherwise. */
+export function CookiesFailed({ kind }: { kind: DownloadErrorKind | null }) {
+  // A limited account says so itself.
+  if (kind === "rate_limited") return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      Your cookies didn't get it either. They may be out of date, or your account can't see it.
+    </p>
+  );
 }
 
 /** On what failed, or waits out a rate limit: a try with the person's cookies, if they saved some. */

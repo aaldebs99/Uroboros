@@ -7935,6 +7935,29 @@
         ]
       }
     },
+    "/api/downloads/links": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DownloadRequest"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Links that are no download yet"
+          }
+        },
+        "summary": "The caller's pasted links that failed as they were looked at, wait out a rate limit to be, or are looked at again with their cookies, newest first (failed ones for a day)",
+        "tags": [
+          "downloads"
+        ]
+      }
+    },
     "/api/downloads/requests": {
       "get": {
         "responses": {
@@ -7993,10 +8016,10 @@
                 }
               }
             },
-            "description": "The request is waiting for neither"
+            "description": "The request is waiting for neither, and hasn't failed"
           }
         },
-        "summary": "Discard a pasted playlist or channel still waiting for its pick, or a live link waiting for its broadcast to end, queueing nothing",
+        "summary": "Discard a pasted playlist or channel still waiting for its pick, or a live link waiting for its broadcast to end, queueing nothing; or remove a link that failed",
         "tags": [
           "downloads"
         ]

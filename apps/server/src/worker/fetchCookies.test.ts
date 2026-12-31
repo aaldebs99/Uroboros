@@ -18,6 +18,7 @@ import { holdSite, loggedLimits } from "../../test/rateLimits.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import { dispatchFor, queueDownload, retryDownload } from "../downloads/dispatch.ts";
+import { downloadRows, toDownloads } from "../downloads/serialize.ts";
 import { useCookies } from "../downloads/withCookies.ts";
 import { RequeueError } from "../jobs/errors.ts";
 import { saveLogin } from "../siteLogins/store.ts";
@@ -170,6 +171,11 @@ describe("a fetch and saved cookies", () => {
     await yes(u, "ck-ends");
     await runFetch(u, "ck-ends", WALL);
     expect((await downloadOf(testDb.db, u.userId, "ck-ends")).state).toBe("failed");
+    const shown = async () => {
+      const rows = await downloadRows(testDb.db, { userId: u.userId, ids: [before.id] });
+      return (await toDownloads(h.ctx, rows))[0]?.withCookies;
+    };
+    expect(await shown()).toBe(true);
     await retryDownload(h.ctx, { userId: u.userId, role: "member", via: "session" }, before.id);
     const row = await downloadOf(testDb.db, u.userId, "ck-ends");
     expect(row).toMatchObject({
@@ -177,6 +183,7 @@ describe("a fetch and saved cookies", () => {
       profile_revision: before.profile_revision,
       cookies_ok_at: null,
     });
+    expect(await shown()).toBe(false);
     expect((await runFetch(u, "ck-ends", await seen())).argvs.flat()).not.toContain("--cookies");
   });
 

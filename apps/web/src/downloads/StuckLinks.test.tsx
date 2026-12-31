@@ -1,0 +1,121 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { api, member, PID, T } from "@/test/downloadsPage";
+import { renderInRouter } from "@/test/render";
+
+import { DownloadsPage } from "./DownloadsPage";
+import { LiveEventsProvider } from "./LiveEvents";
+
+const ID = "0190a3f2-7c1e-7000-8000-0000000000e1";
+const URL_ = "https://www.youtube.com/watch?v=private";
+const link = (over: Record<string, unknown> = {}) => ({
+  id: ID,
+  url: URL_,
+  profileId: PID,
+  state: "failed",
+  kind: null,
+  title: null,
+  groups: [],
+  errorKind: "private",
+  errorMessage: null,
+  stderrTail: ["ERROR: Private video"],
+  retryAt: null,
+  selected: null,
+  site: "youtube.com",
+  withCookies: false,
+  createdAt: T,
+  ...over,
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+async function page(links: unknown[], { cookies = true, requestId = null as string | null } = {}) {
+  const state = { links };
+  const saved = { site: "youtube.com", state: "ok", savedAt: T, lastUsedAt: null };
+  const calls = api({
+    "GET /api/downloads/links": () => Response.json(state.links),
+    "GET /api/me/site-cookies": () =>
+      Response.json({ enabled: true, sites: cookies ? [saved] : [] }),
+    "POST /api/me/site-cookies/use": () => {
+      state.links = [link({ state: "probing", errorKind: null, withCookies: true })];
+      return new Response(null, { status: 204 });
+    },
+    [`GET /api/downloads/requests/${ID}`]: () => Response.json(state.links[0]),
+    [`DELETE /api/downloads/requests/${ID}`]: () => {
+      state.links = [];
+      return new Response(null, { status: 204 });
+    },
+  });
+  await renderInRouter(
+    <LiveEventsProvider>
+      <DownloadsPage me={member} requestId={requestId} />
+    </LiveEventsProvider>,
+  );
+  return calls;
+}
+const row = async () => {
+  const list = await screen.findByRole("list", { name: "Downloads" });
+  return within(await within(list).findByRole("listitem"));
+};
+
+describe("a pasted link that never became a download", () => {
+  it("is in the queue with why, and can be tried with one's cookies from there", async () => {
+    const calls = await page([link()]);
+    const failed = await row();
+    expect(failed.getByText(URL_)).toBeInTheDocument();
+    expect(failed.getByText("This video is private.")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing downloaded yet.")).toBeNull();
+    await userEvent.click(await failed.findByRole("button", { name: "Try with my cookies" }));
+    await userEvent.click(screen.getByRole("button", { name: "Use my cookies" }));
+    await waitFor(() => {
+      expect(calls.find((c) => c.path === "/api/me/site-cookies/use")?.body).toEqual({
+        kind: "request",
+        id: ID,
+      });
+    });
+    // It stays where it was while it is looked at with them.
+    const trying = await row();
+    expect(await trying.findByText("Looking at the link with your cookies…")).toBeInTheDocument();
+    expect(trying.queryByRole("button", { name: "Try with my cookies" })).toBeNull();
+  });
+
+  it("says when their cookies didn't get it either, and can be tried again", async () => {
+    await page([link({ withCookies: true })]);
+    const failed = await row();
+    expect(
+      failed.getByText(
+        "Your cookies didn't get it either. They may be out of date, or your account can't see it.",
+      ),
+    ).toBeInTheDocument();
+    expect(await failed.findByRole("button", { name: "Try with my cookies" })).toBeInTheDocument();
+  });
+
+  it("is there without any cookies saved, saying nothing of them, and can be removed", async () => {
+    const calls = await page([link()], { cookies: false });
+    const failed = await row();
+    expect(failed.queryByText(/cookies/i)).toBeNull();
+    await userEvent.click(failed.getByRole("button", { name: `Remove ${URL_}` }));
+    expect(await screen.findByText("Nothing downloaded yet.")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(true);
+  });
+
+  it("says when one that waits out a rate limit tries again", async () => {
+    const retryAt = new Date(Date.now() + 600_000).toISOString();
+    await page([link({ state: "probing", errorKind: "rate_limited", retryAt })]);
+    const waiting = await row();
+    expect(waiting.getByText(/Trying again at/)).toBeInTheDocument();
+    expect(await waiting.findByRole("button", { name: "Try with my cookies" })).toBeInTheDocument();
+    // Nothing to remove while it is still to be looked at.
+    expect(waiting.queryByRole("button", { name: /^Remove/ })).toBeNull();
+  });
+
+  it("isn't listed a second time under its own panel", async () => {
+    await page([link()], { requestId: ID });
+    expect(await screen.findByText("This video is private.")).toBeInTheDocument();
+    expect(screen.getAllByText(URL_)).toHaveLength(1);
+  });
+});

@@ -42,7 +42,10 @@ request handler.
      site refused is `login_failed`; both point to Settings › Logins ([site logins](#site-logins)).
      Credentials are always a person's own: the server has no account of its own to sign in with.
      Someone who saved cookies for the site can have the link looked at again with them
-     ([Cookies](#cookies)).
+     ([Cookies](#cookies)). The Downloads page lists a failed link beside the downloads for a day, or
+     until it is removed (`DELETE /api/downloads/requests/{id}`), as it does one waiting out a rate limit
+     or looked at with cookies (`GET /api/downloads/links`, `downloads/stuckLinks.ts`): otherwise
+     nothing would show it once its panel or toast is gone.
 3. `POST /api/downloads/requests/{id}/queue {entryIds}` turns the ticked entries into downloads.
    Entries the person already has, or is already getting, are skipped and counted. Until then the
    preview **waits for its pick**, held a day from when it was ready (the probe sets `expires_at`
@@ -648,6 +651,8 @@ nothing ever uses them by itself, and nothing mentions them to someone who saved
   `@uroboros/contract/cookies`) and lists its sites, none ticked; only the ticked ones' cookies are
   sent, and the server reads them again and keeps that site's alone. A site is its registered name by
   the public suffix list (`cookieSite`, tldts), its other names under the first (youtu.be, twitter.com).
+  When a cookie ends is written anew in seconds: yt-dlp exports a Chromium browser's as the browser
+  has them, in microseconds since 1601.
 - **At rest:** one `site_cookies` row per person and site, sealed as a [site login](#site-logins)'s
   password is, never sent back; `/api/me/site-cookies` lists the sites, and when each was last used.
   They stay until their owner removes them, or their account goes.
@@ -686,7 +691,9 @@ nothing ever uses them by itself, and nothing mentions them to someone who saved
   (`--no-cache-dir`), and their values are scrubbed from the kept stderr lines.
 
 When a download or link fails so, or starts to wait, and its owner has cookies for the site, a toast
-asks on all their devices ([push.md](push.md#asking)), never again after a try that had them.
+asks on all their devices ([push.md](push.md#asking)), and its row on the Downloads page has the same
+button, for as long as it is there. A try that had them and failed asks in no second toast: the row
+says the cookies didn't get it either, and the bell tells of it, for a link as for a download.
 
 ## What a download can reach
 

@@ -1,48 +1,13 @@
-import { cookiesMayHelp, type DownloadRequest } from "@uroboros/contract";
-import { Loader, X } from "lucide-react";
+import type { DownloadRequest } from "@uroboros/contract";
+import { X } from "lucide-react";
 
 import { ApiError, errorText } from "@/api/client";
 import { useRequest } from "@/api/downloads";
 import { RequestBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 
-import { failureText, rateLimitWait } from "./errorText";
-import { LoginHint } from "./LoginHint";
+import { FailedLink, LookingAtLink } from "./LinkState";
 import { Picker } from "./Picker";
-import { TryWithCookies } from "./TryWithCookies";
-import { YtDlpDetails } from "./YtDlpDetails";
-
-/** Still being looked at, or waiting out its site's rate limit to be. */
-function Looking({ data }: { data: DownloadRequest | undefined }) {
-  const waiting = data?.errorKind === "rate_limited" && data.retryAt !== null ? data.retryAt : null;
-  return (
-    <div className="grid gap-1">
-      <p className="flex items-center gap-2 text-muted-foreground">
-        <Loader className="size-4 animate-spin" aria-hidden /> Looking at the link…
-      </p>
-      {waiting === null ? null : (
-        <>
-          <p className="text-sm text-muted-foreground">{rateLimitWait(waiting)}</p>
-          <TryWithCookies kind="request" id={data?.id ?? ""} site={data?.site ?? null} />
-        </>
-      )}
-    </div>
-  );
-}
-
-/** Why the link failed, and the ways on. */
-function Failed({ data }: { data: DownloadRequest }) {
-  return (
-    <div className="grid gap-1">
-      <p className="text-destructive">{failureText(data.errorKind)}</p>
-      <LoginHint kind={data.errorKind} />
-      {cookiesMayHelp(data.errorKind ?? "unknown") ? (
-        <TryWithCookies kind="request" id={data.id} site={data.site} />
-      ) : null}
-      <YtDlpDetails lines={data.stderrTail} />
-    </div>
-  );
-}
 
 function PanelBody({
   req,
@@ -60,7 +25,7 @@ function PanelBody({
       </p>
     );
   }
-  if (data === undefined || data.state === "probing") return <Looking data={data} />;
+  if (data === undefined || data.state === "probing") return <LookingAtLink link={data} />;
   if (data.state === "waiting") {
     return (
       <p className="text-sm text-muted-foreground">
@@ -69,7 +34,7 @@ function PanelBody({
       </p>
     );
   }
-  if (data.state === "failed") return <Failed data={data} />;
+  if (data.state === "failed") return <FailedLink link={data} />;
   return null;
 }
 

@@ -2,8 +2,10 @@ import { fixture, type Scenario } from "@uroboros/ytdlp/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { signedIn, type SignedIn } from "../../test/auth.ts";
 import { COOKIES_KEY, cookiesText, haveCookies } from "../../test/cookies.ts";
+import { busFor, nextMessage } from "../../test/bus.ts";
 import { seededDefault } from "../../test/downloads.ts";
 import { liveJobs } from "../../test/jobs.ts";
+import { listedNotices } from "../../test/notices.ts";
 import { holdSite } from "../../test/rateLimits.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
@@ -69,6 +71,25 @@ const downloads = () =>
   testDb.db.selectFrom("downloads").selectAll().where("user_id", "=", user.userId).execute();
 
 describe("a pasted link and saved cookies", () => {
+  it("tells the person's pages when it fails, or starts to wait", async () => {
+    const bus = await busFor(testDb.db);
+    try {
+      const heard = nextMessage(bus, "uroboros_downloads");
+      const other = await signedIn(testDb.db, { username: `pc${String(++n)}` });
+      const id = await pasted();
+      await testDb.db
+        .updateTable("download_requests")
+        .set({ user_id: other.userId })
+        .where("id", "=", id)
+        .execute();
+      // Someone without any cookies: the Downloads page lists it all the same.
+      await look(id, WALL);
+      expect(JSON.parse(await heard)).toEqual({ kind: "requests", userId: other.userId });
+    } finally {
+      await bus.close();
+    }
+  });
+
   it("is looked at without them, and offered them when that fails", async () => {
     const id = await pasted();
     const { argvs } = await look(id, WALL);
@@ -103,16 +124,27 @@ describe("a pasted link and saved cookies", () => {
     expect(await downloads()).toEqual([]);
   });
 
-  it("fails again without a second toast, and Retry of a fresh paste has none", async () => {
+  it("says so in the bell when it fails with them too, and asks no second time", async () => {
     const id = await pasted();
     await look(id, WALL);
+    // The page they are on said that it failed: only what they answered is news later.
+    expect(await listedNotices(testDb.db, user.userId)).toEqual([]);
     await yes(id);
     await look(id, WALL);
-    expect(await load(id)).toMatchObject({
-      state: "failed",
-      cookies_ok_at: null,
-      cookies_offered_at: null,
-    });
+    const row = await load(id);
+    expect(row).toMatchObject({ state: "failed", cookies_offered_at: null });
+    // It was tried with them, which the page says; nothing looks at a failed link again by itself.
+    expect(row.cookies_ok_at).not.toBeNull();
+    expect(await listedNotices(testDb.db, user.userId)).toEqual([
+      expect.objectContaining({
+        title: "Failed with your cookies too: https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+        path: "/downloads",
+      }),
+    ]);
+  });
+
+  it("has none when it is pasted afresh", async () => {
+    await look(await pasted(), WALL);
     const again = await pasted();
     expect((await look(again, WALL)).argvs.flat()).not.toContain("--cookies");
   });

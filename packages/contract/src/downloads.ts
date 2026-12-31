@@ -276,7 +276,8 @@ export const DownloadRequest = z
     site: z.string().nullable().default(null),
     /**
      * It is looked at, or was listed, with the caller's cookies, at their word (docs/downloads.md
-     * "Cookies"): the videos picked from it can have them too (`QueueSelectionBody.useCookies`).
+     * "Cookies"): the videos picked from it can have them too (`QueueSelectionBody.useCookies`). Or
+     * it failed, though it had them.
      */
     withCookies: z.boolean().default(false),
     createdAt: z.iso.datetime(),
@@ -406,7 +407,10 @@ export const Download = z
      * `SiteCookies` names them; null for one that never may (an automatic better copy, everyone's).
      */
     site: z.string().nullable().default(null),
-    /** It is waiting or running with its owner's cookies, at their word (docs/downloads.md "Cookies"). */
+    /**
+     * It is waiting or running with its owner's cookies, at their word (docs/downloads.md "Cookies"),
+     * or failed though it had them.
+     */
     withCookies: z.boolean().default(false),
     createdAt: z.iso.datetime(),
     startedAt: z.iso.datetime().nullable(),

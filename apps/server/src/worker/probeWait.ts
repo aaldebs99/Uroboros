@@ -1,5 +1,6 @@
 import { YtDlpError } from "@uroboros/ytdlp";
 import { offerForRequest } from "../downloads/cookieOffers.ts";
+import { publishDownloadEvent } from "../downloads/events.ts";
 import {
   activeCooldown,
   clearRateLimit,
@@ -45,6 +46,8 @@ async function waitOut(deps: WorkerDeps, req: ProbingRequest, until: Date): Prom
     .executeTakeFirst();
   if (held.numUpdatedRows > 0n && before?.error_kind !== "rate_limited") {
     await offerForRequest(deps.db, deps.ytdlp.secretsKey, req.id);
+    // The Downloads page lists it from now on.
+    await publishDownloadEvent(deps.db, { kind: "requests", userId: req.user_id });
     await noticeHeldRequest(deps.db, req, siteOf(req.url));
   }
   throw new RequeueError(requeueDelay(until));
@@ -85,13 +88,14 @@ export async function waitIfProbeLimited(deps: WorkerDeps, req: ProbingRequest, 
  * server as well, the link waits that out again, without them (throws); otherwise it fails.
  */
 export async function waitWithoutCookies(deps: WorkerDeps, req: ProbingRequest): Promise<void> {
+  const until = await activeCooldown(deps.db, siteOf(req.url), "site");
+  if (until === null) return;
   await deps.db
     .updateTable("download_requests")
     .set({ cookies_ok_at: null, error_kind: "rate_limited" })
     .where("id", "=", req.id)
     .execute();
-  const until = await activeCooldown(deps.db, siteOf(req.url), "site");
-  if (until !== null) await waitOut(deps, req, until);
+  await waitOut(deps, req, until);
 }
 
 /** The probe was answered: the site's limits in a row are over. */

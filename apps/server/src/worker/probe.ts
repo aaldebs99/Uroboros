@@ -18,6 +18,7 @@ import type { WorkerDeps } from "./deps.ts";
 import { withCookiesFor, withLoginsOf } from "./logins.ts";
 import { mediaVideoId } from "../library/mediaKey.ts";
 import { RequeueError } from "../jobs/errors.ts";
+import { sendNotice } from "../notices/send.ts";
 import { broadcastTitle } from "../streams/liveTitle.ts";
 import { recheckLive, waitForEnd, wrongVod } from "./liveRequest.ts";
 import { upsertMedia } from "./media.ts";
@@ -319,6 +320,31 @@ async function cookiesFor(
 }
 
 /**
+ * A link their cookies didn't help either (docs/downloads.md "Cookies"): told as a failed download
+ * is, since they answered a toast, perhaps on another page, and no second one asks.
+ */
+async function tellFailedWithCookies(
+  deps: Deps,
+  req: Pick<RequestRow, "id" | "user_id" | "url">,
+  body: string,
+): Promise<void> {
+  await sendNotice(
+    { db: deps.db, notify: deps.queues.notify },
+    {
+      userId: req.user_id,
+      topic: "failed",
+      message: {
+        title: `Failed with your cookies too: ${req.url}`,
+        body,
+        path: "/downloads",
+        tag: `cookies-${req.id}`,
+      },
+      urgency: "high",
+    },
+  );
+}
+
+/**
  * The probe queue's consumer: resolves one request still probing, or records why it failed; or
  * looks again at a live link waiting for its broadcast to end.
  */
@@ -363,11 +389,15 @@ export function probeProcessor(deps: Deps) {
           error_kind: failure.kind,
           error_message: failure.message,
           stderr_tail: failure.stderrTail,
-          cookies_ok_at: null,
+          // Kept where it had them, for the page to say so: nothing looks at a failed link again
+          // but another yes.
+          ...(cookies === null ? { cookies_ok_at: null } : {}),
         })
         .where("id", "=", req.id)
         .execute();
       if (cookies === null) await offerForRequest(deps.db, deps.ytdlp.secretsKey, req.id);
+      else await tellFailedWithCookies(deps, req, failure.message);
+      await publishDownloadEvent(deps.db, { kind: "requests", userId: req.user_id });
     }
   };
 }

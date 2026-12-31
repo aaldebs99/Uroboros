@@ -63,6 +63,7 @@ describe("LiveEventsProvider", () => {
       downloadKeys.batches,
       downloadKeys.list(false),
       downloadKeys.active,
+      downloadKeys.links,
     ];
     for (const key of keys) client.setQueryData(key, []);
     deliver({ kind: "event", event: { type: "requests" } });

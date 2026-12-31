@@ -11,6 +11,7 @@ import {
   stopDownload,
   useDownloads,
   useEveryoneDownloadEvents,
+  useStuckLinks,
 } from "@/api/downloads";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -25,6 +26,7 @@ import { PasteForm } from "./PasteForm";
 import { BatchesSection } from "./BatchesSection";
 import { BroadcastsSection } from "./BroadcastsSection";
 import { RequestPanel } from "./Preview";
+import { LinkRow } from "./LinkRow";
 import { QueueRow } from "./QueueRow";
 import { useWaitingPreviews } from "./readyPreviews";
 import { ReadySection } from "./ReadySection";
@@ -70,6 +72,8 @@ export function DownloadsPage({ me, requestId }: { me: Me; requestId: string | n
     }),
   );
   const list = downloads.data ?? [];
+  // The one in its own panel above isn't listed twice.
+  const links = (useStuckLinks().data ?? []).filter((l) => l.id !== active);
   return (
     <section className="grid w-full grid-cols-1 gap-6">
       <PageHeader
@@ -114,12 +118,15 @@ export function DownloadsPage({ me, requestId }: { me: Me; requestId: string | n
       <UploadsSection />
       <ExportsSection />
       {downloads.isError ? <p className="text-destructive">{errorText(downloads.error)}</p> : null}
-      {list.length === 0 && downloads.isSuccess ? (
+      {list.length === 0 && links.length === 0 && downloads.isSuccess ? (
         <EmptyState icon={Download} title="Nothing downloaded yet.">
           Paste a link above to start.
         </EmptyState>
       ) : (
-        <ul className="grid">
+        <ul aria-label="Downloads" className="grid">
+          {links.map((l) => (
+            <LinkRow key={l.id} link={l} />
+          ))}
           {list.map((d) => (
             <QueueRow
               key={d.id}

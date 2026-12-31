@@ -7,7 +7,7 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 
 import { failureText, rateLimitWait } from "./errorText";
 import { LoginHint } from "./LoginHint";
-import { TryWithCookies } from "./TryWithCookies";
+import { CookiesFailed, TryWithCookies } from "./TryWithCookies";
 import { YtDlpDetails } from "./YtDlpDetails";
 import { formatLimit, progressDetail } from "./format";
 
@@ -51,6 +51,7 @@ function Failure({ download, mine }: { download: Download; mine: boolean }) {
   return (
     <div className="grid gap-1">
       <p className="text-destructive">{failureText(download.errorKind)}</p>
+      {mine && download.withCookies ? <CookiesFailed kind={download.errorKind} /> : null}
       <LoginHint kind={download.errorKind} />
       {mine && cookiesMayHelp(download.errorKind ?? "unknown") ? (
         <TryWithCookies kind="download" id={download.id} site={download.site} />
