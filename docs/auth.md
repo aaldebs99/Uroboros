@@ -101,11 +101,11 @@ account brings none of it back (`revokeAccess` in `auth/adminUserRoutes.ts`).
 manage in Settings › Tokens (New token opens a dialog for the options, then shows the secret): 64 hex
 characters sent as `Authorization: Bearer …`, SHA-256 at rest, at most 20 per user, names unique per
 user, and no expiry. A token acts as its owner except on
-`/api/admin/*`, `/api/me/tokens*`, `/api/me/password`, `/api/me/sessions*`, `/api/me/push*` and
-`/api/me/site-logins*`, which answer 403 "an API token cannot be used here; sign in in the
-browser": a leaked token must not mint successors, act as an admin, change the password, move
-someone's notifications or read and replace their saved site logins. Token requests need no CSRF
-header.
+`/api/admin/*`, `/api/me/tokens*`, `/api/me/password`, `/api/me/sessions*`, `/api/me/push*`,
+`/api/me/site-logins*` and `/api/me/site-cookies*`, which answer 403 "an API token cannot be used
+here; sign in in the browser": a leaked token must not mint successors, act as an admin, change the
+password, move someone's notifications, read and replace their saved site logins, or download as them
+with their cookies ([downloads.md](downloads.md#cookies)). Token requests need no CSRF header.
 
 Each token carries **scopes**, chosen when it is made (the MCP server needs them, docs/mcp.md):
 `api` reaches the REST API, `mcp` the MCP server at

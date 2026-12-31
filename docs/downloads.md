@@ -41,6 +41,8 @@ request handler.
      own video pages need one with current yt-dlp) is `login_required`, and a saved login the
      site refused is `login_failed`; both point to Settings › Logins ([site logins](#site-logins)).
      Credentials are always a person's own: the server has no account of its own to sign in with.
+     Someone who saved cookies for the site can have the link looked at again with them
+     ([Cookies](#cookies)).
 3. `POST /api/downloads/requests/{id}/queue {entryIds}` turns the ticked entries into downloads.
    Entries the person already has, or is already getting, are skipped and counted. Until then the
    preview **waits for its pick**, held a day from when it was ready (the probe sets `expires_at`
@@ -633,6 +635,59 @@ site the list no longer has is ignored: never listed, never handed to yt-dlp.
 - **A refused login** (`login_failed`: "bad username or password" and its kin) fails at once, with
   no retry.
 
+## Cookies
+
+Some videos need an account at a site that takes no password from yt-dlp (YouTube's age-restricted,
+private and members-only ones), and an account has a rate limit of its own. For these a person can
+save their own cookies, under Settings › Logins › Cookies. It is **discouraged**, and the page says so
+first: a site may ban an account used with yt-dlp, and cookies are a way in without a password. So
+nothing ever uses them by itself, and nothing mentions them to someone who saved none.
+
+- **What is kept.** `yt-dlp --cookies-from-browser … --cookies cookies.txt` writes the cookies of
+  every site the browser knows. The page reads that file in the browser (`readCookiesFile`,
+  `@uroboros/contract/cookies`) and lists its sites, none ticked; only the ticked ones' cookies are
+  sent, and the server reads them again and keeps that site's alone. A site is its registered name by
+  the public suffix list (`cookieSite`, tldts), its other names under the first (youtu.be, twitter.com).
+- **At rest:** one `site_cookies` row per person and site, sealed as a [site login](#site-logins)'s
+  password is, never sent back; `/api/me/site-cookies` lists the sites, and when each was last used.
+  They stay until their owner removes them, or their account goes.
+- **Only at their word.** A run has cookies only for a download, or a pasted link, whose
+  `cookies_ok_at` its owner set, with `POST /api/me/site-cookies/use` (`downloads/withCookies.ts`): one
+  that failed in a way an account could change (`cookiesMayHelp`), or waits out a rate limit. Every
+  route of theirs is under `/api/me/site-cookies`, which an API token never reaches, and none takes
+  another person's download, an admin's request included. The web asks each time, saying what it
+  risks.
+- **What a yes covers.** That download, with its retries after a dropped connection, until it ends;
+  Retry goes without them. For a link: looking at it and, when it is one video, downloading it. A
+  playlist opened with them says so (`withCookies`), and its picker has a tick, off to begin with, to
+  download the picked videos with them too (`useCookies`); otherwise each is tried without, and asks if
+  it fails.
+- **What never has them:** whatever the server asks a site by itself or again and again. Subscriptions
+  and their better copies, stream channels, streams, searches, hover previews, Refetch, subtitles
+  fetched later, and a broadcast looked at until it ends. `takeCookies` is the one way to open them,
+  called from a fetch and a link's probe alone, each after checking for the yes
+  (`siteCookies/callers.test.ts`).
+- **A copy of one's own.** What a person can see signed in, others here may not. So a download with
+  cookies goes under a revision of its own (`<revision>~mine-<user id>`, `downloads/ownCopy.ts`): its
+  own fetch, which nobody else waits on, and its own stored file, which nobody else's download takes.
+  Its owner can share it as any other. A copy everyone's downloads take is used first, when there is
+  one, and the site isn't asked.
+- **Rate limits.** A run with cookies doesn't wait out the site's cooldown, and neither starts nor
+  clears one: it is the account that is asked. When the account is limited too, that ends the yes: the
+  download waits again as it did, without them, while the server is limited, and fails otherwise. Such
+  downloads go one at a time per person, beside the usual
+  `UROBOROS_MAX_ACTIVE_DOWNLOADS_PER_USER`, so none waits behind those a cooldown holds.
+- **How yt-dlp gets them:** those of the link's own site alone, in place of the person's saved logins,
+  from a private file (`packages/ytdlp/src/cookies.ts`; mode 0600, in memory where there is a
+  `/dev/shm`), gone when the run ends; what a process killed outright left goes when the next starts.
+  yt-dlp also writes the cookies into a video's `.info.json`, and with `--embed-metadata` puts that in
+  an MKV: such a run writes it into the private folder, never into the video, and it is stored without
+  them. Its cache, where some sites' sign-in tokens go for the next run to find, is off
+  (`--no-cache-dir`), and their values are scrubbed from the kept stderr lines.
+
+When a download or link fails so, or starts to wait, and its owner has cookies for the site, a toast
+asks on all their devices ([push.md](push.md#asking)), never again after a try that had them.
+
 ## What a download can reach
 
 (A stream, [streams.md](streams.md), reaches the same.)
@@ -651,5 +706,5 @@ names, but only to read it and throw the answer away, so they add blind requests
 
 ## Not yet
 
-Per-user cookies. Subscriptions,
+Subscriptions,
 retention and the reaper are in [automation.md](automation.md).

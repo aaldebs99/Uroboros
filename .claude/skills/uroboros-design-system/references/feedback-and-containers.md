@@ -28,7 +28,8 @@ Sonner (`components/ui/sonner.tsx`, mounted once in `root.tsx`), restyled.
 - **When to use one:** a toast reports what an action came to. Never use one for page state,
   validation (that stays inline) or progress.
 - **A toast that asks** (`notices/AskToasts.tsx`) is the one kind that stays: something waits on the
-  person's own decision (a large download). The same card (`TOAST_CARD`) with no timer line: a
+  person's own decision (a large download, or trying a failed one with their cookies). The same card
+  (`TOAST_CARD`, drawn by `AskCard`) with no timer line: a
   `text-warning` glyph, the question at 500, what it is about (two lines), a muted line with the
   figures, then its answers as compact buttons (primary, and tonal destructive for Cancel), 44px on
   phones, and a ghost X at the top right that puts it off. It is drawn from what the server says
@@ -36,8 +37,9 @@ Sonner (`components/ui/sonner.tsx`, mounted once in `root.tsx`), restyled.
   corner, the passing ones after it (`--asks`), under dialogs and panels (`z-40`), and at the bottom
   right while the mini player is in the top right. Oldest first, so none moves under the pointer.
   Three at once where the window is tall enough and one on a phone or in a short one; more fold into
-  one with "Review". Each kind that asks has a Toast tick
-  in Settings › Notifications.
+  one with "Review". Cookies, which nobody is to be pressed to use, ask one at a time, after the
+  others, with a plain button that asks once more in a dialog. Each kind that asks has a Toast tick in
+  Settings › Notifications.
 
 ## Status badges
 

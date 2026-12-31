@@ -100,8 +100,8 @@ x-server-env: &server-env
   # Hours after a subscription downloads a new YouTube video at which YouTube is asked again for a
   # better copy, finished processing (docs/automation.md); default 1,6,24; off for never.
   UROBOROS_AUTO_REFETCH_HOURS: ${UROBOROS_AUTO_REFETCH_HOURS:-}
-  # The passphrase people's saved site logins (Settings › Logins) are sealed with: 8 or more
-  # characters (openssl rand -hex 32 makes a strong one). Unset, saving logins is off; changing it
+  # The passphrase people's saved site logins and cookies (Settings › Logins) are sealed with: 8 or
+  # more characters (openssl rand -hex 32 makes a strong one). Unset, saving them is off; changing it
   # voids saved ones.
   UROBOROS_SECRETS_KEY: ${UROBOROS_SECRETS_KEY:-}
 

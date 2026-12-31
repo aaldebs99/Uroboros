@@ -109,7 +109,7 @@ via }`; admin routes call `requireAdmin`. Sessions are opaque random tokens in P
 SHA-256 is stored) behind the `uroboros_session` cookie, and every cookie write needs the
 `X-Uroboros-CSRF` header matching the `uroboros_csrf` cookie; bearer tokens skip CSRF but are
 refused on `/api/admin`, `/api/me/tokens`, `/api/me/password`, `/api/me/sessions`,
-`/api/me/push` and `/api/me/site-logins`. A token's scopes say what it reaches (`api` the REST
+`/api/me/push`, `/api/me/site-logins` and `/api/me/site-cookies`. A token's scopes say what it reaches (`api` the REST
 API, `mcp` the MCP server at `/api/mcp`, which takes tokens only, never the cookie), and a
 read-only one gets 403 on every REST write (`checkTokenReach` in `auth/guard.ts`). The MCP server
 (`docs/mcp.md`) is on unless `UROBOROS_MCP_ENABLED` is false (read at start); its tools call the REST routes' service functions and act as a member. Local passwords are argon2id on Node's built-in `crypto.argon2`; failed sign-ins
@@ -153,7 +153,9 @@ details. People's saved site logins (Settings ›
 Logins, `docs/downloads.md#site-logins`) are sealed with `UROBOROS_SECRETS_KEY` and reach yt-dlp only
 as a per-run private `.netrc`; a job signs in as the person it runs for (`withLoginsOf`), a shared
 fetch as its earliest waiter per site, and `mise run gen:login-sites` refreshes the site list after
-a yt-dlp bump. Tests start RustFS too
+a yt-dlp bump. Their own cookies (`docs/downloads.md#cookies`), sealed the same way, reach yt-dlp only
+for one download or link at a time, each at their word (`cookies_ok_at`, never a token's), and what
+they fetch is that person's copy alone; nothing the server does by itself may ever use them. Tests start RustFS too
 (`test/testS3.ts` gives a fresh bucket); job tests drive `@uroboros/ytdlp/testing`'s fake
 binary, whose scenarios can answer per URL (`variants`). No test touches the network.
 
