@@ -79,6 +79,8 @@ export async function seedDownloads(
       state: "queued",
       size_held_bytes: 41 * GIB,
       size_held_at: daysBefore(0, 2),
+      // Its toast dismissed since: Downloads asks, but no toast covers every page's screenshot.
+      size_toast_dismissed_at: daysBefore(0, 1),
       created_at: daysBefore(0, 2),
     },
     {
