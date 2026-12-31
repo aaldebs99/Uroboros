@@ -44,6 +44,8 @@ function request(overrides: Partial<DownloadRequest>): DownloadRequest {
     stderrTail: [],
     retryAt: null,
     selected: null,
+    site: null,
+    withCookies: false,
     createdAt: "2026-11-23T04:00:00.000Z",
     ...overrides,
   };

@@ -21,6 +21,8 @@ export const downloadFixture = (over: Partial<Download> = {}): Download => ({
   retryAt: null,
   sizeHold: null,
   endWaitSince: null,
+  site: null,
+  withCookies: false,
   attempts: 1,
   createdAt: T,
   startedAt: T,

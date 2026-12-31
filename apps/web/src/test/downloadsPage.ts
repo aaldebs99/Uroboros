@@ -48,6 +48,8 @@ export const download = (over: Record<string, unknown> = {}) => ({
   retryAt: null,
   sizeHold: null,
   endWaitSince: null,
+  site: null,
+  withCookies: false,
   attempts: 1,
   createdAt: T,
   startedAt: T,
