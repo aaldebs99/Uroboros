@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.2.11](https://github.com/aaldebs99/Uroboros/compare/0.2.10...0.2.11) (2026-12-31)
+
+
+### Features
+
+* choose which notifications you get, and answer large downloads from a toast ([#59](https://github.com/aaldebs99/Uroboros/issues/59)) ([2405ad5](https://github.com/aaldebs99/Uroboros/commit/2405ad515622f8c923935d380eb1a11b91459944))
+* **downloads:** try a failed or rate-limited download with your own cookies, only when you say so ([#65](https://github.com/aaldebs99/Uroboros/issues/65)) ([5dc889e](https://github.com/aaldebs99/Uroboros/commit/5dc889e511e8c78a87dbefa1b393a72269ebab5b))
+* **health:** Admin › Health lists every run of the automated tasks under Events ([#60](https://github.com/aaldebs99/Uroboros/issues/60)) ([441b3f4](https://github.com/aaldebs99/Uroboros/commit/441b3f431d064b754c00bb33391b80e8089feb20))
+* **library:** fetch a video again as a new version, and let subscriptions fetch a better copy once YouTube has one ([#61](https://github.com/aaldebs99/Uroboros/issues/61)) ([c626530](https://github.com/aaldebs99/Uroboros/commit/c62653087267ffca2720bc0442cd26b49a8762e5))
+* videos show in the Library while they download ([#55](https://github.com/aaldebs99/Uroboros/issues/55)) ([b9f29f5](https://github.com/aaldebs99/Uroboros/commit/b9f29f53917ea5c2f58cd2b4a23555bfb055aadd))
+* **web:** a slim scrollbar in the app's theme ([#66](https://github.com/aaldebs99/Uroboros/issues/66)) ([d54700f](https://github.com/aaldebs99/Uroboros/commit/d54700fd21d02371e980e904689c29d4721f9c8b))
+* **web:** the mini player can be dragged to any corner ([#57](https://github.com/aaldebs99/Uroboros/issues/57)) ([73b0c2b](https://github.com/aaldebs99/Uroboros/commit/73b0c2bd52b6f284cf3a3e9d9cdf03e2b798b7e2))
+
+
+### Bug Fixes
+
+* **web:** an empty Library no longer says "Nothing here yet" while a video downloads ([#58](https://github.com/aaldebs99/Uroboros/issues/58)) ([d5c678e](https://github.com/aaldebs99/Uroboros/commit/d5c678e38547adb8abde41864be4ad0e260c75b4))
+* **web:** the suggestions beside the player leave out what the library hides ([#64](https://github.com/aaldebs99/Uroboros/issues/64)) ([efc528a](https://github.com/aaldebs99/Uroboros/commit/efc528a9b35fafa50235bbda8a65801177394d93))
+
+
+### Dependencies
+
+* **npm:** update package @tanstack/react-query (5.108.11 → 5.109.0) ([#62](https://github.com/aaldebs99/Uroboros/issues/62)) ([9cf0cdc](https://github.com/aaldebs99/Uroboros/commit/9cf0cdcd8af3abf2407a06b55a361b829f903682))
+* **npm:** update package cron-parser (5.12.0 → 5.12.1) ([#63](https://github.com/aaldebs99/Uroboros/issues/63)) ([6ffa7cc](https://github.com/aaldebs99/Uroboros/commit/6ffa7cc6184ec2aef7f12edc0c62374cc601d4aa))
+
 ## [0.2.10](https://github.com/aaldebs99/Uroboros/compare/0.2.9...0.2.10) (2026-12-30)
 
 
