@@ -193,14 +193,14 @@ channel hides and one moved out of it shows. Which channel a video is in is deci
 Hiding a channel needs a video of the person's in it (404 otherwise); showing it again always
 works, so a channel whose videos all left the library can still be let back.
 
-Library › Videos and Audio, and the suggestions beside the player, ask for `hidden=false`, tag
-and watched filters included. While one of
-the person's playlists or channels hides, the chip row has a **Show hidden** chip after All,
-Unwatched and Watched, off on every visit and kept in the address (`?showHidden=true`), which asks
-for everything; when hiding leaves a view empty, the page says "Everything here is hidden by its
-playlists or channels." with a button that does the same. A search finds hidden videos too, and so
-do playlist and channel pages, the search palette, Up next, Shared and API callers that don't ask
-for `hidden`.
+Library › Videos and Audio ask for `hidden=false`, tag and watched filters included. So do the
+suggestions beside the player, which have no filters and no way to show hidden videos. In Library ›
+Videos and Audio, while one of the person's playlists or channels hides, the chip row has a **Show
+hidden** chip after All, Unwatched and Watched, off on every visit and kept in the address
+(`?showHidden=true`), which asks for everything; when hiding leaves a view empty, the page says
+"Everything here is hidden by its playlists or channels." with a button that does the same. A search
+finds hidden videos too, and so do playlist and channel pages, the search palette, Up next, Shared
+and API callers that don't ask for `hidden`.
 
 This replaced an account-wide **Hide playlist videos** chip (0.1.0), which hid every playlist's
 videos: the migration that brought the per-playlist setting marked every playlist of whoever had
