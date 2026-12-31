@@ -1,7 +1,7 @@
-import { readdir, readFile, stat } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { YtDlpError } from "./errors.ts";
 import { netrcText, withNetrc } from "./netrc.ts";
@@ -37,7 +37,9 @@ describe("withNetrc", () => {
   });
 
   it("writes a private .netrc for the call and removes it afterwards", async () => {
-    const before = await readdir(tmpdir());
+    // A folder of this test's own: others make `.netrc` folders in the shared one meanwhile.
+    const temp = await mkdtemp(join(tmpdir(), "uroboros-netrc-test-"));
+    vi.stubEnv("TMPDIR", temp);
     const seen = await withNetrc(
       [{ site: "vimeo", username: "me", password: "hunter22" }],
       async (dir) => {
@@ -45,11 +47,9 @@ describe("withNetrc", () => {
         const file = join(dir, ".netrc");
         return { text: await readFile(file, "utf8"), mode: (await stat(file)).mode & 0o777 };
       },
-    );
+    ).finally(() => vi.unstubAllEnvs());
     expect(seen).toEqual({ text: 'machine vimeo login "me" password "hunter22"\n', mode: 0o600 });
-    const leftovers = (await readdir(tmpdir())).filter(
-      (name) => name.startsWith("uroboros-netrc-") && !before.includes(name),
-    );
-    expect(leftovers).toEqual([]);
+    expect(await readdir(temp)).toEqual([]);
+    await rm(temp, { recursive: true, force: true });
   });
 });

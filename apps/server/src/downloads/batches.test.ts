@@ -129,11 +129,11 @@ describe("discarding a playlist before picking from it", () => {
     expect(ready.map((p) => p.id)).not.toContain(id);
   });
 
-  it("answers 404 for another person's, and 409 for one being looked at, queued or failed", async () => {
+  it("answers 404 for another person's, and 409 for one being looked at or queued", async () => {
     const [owner, other] = [await person(), await person()];
     const theirs = await request(owner.userId);
     expect((await discard(other, theirs)).status).toBe(404);
-    for (const state of ["probing", "queued", "failed"] as const) {
+    for (const state of ["probing", "queued"] as const) {
       const id = await request(owner.userId, { state });
       expect((await discard(owner, id)).status).toBe(409);
       expect((await h.app(owner).request(`/api/downloads/requests/${id}`)).status).toBe(200);

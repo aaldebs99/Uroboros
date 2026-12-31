@@ -25,6 +25,8 @@ const request = (over: Record<string, unknown>) => ({
   stderrTail: [],
   retryAt: null,
   selected: null,
+  site: null,
+  withCookies: false,
   createdAt: "2026-11-23T08:00:00.000Z",
   ...over,
 });

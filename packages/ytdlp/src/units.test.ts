@@ -191,11 +191,15 @@ describe("arguments", () => {
   });
 
   it("puts the URL last, behind --", () => {
-    const files = { cookies: "/tmp/c.txt", netrcDir: "/tmp/n" };
+    const files = { cookies: "/tmp/c/cookies.txt", netrcDir: "/tmp/n" };
     expect(commandLine(files, ["--a"], ["--b"], "https://x.example/")).toEqual([
       ...baseArgs({ cookies: null, netrcDir: null }),
       "--cookies",
-      "/tmp/c.txt",
+      "/tmp/c/cookies.txt",
+      "--no-cache-dir",
+      "--no-embed-info-json",
+      "--paths",
+      "infojson:/tmp/c",
       "--netrc",
       "--netrc-location",
       "/tmp/n",

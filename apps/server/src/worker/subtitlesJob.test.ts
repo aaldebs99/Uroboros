@@ -281,7 +281,7 @@ describe("subtitles a rate limit held back", () => {
       choice: DEFAULT_SUBTITLE_CHOICE,
       have: [],
       dir: scratch,
-      logins: [],
+      signIn: { logins: [] },
       pacing: [],
       infoTimeoutMs: 300,
     });

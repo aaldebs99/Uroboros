@@ -151,6 +151,8 @@ describe("StreamPage", () => {
             stderrTail: [],
             retryAt: null,
             selected: null,
+            site: null,
+            withCookies: false,
             createdAt: "2026-12-09T06:00:00.000Z",
           },
           { status: 201 },

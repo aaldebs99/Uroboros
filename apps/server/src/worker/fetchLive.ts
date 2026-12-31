@@ -11,6 +11,7 @@ import type { Database } from "../db/schema.ts";
 import { dispatchFor } from "../downloads/dispatch.ts";
 import type { DownloadFailure } from "../downloads/errors.ts";
 import { publishDownloadEvents } from "../downloads/events.ts";
+import { bothRevisions, isOwnRevision } from "../downloads/ownCopy.ts";
 import type { EndCheckJob, FetchJob } from "../downloads/queues.ts";
 import { RequeueError } from "../jobs/errors.ts";
 import { sendNotice } from "../notices/send.ts";
@@ -56,7 +57,14 @@ export async function supersedeStopped(
     .where("e.user_id", "=", userId)
     .where("r.media_id", "=", rendition.media_id)
     .where("r.profile_id", "=", data.profileId)
-    .where("r.profile_revision", "like", `${data.revision}${STOPPED}%`)
+    // Whichever of the two had their cookies.
+    .where((eb) =>
+      eb.or(
+        bothRevisions(data.revision, userId).map((revision) =>
+          eb("r.profile_revision", "like", `${revision}${STOPPED}%`),
+        ),
+      ),
+    )
     .where("r.id", "<>", rendition.id)
     .orderBy("r.created_at", "desc")
     .execute();
@@ -85,10 +93,15 @@ export const endCheckJobId = (fetchKey: string): string => `end|${fetchKey}`;
 
 /** Whether this failure ends the fetch: not retried, or its last attempt. */
 export function finalFailure(
-  job: { attemptsMade: number; opts: { attempts?: number | undefined } },
+  job: { data: FetchJob; attemptsMade: number; opts: { attempts?: number | undefined } },
   failure: DownloadFailure,
 ): boolean {
-  return !failure.retry || job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+  // With a person's cookies, only a failure that isn't the site's answer is tried again; a refusal
+  // (HTTP 403 and its like) is filed as `network`.
+  const answered =
+    isOwnRevision(job.data.revision) &&
+    (failure.kind === "unknown" || failure.stderrTail.some((l) => /HTTP Error 4\d\d/.test(l)));
+  return !failure.retry || answered || job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
 }
 
 /**

@@ -48,6 +48,35 @@ function withoutCookies(o: Json): Json {
   return { ...rest, http_headers: kept };
 }
 
+/** The request headers that say nothing of who asks. */
+const PLAIN_HEADERS = new Set([
+  "accept",
+  "accept-encoding",
+  "accept-language",
+  "origin",
+  "referer",
+  "sec-fetch-mode",
+  "user-agent",
+]);
+
+/**
+ * yt-dlp's details without what a signed-in run puts in them, at any depth: the cookies beside each
+ * format's, thumbnail's or subtitle's address that takes them, and every header but the plain ones,
+ * as some sites' tokens, got with the cookies, are headers too.
+ */
+export function strippedOfCookies(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(strippedOfCookies);
+  if (!isObject(value)) return value;
+  const { http_headers: headers, ...rest } = withoutCookies(value);
+  const plain = isObject(headers)
+    ? Object.entries(headers).filter(([k]) => PLAIN_HEADERS.has(k.toLowerCase()))
+    : [];
+  return {
+    ...Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, strippedOfCookies(v)])),
+    ...(isObject(headers) ? { http_headers: Object.fromEntries(plain) } : {}),
+  };
+}
+
 /** The formats yt-dlp picked: the merged ones, or the one its `format_id` names. */
 function picked(raw: Json): Json[] {
   const merged = raw.requested_formats;

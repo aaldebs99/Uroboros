@@ -4,7 +4,9 @@ import globals from "globals";
 import root from "../../eslint.config.js";
 
 const contractDeepImports = {
-  group: ["@uroboros/contract/*"],
+  // Its one published subpath aside, which reads a cookies file: its list of the world's domains
+  // loads only when someone opens one.
+  group: ["@uroboros/contract/*", "!@uroboros/contract/cookies"],
   message: "Import from the @uroboros/contract package root only.",
 };
 

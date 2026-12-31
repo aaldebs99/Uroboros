@@ -48,6 +48,8 @@ export const download = (over: Record<string, unknown> = {}) => ({
   retryAt: null,
   sizeHold: null,
   endWaitSince: null,
+  site: null,
+  withCookies: false,
   attempts: 1,
   createdAt: T,
   startedAt: T,
@@ -60,6 +62,7 @@ export function api(over: Parameters<typeof fakeApi>[0] = {}) {
   return fakeApi({
     "GET /api/format-profiles": () => Response.json(profiles),
     "GET /api/downloads": () => Response.json([]),
+    "GET /api/downloads/links": () => Response.json([]),
     ...over,
   });
 }

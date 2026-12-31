@@ -99,7 +99,7 @@ export function subtitlesProcessor(deps: WorkerDeps) {
         choice: job.data.subtitles ?? DEFAULT_SUBTITLE_CHOICE,
         have: await storedLangs(deps.db, { mediaId }),
         dir: scratch.dir,
-        logins: (await withLoginsOf(deps, userId)).ytdlp.logins ?? [],
+        signIn: { logins: (await withLoginsOf(deps, userId)).ytdlp.logins ?? [] },
         pacing: job.data.pacing ?? [],
       });
       await storeSubtitles(deps, mediaId, got.found);

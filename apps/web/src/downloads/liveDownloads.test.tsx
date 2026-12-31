@@ -27,6 +27,8 @@ const waitingRequest = {
   stderrTail: [],
   retryAt: null,
   selected: null,
+  site: null,
+  withCookies: false,
   createdAt: T,
 };
 

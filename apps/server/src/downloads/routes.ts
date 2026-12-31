@@ -32,6 +32,7 @@ import {
 import { listWaiting, stopRecording } from "./live.ts";
 import { listReady, saveSelection } from "./ready.ts";
 import { dismissSizeToast } from "./sizeToast.ts";
+import { listStuckLinks } from "./stuckLinks.ts";
 import { downloadRows, toDownloads } from "./serialize.ts";
 import { needStore, serve } from "./libraryRoutes.ts";
 import type { MediaStore } from "../storage/index.ts";
@@ -90,12 +91,12 @@ const discardRoute = createRoute({
   path: "/api/downloads/requests/{id}",
   tags: ["downloads"],
   summary:
-    "Discard a pasted playlist or channel still waiting for its pick, or a live link waiting for its broadcast to end, queueing nothing",
+    "Discard a pasted playlist or channel still waiting for its pick, or a live link waiting for its broadcast to end, queueing nothing; or remove a link that failed",
   request: { params: idParams },
   responses: {
     204: { description: "Discarded" },
     404: error("No such request"),
-    409: error("The request is waiting for neither"),
+    409: error("The request is waiting for neither, and hasn't failed"),
   },
 });
 
@@ -106,6 +107,15 @@ const waitingRoute = createRoute({
   summary:
     "The caller's live links that can't be fetched from their start, waiting for their broadcasts to end to download their VODs, newest first",
   responses: { 200: json(z.array(DownloadRequest), "Live links waiting") },
+});
+
+const linksRoute = createRoute({
+  method: "get",
+  path: "/api/downloads/links",
+  tags: ["downloads"],
+  summary:
+    "The caller's pasted links that failed as they were looked at, wait out a rate limit to be, or are looked at again with their cookies, newest first (failed ones for a day)",
+  responses: { 200: json(z.array(DownloadRequest), "Links that are no download yet") },
 });
 
 const batchesRoute = createRoute({
@@ -162,8 +172,9 @@ const queueRoute = createRoute({
   responses: {
     200: json(QueueSelectionResult, "Queued"),
     400: error("An entry that is not in the preview"),
+    403: error("useCookies with an API token"),
     404: error("No such request"),
-    409: error("The request has no preview to queue"),
+    409: error("The request has no preview to queue, or useCookies and it was listed without them"),
   },
 });
 
@@ -270,10 +281,17 @@ export function need(ctx: DownloadContext | undefined): DownloadContext {
   return ctx;
 }
 
+/** The key people's cookies open with: without one there are none to use. */
+function needKey(secretsKey: Buffer | null): Buffer {
+  if (secretsKey === null) throw new ApiError("conflict", "saved cookies are off on this server");
+  return secretsKey;
+}
+
 export function registerDownloadRoutes(
   app: OpenAPIHono,
   ctx: DownloadContext | undefined,
   store: MediaStore | undefined,
+  secretsKey: Buffer | null,
 ): void {
   app.openapi(createRequestRoute, async (c) => {
     const req = await createRequest(need(ctx), currentPrincipal(c).userId, c.req.valid("json"));
@@ -296,6 +314,11 @@ export function registerDownloadRoutes(
   app.openapi(discardRoute, async (c) => {
     await discardRequest(need(ctx).db, currentPrincipal(c).userId, c.req.valid("param").id);
     return c.body(null, 204);
+  });
+
+  app.openapi(linksRoute, async (c) => {
+    const { userId } = currentPrincipal(c);
+    return c.json(await listStuckLinks(need(ctx).db, secretsKey, userId), 200);
   });
 
   app.openapi(batchesRoute, async (c) => {
@@ -330,11 +353,17 @@ export function registerDownloadRoutes(
   });
 
   app.openapi(queueRoute, async (c) => {
+    const principal = currentPrincipal(c);
+    const { entryIds, useCookies } = c.req.valid("json");
+    if (useCookies && principal.via !== "session") {
+      throw new ApiError("forbidden", "only you can use your cookies: sign in in the browser");
+    }
     const result = await queueSelection(
       need(ctx),
-      currentPrincipal(c),
+      principal,
       c.req.valid("param").id,
-      c.req.valid("json").entryIds,
+      entryIds,
+      useCookies ? needKey(secretsKey) : null,
     );
     return c.json(result, 200);
   });

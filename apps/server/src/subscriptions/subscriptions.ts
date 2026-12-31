@@ -8,6 +8,7 @@ import type { Kysely, Updateable } from "kysely";
 import type { Database, FeedJson, SubscriptionsTable } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
 import type { DownloadContext } from "../downloads/dispatch.ts";
+import { NO_COOKIES } from "../downloads/ownCopy.ts";
 import { publishDownloadEvents } from "../downloads/events.ts";
 import { visibleProfile } from "../downloads/profiles.ts";
 import { toRequest } from "../downloads/requests.ts";
@@ -297,7 +298,7 @@ export async function removeSubscription(
 ): Promise<Cancelled[]> {
   const rows = await tx
     .updateTable("downloads")
-    .set({ state: "cancelled", finished_at: new Date() })
+    .set({ state: "cancelled", finished_at: new Date(), ...NO_COOKIES })
     .where("subscription_id", "=", id)
     .where("state", "=", "queued")
     .where("dispatched_at", "is", null)

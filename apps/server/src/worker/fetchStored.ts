@@ -1,4 +1,5 @@
 import type { FetchJob } from "../downloads/queues.ts";
+import { plainRevision } from "../downloads/ownCopy.ts";
 import { partsOf, versionsOf } from "../library/versions.ts";
 import type { WorkerDeps } from "./deps.ts";
 
@@ -19,9 +20,11 @@ export async function existingRendition(deps: WorkerDeps, data: FetchJob, revisi
 
 /**
  * A stored copy this fetch may take instead of running (a retry, or someone else's fetch
- * finished): its revision's, or the newest of its versions' (docs/library.md "Versions").
+ * finished): its revision's, or the newest of its versions' (docs/library.md "Versions"). One with a
+ * person's cookies takes the copy everyone has too, when there is one by now, and asks no site.
  */
 export async function storedCopy(deps: WorkerDeps, data: FetchJob) {
+  const revision = plainRevision(data.revision);
   return deps.db
     .selectFrom("renditions as r")
     .innerJoin("media as m", "m.id", "r.media_id")
@@ -32,10 +35,11 @@ export async function storedCopy(deps: WorkerDeps, data: FetchJob) {
     .where((eb) =>
       eb.or([
         eb("r.profile_revision", "=", data.revision),
-        eb("r.profile_revision", "like", versionsOf(data.revision)),
+        eb("r.profile_revision", "=", revision),
+        eb("r.profile_revision", "like", versionsOf(revision)),
       ]),
     )
-    .where("r.profile_revision", "not like", partsOf(data.revision))
+    .where("r.profile_revision", "not like", partsOf(revision))
     .orderBy("r.created_at", "desc")
     .orderBy("r.id", "desc")
     .executeTakeFirst();

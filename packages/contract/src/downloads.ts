@@ -272,6 +272,14 @@ export const DownloadRequest = z
      * waits for them; null until they change anything, when the groups' own ticks stand.
      */
     selected: z.array(z.string()).nullable(),
+    /** The link's site by its registered name ("youtube.com"), as `SiteCookies` names the saved ones. */
+    site: z.string().nullable().default(null),
+    /**
+     * It is looked at, or was listed, with the caller's cookies, at their word (docs/downloads.md
+     * "Cookies"): the videos picked from it can have them too (`QueueSelectionBody.useCookies`). Or
+     * it failed, though it had them.
+     */
+    withCookies: z.boolean().default(false),
     createdAt: z.iso.datetime(),
   })
   .openapi("DownloadRequest");
@@ -303,7 +311,14 @@ export const ReadyPreview = z
 export type ReadyPreview = z.infer<typeof ReadyPreview>;
 
 export const QueueSelectionBody = z
-  .object({ entryIds: z.array(z.string().min(1).max(256)).min(1).max(10_000) })
+  .object({
+    entryIds: z.array(z.string().min(1).max(256)).min(1).max(10_000),
+    /**
+     * Download each with the caller's cookies for its site (docs/downloads.md "Cookies"): only from a
+     * list opened with them, and only from a signed-in browser.
+     */
+    useCookies: z.boolean().default(false),
+  })
   .openapi("QueueSelectionBody");
 export type QueueSelectionBody = z.infer<typeof QueueSelectionBody>;
 
@@ -387,6 +402,16 @@ export const Download = z
      * otherwise.
      */
     endWaitSince: z.iso.datetime().nullable(),
+    /**
+     * The site whose saved cookies it could be tried with, by its registered name ("youtube.com"), as
+     * `SiteCookies` names them; null for one that never may (an automatic better copy, everyone's).
+     */
+    site: z.string().nullable().default(null),
+    /**
+     * It is waiting or running with its owner's cookies, at their word (docs/downloads.md "Cookies"),
+     * or failed though it had them.
+     */
+    withCookies: z.boolean().default(false),
     createdAt: z.iso.datetime(),
     startedAt: z.iso.datetime().nullable(),
     finishedAt: z.iso.datetime().nullable(),

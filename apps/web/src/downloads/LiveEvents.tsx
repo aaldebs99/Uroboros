@@ -1,4 +1,9 @@
-import type { Download, DownloadEvent, DownloadProgress } from "@uroboros/contract";
+import type {
+  Download,
+  DownloadEvent,
+  DownloadProgress,
+  DownloadRequest,
+} from "@uroboros/contract";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
@@ -9,6 +14,7 @@ import { followLiveEvents } from "@/api/liveEvents";
 import { noticesKey } from "@/api/notices";
 import { playingKey } from "@/api/nowPlaying";
 import { previewsKey } from "@/api/previews";
+import { refreshOffersHolding, siteCookiesKey } from "@/api/siteCookies";
 import { refreshLiveChannels, streamChannelsKey } from "@/api/streamChannels";
 import { refreshActivityHolding } from "@/api/subscriptions";
 import { notify } from "@/components/ui/sonner";
@@ -20,6 +26,18 @@ const Progress = createContext<ReadonlyMap<string, DownloadProgress> | null>(nul
 
 const lists = { list: downloadKeys.list(false), active: downloadKeys.active };
 
+/**
+ * The links open in their panels that failed: a yes to cookies on another device has one looked at
+ * again. Never a preview, whose ticks are its picker's to keep.
+ */
+function refetchFailedLinks(client: QueryClient): void {
+  void client.invalidateQueries({
+    queryKey: downloadKeys.ready,
+    predicate: ({ state }) =>
+      (state.data as Partial<DownloadRequest> | undefined)?.state === "failed",
+  });
+}
+
 /** After a gap in the events: whatever they would have said. */
 function refetchAll(client: QueryClient): void {
   for (const queryKey of [
@@ -29,12 +47,15 @@ function refetchAll(client: QueryClient): void {
     previewsKey,
     streamChannelsKey,
     playingKey,
+    siteCookiesKey,
     downloadKeys.batches,
+    downloadKeys.links,
     downloadKeys.broadcasts,
   ]) {
     void client.invalidateQueries({ queryKey });
   }
   void client.invalidateQueries({ queryKey: downloadKeys.ready, exact: true });
+  refetchFailedLinks(client);
   void refreshLibraryLists(client);
 }
 
@@ -97,6 +118,7 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             // A playlist's counts moved, or its last video settled.
             void client.invalidateQueries({ queryKey: downloadKeys.batches });
             refreshActivityHolding(client, event.download.id);
+            refreshOffersHolding(client, event.download.id);
             refreshLiveChannels(client);
             return;
           case "removed":
@@ -118,13 +140,21 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
             void client.invalidateQueries({ queryKey: streamChannelsKey });
             return;
           case "requests":
-            // Only the list: an open preview's own request is the picker's to keep.
             void client.invalidateQueries({ queryKey: downloadKeys.ready, exact: true });
+            refetchFailedLinks(client);
             // A live link that started or stopped waiting for its broadcast to end.
             void client.invalidateQueries({ queryKey: downloadKeys.broadcasts });
             refreshLiveChannels(client);
             // A playlist queued, or its rest cancelled together, which says so once for them all.
-            for (const queryKey of [lists.list, lists.active, downloadKeys.batches]) {
+            for (const queryKey of [
+              lists.list,
+              lists.active,
+              downloadKeys.batches,
+              // A pasted link failed, waits, or is looked at again.
+              downloadKeys.links,
+              // Their saved cookies changed, or what a toast offers them for (under the same key).
+              siteCookiesKey,
+            ]) {
               void client.invalidateQueries({ queryKey });
             }
             return;

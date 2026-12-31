@@ -1,3 +1,4 @@
+import { linkSite } from "@uroboros/contract/cookies";
 import { DownloadErrorKind, type Download, type DownloadVideo } from "@uroboros/contract";
 import { sql, type Kysely, type Selectable } from "kysely";
 import type { Database, DownloadsTable } from "../db/schema.ts";
@@ -9,6 +10,7 @@ import { thumbnailUrl } from "../library/thumbnailUrl.ts";
 import { turnedOffAmong } from "../push/prefs.ts";
 import { latestProgress } from "./events.ts";
 import type { DownloadContext } from "./dispatch.ts";
+import { isOwnRevision, mayHaveCookies } from "./ownCopy.ts";
 
 export type DownloadRow = Selectable<DownloadsTable> & {
   owner_name: string;
@@ -133,6 +135,9 @@ export async function toDownloads(ctx: DownloadContext, rows: DownloadRow[]): Pr
       retryAt: iso(r.retry_at),
       sizeHold: sizeHoldOf(r, ctx.limits.largeDownloadBytes, noToasts),
       endWaitSince: r.state === "queued" ? iso(r.end_wait_since) : null,
+      site: mayHaveCookies(r) ? linkSite(r.url) : null,
+      withCookies:
+        isOwnRevision(r.profile_revision) && r.state !== "done" && r.state !== "cancelled",
       createdAt: r.created_at.toISOString(),
       startedAt: iso(r.started_at),
       finishedAt: iso(r.finished_at),

@@ -77,6 +77,8 @@ const probing = (url: string) => ({
   stderrTail: [],
   retryAt: null,
   selected: null,
+  site: null,
+  withCookies: false,
   createdAt: "2026-12-12T18:00:00.000Z",
 });
 

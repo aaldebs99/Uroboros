@@ -119,7 +119,7 @@ describe("a video still downloading", () => {
     const file = (name: string) =>
       whole.steps.filter((s) => "writeFile" in s && s.writeFile === name);
     const { deps, go } = await held("early-5", [
-      ...file("clip.info.json"),
+      ...file("{{infoDir}}/clip.info.json"),
       { writeFile: "clip.webp", content: "webp" },
       {
         stderr: `[uroboros]\tpostprocess\t"clip"\t{"status": "started", "postprocessor": "ThumbnailsConvertor"}\n`,

@@ -25,7 +25,7 @@ export async function downloadScenario(
       ...extra,
       { writeFile: "clip.mp4", content: "media bytes" },
       { writeFile: "clip.jpg", content: "jpeg" },
-      { writeFile: "clip.info.json", content: JSON.stringify(infoJson) },
+      { writeFile: "{{infoDir}}/clip.info.json", content: JSON.stringify(infoJson) },
       { stdout: transcript.stdout },
       { stderr: transcript.stderr },
     ],

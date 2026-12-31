@@ -1,4 +1,5 @@
 import {
+  NOTICE_TOPICS,
   type NotificationPrefs,
   type NoticeTopic,
   PUSH_TOPICS,
@@ -19,8 +20,11 @@ import { SettingsGroup, SettingsRow } from "@/components/ui/settings-row";
 import { notify } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 
+/** What a row is about: a kind of notice, or a question that is a toast alone. */
+type Topic = NoticeTopic | ToastTopic;
+
 /** Each kind's row: its name, and when it comes. */
-const ROWS: Record<NoticeTopic, { label: string; description: string }> = {
+const ROWS: Record<Topic, { label: string; description: string }> = {
   finished: { label: "Finished downloads", description: "A link you added is ready" },
   failed: {
     label: "Failed downloads",
@@ -39,6 +43,10 @@ const ROWS: Record<NoticeTopic, { label: string; description: string }> = {
     label: "Rate limits",
     description: "A site is limiting requests, so something waits",
   },
+  cookies: {
+    label: "Using your cookies",
+    description: "A download failed or waits, and you saved cookies for its site",
+  },
   new_videos: { label: "New videos", description: "A subscription found something new" },
   subscription_checks: {
     label: "Failing checks",
@@ -56,21 +64,35 @@ const ROWS: Record<NoticeTopic, { label: string; description: string }> = {
   groups: { label: "Groups", description: "Someone added you to a group" },
 };
 
-const GROUPS: { title: string; topics: NoticeTopic[] }[] = [
+const GROUPS: { title: string; topics: Topic[] }[] = [
   {
     title: "Downloads",
-    topics: ["finished", "failed", "copies", "large_downloads", "recordings", "rate_limits"],
+    topics: [
+      "finished",
+      "failed",
+      "copies",
+      "large_downloads",
+      "recordings",
+      "rate_limits",
+      "cookies",
+    ],
   },
   { title: "Subscriptions", topics: ["new_videos", "subscription_checks"] },
   { title: "Stream channels", topics: ["live", "stream_checks"] },
   { title: "People", topics: ["shares", "groups"] },
 ];
 
-const canPush = (topic: NoticeTopic): topic is PushTopic =>
-  (PUSH_TOPICS as readonly NoticeTopic[]).includes(topic);
+const canList = (topic: Topic): topic is NoticeTopic =>
+  (NOTICE_TOPICS as readonly Topic[]).includes(topic);
 
-const canAsk = (topic: NoticeTopic): topic is ToastTopic =>
-  (TOAST_TOPICS as readonly NoticeTopic[]).includes(topic);
+const canPush = (topic: Topic): topic is PushTopic =>
+  (PUSH_TOPICS as readonly Topic[]).includes(topic);
+
+const canAsk = (topic: Topic): topic is ToastTopic =>
+  (TOAST_TOPICS as readonly Topic[]).includes(topic);
+
+/** Keeps a tick's place where a kind has none, so the columns line up. */
+const NoTick = () => <span className="w-16" aria-hidden />;
 
 /** One tick with its word beside it, named in full for screen readers. */
 function Tick({
@@ -104,8 +126,8 @@ function Tick({
 }
 
 /**
- * A kind's ticks. One that can't be pushed keeps Push's place empty, and Toast, which few have, goes
- * on the open side, so the Bells and the Pushes line up.
+ * A kind's ticks. One that can't be listed or pushed keeps that place empty, and Toast, which few
+ * have, goes on the open side, so the Bells and the Pushes line up.
  */
 function Ticks({
   topic,
@@ -113,7 +135,7 @@ function Ticks({
   prefs,
   onChange,
 }: {
-  topic: NoticeTopic;
+  topic: Topic;
   name: string;
   prefs: NotificationPrefs | undefined;
   onChange: (change: NotificationChange) => void;
@@ -121,15 +143,19 @@ function Ticks({
   const disabled = prefs === undefined;
   return (
     <div className="flex items-center gap-3">
-      <Tick
-        word="Bell"
-        name={name}
-        checked={prefs?.bell[topic] ?? false}
-        disabled={disabled}
-        onChange={(on) => {
-          onChange({ where: "bell", topic, on });
-        }}
-      />
+      {canList(topic) ? (
+        <Tick
+          word="Bell"
+          name={name}
+          checked={prefs?.bell[topic] ?? false}
+          disabled={disabled}
+          onChange={(on) => {
+            onChange({ where: "bell", topic, on });
+          }}
+        />
+      ) : (
+        <NoTick />
+      )}
       {canPush(topic) ? (
         <Tick
           word="Push"
@@ -141,7 +167,7 @@ function Ticks({
           }}
         />
       ) : (
-        <span className="w-16" aria-hidden />
+        <NoTick />
       )}
       {canAsk(topic) ? (
         <Tick

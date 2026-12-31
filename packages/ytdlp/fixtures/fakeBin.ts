@@ -22,7 +22,9 @@ export type Step =
   | { waitForFile: string }
   /**
    * Writes `content` to `writeFile` (relative to the working directory, or absolute). Both may
-   * name `{{cwd}}`; the path may also be `{{lastArg}}`, the fake's last argument (ffmpeg's output).
+   * name `{{cwd}}`, and `{{infoDir}}`, where yt-dlp was told to write its `.info.json` (the working
+   * directory unless told); the path may also be `{{lastArg}}`, the fake's last argument (ffmpeg's
+   * output).
    */
   | { writeFile: string; content: string }
   /**
@@ -54,8 +56,14 @@ export interface Scenario {
   pidFile?: string;
 }
 
+/** Where `--paths infojson:<dir>` puts the details; the working directory without one. */
+function infoDir(): string {
+  const told = process.argv.find((a) => a.startsWith("infojson:"));
+  return told === undefined ? process.cwd() : told.slice("infojson:".length);
+}
+
 function fill(text: string): string {
-  return text.replaceAll("{{cwd}}", process.cwd());
+  return text.replaceAll("{{cwd}}", process.cwd()).replaceAll("{{infoDir}}", infoDir());
 }
 
 /** A path a step names, its placeholders filled. */

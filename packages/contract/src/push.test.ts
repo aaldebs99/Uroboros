@@ -78,6 +78,9 @@ describe("the notification choices", () => {
   });
 
   it("has a toast only for what asks the person something", () => {
-    expect(TOAST_TOPICS).toEqual(["large_downloads"]);
+    expect(TOAST_TOPICS).toEqual(["large_downloads", "cookies"]);
+    // The release before says nothing of cookies: they ask until someone turns them off.
+    const before = NotificationPrefs.parse({ ...prefs, toast: { large_downloads: false } });
+    expect(before.toast).toEqual({ large_downloads: false, cookies: true });
   });
 });

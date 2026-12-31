@@ -621,6 +621,48 @@
         ],
         "type": "object"
       },
+      "CookieSite": {
+        "description": "The site's registered name, such as `youtube.com`",
+        "maxLength": 253,
+        "pattern": "^[a-z\\d_](?:[a-z\\d._-]*[a-z\\d_])?$",
+        "type": "string"
+      },
+      "CookiesOffer": {
+        "properties": {
+          "errorKind": {
+            "$ref": "#/components/schemas/DownloadErrorKind"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "download",
+              "request"
+            ],
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "waiting": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "site",
+          "errorKind",
+          "waiting"
+        ],
+        "type": "object"
+      },
       "CooldownScope": {
         "enum": [
           "site",
@@ -702,6 +744,23 @@
         ],
         "type": "object"
       },
+      "DismissOffersBody": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
       "Download": {
         "properties": {
           "attempts": {
@@ -774,6 +833,11 @@
             "nullable": true,
             "type": "string"
           },
+          "site": {
+            "default": null,
+            "nullable": true,
+            "type": "string"
+          },
           "sizeHold": {
             "nullable": true,
             "properties": {
@@ -826,6 +890,10 @@
           },
           "videoId": {
             "type": "string"
+          },
+          "withCookies": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
@@ -1235,6 +1303,11 @@
             "nullable": true,
             "type": "array"
           },
+          "site": {
+            "default": null,
+            "nullable": true,
+            "type": "string"
+          },
           "state": {
             "$ref": "#/components/schemas/RequestState"
           },
@@ -1250,6 +1323,10 @@
           },
           "url": {
             "type": "string"
+          },
+          "withCookies": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
@@ -2994,6 +3071,10 @@
           },
           "toast": {
             "properties": {
+              "cookies": {
+                "default": true,
+                "type": "boolean"
+              },
               "large_downloads": {
                 "type": "boolean"
               }
@@ -3094,6 +3175,9 @@
           },
           "toast": {
             "properties": {
+              "cookies": {
+                "type": "boolean"
+              },
               "large_downloads": {
                 "type": "boolean"
               }
@@ -4255,6 +4339,10 @@
             "maxItems": 10000,
             "minItems": 1,
             "type": "array"
+          },
+          "useCookies": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
@@ -4999,6 +5087,67 @@
           "owner",
           "sharedAt",
           "expiresAt"
+        ],
+        "type": "object"
+      },
+      "SiteCookies": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/SiteCookiesView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "sites"
+        ],
+        "type": "object"
+      },
+      "SiteCookiesBody": {
+        "properties": {
+          "cookies": {
+            "maxLength": 32768,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "cookies"
+        ],
+        "type": "object"
+      },
+      "SiteCookiesView": {
+        "properties": {
+          "lastUsedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "savedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "unreadable"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "site",
+          "state",
+          "savedAt",
+          "lastUsedAt"
         ],
         "type": "object"
       },
@@ -6611,6 +6760,26 @@
         ],
         "type": "string"
       },
+      "UseCookiesBody": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "download",
+              "request"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "type": "object"
+      },
       "Username": {
         "pattern": "^[a-z0-9._-]{1,64}$",
         "type": "string"
@@ -6682,7 +6851,7 @@
     }
   },
   "info": {
-    "description": "Everything the web app does goes through this API, so a script can do it too.\n\n## Signing in\n\n**With a token** (scripts): create a personal API token in the web app under Account › Tokens\nand send it as `Authorization: Bearer <token>`. A token acts as its owner, needs no CSRF header,\nand is refused (403) on `/api/admin/*`, `/api/me/tokens*`, `/api/me/password`,\n`/api/me/sessions*`, `/api/me/push*` and `/api/me/site-logins*`, so a leaked token cannot\nmint another, act as an admin, change the password, move notifications or touch saved site logins.\nClick **Authorize** above and paste a token to try the routes here.\n\nA token reaches only what its scopes name: `api` for every route here, `mcp` for the MCP\nserver at `/api/mcp` (JSON-RPC, outside this document; see docs/mcp.md), and a token without the\nscope gets 403. A **read-only** token gets 403 on every write (anything but GET, HEAD and OPTIONS).\n\n**With the browser's session**: the `uroboros_session` cookie, set by signing in. Every write\n(anything but GET, HEAD and OPTIONS) must also send the `X-Uroboros-CSRF` header with the value\nof the `uroboros_csrf` cookie.\n\nRoutes marked with no security (health, readiness, sign-in, and public links under\n`/api/public/s/{code}`) need neither: a public link's code is its own key.\n\n## Errors\n\nEvery error is an `ApiErrorBody`, `{ \"code\": \"...\", \"message\": \"...\" }`; `code` decides the\nstatus: `bad_request` 400, `unauthorized` 401, `forbidden` 403, `not_found` 404,\n`conflict` 409, `payload_too_large` 413 (bodies over 64 KiB), `unprocessable` 422,\n`too_many_requests` 429, `internal` 500, `unavailable` 503 (starting, or a dependency is down).\nAnother person's things answer 404, never 403.\n\n## Paging\n\nLists that can grow page with a keyset cursor: pass the `nextCursor` of one page as `cursor`\nfor the next; it is `null` on the last. Things added while you page never cause duplicates or\ngaps.\n\n## Live progress\n\n`GET /api/downloads/events` is a server-sent event stream of the caller's download changes\n(state and progress), from whichever replica serves it, and of a `notice` nudge whenever their\nnotifications (`GET /api/notices`) change.\n",
+    "description": "Everything the web app does goes through this API, so a script can do it too.\n\n## Signing in\n\n**With a token** (scripts): create a personal API token in the web app under Account › Tokens\nand send it as `Authorization: Bearer <token>`. A token acts as its owner, needs no CSRF header,\nand is refused (403) on `/api/admin/*`, `/api/me/tokens*`, `/api/me/password`,\n`/api/me/sessions*`, `/api/me/push*`, `/api/me/site-logins*` and `/api/me/site-cookies*`,\nso a leaked token cannot mint another, act as an admin, change the password, move notifications or\ntouch saved site logins and cookies.\nClick **Authorize** above and paste a token to try the routes here.\n\nA token reaches only what its scopes name: `api` for every route here, `mcp` for the MCP\nserver at `/api/mcp` (JSON-RPC, outside this document; see docs/mcp.md), and a token without the\nscope gets 403. A **read-only** token gets 403 on every write (anything but GET, HEAD and OPTIONS).\n\n**With the browser's session**: the `uroboros_session` cookie, set by signing in. Every write\n(anything but GET, HEAD and OPTIONS) must also send the `X-Uroboros-CSRF` header with the value\nof the `uroboros_csrf` cookie.\n\nRoutes marked with no security (health, readiness, sign-in, and public links under\n`/api/public/s/{code}`) need neither: a public link's code is its own key.\n\n## Errors\n\nEvery error is an `ApiErrorBody`, `{ \"code\": \"...\", \"message\": \"...\" }`; `code` decides the\nstatus: `bad_request` 400, `unauthorized` 401, `forbidden` 403, `not_found` 404,\n`conflict` 409, `payload_too_large` 413 (bodies over 64 KiB), `unprocessable` 422,\n`too_many_requests` 429, `internal` 500, `unavailable` 503 (starting, or a dependency is down).\nAnother person's things answer 404, never 403.\n\n## Paging\n\nLists that can grow page with a keyset cursor: pass the `nextCursor` of one page as `cursor`\nfor the next; it is `null` on the last. Things added while you page never cause duplicates or\ngaps.\n\n## Live progress\n\n`GET /api/downloads/events` is a server-sent event stream of the caller's download changes\n(state and progress), from whichever replica serves it, and of a `notice` nudge whenever their\nnotifications (`GET /api/notices`) change.\n",
     "title": "Uroboros API",
     "version": "0.2.10"
   },
@@ -7766,6 +7935,29 @@
         ]
       }
     },
+    "/api/downloads/links": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DownloadRequest"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Links that are no download yet"
+          }
+        },
+        "summary": "The caller's pasted links that failed as they were looked at, wait out a rate limit to be, or are looked at again with their cookies, newest first (failed ones for a day)",
+        "tags": [
+          "downloads"
+        ]
+      }
+    },
     "/api/downloads/requests": {
       "get": {
         "responses": {
@@ -7824,10 +8016,10 @@
                 }
               }
             },
-            "description": "The request is waiting for neither"
+            "description": "The request is waiting for neither, and hasn't failed"
           }
         },
-        "summary": "Discard a pasted playlist or channel still waiting for its pick, or a live link waiting for its broadcast to end, queueing nothing",
+        "summary": "Discard a pasted playlist or channel still waiting for its pick, or a live link waiting for its broadcast to end, queueing nothing; or remove a link that failed",
         "tags": [
           "downloads"
         ]
@@ -7967,6 +8159,16 @@
             },
             "description": "An entry that is not in the preview"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "useCookies with an API token"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -7985,7 +8187,7 @@
                 }
               }
             },
-            "description": "The request has no preview to queue"
+            "description": "The request has no preview to queue, or useCookies and it was listed without them"
           }
         },
         "summary": "Queue the ticked entries of a playlist or channel preview",
@@ -12080,6 +12282,268 @@
         "summary": "Sign out one of the caller's sessions",
         "tags": [
           "account"
+        ]
+      }
+    },
+    "/api/me/site-cookies": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteCookies"
+                }
+              }
+            },
+            "description": "Whether cookies can be saved, and the sites saved"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Called with an API token"
+          }
+        },
+        "summary": "The sites the caller saved cookies for (never the cookies)",
+        "tags": [
+          "site-cookies"
+        ]
+      }
+    },
+    "/api/me/site-cookies/offers": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CookiesOffer"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "What to ask about"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Called with an API token"
+          }
+        },
+        "summary": "The caller's failed or waiting downloads and links a toast asks about, oldest first",
+        "tags": [
+          "site-cookies"
+        ]
+      }
+    },
+    "/api/me/site-cookies/offers/dismiss": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissOffersBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Dismissed"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Called with an API token"
+          }
+        },
+        "summary": "Dismiss the toasts asking about these, on all the caller's devices",
+        "tags": [
+          "site-cookies"
+        ]
+      }
+    },
+    "/api/me/site-cookies/use": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UseCookiesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "It is tried again, with them"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Called with an API token"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not one of the caller's"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "It isn't waiting or failed, or there are no cookies for its site"
+          }
+        },
+        "summary": "Try one failed or waiting download, or pasted link, of the caller's with their cookies for its site, this once",
+        "tags": [
+          "site-cookies"
+        ]
+      }
+    },
+    "/api/me/site-cookies/{site}": {
+      "delete": {
+        "parameters": [
+          {
+            "description": "The site's registered name, such as `youtube.com`",
+            "in": "path",
+            "name": "site",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CookieSite"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Called with an API token"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "No saved cookies for that site"
+          }
+        },
+        "summary": "Remove the caller's cookies for a site",
+        "tags": [
+          "site-cookies"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "description": "The site's registered name, such as `youtube.com`",
+            "in": "path",
+            "name": "site",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CookieSite"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteCookiesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteCookiesView"
+                }
+              }
+            },
+            "description": "The saved site"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not a site's own name, or no cookies of its in the file"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Called with an API token"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "The server has no UROBOROS_SECRETS_KEY to seal them with"
+          }
+        },
+        "summary": "Save (or replace) the caller's cookies for a site, used only when they say so",
+        "tags": [
+          "site-cookies"
         ]
       }
     },

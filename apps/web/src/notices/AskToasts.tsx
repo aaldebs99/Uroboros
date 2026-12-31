@@ -1,8 +1,8 @@
 import type { Download } from "@uroboros/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { HardDriveDownload, X } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { HardDriveDownload } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
 
 import { errorText } from "@/api/client";
 import {
@@ -11,59 +11,15 @@ import {
   dismissSizeToasts,
   useActiveDownloads,
 } from "@/api/downloads";
+import { useCookieOffers } from "@/api/siteCookies";
 import { Button } from "@/components/ui/button";
-import { notify, TOAST_CARD } from "@/components/ui/sonner";
+import { notify } from "@/components/ui/sonner";
 import { formatLimit } from "@/downloads/format";
-import { cn } from "@/lib/utils";
+import { useAskForCookies } from "@/downloads/TryWithCookies";
 
+import { AskCard, askButton } from "./AskCard";
 import { useAskRoom } from "./askRoom";
-
-/** Tall enough to touch on phones. */
-const touch = "max-md:h-11";
-
-/** A toast that asks: what waits, the ways to answer, and an X that puts it off. */
-function AskCard({
-  title,
-  detail,
-  size,
-  busy,
-  dismissLabel,
-  onDismiss,
-  children,
-}: {
-  title: string;
-  detail?: string;
-  size: string;
-  busy: boolean;
-  /** The X's name, which says what it puts off. */
-  dismissLabel: string;
-  onDismiss: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className={cn(TOAST_CARD, "motion-safe:animate-in motion-safe:fade-in-0")}>
-      <HardDriveDownload className="mt-0.5 size-4.5 shrink-0 text-warning" aria-hidden />
-      <div className="grid min-w-0 flex-1 gap-2.5">
-        <div className="grid gap-0.5 pr-7">
-          <p className="font-medium break-words">{title}</p>
-          {detail === undefined ? null : <p className="line-clamp-2 break-words">{detail}</p>}
-          <p className="text-xs text-muted-foreground tabular-nums">{size}</p>
-        </div>
-        <div className="flex gap-2">{children}</div>
-      </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={dismissLabel}
-        disabled={busy}
-        className="absolute top-1 right-1 size-9 rounded-full max-md:size-11"
-        onClick={onDismiss}
-      >
-        <X />
-      </Button>
-    </div>
-  );
-}
+import { CookiesAsk } from "./CookiesAsk";
 
 /** Asks whether a download held for its size goes ahead (docs/downloads.md "Large downloads"). */
 function LargeDownload({
@@ -94,16 +50,17 @@ function LargeDownload({
   const busy = answer.isPending || answer.isSuccess;
   return (
     <AskCard
+      icon={HardDriveDownload}
       title="Large download needs your OK"
       detail={name}
-      size={`About ${formatLimit(hold.expectedBytes)}, over the ${formatLimit(hold.limitBytes)} limit.`}
+      note={`About ${formatLimit(hold.expectedBytes)}, over the ${formatLimit(hold.limitBytes)} limit.`}
       busy={busy}
       dismissLabel={`Dismiss ${name}`}
       onDismiss={onDismiss}
     >
       <Button
         size="compact"
-        className={touch}
+        className={askButton}
         aria-label={`Download ${name}`}
         disabled={busy}
         onClick={() => {
@@ -115,7 +72,7 @@ function LargeDownload({
       <Button
         variant="destructive"
         size="compact"
-        className={touch}
+        className={askButton}
         aria-label={`Cancel ${name}`}
         disabled={busy}
         onClick={() => {
@@ -133,13 +90,14 @@ function ManyLargeDownloads({ holds, onDismiss }: { holds: Download[]; onDismiss
   const total = holds.reduce((sum, d) => sum + (d.sizeHold?.expectedBytes ?? 0), 0);
   return (
     <AskCard
+      icon={HardDriveDownload}
       title={`${String(holds.length)} large downloads need your OK`}
-      size={`About ${formatLimit(total)} in all.`}
+      note={`About ${formatLimit(total)} in all.`}
       busy={false}
       dismissLabel="Dismiss all"
       onDismiss={onDismiss}
     >
-      <Button asChild size="compact" className={touch}>
+      <Button asChild size="compact" className={askButton}>
         <Link to="/downloads">Review</Link>
       </Button>
     </AskCard>
@@ -170,8 +128,8 @@ function useOwnRoom() {
 
 /**
  * What asks the person something, in toasts that stay until they answer or dismiss them
- * (docs/push.md#asking): large downloads, for now. They come from the server's own list of what
- * waits, kept current by the live events, so an answer or an X on one device takes them off all of
+ * (docs/push.md#asking): large downloads, then whether to try a failed one with their cookies. They
+ * come from the server's own lists of what waits, kept current by the live events, so an answer or an X on one device takes them off all of
  * them, and a reload brings back what is still open. In the toasts' corner, the passing ones after
  * them; under dialogs and the bell's panel, which they would otherwise cover for good, and at the
  * bottom while the mini player has that corner (`--asks-top`, index.css).
@@ -194,16 +152,20 @@ export function AskToasts() {
   };
   const folded = holds.length > room;
   // On Downloads each has its row, buttons and all: one that only leads there says nothing new.
-  const shown = holds.length > 0 && !(folded && onDownloads);
+  const large = holds.length > 0 && !(folded && onDownloads);
+  // After those, while there is room: a phone asks one thing at a time.
+  const [offer, ...later] = useCookieOffers().data ?? [];
+  const using = useAskForCookies();
+  const cookies = offer !== undefined && (large ? (folded ? 1 : holds.length) : 0) < room;
   return (
     <div
       ref={box}
       aria-live="polite"
       className="pointer-events-none fixed right-4 bottom-[calc(3.625rem+var(--mini-bar)+env(safe-area-inset-bottom)+0.75rem)] left-4 z-40 md:top-(--asks-top) md:right-18 md:bottom-(--asks-bottom) md:left-auto"
     >
-      {shown ? (
+      {large || cookies ? (
         <ul aria-label="Waiting for your answer" className="grid justify-items-end">
-          {folded ? (
+          {!large ? null : folded ? (
             <li className="pointer-events-auto max-md:pt-3 md:pb-3">
               <ManyLargeDownloads
                 holds={holds}
@@ -227,8 +189,14 @@ export function AskToasts() {
               ),
             )
           )}
+          {cookies ? (
+            <li className="pointer-events-auto max-md:pt-3 md:pb-3">
+              <CookiesAsk offers={[offer, ...later]} busy={using.busy} onUse={using.ask} />
+            </li>
+          ) : null}
         </ul>
       ) : null}
+      {using.dialog}
     </div>
   );
 }

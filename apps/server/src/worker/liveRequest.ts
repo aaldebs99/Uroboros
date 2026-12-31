@@ -8,6 +8,7 @@
 import type { DownloadErrorKind } from "@uroboros/contract";
 import { notFromStart, probe, YtDlpError, type ProbeResult, type VideoInfo } from "@uroboros/ytdlp";
 import { publishDownloadEvent } from "../downloads/events.ts";
+import { NO_COOKIES } from "../downloads/ownCopy.ts";
 import { RequeueError } from "../jobs/errors.ts";
 import { sendNotice } from "../notices/send.ts";
 import { broadcastTitle } from "../streams/liveTitle.ts";
@@ -77,6 +78,9 @@ export async function waitForEnd(
       url: info.url ?? req.url,
       title: broadcastTitle(info),
       live_since: info.timestamp === null ? new Date() : new Date(info.timestamp * 1000),
+      // A yes was for this look: those that wait for the end have no cookies, nor fail with any. A
+      // toast that asked for one, while it waited out a rate limit, is over too.
+      ...NO_COOKIES,
     })
     .where("id", "=", req.id)
     .execute();

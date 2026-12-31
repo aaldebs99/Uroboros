@@ -3,6 +3,7 @@ import { NotificationPrefs, NotificationPrefsPatch } from "@uroboros/contract";
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { currentPrincipal } from "../api/principal.ts";
+import { publishDownloadEvent } from "../downloads/events.ts";
 import { republishHeld } from "../downloads/sizeToast.ts";
 import { getPrefs, patchPrefs } from "./prefs.ts";
 
@@ -38,6 +39,9 @@ export function registerNotificationPrefRoutes(app: OpenAPIHono, db: Kysely<Data
     const patch = c.req.valid("json");
     const prefs = await patchPrefs(db, userId, patch);
     if (patch.toast !== undefined) await republishHeld(db, userId);
+    // Their open pages ask again what the cookies' toasts are.
+    if (patch.toast?.cookies !== undefined)
+      await publishDownloadEvent(db, { kind: "requests", userId });
     return c.json(prefs, 200);
   });
 }

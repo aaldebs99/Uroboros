@@ -3,7 +3,8 @@
  * ffmpeg. Only workers import it (the api takes the pure flags allowlist and error kinds); the api
  * never spawns any of them.
  */
-export type { SiteLoginSecret, YtDlpOptions } from "./args.ts";
+export type { SignIn, SiteLoginSecret, YtDlpOptions } from "./args.ts";
+export { sweepRunCookies } from "./cookies.ts";
 export {
   download,
   DEFAULT_OUTPUT_TEMPLATE,

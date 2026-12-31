@@ -3,6 +3,7 @@ import { sql, type Transaction } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { dispatchFor, queueDownload } from "../downloads/dispatch.ts";
 import { publishDownloadEvent } from "../downloads/events.ts";
+import { isOwnRevision } from "../downloads/ownCopy.ts";
 import { getProfile } from "../downloads/profiles.ts";
 import type { FetchJob, RefetchCheckJob } from "../downloads/queues.ts";
 import { failureText, noteTaskEvent, type TaskRun } from "../health/taskEvents.ts";
@@ -97,6 +98,8 @@ export async function afterSettled(
       r.upgrade_of_rendition_id === null,
   );
   if (fromSubscription?.subscription_id == null) return replaced;
+  // Got with a person's own cookies: asked again without them, the site would only refuse.
+  if (isOwnRevision(data.revision)) return replaced;
   await scheduleBetterCopy(deps, tx, {
     mediaId: rendition.media_id,
     profileId: data.profileId,

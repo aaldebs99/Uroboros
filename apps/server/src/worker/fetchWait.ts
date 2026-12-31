@@ -1,4 +1,5 @@
 import { YtDlpError } from "@uroboros/ytdlp";
+import { offerForDownloads } from "../downloads/cookieOffers.ts";
 import { publishDownloadEvents } from "../downloads/events.ts";
 import { subtitleChoiceOf, subtitlePacing } from "../downloads/profiles.ts";
 import type { FetchJob } from "../downloads/queues.ts";
@@ -61,6 +62,7 @@ async function waitOut(deps: WorkerDeps, job: WaitingFetch, until: Date): Promis
     rows.map((r) => ({ kind: "state", downloadId: r.id, userId: r.user_id })),
   );
   const told = new Set(starting.map((r) => r.id));
+  await offerForDownloads(deps.db, deps.ytdlp.secretsKey, [...told]);
   await noticeHeldDownloads(
     deps.db,
     rows.filter((r) => told.has(r.id)),
@@ -128,7 +130,7 @@ async function tellHeldSubtitles(
 
 /**
  * After a stored fetch: the site answered, so its limits in a row are over (its subtitles' too when
- * they came); the limit that held its subtitles back names the stored video; and those subtitles
+ * they came), unless it answered a person's own account (`withCookies`); the limit that held its subtitles back names the stored video; and those subtitles
  * are queued for when their cooldown ends.
  */
 export async function afterAnswered(
@@ -136,6 +138,7 @@ export async function afterAnswered(
   data: Pick<FetchJob, "fetchKey" | "url" | "args">,
   rendition: { id: string; media_id: string },
   { outcome: subtitles, heldUntil, limitEventId }: SubtitleStep,
+  withCookies: boolean,
 ): Promise<void> {
   const site = siteOf(data.url);
   if (limitEventId !== null) {
@@ -145,8 +148,10 @@ export async function afterAnswered(
       .where("id", "=", limitEventId)
       .execute();
   }
-  await clearRateLimit(deps.db, site, "site");
-  if (subtitles === "fetched") await clearRateLimit(deps.db, site, "subtitles");
+  if (!withCookies) {
+    await clearRateLimit(deps.db, site, "site");
+    if (subtitles === "fetched") await clearRateLimit(deps.db, site, "subtitles");
+  }
   const choice = subtitleChoiceOf(data.args);
   const waiting = subtitles === "held" || subtitles === "later";
   if (!waiting || heldUntil === null || choice === null) return;

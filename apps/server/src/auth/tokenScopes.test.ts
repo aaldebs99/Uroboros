@@ -171,6 +171,7 @@ describe("API token scopes", () => {
       ["GET", "/api/me/sessions"],
       ["GET", "/api/me/push"],
       ["GET", "/api/me/site-logins"],
+      ["GET", "/api/me/site-cookies"],
     ];
     for (const [method, path, body] of tries) {
       const res = await app.request(path, {

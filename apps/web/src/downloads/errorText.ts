@@ -24,6 +24,22 @@ export const DOWNLOAD_ERROR_TEXT = {
 } as const satisfies Record<DownloadErrorKind, string>;
 
 /**
+ * What these mean once something has failed for good, where nothing retries by itself any more. A
+ * rate limit never fails anything but a try with the person's own cookies (docs/downloads.md
+ * "Cookies"), so there it is their account that is limited; a site's plain refusal (HTTP 403) is
+ * filed under `network`.
+ */
+const FOR_GOOD: Partial<Record<DownloadErrorKind, string>> = {
+  rate_limited: "The site is limiting your account too. Wait a while before trying again.",
+  network: "The site couldn't be reached, or refused.",
+  timed_out: "yt-dlp took too long.",
+};
+
+/** What a failed download or link says. */
+export const failureText = (kind: DownloadErrorKind | null): string =>
+  FOR_GOOD[kind ?? "unknown"] ?? DOWNLOAD_ERROR_TEXT[kind ?? "unknown"];
+
+/**
  * What a download or a pasted link waiting out its site's rate limit says (docs/downloads.md
  * "Rate limits"): when it tries again, in the viewer's own time of day.
  */

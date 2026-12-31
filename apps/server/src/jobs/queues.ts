@@ -113,9 +113,12 @@ export class JobQueue<T> {
     return { state: row.state, runAt: row.run_at, attempts: row.attempts, data: row.data as T };
   }
 
-  /** Deletes the waiting (or delayed) job with `key`; false when there is none, or it runs. */
-  async removeQueued(key: string): Promise<boolean> {
-    const r = await this.db
+  /**
+   * Deletes the waiting (or delayed) job with `key`; false when there is none, or it runs. On a
+   * transaction (`on`), with the caller's rows.
+   */
+  async removeQueued(key: string, on: Kysely<Database> = this.db): Promise<boolean> {
+    const r = await on
       .deleteFrom("jobs")
       .where("queue", "=", this.name)
       .where("key", "=", key)

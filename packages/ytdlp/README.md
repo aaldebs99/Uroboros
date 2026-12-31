@@ -18,7 +18,7 @@ packages' tests. yt-dlp is the only downloader, with no setting and no fallback.
 
 Every call takes `binary` (the server passes `YTDLP_PATH`; this package reads no environment
 itself), `jsRuntime` (an absolute path to Node, passed as `--js-runtimes node:<path>` so yt-dlp
-solves sites' JavaScript challenges with the yt-dlp-ejs scripts; the server passes its own Node), `extraArgs`, `cookiesFile`, `timeoutMs`, `signal`, `env`, `killGraceMs` and
+solves sites' JavaScript challenges with the yt-dlp-ejs scripts; the server passes its own Node), `extraArgs`, `logins`, `cookies`, `timeoutMs`, `signal`, `env`, `killGraceMs` and
 `stderrTailLines`. Every failure is a `YtDlpError` with a closed `kind` (`YTDLP_ERROR_KINDS`) and
 `stderrTail`, the last stderr lines with signed URLs, cookies and credentials redacted.
 
@@ -49,8 +49,13 @@ allow another flag, add a row to the table. Never add one that takes a path, a U
 arguments for another program (`--exec`, `-o`, `--cookies`, `--downloader`, `--ffmpeg-location`,
 `--postprocessor-args`, `--proxy` and the like).
 
-yt-dlp rewrites its cookie jar on exit, so it gets a private copy of `cookiesFile` (removed
-afterwards) and a read-only Secret mount is never written.
+A run with a person's `cookies` (a Netscape cookies file's text) keeps them to itself (`src/cookies.ts`).
+yt-dlp takes cookies from a file only, so they are in a private one while it runs, in memory where
+there is a `/dev/shm`. yt-dlp writes them into the `.info.json` too, which therefore goes to the same
+private folder and is brought to `workDir` without them, and which `--embed-metadata` would put into an
+MKV, so `--no-embed-info-json` is always passed. `--no-cache-dir` keeps the sign-in tokens some sites
+give for them from other runs, and values of 8 characters or more are blanked in the kept stderr
+lines. `sweepRunCookies` removes what a killed process left, once, as the next starts.
 
 Each run leads its own process group. A cancel or timeout sends the group SIGTERM, then SIGKILL
 after `killGraceMs` (5 s by default), so yt-dlp's ffmpeg children go too, and a stopped download

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { downloadKeys } from "@/api/downloads";
 import { exportsKey } from "@/api/exports";
+import { cookieOffersKey, siteCookiesKey } from "@/api/siteCookies";
 import { streamChannelsKey } from "@/api/streamChannels";
 import { subscriptionKeys } from "@/api/subscriptions";
 import { itemKey, useLibraryPages } from "@/api/library";
@@ -62,10 +63,62 @@ describe("LiveEventsProvider", () => {
       downloadKeys.batches,
       downloadKeys.list(false),
       downloadKeys.active,
+      downloadKeys.links,
     ];
     for (const key of keys) client.setQueryData(key, []);
     deliver({ kind: "event", event: { type: "requests" } });
     for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  // Another device may have said yes to cookies for it; a preview's ticks are its picker's to keep.
+  it("fetches an open link that failed again on a requests nudge, and after a gap, but no preview", () => {
+    const { client, deliver } = renderLive();
+    const [failed, choosing] = [downloadKeys.request("failed"), downloadKeys.request("choosing")];
+    for (const message of [
+      { kind: "event", event: { type: "requests" } },
+      { kind: "gap" },
+    ] as const) {
+      client.setQueryData(failed, { state: "failed" });
+      client.setQueryData(choosing, { state: "choosing" });
+      deliver(message);
+      expect(client.getQueryState(failed)?.isInvalidated).toBe(true);
+      expect(client.getQueryState(choosing)?.isInvalidated).toBe(false);
+    }
+  });
+
+  it("fetches what cookies are offered for again when the person's requests change, one of those moves on, and after a gap", () => {
+    const { client, deliver } = renderLive();
+    const fresh = () => {
+      client.setQueryData(cookieOffersKey, [{ id: downloadFixture().id }]);
+    };
+    const stale = () => client.getQueryState(cookieOffersKey)?.isInvalidated;
+    fresh();
+    deliver({ kind: "event", event: { type: "requests" } });
+    expect(stale()).toBe(true);
+    fresh();
+    deliver({ kind: "gap" });
+    expect(stale()).toBe(true);
+    fresh();
+    deliver({ kind: "event", event: { type: "state", download: downloadFixture() } });
+    expect(stale()).toBe(true);
+    // Another download's news is none of theirs: a playlist would have them fetched for each video.
+    fresh();
+    const other = { ...downloadFixture(), id: ENTRY };
+    deliver({ kind: "event", event: { type: "state", download: other } });
+    expect(stale()).toBe(false);
+  });
+
+  // Saved or removed on another device: which rows have a button for them depends on it.
+  it("fetches the saved cookies again when the person's requests change, and after a gap", () => {
+    const { client, deliver } = renderLive();
+    for (const message of [
+      { kind: "event", event: { type: "requests" } },
+      { kind: "gap" },
+    ] as const) {
+      client.setQueryData(siteCookiesKey, { enabled: true, sites: [] });
+      deliver(message);
+      expect(client.getQueryState(siteCookiesKey)?.isInvalidated).toBe(true);
+    }
   });
 
   it("fetches the playlists still downloading again after a gap, when their counts may have moved unheard", () => {

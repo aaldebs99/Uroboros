@@ -77,7 +77,8 @@ pushes it through the `notify` queue ([jobs.md](jobs.md)), whose consumer sends 
 
 Settings › Notifications lists every kind of notice (the contract's `NoticeTopic`), each with ticks
 that work apart: **Bell** files it in the list, **Push** sends it to the person's devices, and
-**Toast**, for a kind that [asks them something](#asking), keeps it on screen until they answer.
+**Toast**, for what [asks them something](#asking), keeps it on screen until they answer. Using one's
+cookies is a toast alone, with no notice of its own.
 Every one is on until they turn it off.
 
 | Kind                                | What it is about                                             | Its icon in the bell |
@@ -110,9 +111,11 @@ Every one is on until they turn it off.
 
 ## Asking
 
-Something that waits on the person's own decision asks in a toast that stays: a large download, for
-now ([downloads.md](downloads.md#large-downloads)), with Download, Cancel and an X
-(`apps/web/src/notices/AskToasts.tsx`).
+Something that waits on the person's own decision asks in a toast that stays
+(`apps/web/src/notices/AskToasts.tsx`): a large download
+([downloads.md](downloads.md#large-downloads)), with Download, Cancel and an X; and a failed or waiting
+one their saved cookies might help ([downloads.md](downloads.md#cookies)), with Use my cookies, which
+asks once more, and an X (`CookiesAsk.tsx`).
 
 - **It is the server's.** The toast is no message kept anywhere: it shows while the thing waits, read
   from the list of active downloads every open page already follows (`sizeHold.toast` in the
@@ -129,6 +132,13 @@ now ([downloads.md](downloads.md#large-downloads)), with Download, Cancel and an
 - **Where.** In the toasts' corner, the passing toasts after them (`--asks` is the room they take,
   which a phone's page also leaves at its end), under dialogs and the bell's panel, and at the bottom
   right while the mini player has the top right. A public link's page has none.
+- **Cookies** are a toast alone (the contract's `cookies`, a `ToastTopic` and no notice): how the
+  download went is told as ever. `cookies_offered_at`, on the download or the link, is the open
+  question: set when it fails or starts to wait and its owner has cookies for the site then, so saving
+  some brings none about what failed before; cleared by a yes, a Retry or the X
+  (`POST /api/me/site-cookies/offers/dismiss`). `GET /api/me/site-cookies/offers` lists them, asked for
+  again on the `requests` event. One shows at a time, after the large downloads, where there is room;
+  with more waiting it says how many Dismiss all puts off.
 - Turned off as toasts, large downloads still wait, and tell the person in the bell and on their
   devices as they chose.
 
