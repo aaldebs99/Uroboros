@@ -75,7 +75,8 @@ export async function probe(url: string, options: ProbeOptions = {}): Promise<Pr
   const extra = normalizeExtraArgs(options.extraArgs ?? []);
   const own = [
     "--dump-single-json",
-    "--no-warnings",
+    // Kept with a person's cookies: that a site no longer accepts them is said in a warning alone.
+    ...(options.cookies === undefined ? ["--no-warnings"] : []),
     "--no-progress",
     ...runtimeArgs(options.jsRuntime),
   ];

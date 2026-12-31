@@ -51,7 +51,9 @@ function Failure({ download, mine }: { download: Download; mine: boolean }) {
   return (
     <div className="grid gap-1">
       <p className="text-destructive">{failureText(download.errorKind)}</p>
-      {mine && download.withCookies ? <CookiesFailed kind={download.errorKind} /> : null}
+      {mine && download.withCookies ? (
+        <CookiesFailed kind={download.errorKind} site={download.site} lines={download.stderrTail} />
+      ) : null}
       <LoginHint kind={download.errorKind} />
       {mine && cookiesMayHelp(download.errorKind ?? "unknown") ? (
         <TryWithCookies

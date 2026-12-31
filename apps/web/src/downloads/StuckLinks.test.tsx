@@ -88,10 +88,24 @@ describe("a pasted link that never became a download", () => {
     const failed = await row();
     expect(
       failed.getByText(
-        "Your cookies didn't get it either. They may be out of date, or your account can't see it.",
+        "Your cookies didn't get it either. They may be for another account or channel than the one that can see it.",
       ),
     ).toBeInTheDocument();
+    expect(failed.queryByText(/no longer accepts/)).toBeNull();
     expect(await failed.findByRole("button", { name: "Try with my cookies" })).toBeInTheDocument();
+  });
+
+  it("says when the site no longer accepts them, and how to get ones that last", async () => {
+    const warning =
+      "WARNING: [youtube] The provided YouTube account cookies are no longer valid. They have likely been rotated in the browser as a security measure.";
+    await page([link({ withCookies: true, stderrTail: [warning, "ERROR: Private video"] })]);
+    const failed = await row();
+    expect(failed.getByText(/youtube\.com no longer accepts these cookies/)).toBeInTheDocument();
+    expect(failed.queryByText(/another account/)).toBeNull();
+    expect(failed.getByRole("link", { name: "How to export ones that last" })).toHaveAttribute(
+      "href",
+      "https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies",
+    );
   });
 
   it("is there without any cookies saved, saying nothing of them, and can be removed", async () => {

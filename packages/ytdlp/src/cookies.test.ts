@@ -117,6 +117,23 @@ describe("a run with a person's cookies", () => {
     expect(error.stderrTail.join("\n")).toContain("the site said en is no language");
   });
 
+  it("keeps what yt-dlp warns of the cookies, which it says nowhere else", async () => {
+    const warning =
+      "WARNING: [youtube] The provided YouTube account cookies are no longer valid. They have likely been rotated in the browser as a security measure.";
+    const run = await fake({
+      steps: [{ stderr: `${warning}\n` }, { stderr: "ERROR: [youtube] x: Private video\n" }],
+      exitCode: 1,
+    });
+    const error = await probe(URL, { ...run.options, cookies: COOKIES }).catch((e: unknown) => e);
+    if (!(error instanceof YtDlpError)) throw new Error("expected the probe to fail");
+    // The reason is still the error's, and the warning is beside it.
+    expect(error.kind).toBe("private");
+    expect(error.stderrTail).toContain(warning);
+    expect(await run.argv()).not.toContain("--no-warnings");
+    await probe(URL, run.options).catch(() => undefined);
+    expect(await run.argv()).toContain("--no-warnings");
+  });
+
   it("downloads with the details' cookies left out, and never on the disk", async () => {
     const run = await fake({
       steps: [

@@ -697,7 +697,8 @@ nothing ever uses them by itself, and nothing mentions them to someone who saved
 When a download or link fails so, or starts to wait, and its owner has cookies for the site, a toast
 asks on all their devices ([push.md](push.md#asking)), and its row on the Downloads page has the same
 button, for as long as it is there. A try that had them and failed asks in no second toast: the row
-says the cookies didn't get it either, and the bell tells of it, for a link as for a download.
+says the cookies didn't get it either, or that the site no longer accepts them, which yt-dlp says in a
+warning alone (a probe with cookies runs without `--no-warnings` for it), and the bell tells of it, for a link as for a download.
 
 ## What a download can reach
 

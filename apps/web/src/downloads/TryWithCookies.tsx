@@ -63,13 +63,45 @@ export function useHasCookies(site: string | null): boolean {
   return site !== null && saved.some((s) => s.site === site && s.state === "ok");
 }
 
-/** On what failed though it had the person's cookies: they would think them unused otherwise. */
-export function CookiesFailed({ kind }: { kind: DownloadErrorKind | null }) {
+/** yt-dlp's words when YouTube has replaced the cookies it was given since they were exported. */
+const REPLACED = /account cookies are no longer valid/;
+
+/**
+ * On what failed though it had the person's cookies: they would think them unused otherwise, and
+ * what to do next depends on why.
+ */
+export function CookiesFailed({
+  kind,
+  site,
+  lines,
+}: {
+  kind: DownloadErrorKind | null;
+  site: string | null;
+  /** yt-dlp's last lines. */
+  lines: readonly string[];
+}) {
   // A limited account says so itself.
   if (kind === "rate_limited") return null;
+  if (!lines.some((l) => REPLACED.test(l))) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Your cookies didn't get it either. They may be for another account or channel than the one
+        that can see it.
+      </p>
+    );
+  }
   return (
     <p className="text-sm text-muted-foreground">
-      Your cookies didn't get it either. They may be out of date, or your account can't see it.
+      {site ?? "The site"} no longer accepts these cookies: it replaces them while the browser they
+      came from is still in use.{" "}
+      <a
+        href="https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies"
+        target="_blank"
+        rel="noreferrer"
+        className="text-primary no-underline hover:underline focus-visible:underline focus-visible:outline-none"
+      >
+        How to export ones that last
+      </a>
     </p>
   );
 }

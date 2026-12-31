@@ -37,7 +37,9 @@ export function FailedLink({ link }: { link: DownloadRequest }) {
   return (
     <div className="grid gap-1">
       <p className="text-destructive">{failureText(link.errorKind)}</p>
-      {link.withCookies ? <CookiesFailed kind={link.errorKind} /> : null}
+      {link.withCookies ? (
+        <CookiesFailed kind={link.errorKind} site={link.site} lines={link.stderrTail} />
+      ) : null}
       <LoginHint kind={link.errorKind} />
       {cookiesMayHelp(link.errorKind ?? "unknown") ? (
         <TryWithCookies
