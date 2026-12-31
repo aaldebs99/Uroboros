@@ -1,3 +1,4 @@
+import type { Scenario } from "@uroboros/ytdlp/testing";
 import { sql, type ControlledTransaction } from "kysely";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SignedIn } from "../../test/auth.ts";
@@ -30,6 +31,8 @@ afterAll(async () => {
   await h.close();
   await testDb.close();
 });
+
+const PRIVATE: Scenario = { steps: [{ stderr: "ERROR: x: Private video\n" }], exitCode: 1 };
 
 const as = (u: SignedIn) => ({ userId: u.userId, role: "member", via: "session" }) as const;
 const downloadsOf = (u: SignedIn) =>
@@ -85,10 +88,7 @@ describe("a video the person already gets another way", () => {
     const u = await f.person();
     await f.failed(u, "rc-mirror");
     await queuedFetch(testDb.db, "rc-mirror", [u]);
-    await f.runFetch(u, "rc-mirror", {
-      steps: [{ stderr: "ERROR: x: Private video\n" }],
-      exitCode: 1,
-    });
+    await f.runFetch(u, "rc-mirror", PRIVATE);
     const [first, second] = await downloadsOf(u);
     expect([first?.state, second?.state]).toEqual(["failed", "failed"]);
     await f.yes(u, "rc-mirror");
@@ -129,6 +129,29 @@ describe("a yes as something else happens", () => {
     expect(err).toBeNull();
     expect((await load(row.id)).state).toBe("cancelled");
     expect((await liveJobs(testDb.db, "download")).map((j) => j.key)).not.toContain(own.fetch_key);
+  });
+
+  it("starts the video once with a Retry of another failed row at that moment, or the link pasted again", async () => {
+    const u = await f.person();
+    await f.failed(u, "rc-both");
+    await queuedFetch(testDb.db, "rc-both", [u]);
+    await f.runFetch(u, "rc-both", PRIVATE);
+    const [first, second] = await downloadsOf(u);
+    const row = await load(second?.id ?? "");
+    const own = { ...withYes(row, u.userId), state: "queued" as const };
+    const yes = (tx: ControlledTransaction<Database>) =>
+      tx.updateTable("downloads").set(own).where("id", "=", row.id).execute();
+    const err = await during(yes, () => retryDownload(h.ctx, as(u), first?.id ?? ""));
+    expect(err).toMatchObject({ message: "this video is already being downloaded" });
+    expect((await load(first?.id ?? "")).state).toBe("failed");
+    // As it was before the yes, for the link pasted again.
+    await testDb.db
+      .updateTable("downloads")
+      .set({ state: "failed", fetch_key: row.fetch_key, profile_revision: row.profile_revision })
+      .where("id", "=", row.id)
+      .execute();
+    expect(await during(yes, () => queuedFetch(testDb.db, "rc-both", [u]))).toBeNull();
+    expect(await downloadsOf(u)).toHaveLength(2);
   });
 
   it("stands when Retry comes second, which finds nothing left to retry", async () => {

@@ -71,11 +71,12 @@ describe("pasted links that never became a download", () => {
     expect((await listed(u)).map((r) => r.id)).toEqual([trying, waits, failed]);
   });
 
-  it("go after a day, but for one still asked about", async () => {
+  // But for one a toast still asks about (siteCookies/offers.test.ts).
+  it("go after a day", async () => {
     const u = await person();
     await link(u, { created_at: ago(25 * HOUR) });
-    const asked = await link(u, { created_at: ago(25 * HOUR), cookies_offered_at: new Date() });
-    expect((await listed(u)).map((r) => r.id)).toEqual([asked]);
+    const today = await link(u, { created_at: ago(23 * HOUR) });
+    expect((await listed(u)).map((r) => r.id)).toEqual([today]);
   });
 
   it("can be removed once failed, by the person who pasted them", async () => {

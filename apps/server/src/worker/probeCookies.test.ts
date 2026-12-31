@@ -12,6 +12,7 @@ import { holdSite } from "../../test/rateLimits.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import { useCookies } from "../downloads/withCookies.ts";
+import { deleteCookies } from "../siteCookies/store.ts";
 import { probeProcessor } from "./probe.ts";
 
 let testDb: TestDb;
@@ -265,6 +266,43 @@ describe("a pasted link and saved cookies", () => {
     expect(await load(id)).toMatchObject({ state: "waiting", cookies_ok_at: null });
   });
 
+  it("ends the yes when its cookies were removed before the look, and never uses later ones", async () => {
+    const id = await pasted();
+    await look(id, WALL);
+    await yes(id);
+    await deleteCookies(testDb.db, user.userId, "youtube.com");
+    await holdSite(testDb.db, "youtube.com", "site", 3_600_000);
+    await look(id, WALL);
+    expect(await load(id)).toMatchObject({ state: "probing", cookies_ok_at: null });
+    await haveCookies(testDb.db, user.userId, "youtube.com");
+    await testDb.db.deleteFrom("site_cooldowns").execute();
+    const { argvs } = await look(id, WALL);
+    expect(argvs.length).toBeGreaterThan(0);
+    expect(argvs.flat()).not.toContain("--cookies");
+  });
+
+  it("takes its toast down when it fails in a way they can't help", async () => {
+    await holdSite(testDb.db, "youtube.com", "site", 3_600_000);
+    const id = await pasted();
+    await look(id, WALL);
+    expect((await load(id)).cookies_offered_at).not.toBeNull();
+    await testDb.db.deleteFrom("site_cooldowns").execute();
+    await look(id, {
+      steps: [
+        {
+          stderr:
+            "ERROR: [youtube] x: The uploader has not made this video available in your country\n",
+        },
+      ],
+      exitCode: 1,
+    });
+    expect(await load(id)).toMatchObject({
+      state: "failed",
+      error_kind: "geo_blocked",
+      cookies_offered_at: null,
+    });
+  });
+
   it("goes on at once with them while the site limits the server", async () => {
     await holdSite(testDb.db, "youtube.com", "site", 3_600_000);
     const id = await pasted();
@@ -283,13 +321,22 @@ describe("a pasted link and saved cookies", () => {
     const id = await pasted();
     await look(id, WALL);
     await yes(id);
-    expect((await look(id, LIMITED)).error).not.toBeNull();
+    const bus = await busFor(testDb.db);
+    try {
+      const heard = nextMessage(bus, "uroboros_downloads");
+      expect((await look(id, LIMITED)).error).not.toBeNull();
+      // Their pages have it looked at with cookies until they are told.
+      expect(JSON.parse(await heard)).toEqual({ kind: "requests", userId: user.userId });
+    } finally {
+      await bus.close();
+    }
     expect(await load(id)).toMatchObject({
       state: "probing",
       error_kind: "rate_limited",
       cookies_ok_at: null,
       cookies_offered_at: null,
     });
+    expect((await load(id)).retry_at).not.toBeNull();
     await testDb.db.deleteFrom("site_cooldowns").execute();
     const other = await pasted();
     await look(other, WALL);

@@ -665,7 +665,7 @@ nothing ever uses them by itself, and nothing mentions them to someone who saved
   whose own check refuses it `useCookies` (403). None takes another person's download, an admin's
   request included. The web asks each time, saying what it risks. Neither a yes nor a Retry starts a
   video that another download of theirs is getting already, with cookies or without
-  (`downloads/oneAtATime.ts`).
+  (`downloads_one_active_video`).
 - **What a yes covers.** That download, with its retries after a dropped connection (never after the
   site's own refusal), until it ends;
   Retry goes without them. Being held for its size doesn't end it: whoever lets it go on, it is the

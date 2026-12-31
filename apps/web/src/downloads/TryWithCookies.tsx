@@ -40,15 +40,14 @@ export function useAskForCookies() {
       ),
       confirmLabel: "Use my cookies",
       onConfirm: () => {
-        use.mutate(
-          { kind, id },
-          {
-            onSuccess: () => {
-              notify.success("Trying again with your cookies.");
-            },
-            onError: (error) => {
-              notify.error(errorText(error));
-            },
+        // Not `mutate`'s callbacks, which go with whoever asked: a live event often takes the button
+        // away before the answer is in.
+        use.mutateAsync({ kind, id }).then(
+          () => {
+            notify.success("Trying again with your cookies.");
+          },
+          (error: unknown) => {
+            notify.error(errorText(error));
           },
         );
       },

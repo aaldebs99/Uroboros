@@ -1,7 +1,10 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { downloadKeys } from "@/api/downloads";
 import { api, member, PID, T } from "@/test/downloadsPage";
 import type { Handler } from "@/test/fakeApi";
 import { renderInRouter } from "@/test/render";
@@ -34,6 +37,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The page's own cache, for a test to do what a live event would. */
+let client: QueryClient | undefined;
+function KeepClient() {
+  const own = useQueryClient();
+  useEffect(() => {
+    client = own;
+  }, [own]);
+  return null;
+}
+
 async function page(
   links: unknown[],
   {
@@ -52,7 +65,10 @@ async function page(
       state.links = [link({ state: "probing", errorKind: null, withCookies: true })];
       return new Response(null, { status: 204 });
     },
-    [`GET /api/downloads/requests/${ID}`]: () => Response.json(state.links[0]),
+    [`GET /api/downloads/requests/${ID}`]: () =>
+      state.links.length === 0
+        ? Response.json({ code: "not_found", message: "no such request" }, { status: 404 })
+        : Response.json(state.links[0]),
     [`DELETE /api/downloads/requests/${ID}`]: () => {
       state.links = [];
       return new Response(null, { status: 204 });
@@ -60,10 +76,16 @@ async function page(
   });
   await renderInRouter(
     <LiveEventsProvider>
+      <KeepClient />
       <DownloadsPage me={member} requestId={requestId} />
     </LiveEventsProvider>,
   );
-  return calls;
+  const removeElsewhere = () => {
+    state.links = [];
+    // What the live event has the page do.
+    void client?.invalidateQueries({ queryKey: downloadKeys.ready });
+  };
+  return Object.assign(calls, { removeElsewhere });
 }
 const row = async () => {
   const list = await screen.findByRole("list", { name: "Downloads" });
@@ -160,6 +182,14 @@ describe("a pasted link that never became a download", () => {
     expect(screen.queryByText("Nothing downloaded yet.")).toBeNull();
     answer(Response.json([]));
     expect(await screen.findByText("Nothing downloaded yet.")).toBeInTheDocument();
+  });
+
+  it("says in its panel that it was removed on another device, not that a preview expired", async () => {
+    const calls = await page([link()], { requestId: ID });
+    expect(await screen.findByText("This video is private.")).toBeInTheDocument();
+    calls.removeElsewhere();
+    expect(await screen.findByText("This link was removed.")).toBeInTheDocument();
+    expect(screen.queryByText(/expired/)).toBeNull();
   });
 
   it("isn't listed a second time under its own panel", async () => {

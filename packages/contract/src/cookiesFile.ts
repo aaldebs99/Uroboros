@@ -71,6 +71,15 @@ function until(expires: string, now: number): string | null {
   return seconds === 0 || seconds * 1000 > now ? String(seconds) : null;
 }
 
+/**
+ * A cookie's domain and whether its subdomains get it too, which a leading dot says as well: yt-dlp
+ * refuses a whole file over one line where the two disagree, so either makes both say so.
+ */
+function covering(domain: string, subdomains: string): [string, string] {
+  const wide = domain.startsWith(".") || subdomains === "TRUE";
+  return wide ? [`.${domain.replace(/^\./, "")}`, "TRUE"] : [domain, "FALSE"];
+}
+
 /** A line's cookie, written as yt-dlp takes it; null for a comment, a bad line or one past its time. */
 function cookieLine(raw: string, now: number): { domain: string; line: string } | null {
   const httpOnly = raw.startsWith(HTTP_ONLY);
@@ -81,7 +90,7 @@ function cookieLine(raw: string, now: number): { domain: string; line: string } 
   if (!FLAG.test(subdomains) || !FLAG.test(secure)) return null;
   const ends = until(expires, now);
   if (ends === null) return null;
-  const line = [domain, subdomains, path, secure, ends, ...pair].join("\t");
+  const line = [...covering(domain, subdomains), path, secure, ends, ...pair].join("\t");
   return { domain, line: httpOnly ? `${HTTP_ONLY}${line}` : line };
 }
 

@@ -7,8 +7,8 @@ import { savedSites } from "../siteCookies/forJobs.ts";
 import { AFRESH, dispatchFor, stopFetchIfUnwanted, type DownloadContext } from "./dispatch.ts";
 import { publishDownloadEvent } from "./events.ts";
 import { probeJobId } from "./fetchKey.ts";
-import { startAlone } from "./oneAtATime.ts";
-import { withYes } from "./ownCopy.ts";
+import { startOnce } from "./oneAtATime.ts";
+import { mayHaveCookies, withYes } from "./ownCopy.ts";
 
 /**
  * The person's yes to their own cookies (docs/downloads.md "Cookies"), the only way a run ever has
@@ -54,13 +54,12 @@ async function forDownload(
     .where("user_id", "=", userId)
     .executeTakeFirst();
   if (row === undefined) throw new ApiError("not_found", "no such download");
-  // An automatic refetch's copy replaces everyone's, which one with a person's cookies never may.
-  if (!cookiesFit(row, "queued") || row.upgrade_of_rendition_id !== null) {
+  if (!cookiesFit(row, "queued") || !mayHaveCookies(row)) {
     throw new ApiError("conflict", MOVED_ON);
   }
   await needCookiesFor(ctx.db, key, userId, row.url);
   const own = withYes(row, userId);
-  const moved = await startAlone(ctx.db, row, () =>
+  const moved = await startOnce(() =>
     ctx.db.transaction().execute(async (tx) => {
       const updated = await tx
         .updateTable("downloads")

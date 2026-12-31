@@ -6,6 +6,7 @@ import { fetchKey } from "./fetchKey.ts";
  * own fetch, nobody else waiting on it, and its own stored copy, nobody else's download taking it.
  */
 
+/** Also in `downloads_one_active_video`, which has a person get a video once, with cookies or without. */
 const MINE = "~mine-";
 
 /** The revision `userId`'s downloads of `revision` go under with their cookies. */
@@ -19,7 +20,7 @@ export const plainRevision = (revision: string): string => revision.split(MINE)[
 export const isOwnRevision = (revision: string, userId?: string): boolean =>
   revision.includes(`${MINE}${userId ?? ""}`);
 
-export interface Fetched {
+interface Fetched {
   extractor: string;
   video_id: string;
   profile_id: string;
@@ -31,11 +32,14 @@ const under = (row: Fetched, revision: string) => ({
   fetch_key: fetchKey(row.extractor, row.video_id, row.profile_id, revision),
 });
 
-/** The fetches of this download that a person could be waiting on: everyone's, and their own. */
-export const bothKeys = (row: Fetched, userId: string): string[] =>
-  [plainRevision(row.profile_revision), ownRevision(row.profile_revision, userId)].map(
-    (revision) => under(row, revision).fetch_key,
-  );
+/**
+ * Whether its owner may ever be asked for their cookies for this download: not for a Refetch, nor an
+ * automatic one's better copy, which replaces everyone's.
+ */
+export const mayHaveCookies = (row: {
+  version_for_entry_id: string | null;
+  upgrade_of_rendition_id: string | null;
+}): boolean => row.version_for_entry_id === null && row.upgrade_of_rendition_id === null;
 
 /**
  * What every end of a download sets: a yes is over with the try it was for, and there is nothing

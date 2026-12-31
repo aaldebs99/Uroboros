@@ -134,6 +134,23 @@ describe("readCookiesFile", () => {
     }
   });
 
+  it("makes a line's domain and its subdomains flag agree, or yt-dlp refuses the whole file", () => {
+    const [site] = readCookiesFile(
+      file(
+        line("vimeo.com", "TRUE", "/", "FALSE", LATER, "flag", "1"),
+        line("#HttpOnly_.vimeo.com", "FALSE", "/", "FALSE", LATER, "dot", "1"),
+        line("vimeo.com", "FALSE", "/", "FALSE", LATER, "host", "1"),
+      ),
+      NOW,
+    );
+    // Either one says that the cookie goes to the subdomains as well.
+    expect(site?.text.split("\n").slice(1, 4)).toEqual([
+      line(".vimeo.com", "TRUE", "/", "FALSE", LATER, "flag", "1"),
+      line("#HttpOnly_.vimeo.com", "TRUE", "/", "FALSE", LATER, "dot", "1"),
+      line("vimeo.com", "FALSE", "/", "FALSE", LATER, "host", "1"),
+    ]);
+  });
+
   it("skips lines that are no cookie, and any with a control character", () => {
     const sites = readCookiesFile(
       file(

@@ -17,8 +17,12 @@ function PanelBody({
   data: DownloadRequest | undefined;
 }) {
   if (req.isError) {
-    // A preview waits a day for its pick, then goes (docs/downloads.md).
     const gone = req.error instanceof ApiError && req.error.status === 404;
+    // A failed link goes when it is removed, here or on another device.
+    if (gone && data?.state === "failed") {
+      return <p className="text-sm text-muted-foreground">This link was removed.</p>;
+    }
+    // A preview waits a day for its pick, then goes (docs/downloads.md).
     return (
       <p className="text-destructive">
         {gone ? "This preview expired. A preview waits a day for a pick." : errorText(req.error)}

@@ -92,9 +92,11 @@ export async function waitWithoutCookies(deps: WorkerDeps, req: ProbingRequest):
   if (until === null) return;
   await deps.db
     .updateTable("download_requests")
-    .set({ cookies_ok_at: null, error_kind: "rate_limited" })
+    .set({ cookies_ok_at: null, error_kind: "rate_limited", retry_at: until })
     .where("id", "=", req.id)
     .execute();
+  // `waitOut` says nothing of a wait that is no news; their pages still have it looked at with them.
+  await publishDownloadEvent(deps.db, { kind: "requests", userId: req.user_id });
   await waitOut(deps, req, until);
 }
 

@@ -1,5 +1,5 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import { CookiesOffer } from "@uroboros/contract";
+import { CookiesOffer, DownloadRequest } from "@uroboros/contract";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -7,11 +7,13 @@ import { asUser, signedIn, type SignedIn } from "../../test/auth.ts";
 import { COOKIES_KEY, downloadOf, haveCookies } from "../../test/cookies.ts";
 import { downloadHarness, post, seededDefault } from "../../test/downloads.ts";
 import { fetchJob, queuedFetch } from "../../test/fetchJobs.ts";
+import { seedEntry } from "../../test/library.ts";
 import { mcpToken } from "../../test/mcp.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { workerHarness } from "../../test/workerDeps.ts";
 import { createApp } from "../api/app.ts";
 import { cancelDownload, retryDownload } from "../downloads/dispatch.ts";
+import { downloadRows, toDownloads } from "../downloads/serialize.ts";
 import { createCancelRegistry, fetchProcessor } from "../worker/fetch.ts";
 
 const SITE = "127.0.0.1";
@@ -219,6 +221,13 @@ describe("saying yes", () => {
     await queuedFetch(testDb.db, "of-8", [u]);
     const { id } = await downloadOf(testDb.db, u.userId, "of-8");
     expect((await use(u, id)).status).toBe(409);
+    // Running again after a rate limit, which its row still names.
+    await testDb.db
+      .updateTable("downloads")
+      .set({ state: "running", error_kind: "rate_limited", retry_at: new Date() })
+      .where("id", "=", id)
+      .execute();
+    expect((await use(u, id)).status).toBe(409);
     await cancelDownload(h.ctx, { userId: u.userId, role: "member", via: "session" }, id);
     expect((await use(u, id)).status).toBe(409);
     const blocked = await fails("of-9", [u], "ERROR: x: not available in your country\n");
@@ -253,6 +262,71 @@ describe("saying yes", () => {
     );
     expect(await offers(u)).toEqual([]);
     expect((await use(u, id)).status).toBe(409);
+  });
+});
+
+describe("a Refetch that failed", () => {
+  it("is never offered cookies, nor takes a yes", async () => {
+    const u = await person();
+    const old = await fails("of-11", [u]);
+    const { entryId } = await seedEntry(testDb.db, u.userId);
+    const id = await fails("of-12", [u], undefined, () =>
+      testDb.db
+        .updateTable("downloads")
+        .set({ version_for_entry_id: entryId })
+        .where("video_id", "=", "of-12")
+        .execute(),
+    );
+    expect((await offers(u)).map((o) => o.id)).toEqual([old]);
+    expect((await use(u, id)).status).toBe(409);
+    // Without a site, its row on the Downloads page has no button either.
+    const rows = await downloadRows(testDb.db, { userId: u.userId, ids: [id, old] });
+    const shown = new Map((await toDownloads(h.ctx, rows)).map((d) => [d.id, d.site]));
+    expect([shown.get(id), shown.get(old)]).toEqual([null, SITE]);
+  });
+});
+
+describe("a failed link past its day", () => {
+  /** A link of `u`'s that failed 25 hours ago, its toast open. */
+  async function old(u: SignedIn, kind = "private"): Promise<string> {
+    const p = await seededDefault(testDb.db);
+    const row = await testDb.db
+      .insertInto("download_requests")
+      .values({
+        user_id: u.userId,
+        url: `http://${SITE}:18765/old.mp4`,
+        profile_id: p.id,
+        intent: "download",
+        state: "failed",
+        error_kind: kind,
+        created_at: new Date(Date.now() - 25 * 3_600_000),
+        cookies_offered_at: new Date(),
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    return row.id;
+  }
+  const links = async (u: SignedIn) => {
+    const res = await asUser(app, u).request("/api/downloads/links");
+    return z.array(DownloadRequest).parse(await res.json());
+  };
+
+  it("is still listed while its toast asks, and only while it does", async () => {
+    const [u, off, kind] = [await person(), await person(), await person()];
+    const id = await old(u);
+    expect((await links(u)).map((l) => l.id)).toEqual([id]);
+    await asUser(app, u).request(`/api/me/site-cookies/${SITE}`, { method: "DELETE" });
+    expect(await links(u)).toEqual([]);
+    await old(off);
+    await asUser(app, off).request("/api/me/notifications", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ toast: { cookies: false } }),
+    });
+    expect(await links(off)).toEqual([]);
+    // It asked as the link waited, which then failed in a way they can't help.
+    await old(kind, "geo_blocked");
+    expect(await links(kind)).toEqual([]);
   });
 });
 

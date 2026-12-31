@@ -317,7 +317,8 @@ export function registerDownloadRoutes(
   });
 
   app.openapi(linksRoute, async (c) => {
-    return c.json(await listStuckLinks(need(ctx).db, currentPrincipal(c).userId), 200);
+    const { userId } = currentPrincipal(c);
+    return c.json(await listStuckLinks(need(ctx).db, secretsKey, userId), 200);
   });
 
   app.openapi(batchesRoute, async (c) => {

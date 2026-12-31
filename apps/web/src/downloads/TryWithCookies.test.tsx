@@ -1,7 +1,11 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { Toaster } from "@/components/ui/sonner";
 import { admin, api, download, member, PID, T } from "@/test/downloadsPage";
 import { renderInRouter } from "@/test/render";
 
@@ -33,7 +37,20 @@ const link = (over: Record<string, unknown> = {}) => ({
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  act(() => {
+    toast.dismiss();
+  });
 });
+
+/** The page's own cache, for a test to do what a live event would. */
+let client: QueryClient | undefined;
+function KeepClient() {
+  const own = useQueryClient();
+  useEffect(() => {
+    client = own;
+  }, [own]);
+  return null;
+}
 
 async function page(
   downloads: unknown[],
@@ -58,6 +75,8 @@ async function page(
   });
   await renderInRouter(
     <LiveEventsProvider>
+      <KeepClient />
+      <Toaster />
       <DownloadsPage me={me} requestId={request === null ? null : REQUEST} />
     </LiveEventsProvider>,
   );
@@ -83,6 +102,39 @@ describe("trying a failed download with one's cookies", () => {
     await waitFor(() => {
       expect(used()).toEqual([{ kind: "download", id: download().id }]);
     });
+  });
+
+  it.each([
+    ["went through", 204, "Trying again with your cookies."],
+    ["failed", 500, "The server failed. Try again later."],
+  ])("says how it %s though its row moved on before the answer", async (_how, status, said) => {
+    let answer: (r: Response) => void = () => undefined;
+    let row = failed();
+    await page([], {
+      over: {
+        "GET /api/downloads": () => Response.json([row]),
+        "POST /api/me/site-cookies/use": () =>
+          new Promise<Response>((done) => {
+            answer = done;
+          }),
+      },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Try with my cookies" }));
+    await userEvent.click(screen.getByRole("button", { name: "Use my cookies" }));
+    // The live event comes in first: the row waits its turn, without a button.
+    row = failed({ state: "queued", errorKind: null, withCookies: true });
+    await act(async () => {
+      await client?.invalidateQueries({ queryKey: ["api", "downloads"] });
+    });
+    await waitFor(() => {
+      expect(button()).toBeNull();
+    });
+    answer(
+      status === 204
+        ? new Response(null, { status })
+        : Response.json({ code: "internal", message: "no" }, { status }),
+    );
+    expect(await screen.findByText(said)).toBeInTheDocument();
   });
 
   it("does nothing when the question is cancelled", async () => {

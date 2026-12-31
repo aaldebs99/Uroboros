@@ -195,6 +195,30 @@ describe("SiteCookies", () => {
     expect(calls.filter((c) => c.method === "PUT")).toHaveLength(2);
   });
 
+  it("takes no other file or tick while it saves", async () => {
+    let answer: (r: Response) => void = () => undefined;
+    fakeApi({
+      "GET /api/me/site-cookies": () => Response.json(none),
+      "PUT /api/me/site-cookies/vimeo.com": () =>
+        new Promise<Response>((done) => {
+          answer = done;
+        }),
+    });
+    renderWithQuery(<SiteCookies />);
+    const dialog = await openDialog();
+    const text = HEADER + cookie(".vimeo.com", "a", "1") + cookie(".zdf.de", "a", "1");
+    await choose(dialog, cookiesTxt(text));
+    await userEvent.click(await within(dialog).findByRole("checkbox", { name: "vimeo.com" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByRole("button", { name: "Saving…" })).toBeDisabled();
+    expect(within(dialog).getByRole("checkbox", { name: "zdf.de" })).toBeDisabled();
+    expect(within(dialog).getByLabelText("Choose cookies.txt")).toBeDisabled();
+    answer(Response.json({ code: "internal", message: "no" }, { status: 500 }));
+    expect(await within(dialog).findByText(/Could not save the cookies/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox", { name: "zdf.de" })).toBeEnabled();
+    expect(within(dialog).getByRole("checkbox", { name: "vimeo.com" })).toBeChecked();
+  });
+
   it("doesn't save on Enter in the site search", async () => {
     const calls = fakeApi({ "GET /api/me/site-cookies": () => Response.json(none) });
     renderWithQuery(<SiteCookies />);

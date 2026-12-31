@@ -8,7 +8,7 @@ import type { DownloadLimits } from "../storage/config.ts";
 import { publishCancel, publishDownloadEvent } from "./events.ts";
 import { partsOf, versionsOf } from "../library/versions.ts";
 import { fetchKey } from "./fetchKey.ts";
-import { startAlone } from "./oneAtATime.ts";
+import { startOnce } from "./oneAtATime.ts";
 import { NO_COOKIES, ownRevision, withoutYes } from "./ownCopy.ts";
 import { argsOf, type ProfileArgs, type ProfileRow } from "./profiles.ts";
 import type { DownloadQueues, FetchJob } from "./queues.ts";
@@ -240,12 +240,16 @@ export async function queueDownload(tx: Transaction<Database>, input: QueueInput
         ? {}
         : { state: "done" as const, rendition_id: stored.id, finished_at: new Date() }),
     })
+    // Another of theirs for this video, committed since the look above (`downloads_one_active_video`).
+    .onConflict((oc) => oc.doNothing())
     .returning("id")
-    .executeTakeFirstOrThrow();
-  if (stored === undefined && input.requestId !== null) await reopenNotice(tx, input.requestId);
-  return stored === undefined
-    ? { outcome: "queued", downloadId: row.id, mediaId: null }
-    : { outcome: "done", downloadId: row.id, mediaId: stored.media_id };
+    .executeTakeFirst();
+  if (row === undefined) return SKIPPED;
+  if (stored !== undefined) {
+    return { outcome: "done", downloadId: row.id, mediaId: stored.media_id };
+  }
+  if (input.requestId !== null) await reopenNotice(tx, input.requestId);
+  return { outcome: "queued", downloadId: row.id, mediaId: null };
 }
 
 /** A download row's fetch, as a job: everything a worker needs is on the row (the snapshot). */
@@ -447,7 +451,7 @@ export async function retryDownload(
   id: string,
 ): Promise<void> {
   const row = await findDownload(ctx.db, principal, id);
-  const updated = await startAlone(ctx.db, row, () =>
+  const updated = await startOnce(() =>
     ctx.db
       .updateTable("downloads")
       // A yes to their cookies was for the try that ended: this one goes without.

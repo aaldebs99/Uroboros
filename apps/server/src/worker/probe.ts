@@ -315,10 +315,20 @@ async function recheck(deps: Deps, req: ProbedRequest & Parameters<typeof rechec
  */
 async function cookiesFor(
   deps: Deps,
-  req: Pick<RequestRow, "state" | "user_id" | "url" | "cookies_ok_at">,
+  req: Pick<RequestRow, "id" | "state" | "user_id" | "url" | "cookies_ok_at">,
 ): Promise<string | null> {
   if (req.state !== "probing" || req.cookies_ok_at === null) return null;
-  return takeCookies(deps.db, deps.ytdlp.secretsKey, req.user_id, req.url);
+  const cookies = await takeCookies(deps.db, deps.ytdlp.secretsKey, req.user_id, req.url);
+  if (cookies === null) {
+    // Removed since, or they no longer open: the yes was to those, and never to any saved later.
+    await deps.db
+      .updateTable("download_requests")
+      .set({ cookies_ok_at: null })
+      .where("id", "=", req.id)
+      .execute();
+    await publishDownloadEvent(deps.db, { kind: "requests", userId: req.user_id });
+  }
+  return cookies;
 }
 
 /** A link the Downloads page listed, and perhaps a toast asked about, that came to something at last. */
@@ -377,6 +387,8 @@ async function lookFailed(
       error_kind: failure.kind,
       error_message: failure.message,
       stderr_tail: failure.stderrTail,
+      // A toast from while it waited is over: `offerForRequest` asks anew where they may help.
+      cookies_offered_at: null,
       // Kept where it had them, for the page to say so: nothing looks at a failed link again but
       // another yes.
       ...(hadCookies ? {} : { cookies_ok_at: null }),

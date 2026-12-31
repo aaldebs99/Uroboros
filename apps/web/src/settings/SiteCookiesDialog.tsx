@@ -94,10 +94,12 @@ const countText = (n: number) => (n === 1 ? "1 cookie" : `${String(n)} cookies`)
 function SitePicker({
   sites,
   picked,
+  disabled,
   onPick,
 }: {
   sites: readonly CookiesOfSite[];
   picked: ReadonlySet<string>;
+  disabled: boolean;
   onPick: (site: string, on: boolean) => void;
 }) {
   const [search, setSearch] = useState("");
@@ -125,7 +127,11 @@ function SitePicker({
           }}
         />
       ) : null}
-      <fieldset aria-label="Sites in the file" className="grid max-h-56 overflow-y-auto">
+      <fieldset
+        aria-label="Sites in the file"
+        disabled={disabled}
+        className="grid max-h-56 overflow-y-auto"
+      >
         {shown.map((s) => {
           const tooMuch = s.text.length > SITE_COOKIES_MAX_CHARS;
           return (
@@ -157,7 +163,15 @@ function SitePicker({
 }
 
 /** Picks the file; an outlined button, as this is nothing to encourage. */
-function FileButton({ chosen, onFile }: { chosen: boolean; onFile: (file: File) => void }) {
+function FileButton({
+  chosen,
+  disabled,
+  onFile,
+}: {
+  chosen: boolean;
+  disabled: boolean;
+  onFile: (file: File) => void;
+}) {
   const id = useId();
   return (
     <div>
@@ -166,6 +180,7 @@ function FileButton({ chosen, onFile }: { chosen: boolean; onFile: (file: File) 
         type="file"
         accept=".txt,text/plain"
         aria-label="Choose cookies.txt"
+        disabled={disabled}
         className="peer sr-only"
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -176,7 +191,7 @@ function FileButton({ chosen, onFile }: { chosen: boolean; onFile: (file: File) 
       <Button variant="secondary" asChild>
         <label
           htmlFor={id}
-          className="cursor-pointer peer-focus-visible:ring-[0.1875rem] peer-focus-visible:ring-ring/45"
+          className="cursor-pointer peer-disabled:pointer-events-none peer-disabled:opacity-45 peer-focus-visible:ring-[0.1875rem] peer-focus-visible:ring-ring/45"
         >
           {chosen ? "Choose another file" : "Choose cookies.txt"}
         </label>
@@ -218,7 +233,8 @@ export function SiteCookiesDialog({ onClose }: { onClose: () => void }) {
         },
         onError: (error) => {
           const left = [...picked].filter((site) => !saved.has(site));
-          setPicked(new Set(left));
+          // Of those ticked now: a file still being read as Save was pressed has none.
+          setPicked((now) => new Set([...now].filter((site) => !saved.has(site))));
           const what =
             saved.size === 0
               ? "Could not save the cookies"
@@ -242,11 +258,17 @@ export function SiteCookiesDialog({ onClose }: { onClose: () => void }) {
         </DialogDescription>
         <Warning />
         <form className="grid grid-cols-1 gap-3" onSubmit={submit}>
-          <FileButton chosen={sites.length > 0} onFile={(file) => void read(file)} />
+          {/* What is being saved stays as it is until it has been. */}
+          <FileButton
+            chosen={sites.length > 0}
+            disabled={save.isPending}
+            onFile={(file) => void read(file)}
+          />
           {sites.length === 0 ? null : (
             <SitePicker
               sites={sites}
               picked={picked}
+              disabled={save.isPending}
               onPick={(site, on) => {
                 const next = new Set(picked);
                 if (on) next.add(site);

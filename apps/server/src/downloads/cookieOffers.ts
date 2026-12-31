@@ -5,7 +5,7 @@ import type { Database } from "../db/schema.ts";
 import { getPrefs } from "../push/prefs.ts";
 import { savedSites } from "../siteCookies/forJobs.ts";
 import { publishDownloadEvents } from "./events.ts";
-import { isOwnRevision } from "./ownCopy.ts";
+import { isOwnRevision, mayHaveCookies } from "./ownCopy.ts";
 import { cookiesFit } from "./withCookies.ts";
 
 /**
@@ -59,15 +59,26 @@ export async function offerForDownloads(
   if (key === null || ids.length === 0) return;
   const rows = await db
     .selectFrom("downloads")
-    .select(["id", "user_id", "url", "state", "error_kind", "retry_at", "profile_revision"])
+    .select([
+      "id",
+      "user_id",
+      "url",
+      "state",
+      "error_kind",
+      "retry_at",
+      "profile_revision",
+      "version_for_entry_id",
+      "upgrade_of_rendition_id",
+    ])
     .where("id", "in", ids)
-    .where("upgrade_of_rendition_id", "is", null)
     .execute();
   const fit = await helped(
     db,
     key,
     // One of a person's own had them, and got no further.
-    rows.filter((r) => cookiesFit(r, "queued") && !isOwnRevision(r.profile_revision)),
+    rows.filter(
+      (r) => mayHaveCookies(r) && cookiesFit(r, "queued") && !isOwnRevision(r.profile_revision),
+    ),
   );
   if (fit.length === 0) return;
   await db
