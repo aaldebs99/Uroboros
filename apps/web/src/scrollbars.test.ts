@@ -64,6 +64,13 @@ describe("scrollbars", () => {
     expect(Number.parseFloat(hover ?? "")).toBeLessThan(Number.parseFloat(rest ?? ""));
   });
 
+  it("keep the pill long enough to grab on a long page, either way", () => {
+    const fine = block(css, FINE_POINTER);
+    for (const property of ["min-height", "min-width"]) {
+      expect(value(fine, "::-webkit-scrollbar-thumb", property)).toBe("2.5rem");
+    }
+  });
+
   it("set the standard properties for Firefox alone, which would flatten Chrome's pill", () => {
     const firefox = block(css, FIREFOX);
     expect(firefox).toContain("scrollbar-color:");

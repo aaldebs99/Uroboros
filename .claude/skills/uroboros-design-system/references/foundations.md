@@ -114,13 +114,13 @@ Preferences' **Size** (90, 100, 110 or 125%, per device, `lib/uiScale.ts`) sets 
 
 ## Scrollbars
 
-Every scrolling area has the one bar from `index.css`: a slim slate pill
-(`muted-foreground` at 45%) on a clear track, which widens and darkens to 70% under the pointer and
+Every scrolling area has the one bar from `index.css`: a slim slate pill (`muted-foreground` at 45%,
+never shorter than 2.5rem) on a clear track, which widens and darkens to 70% under the pointer and
 turns `primary` while dragged. It follows the app's theme, not the OS's. It is drawn only for a
 mouse or trackpad (`(hover: hover) and (pointer: fine)`); phones and tablets keep their native
-overlay bars, which take no width. Firefox gets the same colors as a thin bar. Never style or hide
-a scrollbar in a component, and never set `scrollbar-color` or `scrollbar-width` outside that
-block: Chrome then drops the pill for a flat bar.
+overlay bars, which take no width. Firefox gets the same colors as a thin bar. Never style or hide a
+scrollbar in a component, and never set `scrollbar-color` or `scrollbar-width` outside that block:
+Chrome then drops the pill for a flat bar.
 
 ## Elevation
 

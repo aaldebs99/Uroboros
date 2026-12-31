@@ -193,6 +193,9 @@
     }
     /* The transparent border insets the pill from the edge; thinner under the pointer, it widens. */
     ::-webkit-scrollbar-thumb {
+      /* Long enough to find and grab, however long the page grows. */
+      min-width: 2.5rem;
+      min-height: 2.5rem;
       border: 0.1875rem solid transparent;
       border-radius: 999rem;
       background-clip: padding-box;
