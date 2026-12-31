@@ -172,6 +172,52 @@
   }
 }
 
+/*
+ * Scrollbars: one slim slate pill on a clear track for every scrolling area (the page, menus,
+ * dialogs, the side navigation, chip rows), in the app's theme rather than the OS's. Under the
+ * pointer it widens and darkens; dragged, it turns the accent blue. Only for a mouse or trackpad:
+ * phones and tablets keep their own overlay bars, which take no width. Chrome, Edge and Safari draw
+ * it from ::-webkit-scrollbar; Firefox, which has none, takes the same colors, thin. Its rules stay
+ * behind their @supports: Chrome drops an element's ::-webkit-scrollbar once scrollbar-color or
+ * scrollbar-width applies to it, and would draw a flat bar instead. scrollbars.test.ts holds this.
+ */
+@layer base {
+  @media (hover: hover) and (pointer: fine) {
+    ::-webkit-scrollbar {
+      width: 0.75rem;
+      height: 0.75rem;
+    }
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    /* The transparent border insets the pill from the edge; thinner under the pointer, it widens. */
+    ::-webkit-scrollbar-thumb {
+      border: 0.1875rem solid transparent;
+      border-radius: 999rem;
+      background-clip: padding-box;
+      background-color: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      border-width: 0.125rem;
+      background-color: color-mix(in oklch, var(--muted-foreground) 70%, transparent);
+    }
+    ::-webkit-scrollbar-thumb:active {
+      background-color: var(--primary);
+    }
+    @supports not selector(::-webkit-scrollbar) {
+      /* Inherited, so the root sets it for every element. */
+      :root {
+        scrollbar-color: color-mix(in oklch, var(--muted-foreground) 45%, transparent) transparent;
+      }
+      /* Not inherited. */
+      * {
+        scrollbar-width: thin;
+      }
+    }
+  }
+}
+
 /* A faint blue bloom from the top right, echoing the logo's glow. */
 .page-glow {
   background-image: radial-gradient(60rem 28rem at 85% -10%, var(--glow-top), transparent 70%);
