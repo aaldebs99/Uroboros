@@ -38,13 +38,26 @@ export interface Shot {
    * which the browser must see at the real time rather than the seed's frozen "now".
    */
   liveClock?: boolean;
+  /**
+   * True for a page that shows the mini player offering a video another of the person's devices
+   * is playing (docs/library.md "Mini player"). Every other signed-in shot starts with nothing
+   * playing, so what one shot played isn't offered in the next.
+   */
+  playingElsewhere?: boolean;
 }
 
 const desktop: readonly Device[] = ["desktop"];
 const both: readonly Device[] = ["desktop", "phone"];
 
 export const SHOTS: readonly Shot[] = [
-  { id: "library", route: "/", url: () => "/", devices: both, signedIn: true },
+  {
+    id: "library",
+    route: "/",
+    url: () => "/",
+    devices: both,
+    signedIn: true,
+    playingElsewhere: true,
+  },
   {
     id: "watch",
     route: "/library/$entryId",

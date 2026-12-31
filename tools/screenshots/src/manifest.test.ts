@@ -49,6 +49,12 @@ describe("the screenshot manifest", () => {
     expect(phone).toEqual(expect.arrayContaining(["library", "watch", "downloads"]));
   });
 
+  it("offers the mini player beside the library alone, and only to a signed-in person", () => {
+    const offering = SHOTS.filter((s) => s.playingElsewhere === true);
+    expect(offering.map((s) => s.id)).toEqual(["library"]);
+    for (const shot of offering) expect(shot.signedIn, shot.id).toBe(true);
+  });
+
   it("names files <id>-<theme> on a desktop and <id>-phone-<theme> on a phone", () => {
     expect(fileStem("library", "desktop", "dark")).toBe("library-dark");
     expect(fileStem("watch", "phone", "light")).toBe("watch-phone-light");

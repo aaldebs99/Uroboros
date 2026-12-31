@@ -8,7 +8,13 @@
  */
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type Browser, type BrowserContextOptions, type Page, chromium } from "playwright-core";
+import {
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Page,
+  chromium,
+} from "playwright-core";
 import { z } from "zod";
 import { type DemoIds, type Device, SHOTS, type Shot, type Theme, fileStem } from "./manifest.ts";
 
@@ -117,6 +123,62 @@ function isSettled(): boolean {
   );
 }
 
+/** `GET /api/me/playing`, as far as a shot needs it. */
+const PlayingAnswer = z.object({ playing: z.object({ id: z.string() }).nullable() });
+
+/** A browser the capture never is: what it plays, every shot's own browser offers. */
+const OTHER_DEVICE = "screenshots-other-device";
+
+/**
+ * Closes what the person plays until nothing does. A 404 means another playback started between
+ * the look and the close (a late claim from the shot before), which is then on offer instead: it
+ * looks again and closes that one, and gives up after a few rather than take a wrong shot.
+ */
+async function closePlaying(
+  context: BrowserContext,
+  shot: Shot,
+  headers: Record<string, string>,
+): Promise<void> {
+  for (let tries = 0; tries < 3; tries++) {
+    const now = await context.request.get("/api/me/playing");
+    if (!now.ok()) {
+      throw new Error(`${shot.id}: GET /api/me/playing answered ${String(now.status())}`);
+    }
+    const { playing } = PlayingAnswer.parse(await now.json());
+    if (playing === null) return;
+    const closed = await context.request.delete(`/api/me/playing/${playing.id}`, { headers });
+    if (!closed.ok() && closed.status() !== 404) {
+      throw new Error(`${shot.id}: closing what plays answered ${String(closed.status())}`);
+    }
+  }
+  throw new Error(`${shot.id}: something still plays after closing it three times`);
+}
+
+/**
+ * Sets what the person is playing before a signed-in shot (docs/library.md "Mini player"). First
+ * nothing, as Close in the mini player does, so a video a shot before played (the watch page's)
+ * isn't offered on this one. Then, for a shot that shows the mini player, the watch page's video
+ * five minutes in on another device, which this shot's browser offers to go on with.
+ */
+async function setPlaying(context: BrowserContext, run: Run, shot: Shot): Promise<void> {
+  const csrf = (await context.cookies()).find((c) => c.name === "uroboros_csrf")?.value ?? "";
+  const headers = { "x-uroboros-csrf": csrf };
+  await closePlaying(context, shot, headers);
+  if (shot.playingElsewhere !== true) return;
+  const claimed = await context.request.post("/api/me/playing", {
+    headers,
+    data: {
+      deviceId: OTHER_DEVICE,
+      source: { kind: "item", entryId: run.ids.watchEntryId },
+      position: 300,
+      duration: null,
+    },
+  });
+  if (!claimed.ok()) {
+    throw new Error(`${shot.id}: POST /api/me/playing answered ${String(claimed.status())}`);
+  }
+}
+
 async function take(run: Run, shot: Shot, device: Device, theme: Theme): Promise<void> {
   const context = await run.browser.newContext({
     ...STEADY,
@@ -126,6 +188,7 @@ async function take(run: Run, shot: Shot, device: Device, theme: Theme): Promise
     ...(shot.signedIn ? { storageState: run.session } : {}),
   });
   try {
+    if (shot.signedIn) await setPlaying(context, run, shot);
     const page = await context.newPage();
     page.setDefaultTimeout(30_000);
     if (shot.liveClock !== true) await page.clock.setFixedTime(new Date(run.ids.now));

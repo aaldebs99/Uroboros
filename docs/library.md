@@ -6,7 +6,7 @@ public links in [sharing.md](sharing.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/library-dark.webp">
-  <img alt="The library: saved videos in a grid, each with its channel, size and when it was added" src="screenshots/library-light.webp">
+  <img alt="The library: saved videos in a grid, each with its channel, size and when it was added, and the mini player in the corner offering a video another device was playing" src="screenshots/library-light.webp">
 </picture>
 
 ## Search, filters and paging
