@@ -5,6 +5,7 @@ import { authEnvProblems, authEnvSchema, toAuthConfig, type AuthConfig } from ".
 import { DEFAULT_ALLOWED_HOSTS } from "./push/endpoint.ts";
 import { vapidPairProblem } from "./push/keys.ts";
 import { secretsKeyFrom } from "./secrets/key.ts";
+import { SMART_SEARCH_MODELS, type SmartSearchModel } from "./smartSearch/models.ts";
 import {
   storageEnvProblems,
   storageEnvSchema,
@@ -57,6 +58,18 @@ export interface Config {
    * and clip links stop working; copies already made still save.
    */
   clipsEnabled: boolean;
+  /** Finding videos by what is in the picture (docs/smart-search.md); null while it is off. */
+  smartSearch: SmartSearchConfig | null;
+}
+
+/** Smart search's settings (`UROBOROS_SMART_SEARCH` turns it on). */
+export interface SmartSearchConfig {
+  /** `UROBOROS_SMART_SEARCH_MODEL`: the same on every replica. */
+  model: SmartSearchModel;
+  /** `UROBOROS_SMART_SEARCH_GPU`: whether this replica reads stills on its GPU. */
+  gpu: boolean;
+  /** `UROBOROS_SMART_SEARCH_THREADS`: the CPU threads each half of the model may take here. */
+  threads: number;
 }
 
 /** What the manual migrate command needs: the database and where the SQL files are. */
@@ -289,6 +302,32 @@ const workerEnvSchema = z.object({
   ),
 });
 
+const trueOrFalse = (name: string) =>
+  unsetIfEmpty(z.enum(["true", "false"], { error: `${name} must be true or false` }).optional());
+
+/** Smart search's variables (docs/smart-search.md "Settings"). */
+const smartSearchEnvSchema = z.object({
+  UROBOROS_SMART_SEARCH: trueOrFalse("UROBOROS_SMART_SEARCH"),
+  UROBOROS_SMART_SEARCH_MODEL: unsetIfEmpty(
+    z
+      .enum(SMART_SEARCH_MODELS, { error: "UROBOROS_SMART_SEARCH_MODEL must be base or large" })
+      .prefault("base"),
+  ),
+  UROBOROS_SMART_SEARCH_GPU: trueOrFalse("UROBOROS_SMART_SEARCH_GPU"),
+  UROBOROS_SMART_SEARCH_THREADS: unsetIfEmpty(
+    positiveInt("UROBOROS_SMART_SEARCH_THREADS").prefault("2"),
+  ),
+});
+
+function toSmartSearch(e: z.output<typeof smartSearchEnvSchema>): SmartSearchConfig | null {
+  if (e.UROBOROS_SMART_SEARCH !== "true") return null;
+  return {
+    model: e.UROBOROS_SMART_SEARCH_MODEL,
+    gpu: e.UROBOROS_SMART_SEARCH_GPU === "true",
+    threads: e.UROBOROS_SMART_SEARCH_THREADS,
+  };
+}
+
 /** Any passphrase of 8 or more characters, made into the 32-byte key by `secretsKeyFrom`. */
 const secretsKey = z
   .string()
@@ -327,6 +366,7 @@ const configSchema = z
     ...authEnvSchema.shape,
     ...storageEnvSchema.shape,
     ...workerEnvSchema.shape,
+    ...smartSearchEnvSchema.shape,
   })
   .superRefine((env, ctx) => {
     for (const [path, message] of storageEnvProblems(env)) {
@@ -427,6 +467,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     secretsKey: e.UROBOROS_SECRETS_KEY ?? null,
     mcpEnabled: e.UROBOROS_MCP_ENABLED !== "false",
     clipsEnabled: e.UROBOROS_CLIPS_ENABLED !== "false",
+    smartSearch: toSmartSearch(e),
   };
 }
 

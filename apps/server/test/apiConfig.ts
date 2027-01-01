@@ -53,6 +53,7 @@ export function apiConfig(databaseUrl: string, over: Partial<Config> = {}): Conf
     },
     mcpEnabled: false,
     clipsEnabled: true,
+    smartSearch: null,
     secretsKey: null,
     ...over,
   };
