@@ -89,3 +89,35 @@ export function scrubSheetsArgs(p: ScrubPlan): string[] {
     join(p.dir, "sheet-%d.jpg"),
   ];
 }
+
+/**
+ * A stored grid (`input`, a file) decoded to 8-bit RGB in `output`, row by row, after the binary:
+ * what smart search reads the stills from (docs/smart-search.md "Reading stills").
+ */
+export function gridPixelsArgs({ input, output }: { input: string; output: string }): string[] {
+  return [
+    "-hide_banner",
+    "-nostdin",
+    "-v",
+    "error",
+    "-protocol_whitelist",
+    "file",
+    "-f",
+    "image2",
+    "-pattern_type",
+    "none",
+    "-i",
+    input,
+    "-frames:v",
+    "1",
+    // Whole color for every pixel, as other JPEG readers give it.
+    "-sws_flags",
+    "accurate_rnd+full_chroma_int+full_chroma_inp",
+    "-pix_fmt",
+    "rgb24",
+    "-f",
+    "rawvideo",
+    "-y",
+    output,
+  ];
+}

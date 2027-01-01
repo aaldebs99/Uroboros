@@ -30,6 +30,8 @@ export const QUEUES = {
   // Saved channels' live checks: one quick yt-dlp run each, spread out so many due at once don't
   // reach their sites together (docs/streams.md#channels).
   live: { leaseMs: 30_000, maxStalls: 1, startEveryMs: 250 },
+  // Smart search's stills, read one video at a time, and its model's files (docs/smart-search.md).
+  pictures: { leaseMs: 60_000, maxStalls: 2 },
 } as const satisfies Record<string, QueueSpec>;
 
 export type QueueName = keyof typeof QUEUES;

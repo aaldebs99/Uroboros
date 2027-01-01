@@ -53,6 +53,10 @@ export const TestDb = {
   createWithVectors: (): Promise<TestDb> => cloneTemplate(inject("vectorPostgresUrl")),
 };
 
+/** Each test database's own URL: there are two servers, and a helper may be handed only the db. */
+const urls = new WeakMap<Kysely<Database>, string>();
+export const urlOf = (db: Kysely<Database>): string | undefined => urls.get(db);
+
 async function cloneTemplate(adminUrl: string): Promise<TestDb> {
   const name = uniqueTestName();
   await createDatabase(adminUrl, name, TEMPLATE_DB);
@@ -60,6 +64,7 @@ async function cloneTemplate(adminUrl: string): Promise<TestDb> {
   // A loaded runner's Postgres can take seconds to hand over a connection (a full run clones
   // databases in every worker at once): tests wait for it rather than fail at the server's 2 s.
   const db = createDb(url, undefined, { connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS });
+  urls.set(db, url);
   return {
     db,
     url,

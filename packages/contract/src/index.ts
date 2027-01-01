@@ -43,6 +43,8 @@ export {
   ReplicaStatus,
   SiteCooldown,
   TaskEvent,
+  SmartSearchState,
+  SmartSearchStatus,
   TaskEventsPage,
   TaskKind,
   TaskOutcome,

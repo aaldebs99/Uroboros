@@ -148,6 +148,33 @@ export const TaskEventsPage = z
   .openapi("TaskEventsPage");
 export type TaskEventsPage = z.infer<typeof TaskEventsPage>;
 
+/**
+ * Smart search (docs/smart-search.md): `off` by its setting; `no_extension` while the database has no
+ * `vector` extension turned on; `fetching_model` until its model is in storage; `on` once searches
+ * look in the pictures, of the videos read so far.
+ */
+export const SmartSearchState = z
+  .enum(["off", "no_extension", "fetching_model", "on"])
+  .openapi("SmartSearchState");
+export type SmartSearchState = z.infer<typeof SmartSearchState>;
+
+export const SmartSearchStatus = z
+  .object({
+    state: SmartSearchState,
+    /** The model set; null while it is off. */
+    model: z.enum(["base", "large"]).nullable(),
+    /**
+     * The extension's version in this database, and the one its server has: with both and not the
+     * same, `ALTER EXTENSION vector UPDATE` is due. Null where there is none.
+     */
+    extension: z.object({ installed: z.string().nullable(), offered: z.string().nullable() }),
+    /** The videos whose stills have been read, of those that have stills. */
+    videosRead: Count,
+    videosWithStills: Count,
+  })
+  .openapi("SmartSearchStatus");
+export type SmartSearchStatus = z.infer<typeof SmartSearchStatus>;
+
 export const AdminHealth = z
   .object({
     /** The version of the replica that answered. */
