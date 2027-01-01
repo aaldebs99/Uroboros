@@ -11,7 +11,7 @@ function fakeRuntime(answer: (provider: string, feeds: Record<string, FakeTensor
   const runtime: Runtime = {
     Tensor: FakeTensor as unknown as Runtime["Tensor"],
     create: (file, options) => {
-      const provider = String(options.executionProviders?.[0]);
+      const provider = options.executionProviders?.[0] as string;
       if (provider === "broken") throw new Error("no adapter");
       opened.push({ file, provider, threads: options.intraOpNumThreads ?? 0 });
       return Promise.resolve({

@@ -29,6 +29,18 @@ function reaches(input: number, side: number): Reach[] {
   });
 }
 
+/** The weighted sum of the numbers in `of` from `start`, every `step`. */
+function weighted(
+  of: ArrayLike<number>,
+  start: number,
+  step: number,
+  weights: readonly number[],
+): number {
+  let sum = 0;
+  for (let i = 0; i < weights.length; i++) sum += (of[start + i * step] ?? 0) * (weights[i] ?? 0);
+  return sum;
+}
+
 /** A grid of stills as its JPEG decodes: one still's size, and how many go across. */
 export interface GridShape {
   width: number;
@@ -59,19 +71,13 @@ export function stillsOf(
       for (let y = 0; y < height; y++) {
         const row = ((top + y) * columns * width + left) * 3 + channel;
         for (const [x, { from, weights }] of across.entries()) {
-          let sum = 0;
-          for (let i = 0; i < weights.length; i++)
-            sum += (grid[row + (from + i) * 3] ?? 0) * (weights[i] ?? 0);
-          half[y * side + x] = sum;
+          half[y * side + x] = weighted(grid, row + from * 3, 3, weights);
         }
       }
       const at = (n * 3 + channel) * area;
       for (const [y, { from, weights }] of down.entries()) {
         for (let x = 0; x < side; x++) {
-          let sum = 0;
-          for (let i = 0; i < weights.length; i++)
-            sum += (half[(from + i) * side + x] ?? 0) * (weights[i] ?? 0);
-          out[at + y * side + x] = sum / 127.5 - 1;
+          out[at + y * side + x] = weighted(half, from * side + x, side, weights) / 127.5 - 1;
         }
       }
     }
