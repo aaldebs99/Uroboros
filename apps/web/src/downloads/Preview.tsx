@@ -7,6 +7,7 @@ import { RequestBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 
 import { FailedLink, LookingAtLink } from "./LinkState";
+import { OpenSource } from "./OpenSource";
 import { Picker } from "./Picker";
 
 function PanelBody({
@@ -48,11 +49,15 @@ export function RequestPanel({ id, onDone }: { id: string; onDone: () => void })
   const data = req.data;
   if (data?.state === "queued") return null;
   return (
-    <div className="grid gap-3 rounded-2xl bg-card p-4 shadow-card">
+    // grid-cols-1 (a minmax(0, 1fr) column): a long title truncates rather than widen a phone's page.
+    <div className="grid grid-cols-1 gap-3 rounded-2xl bg-card p-4 shadow-card">
       <div className="flex items-center gap-3">
-        <p className="min-w-0 flex-1 truncate text-base font-bold">
-          {data?.title ?? data?.url ?? (req.isError ? "Preview" : "Looking at the link")}
-        </p>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <p className="truncate text-base font-bold">
+            {data?.title ?? data?.url ?? (req.isError ? "Preview" : "Looking at the link")}
+          </p>
+          {data === undefined ? null : <OpenSource url={data.url} name={data.title ?? data.url} />}
+        </div>
         {data === undefined ? null : <RequestBadge state={data.state} />}
         <Button variant="ghost" size="icon" aria-label="Close" onClick={onDone}>
           <X className="size-5" aria-hidden />

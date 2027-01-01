@@ -329,6 +329,10 @@ A's layout:
 - A 120px thumbnail.
 - The title at 500.
 - A state line: the badge and detail, with the error text in `text-destructive` when failed.
+- The way to its page on the site, right after the source's name: a muted 14px `ExternalLink`
+  (`downloads/OpenSource.tsx`) with a 44px hit area, in a new tab. It stays as the speed takes the
+  name's place; beside a percentage a phone shows it without the speed. The page's other rows
+  (playlists, broadcasts, pasted links) have it at the end of their detail line.
 - The progress bar while running.
 - **One** ghost icon action: **cancel** (`X`, the destructive icon button) while queued or
   running, and **retry** (`RotateCcw`) when failed or cancelled. There's no pause: the contract has none.

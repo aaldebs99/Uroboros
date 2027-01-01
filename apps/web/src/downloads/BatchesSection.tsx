@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { notify } from "@/components/ui/sonner";
 
+import { TextThenSource } from "./OpenSource";
+
 const videos = (n: number) => (n === 1 ? "1 video" : `${String(n)} videos`);
 
 /** "Playlist · 431 waiting · 17 done · 2 failed", leaving out what is none. */
@@ -70,7 +72,9 @@ export function BatchesSection() {
               </span>
               <div className="grid min-w-0 flex-1 grid-cols-1 content-start gap-1.5">
                 <p className="truncate font-medium">{title}</p>
-                <p className="text-xs text-muted-foreground tabular-nums">{batchDetail(b)}</p>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  <TextThenSource text={batchDetail(b)} url={b.url} name={title} />
+                </p>
               </div>
               <Button
                 variant="destructive"
