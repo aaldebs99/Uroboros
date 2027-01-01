@@ -148,7 +148,8 @@ export function EntryTile({
   const channelHit = markedIn(entry, "channel");
   const channel = channelHit === undefined ? entry.channel : <MatchSnippet match={channelHit} />;
   return (
-    <li className="grid gap-3 max-md:gap-2.5">
+    // Beside a taller tile (more places a search matched), its details stay under its thumbnail.
+    <li className="grid content-start gap-3 max-md:gap-2.5">
       {/* The thumbnail opens the video too. The title is the link keyboards and screen readers
           use, so this one stays out of the tab order and the accessibility tree. */}
       <Link
