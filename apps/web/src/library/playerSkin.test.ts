@@ -109,6 +109,11 @@ describe("player.css against the Neutral video skin", () => {
   const phoneRules = () =>
     /@media \(width < 48rem\) \{\s*\.uro-player \{([^}]*)\}\s*\}/.exec(ourCss)?.[1] ?? "";
 
+  /** Our rules for the player where a finger taps: the body of that media query. */
+  const touchRules = () =>
+    /@media \(width < 48rem\), \(pointer: coarse\) \{\n((?: {2}.*\n|\n)*)\}/.exec(ourCss)?.[1] ??
+    "";
+
   it("squares the player's corners below md, through the variable the skin rounds it with", () => {
     expect(skinCss).toMatch(
       /\.media-container[^{]*\{[^}]*border-radius: var\(--media-video-border-radius\)/,
@@ -116,15 +121,26 @@ describe("player.css against the Neutral video skin", () => {
     expect(phoneRules()).toMatch(/--media-video-border-radius: 0;/);
   });
 
-  // On phones a play/pause button sits over the middle of the picture, coming and going with the
-  // controls: the skin's own center play button, which it hides once playback starts through these
-  // two variables.
-  it("keeps the skin's center play button once playing, below md", () => {
+  // Where a finger taps, a play/pause button sits over the middle of the picture, coming and going
+  // with the controls: the skin's own center play button, which it hides once playback starts
+  // through these two variables. A phone on its side and a tablet are wider than `md`, so the rule
+  // goes by the pointer too; a desktop's mouse plays and pauses by a click anywhere.
+  it("keeps the skin's center play button once playing, below md and on any touchscreen", () => {
     expect(skinCss).toMatch(
       /\.video-controls-center-play\[data-started\][^{]*\{[^}]*pointer-events: var\(--media-center-play-started-pointer-events, none\)[^}]*opacity: var\(--media-center-play-started-opacity, 0\)/,
     );
-    expect(phoneRules()).toMatch(/--media-center-play-started-opacity: 1;/);
-    expect(phoneRules()).toMatch(/--media-center-play-started-pointer-events: auto;/);
+    expect(touchRules()).toMatch(/\.uro-player \{\s*--media-center-play-started-opacity: 1;\s*\}/);
+    // The square corners are the edge-to-edge player's alone.
+    expect(touchRules()).not.toMatch(/border-radius/);
+  });
+
+  // The skin makes the button's presses `!important` through its variable, over its own rule that a
+  // hidden button takes none: always on, a tap in the middle to show the controls would pause.
+  it("takes presses on the center play button only while the controls show", () => {
+    expect(touchRules()).toMatch(
+      /\.uro-player\[data-controls-visible\] \{\s*--media-center-play-started-pointer-events: auto;\s*\}/,
+    );
+    expect(ourCss.match(/--media-center-play-started-pointer-events: auto;/g)).toHaveLength(1);
   });
 
   // The title over the picture is the skin's own (its top-left line over a shade, coming and going
@@ -182,6 +198,22 @@ describe("player.css against the Neutral video skin", () => {
     const used = [...new Set(qualityMenu.match(/media-[a-z-]+/g) ?? [])];
     expect(used.length).toBeGreaterThan(8);
     expect(used.filter((cls) => !skinCss.includes(`.${cls}`))).toEqual([]);
+  });
+});
+
+describe("the phones' mini player in player.css", () => {
+  // MiniPlayer marks the bar `data-controls` while it isn't playing (miniPlayer.test.tsx). Only the
+  // icon fades: its button, over the whole picture, still takes the press.
+  it("fades its play button 2 s after it plays, the time the player's own controls stay", () => {
+    const phone = ourCss.slice(ourCss.lastIndexOf("@media (width < 48rem) {"));
+    expect(phone).toMatch(
+      /\.uro-mini:not\(\[data-controls\], :has\(:focus-visible\)\) button > \.uro-mini-control \{\s*animation: uro-mini-fade 0\.15s 2s ease-out forwards;\s*\}/,
+    );
+    // A mouse on the bar, in a narrow window, keeps it. Never by `:hover` alone, which a tap leaves.
+    expect(phone).toMatch(
+      /@media \(hover: hover\) \{\s*\.uro-mini:hover button > \.uro-mini-control \{\s*animation: none;/,
+    );
+    expect(ourCss).toMatch(/@keyframes uro-mini-fade \{\s*to \{\s*opacity: 0;\s*\}\s*\}/);
   });
 });
 
