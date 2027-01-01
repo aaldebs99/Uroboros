@@ -105,6 +105,20 @@ export function snippet(
   return { parts, anchor: first === undefined ? null : first[0] };
 }
 
+/**
+ * All of `text`, every match of any of `terms` marked, for a title or a channel's name shown whole.
+ * Past the parts the contract allows, the rest is one unmarked part.
+ */
+export function marked(text: string, terms: readonly string[]): SnippetPart[] {
+  const parts = partsOf(text, 0, text.length, matches(text, terms));
+  if (parts.length <= MAX_PARTS) return parts;
+  const rest = parts.slice(MAX_PARTS - 1);
+  return [
+    ...parts.slice(0, MAX_PARTS - 1),
+    { text: rest.map((p) => p.text).join(""), mark: false },
+  ];
+}
+
 /** When the caption line holding `anchor` starts (the run's first line's, with no anchor). */
 export function startAt(
   anchor: number | null,

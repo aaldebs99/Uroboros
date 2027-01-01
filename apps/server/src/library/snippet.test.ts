@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snippet, startAt } from "./snippet.ts";
+import { marked, snippet, startAt } from "./snippet.ts";
 
 /** The snippet as text, each marked part in [brackets]. */
 const shown = (s: ReturnType<typeof snippet>) =>
@@ -63,5 +63,21 @@ describe("startAt", () => {
     expect(startAt(15, lineAt, lineStart)).toBe(2.5);
     expect(startAt(30, lineAt, lineStart)).toBe(4);
     expect(startAt(null, lineAt, lineStart)).toBe(1);
+  });
+});
+
+describe("marked", () => {
+  it("marks every match in the whole text, cutting nothing", () => {
+    const long = `${"word ".repeat(60)}dragon ${"word ".repeat(60)}Dragons`;
+    const parts = marked(long, ["dragon"]);
+    expect(parts.map((p) => p.text).join("")).toBe(long);
+    expect(parts.filter((p) => p.mark).map((p) => p.text)).toEqual(["dragon", "Dragon"]);
+  });
+
+  it("keeps to the parts the contract allows, and still all of the text", () => {
+    const many = "ab cd ".repeat(100).trim();
+    const parts = marked(many, ["ab"]);
+    expect(parts.length).toBeLessThanOrEqual(64);
+    expect(parts.map((p) => p.text).join("")).toBe(many);
   });
 });

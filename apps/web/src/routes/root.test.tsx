@@ -247,6 +247,24 @@ describe("app shell", () => {
     });
   });
 
+  it("keeps the place a search looks in in the address, and only with a search", async () => {
+    const router = await renderAt("/?q=bunny&in=captions");
+    const captions = await screen.findByRole("button", { name: "Captions" });
+    expect(captions).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Chapters" }));
+    await waitFor(() => {
+      expect(router.state.location.searchStr).toBe("?q=bunny&in=chapter");
+    });
+    // One it doesn't know is everywhere.
+    await router.navigate({ href: "/?q=bunny&in=smell" });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Everything" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    });
+  });
+
   it("shows the Notifications section in Settings", async () => {
     await renderAt("/settings");
 

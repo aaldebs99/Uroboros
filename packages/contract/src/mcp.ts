@@ -8,6 +8,7 @@ import {
   MAX_TAGS,
   SEARCH_MAX_CHARS,
   SEARCH_MIN_CHARS,
+  SearchIn,
   Tag,
 } from "./library.ts";
 import { Download, FormatProfile, NewSearchBody } from "./downloads.ts";
@@ -66,6 +67,12 @@ export const McpLibraryQuery = z.object({
     .optional()
     .describe(
       `Search, ${String(SEARCH_MIN_CHARS)}–${String(SEARCH_MAX_CHARS)} characters: every word (or "quoted phrase") found within one title with its channel and description, one chapter title, or one run of caption lines`,
+    ),
+  in: z
+    .enum(SearchIn.options)
+    .optional()
+    .describe(
+      "With q: look in one place only, the title (with its channel), the chapters, the captions or the description",
     ),
   url: z
     .url({ protocol: /^https?$/ })

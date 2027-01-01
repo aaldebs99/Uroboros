@@ -52,11 +52,31 @@ export const SearchMatch = z
   .openapi("SearchMatch");
 export type SearchMatch = z.infer<typeof SearchMatch>;
 
+/** The one place a search looks (`in`); `title` is the title, or it and the channel together. */
+export const SearchIn = z.enum(["title", "chapter", "captions", "description"]).openapi("SearchIn");
+export type SearchIn = z.infer<typeof SearchIn>;
+
+/** A place a search found a video in; `channel` needed the channel's name beside the title. */
+export const SearchHitSource = z
+  .enum(["title", "channel", "chapter", "captions", "description"])
+  .openapi("SearchHitSource");
+export type SearchHitSource = z.infer<typeof SearchHitSource>;
+
+/** One place a search found a video in; a title's or channel's snippet is the whole of it. */
+export const SearchHit = SearchMatch.extend({ in: SearchHitSource }).openapi("SearchHit");
+export type SearchHit = z.infer<typeof SearchHit>;
+
 /**
- * A library page's entry: with `q`, also where it matched (null when only its title or channel
- * did, which the tile shows), and what the tile's ⋮ menu offers beyond the entry's own fields.
+ * A library page's entry: with `q`, also where it matched, and what the tile's ⋮ menu offers beyond
+ * the entry's own fields.
  */
 export const LibraryPageEntry = LibraryEntry.extend({
+  /** With `q`: every place it matched, the strongest first. Absent from a replica that doesn't say. */
+  matches: z.array(SearchHit).optional(),
+  /**
+   * With `q`: the strongest of `matches` that the title and channel don't show already; null when
+   * there is none.
+   */
   match: SearchMatch.nullable().optional(),
   /**
    * The video's page on its site, for the tile's Open on original site; null for an upload. Null

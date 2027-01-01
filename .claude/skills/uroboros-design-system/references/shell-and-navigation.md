@@ -201,6 +201,8 @@ Filters are a row of pills; views are underlined text tabs.
 
 - **Chips:** 32px pills on `bg-raised`, with the selected chip inverted (`bg-foreground
   text-background`). A row of chips scrolls sideways on phones, never wraps the page wider.
+- **A search's places** (Library, while `q` is set) are a second row of chips under the first,
+  "Search in": Everything, Title or channel, Chapters, Captions and Descriptions, one at a time.
 - **Sort** sits at the end of the chips' row, a compact `Select` after a muted "Sort" label (the
   label hidden on phones, the select keeping `aria-label="Sort"`). The chips (`min-w-0`) scroll
   beside it; the select doesn't shrink.

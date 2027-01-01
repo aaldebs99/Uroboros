@@ -8,7 +8,8 @@ import { SelectableRow } from "@/components/ui/selectable-row";
 import { formatBytes, formatDuration } from "@/downloads/format";
 
 import { EntryMenu } from "./EntryMenu";
-import { MatchLine } from "./MatchLine";
+import { MatchLine, MatchSnippet } from "./MatchLine";
+import { listedHits, markedIn, openingSearch } from "./searchHits";
 import { SPONSOR_LABEL_NAMES, SponsorLabel } from "./SponsorLabel";
 import { PreviewSurface } from "./ThumbnailPreview";
 
@@ -123,9 +124,10 @@ function SelectableTile({
 }
 
 /**
- * A bare tile: the thumbnail, then the avatar, a two-line title, the meta line (and, with a search,
- * where it matched) and ⋮ (`EntryMenu`). In select mode (`select`) it is a checkbox instead
- * (`SelectableTile`).
+ * A bare tile: the thumbnail, then the avatar, a two-line title, the meta line and ⋮ (`EntryMenu`).
+ * With a search, the words it found are marked in the title and channel, every other place it
+ * matched is a line of its own, and the tile opens at the strongest match's moment. In select mode
+ * (`select`) it is a checkbox instead (`SelectableTile`).
  */
 export function EntryTile({
   entry,
@@ -141,6 +143,10 @@ export function EntryTile({
   select?: { checked: boolean; onChange: (on: boolean) => void } | undefined;
 }) {
   if (select !== undefined) return <SelectableTile entry={entry} select={select} />;
+  const opening = openingSearch(entry);
+  const title = markedIn(entry, "title");
+  const channelHit = markedIn(entry, "channel");
+  const channel = channelHit === undefined ? entry.channel : <MatchSnippet match={channelHit} />;
   return (
     <li className="grid gap-3 max-md:gap-2.5">
       {/* The thumbnail opens the video too. The title is the link keyboards and screen readers
@@ -148,6 +154,7 @@ export function EntryTile({
       <Link
         to="/library/$entryId"
         params={{ entryId: entry.id }}
+        {...opening}
         tabIndex={-1}
         aria-hidden
         className="block max-md:-mx-4"
@@ -160,12 +167,13 @@ export function EntryTile({
           <Link
             to="/library/$entryId"
             params={{ entryId: entry.id }}
+            {...opening}
             className={cn(
               tileTitle,
               "hover:underline focus-visible:ring-[0.1875rem] focus-visible:ring-ring/45 focus-visible:outline-none",
             )}
           >
-            {entry.title}
+            {title === undefined ? entry.title : <MatchSnippet match={title} />}
           </Link>
           {/* The thumbnail, and its label's badge, are hidden from screen readers: say it here. */}
           {entry.sponsorLabel === null ? null : (
@@ -174,21 +182,25 @@ export function EntryTile({
             </span>
           )}
           {entry.channel === null ? null : entry.channelKey === null ? (
-            <p className={tileMeta}>{entry.channel}</p>
+            <p className={tileMeta}>{channel}</p>
           ) : (
             <Link
               to="/library/channels/$channelKey"
               params={{ channelKey: entry.channelKey }}
               className={cn("block hover:text-foreground hover:underline", tileMeta)}
             >
-              {entry.channel}
+              {channel}
             </Link>
           )}
           <p className={tileMeta}>{metaLine(entry)}</p>
-          {/* With a search, where it matched (none when its title or channel did). */}
-          {entry.match == null ? null : (
-            <MatchLine entryId={entry.id} match={entry.match} className={cn("mt-1", tileMeta)} />
-          )}
+          {listedHits(entry).map((hit) => (
+            <MatchLine
+              key={hit.in}
+              entryId={entry.id}
+              match={hit}
+              className={cn("mt-1", tileMeta)}
+            />
+          ))}
         </div>
         <EntryMenu
           entry={entry}

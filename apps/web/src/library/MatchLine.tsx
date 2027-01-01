@@ -1,13 +1,18 @@
-import type { SearchMatch } from "@uroboros/contract";
+import type { SearchHit } from "@uroboros/contract";
 import { Link } from "@tanstack/react-router";
+import { Fragment } from "react";
 
 import { formatDuration } from "@/downloads/format";
 import { cn } from "@/lib/utils";
 
-/** "Chapter · 1:00", "Description" or "Captions · 0:30": where a search matched. */
-export function matchLabel(match: SearchMatch): string {
+/** "Chapter · 1:00", "Captions · 0:30" or "Description": where a search matched. */
+export function matchLabel(match: SearchHit): string {
   const at = match.start === null ? "" : ` · ${formatDuration(match.start)}`;
   switch (match.in) {
+    case "title":
+      return "Title";
+    case "channel":
+      return "Channel";
     case "chapter":
       return `Chapter${at}`;
     case "description":
@@ -18,7 +23,7 @@ export function matchLabel(match: SearchMatch): string {
 }
 
 /** The words around a match, the searched ones marked. */
-export function MatchSnippet({ match }: { match: SearchMatch }) {
+export function MatchSnippet({ match }: { match: SearchHit }) {
   return (
     <>
       {match.snippet.map((part, i) =>
@@ -27,7 +32,7 @@ export function MatchSnippet({ match }: { match: SearchMatch }) {
             {part.text}
           </mark>
         ) : (
-          <span key={i}>{part.text}</span>
+          <Fragment key={i}>{part.text}</Fragment>
         ),
       )}
     </>
@@ -35,9 +40,8 @@ export function MatchSnippet({ match }: { match: SearchMatch }) {
 }
 
 /**
- * Where a search matched, under a tile's details (docs/library.md "Search"): a muted line with the
- * place and the words around it. A chapter or caption match links to its moment (`?t=`); the
- * tile's own thumbnail and title still resume where the person left off.
+ * One place a search matched, under a tile's details (docs/library.md "Search"): a muted line with
+ * the place and the words around it. A chapter or caption match links to its moment (`?t=`).
  */
 export function MatchLine({
   entryId,
@@ -45,7 +49,7 @@ export function MatchLine({
   className,
 }: {
   entryId: string;
-  match: SearchMatch;
+  match: SearchHit;
   className?: string;
 }) {
   const body = (

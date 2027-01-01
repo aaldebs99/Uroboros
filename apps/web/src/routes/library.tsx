@@ -1,5 +1,5 @@
 import { getRouteApi, useNavigate, useRouterState } from "@tanstack/react-router";
-import type { LibraryKind } from "@uroboros/contract";
+import { SearchIn, type LibraryKind } from "@uroboros/contract";
 import { useMemo } from "react";
 
 import { ChannelPage } from "@/library/ChannelPage";
@@ -17,8 +17,11 @@ function filtersFrom(searchStr: string): LibraryViewFilters {
   };
   const watched = p.get("watched");
   const sort = p.get("sort");
+  const place = SearchIn.safeParse(p.get("in"));
   return {
     ...text("q"),
+    // Only a search looks somewhere.
+    ...(place.success && p.has("q") ? { in: place.data } : {}),
     ...text("tag"),
     ...(sort === "uploaded" || sort === "title" || sort === "duration" ? { sort } : {}),
     ...(watched === "true" || watched === "false" ? { watched: watched === "true" } : {}),

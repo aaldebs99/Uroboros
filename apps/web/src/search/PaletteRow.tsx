@@ -17,6 +17,7 @@ import { formatDuration } from "@/downloads/format";
 import { keyHint } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { matchLabel, MatchSnippet } from "@/library/MatchLine";
+import { listedHits, markedIn } from "@/library/searchHits";
 import { VideoThumbnail } from "@/library/VideoTile";
 
 import type { PaletteOption } from "./paletteOptions";
@@ -30,7 +31,7 @@ function Lines({
   meta,
   extra = null,
 }: {
-  title: string;
+  title: ReactNode;
   meta: (string | null)[];
   /** A line under the meta (a search match's words). */
   extra?: ReactNode;
@@ -253,21 +254,21 @@ export function PaletteRow({
   onDownload: () => void;
 }) {
   switch (option.kind) {
-    case "entry":
+    case "entry": {
+      const title = markedIn(option.entry, "title");
+      const [hit] = listedHits(option.entry);
       return (
         <>
           <VideoThumbnail entry={option.entry} className="w-20 shrink-0 rounded-[0.5rem] md:w-24" />
           {/* The thumbnail's badge says how long it is; a search match, where it matched. */}
           <Lines
-            title={option.entry.title}
-            meta={[
-              option.entry.channel,
-              option.entry.match == null ? null : matchLabel(option.entry.match),
-            ]}
-            extra={option.entry.match == null ? null : <MatchSnippet match={option.entry.match} />}
+            title={title === undefined ? option.entry.title : <MatchSnippet match={title} />}
+            meta={[option.entry.channel, hit === undefined ? null : matchLabel(hit)]}
+            extra={hit === undefined ? null : <MatchSnippet match={hit} />}
           />
         </>
       );
+    }
     case "result":
       return (
         <>

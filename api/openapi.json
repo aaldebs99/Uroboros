@@ -2319,7 +2319,20 @@
           {
             "properties": {
               "match": {
-                "$ref": "#/components/schemas/SearchMatch"
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SearchMatch"
+                  },
+                  {
+                    "nullable": true
+                  }
+                ]
+              },
+              "matches": {
+                "items": {
+                  "$ref": "#/components/schemas/SearchHit"
+                },
+                "type": "array"
               },
               "playlistIds": {
                 "default": [],
@@ -4722,8 +4735,42 @@
         ],
         "type": "object"
       },
+      "SearchHit": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SearchMatch"
+          },
+          {
+            "properties": {
+              "in": {
+                "$ref": "#/components/schemas/SearchHitSource"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "SearchHitSource": {
+        "enum": [
+          "title",
+          "channel",
+          "chapter",
+          "captions",
+          "description"
+        ],
+        "type": "string"
+      },
+      "SearchIn": {
+        "description": "With q, the one place to look in: title (or it and the channel together), chapter, captions or description",
+        "enum": [
+          "title",
+          "chapter",
+          "captions",
+          "description"
+        ],
+        "type": "string"
+      },
       "SearchMatch": {
-        "nullable": true,
         "properties": {
           "in": {
             "$ref": "#/components/schemas/SearchMatchSource"
@@ -9494,14 +9541,23 @@
       "get": {
         "parameters": [
           {
-            "description": "Search: 3–200 characters, every word (or \"quoted phrase\") found within one title with its channel and description, one chapter title, or one run of caption lines; best place first, then newest",
+            "description": "Search: 3–200 characters, every word (or \"quoted phrase\") found within one title with its channel and description, one chapter title, or one run of caption lines; the strongest places first, then newest",
             "in": "query",
             "name": "q",
             "required": false,
             "schema": {
-              "description": "Search: 3–200 characters, every word (or \"quoted phrase\") found within one title with its channel and description, one chapter title, or one run of caption lines; best place first, then newest",
+              "description": "Search: 3–200 characters, every word (or \"quoted phrase\") found within one title with its channel and description, one chapter title, or one run of caption lines; the strongest places first, then newest",
               "maxLength": 1000,
               "type": "string"
+            }
+          },
+          {
+            "description": "With q, the one place to look in: title (or it and the channel together), chapter, captions or description",
+            "in": "query",
+            "name": "in",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SearchIn"
             }
           },
           {

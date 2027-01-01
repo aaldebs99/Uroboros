@@ -11,6 +11,7 @@ import {
   type LibraryKind,
   type LibrarySort,
   type NewFormatProfileBody,
+  type SearchIn,
 } from "@uroboros/contract";
 import {
   keepPreviousData,
@@ -53,6 +54,8 @@ export function refreshLibraryLists(client: QueryClient): Promise<void> {
 /** What the library is narrowed to; every field maps to a query parameter of `GET /api/library`. */
 export interface LibraryFilters {
   q?: string;
+  /** With `q`: the one place to look in. */
+  in?: SearchIn;
   /** A pasted link: the entries of the video it points at. */
   url?: string;
   channel?: string;

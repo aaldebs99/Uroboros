@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { SEARCH_MIN_CHARS, type LibraryKind } from "@uroboros/contract";
+import { SEARCH_MIN_CHARS, type LibraryKind, type SearchIn } from "@uroboros/contract";
 import { Download, Eye, EyeOff, Library, Music, SearchX } from "lucide-react";
 
 import { useChannels, type LibraryFilters } from "@/api/library";
@@ -30,6 +30,15 @@ const WATCHED = [
   { label: "Watched", value: true },
 ] as const;
 
+/** Where a search may look, the strongest place first. */
+const PLACES: { label: string; value: SearchIn | undefined }[] = [
+  { label: "Everything", value: undefined },
+  { label: "Title or channel", value: "title" },
+  { label: "Chapters", value: "chapter" },
+  { label: "Captions", value: "captions" },
+  { label: "Descriptions", value: "description" },
+];
+
 /** A library view's filters: what the grid asks for, and Show hidden, kept in the URL but never sent. */
 export interface LibraryViewFilters extends LibraryFilters {
   showHidden?: true;
@@ -38,6 +47,31 @@ export interface LibraryViewFilters extends LibraryFilters {
 function without(f: LibraryViewFilters, key: keyof LibraryViewFilters): LibraryViewFilters {
   const { [key]: _gone, ...rest } = f;
   return rest;
+}
+
+/** The place a search looks in, one chip each; only a search has one. */
+function SearchPlaces({
+  filters,
+  onFilters,
+}: {
+  filters: LibraryViewFilters;
+  onFilters: (f: LibraryViewFilters) => void;
+}) {
+  return (
+    <ChipRow label="Search in">
+      {PLACES.map(({ label, value }) => (
+        <Chip
+          key={label}
+          pressed={filters.in === value}
+          onClick={() => {
+            onFilters(value === undefined ? without(filters, "in") : { ...filters, in: value });
+          }}
+        >
+          {label}
+        </Chip>
+      ))}
+    </ChipRow>
+  );
 }
 
 /**
@@ -200,7 +234,7 @@ export function LibraryPage({
             <FilterChip
               label={`“${filters.q}”`}
               onRemove={() => {
-                onFilters(without(filters, "q"));
+                onFilters(without(without(filters, "q"), "in"));
               }}
             />
           )}
@@ -239,6 +273,9 @@ export function LibraryPage({
           </Select>
         </label>
       </div>
+      {filters.q === undefined || tooShort ? null : (
+        <SearchPlaces filters={filters} onFilters={onFilters} />
+      )}
       {tooShort ? (
         <EmptyState icon={SearchX} title={`Type at least ${String(SEARCH_MIN_CHARS)} characters.`}>
           Search finds words in titles, channels, chapters, descriptions and captions.
