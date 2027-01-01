@@ -8,6 +8,8 @@ import { discardRequest, downloadKeys, useWaitingBroadcasts } from "@/api/downlo
 import { Button } from "@/components/ui/button";
 import { notify } from "@/components/ui/sonner";
 
+import { TextThenSource } from "./OpenSource";
+
 /**
  * The Downloads page's live links that can't be saved from their start (their site keeps no VOD
  * or rewind of them yet), waiting for their broadcasts to end to download the VOD
@@ -50,7 +52,11 @@ export function BroadcastsSection() {
               <div className="grid min-w-0 flex-1 grid-cols-1 content-start gap-1.5">
                 <p className="truncate font-medium">{title}</p>
                 <p className="text-xs text-muted-foreground">
-                  Its site keeps no copy from the start yet. Its VOD downloads once it ends.
+                  <TextThenSource
+                    text="Its site keeps no copy from the start yet. Its VOD downloads once it ends."
+                    url={r.url}
+                    name={title}
+                  />
                 </p>
               </div>
               <Button

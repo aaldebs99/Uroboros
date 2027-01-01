@@ -3,6 +3,7 @@ import { ListChecks } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
+import { TextThenSource } from "./OpenSource";
 import { readyDetail } from "./readyPreviews";
 
 /**
@@ -37,7 +38,9 @@ export function ReadySection({
               </span>
               <div className="grid min-w-0 flex-1 grid-cols-1 content-start gap-1.5">
                 <p className="truncate font-medium">{title}</p>
-                <p className="text-xs text-muted-foreground tabular-nums">{readyDetail(p, now)}</p>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  <TextThenSource text={readyDetail(p, now)} url={p.url} name={title} />
+                </p>
               </div>
               <Button
                 variant="secondary"

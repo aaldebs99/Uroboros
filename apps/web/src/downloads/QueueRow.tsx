@@ -4,37 +4,55 @@ import { Film, RotateCcw, Square, X } from "lucide-react";
 import { DownloadBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { ProgressBar } from "@/components/ui/progress-bar";
+import { cn } from "@/lib/utils";
 
 import { failureText, rateLimitWait } from "./errorText";
 import { LoginHint } from "./LoginHint";
+import { OpenSource } from "./OpenSource";
 import { CookiesFailed, TryWithCookies } from "./TryWithCookies";
 import { YtDlpDetails } from "./YtDlpDetails";
 import { formatLimit, progressDetail } from "./format";
 
-/** The badge, the detail and, only with a real fraction, the percentage and the glowing bar. */
+/**
+ * The badge, where it comes from with the way there, and, only with a real fraction, the percentage
+ * and the glowing bar. What a running one's progress says takes the source's place, and beside a
+ * percentage a phone has no room for either.
+ */
 function StateLine({
   download,
   progress,
-  meta,
+  source,
+  note,
 }: {
   download: Download;
   progress: DownloadProgress | null;
-  meta: string;
+  source: string;
+  /** Whose cookies it has or had. */
+  note: string | null;
 }) {
   const running = download.state === "running" ? progress : null;
   const percent = running?.percent == null ? null : Math.round(running.percent);
-  const detail = running === null ? meta : progressDetail(running) || meta;
+  const detail = progressDetail(running);
   return (
     <div className="grid grid-cols-1 gap-1.5">
-      <div className="flex items-center gap-2.5">
+      {/* On a phone, what doesn't fit beside the badge goes under it. */}
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <DownloadBadge
           state={download.state}
           progress={running}
           held={download.sizeHold !== null}
           ending={download.endWaitSince !== null}
         />
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground tabular-nums">
-          {detail}
+        <span className="flex min-w-0 grow items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+          {/* Short of room, the note is cut first. */}
+          <span className="flex max-w-full shrink-0 items-center gap-1.5">
+            {detail === "" ? <span className="truncate">{source}</span> : null}
+            <OpenSource url={download.url} name={download.title ?? download.url} />
+          </span>
+          {detail === "" ? null : (
+            <span className={cn("truncate", percent !== null && "max-md:hidden")}>{detail}</span>
+          )}
+          {detail === "" && note !== null ? <span className="truncate">· {note}</span> : null}
         </span>
         {percent === null ? null : (
           <span className="text-sm font-medium tabular-nums">{percent}%</span>
@@ -196,11 +214,10 @@ export function QueueRow({
   const live = progress ?? download.progress;
   const recording = download.state === "running" && live?.phase === "recording";
   const title = download.title ?? download.url;
-  const meta = [
-    ...(showOwner ? [download.owner.displayName] : []),
-    download.extractor,
-    ...(download.withCookies ? [mine ? "with your cookies" : "with their cookies"] : []),
-  ].join(" · ");
+  const source = [...(showOwner ? [download.owner.displayName] : []), download.extractor].join(
+    " · ",
+  );
+  const cookies = mine ? "with your cookies" : "with their cookies";
   return (
     <li className="flex gap-3 border-t border-border py-3.5 first:border-t-0 md:gap-4">
       <span className="grid aspect-video w-24 shrink-0 place-items-center rounded-[0.5rem] bg-raised md:w-30">
@@ -210,7 +227,12 @@ export function QueueRow({
           widening the row, and with it the page, on a phone. */}
       <div className="grid min-w-0 flex-1 grid-cols-1 content-start gap-1.5">
         <p className="truncate font-medium">{title}</p>
-        <StateLine download={download} progress={live} meta={meta} />
+        <StateLine
+          download={download}
+          progress={live}
+          source={source}
+          note={download.withCookies ? cookies : null}
+        />
         <Notes download={download} mine={mine} onConfirm={onConfirm} />
       </div>
       <Actions download={download} recording={recording} {...actions} />
