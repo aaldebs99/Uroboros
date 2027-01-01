@@ -28,6 +28,12 @@ allowBuilds:
   # smart search doesn't use: its GPU support is WebGPU, in the package already (docs/smart-search.md).
   onnxruntime-node: false
 
+# onnxruntime-node needs these for its install script alone, which never runs (allowBuilds above):
+# left out, so neither they nor what they bring has to be trusted, or its licence allowed.
+overrides:
+  "onnxruntime-node>adm-zip": "-"
+  "onnxruntime-node>global-agent": "-"
+
 # Local patches to dependencies, keyed by name so every version gets them and an upgrade the patch
 # no longer applies to fails the install instead of silently dropping it.
 # - @videojs/react, changes to the Neutral skins, in both builds (dist/dev and dist/default), none
