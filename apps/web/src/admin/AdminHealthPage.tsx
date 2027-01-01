@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { clock, listed } from "./health/format";
 import { Cooldowns, RateLimitLog } from "./health/RateLimits";
 import { Replicas } from "./health/Replicas";
+import { SmartSearch } from "./health/SmartSearch";
 import { TaskEvents } from "./health/TaskEvents";
 
 /** The headline: the version, the replicas answering, which one leads, and the sites limiting. */
@@ -75,6 +76,7 @@ function Health() {
       ) : null}
       <Tiles health={health.data} />
       <Replicas replicas={health.data.replicas} now={now} />
+      <SmartSearch />
       <Cooldowns cooldowns={health.data.cooldowns} now={now} />
       <RateLimitLog events={health.data.events} />
       <TaskEvents />

@@ -301,7 +301,7 @@ describe("manual playlists", () => {
       testDb.db,
       bob.userId,
       { playlist: both.id },
-      { ownerId: alice.userId },
+      { as: { ownerId: alice.userId } },
     );
     expect(shared.entries.map((e) => e.playlistIds)).toEqual([[], []]);
   });

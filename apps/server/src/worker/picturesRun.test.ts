@@ -37,7 +37,7 @@ async function setup(fetched = true) {
     ...base,
     transcoder: {
       ...base.transcoder,
-      ffmpeg: { binary: ffmpeg.options.binary, env: ffmpeg.options.env ?? {} },
+      ffmpeg: { binary: ffmpeg.options.binary, env: ffmpeg.options.env },
     },
   };
   const { smart, embedder } = await smartSearchOn(t.db, deps.store, { fetched });

@@ -22,6 +22,7 @@ import { setChannelHidden } from "../library/hiddenChannels.ts";
 import { listLibraryPage } from "../library/query.ts";
 import { visibleEntry } from "../sharing/access.ts";
 import { removeEntry } from "./library.ts";
+import type { SmartSearch } from "../smartSearch/service.ts";
 
 const json = <S extends z.ZodType>(schema: S, description: string) => ({
   description,
@@ -42,12 +43,12 @@ const libraryQuery = z.object({
     .openapi({
       param: { name: "q", in: "query" },
       description:
-        'Search: 3–200 characters, every word (or "quoted phrase") found within one title with its channel and description, one chapter title, or one run of caption lines; the strongest places first, then newest',
+        'Search: 3–200 characters, every word (or "quoted phrase") found within one title with its channel and description, one chapter title, or one run of caption lines; with smart search on, videos that show it too; the strongest places first, then newest',
     }),
   in: SearchIn.optional().openapi({
     param: { name: "in", in: "query" },
     description:
-      "With q, the one place to look in: title (or it and the channel together), chapter, captions or description",
+      "With q, the one place to look in: title (or it and the channel together), chapter, captions, description or (with smart search on) picture, what a still shows",
   }),
   url: z
     .url({ protocol: /^https?$/ })
@@ -288,16 +289,22 @@ export function registerLibraryRoutes(
   app: OpenAPIHono,
   db: Kysely<Database>,
   store: MediaStore | undefined,
+  smartSearch?: SmartSearch | null,
 ): void {
   // Literal paths first, so they are never taken for an entry id.
   app.openapi(listRoute, async (c) => {
     const { watched, inPlaylist, hidden, ...rest } = c.req.valid("query");
-    const page = await listLibraryPage(db, currentPrincipal(c).userId, {
-      ...rest,
-      ...(watched === undefined ? {} : { watched: watched === "true" }),
-      ...(inPlaylist === undefined ? {} : { inPlaylist: inPlaylist === "true" }),
-      ...(hidden === undefined ? {} : { hidden: hidden === "true" }),
-    });
+    const page = await listLibraryPage(
+      db,
+      currentPrincipal(c).userId,
+      {
+        ...rest,
+        ...(watched === undefined ? {} : { watched: watched === "true" }),
+        ...(inPlaylist === undefined ? {} : { inPlaylist: inPlaylist === "true" }),
+        ...(hidden === undefined ? {} : { hidden: hidden === "true" }),
+      },
+      { lookFor: smartSearch?.lookFor },
+    );
     return c.json(page, 200);
   });
   app.openapi(channelsRoute, async (c) =>

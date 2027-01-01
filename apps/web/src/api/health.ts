@@ -1,4 +1,10 @@
-import { AdminHealth, TaskEventsPage, type TaskKind, type TaskOutcome } from "@uroboros/contract";
+import {
+  AdminHealth,
+  SmartSearchStatus,
+  TaskEventsPage,
+  type TaskKind,
+  type TaskOutcome,
+} from "@uroboros/contract";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { getJson } from "./client";
@@ -13,6 +19,26 @@ export function useAdminHealth() {
     queryFn: ({ signal }) => getJson("/api/admin/health", AdminHealth, { signal }),
     staleTime: 0,
     refetchInterval: REFRESH_MS,
+  });
+}
+
+/**
+ * How smart search stands (docs/smart-search.md), for admins (`enabled`): again every 10 s, where it
+ * shows, until it is as it will stay.
+ */
+export function useSmartSearchStatus(enabled = true) {
+  return useQuery({
+    queryKey: ["api", "admin", "smart-search"],
+    enabled,
+    queryFn: ({ signal }) => getJson("/api/admin/smart-search", SmartSearchStatus, { signal }),
+    refetchInterval: (query) => {
+      const s = query.state.data;
+      const settled =
+        s === undefined ||
+        s.state === "off" ||
+        (s.state === "on" && s.videosRead >= s.videosWithStills);
+      return settled ? false : REFRESH_MS;
+    },
   });
 }
 

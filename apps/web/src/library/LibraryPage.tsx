@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { SEARCH_MIN_CHARS, type LibraryKind, type SearchIn } from "@uroboros/contract";
 import { Download, Eye, EyeOff, Library, Music, SearchX } from "lucide-react";
 
+import { useInfo } from "@/api/client";
 import { useChannels, type LibraryFilters } from "@/api/library";
 import { usePlaylists } from "@/api/playlists";
 import { useStreamChannels } from "@/api/streamChannels";
@@ -30,11 +31,12 @@ const WATCHED = [
   { label: "Watched", value: true },
 ] as const;
 
-/** Where a search may look, the strongest place first. */
+/** Where a search may look, the strongest place first; the pictures only with smart search on. */
 const PLACES: { label: string; value: SearchIn | undefined }[] = [
   { label: "Everything", value: undefined },
   { label: "Title or channel", value: "title" },
   { label: "Chapters", value: "chapter" },
+  { label: "In the picture", value: "picture" },
   { label: "Captions", value: "captions" },
   { label: "Descriptions", value: "description" },
 ];
@@ -57,9 +59,11 @@ function SearchPlaces({
   filters: LibraryViewFilters;
   onFilters: (f: LibraryViewFilters) => void;
 }) {
+  const pictures = useInfo().data?.smartSearch === true;
+  const places = PLACES.filter((p) => pictures || p.value !== "picture");
   return (
     <ChipRow label="Search in">
-      {PLACES.map(({ label, value }) => (
+      {places.map(({ label, value }) => (
         <Chip
           key={label}
           pressed={filters.in === value}

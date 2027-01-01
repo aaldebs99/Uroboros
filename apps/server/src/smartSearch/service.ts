@@ -26,14 +26,16 @@ export interface SmartSearch {
   readonly model: ModelSpec;
   readonly embedder: Embedder;
   /** What it still needs; `on` once there is nothing. */
-  state(): Promise<SmartSearchStatus["state"]>;
+  state: () => Promise<SmartSearchStatus["state"]>;
+  /** Whether it was on when last looked, at once; it looks again behind the answer. */
+  isOn: () => boolean;
   /**
    * `q` as what to look for in the pictures. Null when it isn't on, when `q` has a "quoted phrase"
    * (exact words), or when the model can't say in time: the search then goes by words alone.
    */
-  lookFor(q: string): Promise<PictureQuery | null>;
-  status(): Promise<SmartSearchStatus>;
-  close(): Promise<void>;
+  lookFor: (q: string) => Promise<PictureQuery | null>;
+  status: () => Promise<SmartSearchStatus>;
+  close: () => Promise<void>;
 }
 
 export interface SmartSearchOptions {
@@ -56,6 +58,12 @@ const LOOK_WITHIN_MS = 5000;
 /** Each replica's copy of the model, on its own disk: the processes read it as they start. */
 const MODELS_ROOT = join(tmpdir(), "uroboros-models");
 
+/** Smart search as the settings have it: null while it is off. */
+export const smartSearchFor = (
+  config: SmartSearchConfig | null,
+  o: Pick<SmartSearchOptions, "db" | "store" | "logger">,
+): SmartSearch | null => (config === null ? null : createSmartSearch({ ...o, config }));
+
 export function createSmartSearch(o: SmartSearchOptions): SmartSearch {
   const model = o.model ?? MODELS[o.config.model];
   const embedder =
@@ -70,6 +78,7 @@ export function createSmartSearch(o: SmartSearchOptions): SmartSearch {
       },
     });
   let last: { at: number; state: Promise<SmartSearchStatus["state"]> } | null = null;
+  let on = false;
   const look = async (): Promise<SmartSearchStatus["state"]> => {
     if (!(await prepareVectors(o.db))) return "no_extension";
     return (await modelStored(o.store, model)) ? "on" : "fetching_model";
@@ -78,9 +87,14 @@ export function createSmartSearch(o: SmartSearchOptions): SmartSearch {
     if (last === null || Date.now() - last.at >= LOOK_AGAIN_MS) {
       const looking = look();
       last = { at: Date.now(), state: looking };
-      looking.catch(() => {
-        last = null;
-      });
+      looking.then(
+        (found) => {
+          on = found === "on";
+        },
+        () => {
+          last = null;
+        },
+      );
     }
     return last.state;
   };
@@ -88,6 +102,10 @@ export function createSmartSearch(o: SmartSearchOptions): SmartSearch {
     model,
     embedder,
     state,
+    isOn() {
+      state().catch(() => undefined);
+      return on;
+    },
     async lookFor(q) {
       if (q.includes('"')) return null;
       try {
@@ -100,8 +118,9 @@ export function createSmartSearch(o: SmartSearchOptions): SmartSearch {
       }
     },
     async status() {
-      const [now, extension, counts] = await Promise.all([
-        state(),
+      // First: looking may turn the extension on.
+      const now = await state();
+      const [extension, counts] = await Promise.all([
         extensionOf(o.db),
         readSoFar(o.db, model.id),
       ]);

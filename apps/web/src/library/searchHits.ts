@@ -1,4 +1,4 @@
-import type { LibraryPageEntry, SearchHit, SearchHitSource } from "@uroboros/contract";
+import type { LibraryPageEntry, SearchHit, SearchHitSource, SearchStill } from "@uroboros/contract";
 
 /** The places a search found an entry in, the strongest first; a replica that lists none says one. */
 export function hitsOf(entry: LibraryPageEntry): readonly SearchHit[] {
@@ -13,6 +13,12 @@ export function markedIn(entry: LibraryPageEntry, source: SearchHitSource): Sear
 /** The places the tile lists: its title and channel carry their own marks. */
 export function listedHits(entry: LibraryPageEntry): readonly SearchHit[] {
   return hitsOf(entry).filter((hit) => hit.in !== "title" && hit.in !== "channel");
+}
+
+/** The still to show in place of its thumbnail: what the search found it by, before anything else. */
+export function stillOf(entry: LibraryPageEntry): { still: SearchStill; start: number } | null {
+  const [first] = hitsOf(entry);
+  return first?.still === undefined ? null : { still: first.still, start: first.start ?? 0 };
 }
 
 /**

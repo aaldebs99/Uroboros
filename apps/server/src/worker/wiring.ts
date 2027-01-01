@@ -11,6 +11,7 @@ import { transcoderPaths } from "../transcode/binaries.ts";
 import { PipelineMemo } from "../transcode/hwaccel.ts";
 import type { WorkerDeps } from "./deps.ts";
 import type { PgBus } from "../db/notifications.ts";
+import type { SmartSearch } from "../smartSearch/service.ts";
 
 /** The connections a server process opens once and shares between HTTP and its job consumers. */
 export interface SharedResources {
@@ -22,6 +23,8 @@ export interface SharedResources {
   push: PushService;
   /** The replica's playback sessions bus (want/ready/stop). */
   playbackBus: PlaybackBus;
+  /** Smart search, shared with the api; null while it is off (docs/smart-search.md). */
+  smartSearch: SmartSearch | null;
 }
 
 /** What the probe and fetch processors run with, on the process's shared connections. */
@@ -49,6 +52,7 @@ export function workerDeps(shared: SharedResources, config: Config, logger: Logg
     previewMethod: config.worker.previewMethod,
     sponsorBlock: sponsorBlockClient({ baseUrl: SPONSORBLOCK_API }),
     streams: config.worker.streams,
+    smartSearch: shared.smartSearch,
     autoRefetchHours: config.worker.autoRefetchHours,
   };
 }

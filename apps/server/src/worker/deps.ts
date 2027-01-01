@@ -7,6 +7,7 @@ import type { OpenedLogin } from "../siteLogins/forJobs.ts";
 import type { MediaStore } from "../storage/index.ts";
 import type { PlaybackBus } from "../transcode/bus.ts";
 import type { HwAccel, PipelineMemo } from "../transcode/hwaccel.ts";
+import type { SmartSearch } from "../smartSearch/service.ts";
 
 /** What the probe and fetch processors need. */
 export interface WorkerDeps extends DownloadContext {
@@ -69,6 +70,8 @@ export interface WorkerDeps extends DownloadContext {
    * bytes a live stream's replay window keeps.
    */
   streams: { concurrency: number; replayBytes: number };
+  /** Smart search, whose stills this replica reads (docs/smart-search.md); none while it is off. */
+  smartSearch?: SmartSearch | null;
 }
 
 export interface Transcoder {

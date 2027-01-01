@@ -1,4 +1,4 @@
-import type { LibraryEntry, LibraryPageEntry } from "@uroboros/contract";
+import type { LibraryEntry, LibraryPageEntry, SearchStill } from "@uroboros/contract";
 import { Link } from "@tanstack/react-router";
 import { Film } from "lucide-react";
 
@@ -9,8 +9,9 @@ import { formatBytes, formatDuration } from "@/downloads/format";
 
 import { EntryMenu } from "./EntryMenu";
 import { MatchLine, MatchSnippet } from "./MatchLine";
-import { listedHits, markedIn, openingSearch } from "./searchHits";
+import { listedHits, markedIn, openingSearch, stillOf } from "./searchHits";
 import { SPONSOR_LABEL_NAMES, SponsorLabel } from "./SponsorLabel";
+import { StillPicture } from "./StillPicture";
 import { PreviewSurface } from "./ThumbnailPreview";
 
 const added = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
@@ -22,12 +23,38 @@ export function addedAgo(iso: string): string {
 }
 
 /**
+ * How much of a video was watched, as a bar's share: null until started, and for a video started
+ * over (Mark as unwatched).
+ */
+function watchedShare({ progress }: LibraryEntry): number | null {
+  if (progress === null || progress.duration <= 0) return null;
+  if (progress.watched) return 1;
+  return progress.position <= 0 ? null : Math.min(1, progress.position / progress.duration);
+}
+
+/** The bar along the thumbnail's bottom once a video is started. */
+function WatchedBar({ entry }: { entry: LibraryEntry }) {
+  const share = watchedShare(entry);
+  if (share === null) return null;
+  return (
+    <span
+      aria-hidden
+      data-watched-bar
+      className="absolute inset-x-0 bottom-0 h-1 bg-white/35 [[data-previewing]_&]:hidden"
+    >
+      <span className="block h-full bg-primary" style={{ width: `${String(share * 100)}%` }} />
+    </span>
+  );
+}
+
+/**
  * A video's 16:9 thumbnail with its duration badge, SponsorBlock's whole-video label in the top-left
  * corner (its icon alone under 13rem wide; none with `label` false, where a select box takes the
  * corner) and, once started, the watched bar. With `preview`, it plays the video's hover preview
  * while a mouse rests on it or after a press and hold (`ThumbnailPreview.tsx`), starting muted
  * whatever sound previews have when `quiet` (beside the player). The queue's and the playlist
- * editor's small rows leave it off, where a hover means picking.
+ * editor's small rows leave it off, where a hover means picking. A search that found the video by
+ * what it shows has that `still`, and its moment, in place of the thumbnail.
  */
 export function VideoThumbnail({
   entry,
@@ -35,30 +62,24 @@ export function VideoThumbnail({
   preview = false,
   quiet = false,
   label = true,
+  found = null,
 }: {
   entry: LibraryEntry;
   className?: string;
   preview?: boolean;
   quiet?: boolean;
   label?: boolean;
+  found?: { still: SearchStill; start: number } | null;
 }) {
-  const watched = entry.progress;
-  // No bar until started: a video started over (Mark as unwatched) has none either.
-  const fraction =
-    watched === null || watched.duration <= 0
-      ? null
-      : watched.watched
-        ? 1
-        : watched.position <= 0
-          ? null
-          : Math.min(1, watched.position / watched.duration);
   return (
     <PreviewSurface
       entryId={preview && entry.hasVideo ? entry.id : null}
       quiet={quiet}
       className={cn("relative @container/thumb aspect-video overflow-hidden bg-raised", className)}
     >
-      {entry.thumbnailUrl === null ? (
+      {found !== null ? (
+        <StillPicture still={found.still} />
+      ) : entry.thumbnailUrl === null ? (
         <Film className="absolute inset-0 m-auto size-8 text-muted-foreground" aria-hidden />
       ) : (
         <img src={entry.thumbnailUrl} alt="" loading="lazy" className="size-full object-cover" />
@@ -66,23 +87,17 @@ export function VideoThumbnail({
       {!label || entry.sponsorLabel === null ? null : (
         <SponsorLabel label={entry.sponsorLabel} className="absolute top-1.5 left-1.5" />
       )}
+      {found === null ? null : (
+        <span className="absolute bottom-1.5 left-1.5 @max-[13rem]/thumb:hidden rounded-[0.25rem] bg-overlay px-1 py-0.5 text-xs font-medium text-overlay-foreground tabular-nums">
+          At {formatDuration(found.start)}
+        </span>
+      )}
       {entry.duration === null ? null : (
         <span className="absolute right-1.5 bottom-1.5 rounded-[0.25rem] bg-overlay px-1 py-0.5 text-xs font-medium text-overlay-foreground tabular-nums">
           {formatDuration(entry.duration)}
         </span>
       )}
-      {fraction === null ? null : (
-        <span
-          aria-hidden
-          data-watched-bar
-          className="absolute inset-x-0 bottom-0 h-1 bg-white/35 [[data-previewing]_&]:hidden"
-        >
-          <span
-            className="block h-full bg-primary"
-            style={{ width: `${String(fraction * 100)}%` }}
-          />
-        </span>
-      )}
+      <WatchedBar entry={entry} />
     </PreviewSurface>
   );
 }
@@ -160,7 +175,12 @@ export function EntryTile({
         aria-hidden
         className="block max-md:-mx-4"
       >
-        <VideoThumbnail entry={entry} className="md:rounded-[0.75rem]" preview />
+        <VideoThumbnail
+          entry={entry}
+          className="md:rounded-[0.75rem]"
+          preview
+          found={stillOf(entry)}
+        />
       </Link>
       <div className="flex gap-3">
         <Avatar name={entry.channel} />

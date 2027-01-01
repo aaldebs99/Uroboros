@@ -2,6 +2,7 @@ import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import {
   AdminHealth,
   ApiErrorBody,
+  SmartSearchStatus,
   TaskEventsPage,
   TaskKind,
   TaskOutcome,
@@ -12,6 +13,7 @@ import { requireAdmin } from "../auth/guard.ts";
 import type { Database } from "../db/schema.ts";
 import { adminHealth, type Self } from "./report.ts";
 import { listTaskEvents } from "./taskEvents.ts";
+import { offStatus, type SmartSearch } from "../smartSearch/service.ts";
 
 const healthRoute = createRoute({
   method: "get",
@@ -56,16 +58,40 @@ const taskEventsRoute = createRoute({
   },
 });
 
+const smartSearchRoute = createRoute({
+  method: "get",
+  path: "/api/admin/smart-search",
+  tags: ["admin"],
+  summary:
+    "Smart search: whether it runs, what it still needs, and the videos read so far (admins)",
+  responses: {
+    200: { description: "Status", content: { "application/json": { schema: SmartSearchStatus } } },
+    403: {
+      description: "Not an admin",
+      content: { "application/json": { schema: ApiErrorBody } },
+    },
+  },
+});
+
 /** Admin › Health (docs/health.md), answered by this replica (`replicaId`, when it checks in). */
 export function registerHealthRoutes(
   app: OpenAPIHono,
-  deps: { db: Kysely<Database>; version: string; replicaId?: string | undefined },
+  deps: {
+    db: Kysely<Database>;
+    version: string;
+    replicaId?: string | undefined;
+    smartSearch?: SmartSearch | null | undefined;
+  },
 ): void {
   const self: Self = { id: deps.replicaId ?? null, version: deps.version };
   app.openapi(healthRoute, async (c) => {
     const principal = currentPrincipal(c);
     requireAdmin(principal);
     return c.json(await adminHealth(deps.db, self, principal.userId), 200);
+  });
+  app.openapi(smartSearchRoute, async (c) => {
+    requireAdmin(currentPrincipal(c));
+    return c.json(await (deps.smartSearch?.status() ?? offStatus(deps.db)), 200);
   });
   app.openapi(taskEventsRoute, async (c) => {
     const principal = currentPrincipal(c);

@@ -10,6 +10,7 @@ import type { Database } from "../db/schema.ts";
 import type { DownloadContext } from "../downloads/dispatch.ts";
 import { ApiError } from "../api/errors.ts";
 import type { McpCaller } from "./caller.ts";
+import type { SmartSearch } from "../smartSearch/service.ts";
 
 /** What a tool runs with: its caller and the server's parts. */
 export interface ToolContext {
@@ -19,6 +20,8 @@ export interface ToolContext {
   downloads: DownloadContext | undefined;
   /** The tallest encode (`UROBOROS_TRANSCODE_MAX_HEIGHT`): what an entry's qualities stop at. */
   maxShort: number;
+  /** A search's words as what to look for in the pictures (docs/smart-search.md). */
+  smartSearch?: Pick<SmartSearch, "lookFor"> | null | undefined;
   logger: Logger;
 }
 

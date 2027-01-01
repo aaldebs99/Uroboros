@@ -114,7 +114,12 @@ export async function sharedEntries(
   page: { cursor?: string | undefined; sort?: LibrarySort | undefined },
 ): Promise<LibraryPage> {
   const s = await reaching(db, userId, shareId);
-  return listLibraryPage(db, userId, { ...filterFor(s.target), ...page }, { ownerId: s.ownerId });
+  return listLibraryPage(
+    db,
+    userId,
+    { ...filterFor(s.target), ...page },
+    { as: { ownerId: s.ownerId } },
+  );
 }
 
 /** Save as my playlist: every video of a shared playlist into the caller's library, in order. */

@@ -132,6 +132,8 @@ export {
   SearchIn,
   SearchMatch,
   SearchMatchSource,
+  SearchStill,
+  STILL_GRID,
   SearchSnippet,
   SetVersionBody,
   SubtitleTrack,

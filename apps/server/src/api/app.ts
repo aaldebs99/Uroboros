@@ -60,6 +60,7 @@ import type { OidcProvider } from "../auth/oidc/provider.ts";
 import { registerSessionRoutes } from "../auth/sessionRoutes.ts";
 import { registerTokenRoutes, resolveToken } from "../auth/tokens.ts";
 import { createTouches } from "../shared/touches.ts";
+import type { SmartSearch } from "../smartSearch/service.ts";
 import type { Database } from "../db/schema.ts";
 import { disabledPush, type PushService } from "../push/service.ts";
 import { registerDocs } from "./docs.ts";
@@ -109,6 +110,8 @@ export interface Deps {
   generatePreviews?: boolean;
   /** The tallest encode, on the short side (`UROBOROS_TRANSCODE_MAX_HEIGHT`); 2160 unless said. */
   transcodeMaxShort?: number;
+  /** Smart search on this replica (docs/smart-search.md); none while it is off. */
+  smartSearch?: SmartSearch | null;
 }
 
 export interface AuthDeps {
@@ -340,13 +343,15 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
     return c.json(await checkHealth(deps.db), 200);
   });
   const info = appInfo(deps, opts);
-  app.openapi(infoRoute, (c) => c.json(info, 200));
+  app.openapi(infoRoute, (c) =>
+    c.json({ ...info, smartSearch: attached() && (deps.smartSearch?.isOn() ?? false) }, 200),
+  );
   registerAuthRoutes(app, deps, logger, opts.mcpEnabled);
   registerProfileRoutes(app, deps.db);
   const secretsKey = deps.secretsKey ?? null;
   registerDownloadRoutes(app, deps.downloads, deps.store, secretsKey);
   registerEventRoutes(app, deps.downloads, deps.downloadEvents);
-  registerLibraryRoutes(app, deps.db, deps.store);
+  registerLibraryRoutes(app, deps.db, deps.store, deps.smartSearch);
   registerLibraryBulkRoutes(app, deps.db);
   // Before the item routes: `/api/library/clips` is the clips, not an entry.
   registerSavedClipRoutes(app, deps.db, clipsOn(opts));
@@ -382,6 +387,7 @@ export function createApp(deps: Deps, opts: AppOptions): OpenAPIHono {
     db: deps.db,
     downloads: deps.downloads,
     maxShort: maxShortOf(deps),
+    smartSearch: deps.smartSearch,
     logger,
     version: deps.version,
     enabled: opts.mcpEnabled,

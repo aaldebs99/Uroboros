@@ -51,6 +51,15 @@ it keeps what it read last and says when that was.
 (a rollout underway) the page lists them. Replicas of the release before this page don't check in,
 so during that one upgrade they aren't listed.
 
+## Smart search
+
+`GET /api/admin/smart-search` (admins only) says how [smart search](smart-search.md) stands: `off` by its
+setting, `no_extension` while the database has no `vector` extension turned on, `fetching_model`, or `on`, with
+the videos read of those that have stills, and the extension's version here and on the server. The page
+shows it unless it is off, with the statement an admin of the database runs when the extension is
+missing or can be updated. While it is missing, admins also get a toast that stays until they dismiss it
+(in this browser).
+
 ## Rate limits
 
 **Rate limits now** lists every site's cooldown ([downloads.md](downloads.md#rate-limits)): the

@@ -137,6 +137,7 @@ describe("info", () => {
       clips: true,
       websub: false,
       maxStreamsPerUser: 5,
+      smartSearch: false,
     });
   });
 

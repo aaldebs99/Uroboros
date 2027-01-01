@@ -20,6 +20,7 @@ import { useAskForCookies } from "@/downloads/TryWithCookies";
 import { AskCard, askButton } from "./AskCard";
 import { useAskRoom } from "./askRoom";
 import { CookiesAsk } from "./CookiesAsk";
+import { SmartSearchAsk, useSmartSearchAsk } from "./SmartSearchAsk";
 
 /** Asks whether a download held for its size goes ahead (docs/downloads.md "Large downloads"). */
 function LargeDownload({
@@ -127,8 +128,27 @@ function useOwnRoom() {
 }
 
 /**
+ * What is asked at once, of what waits: large downloads first, in one card when they don't fit
+ * (`folded`), then, while there is room, the cookies, then smart search, which an admin can see to
+ * any time. A phone asks one thing at a time.
+ */
+function whatFits(
+  room: number,
+  waits: { holds: number; onDownloads: boolean; cookies: boolean; smart: boolean },
+) {
+  const folded = waits.holds > room;
+  // On Downloads each has its row, buttons and all: one that only leads there says nothing new.
+  const large = waits.holds > 0 && !(folded && waits.onDownloads);
+  const taken = large ? (folded ? 1 : waits.holds) : 0;
+  const cookies = waits.cookies && taken < room;
+  const smart = waits.smart && taken + (cookies ? 1 : 0) < room;
+  return { large, folded, cookies, smart };
+}
+
+/**
  * What asks the person something, in toasts that stay until they answer or dismiss them
- * (docs/push.md#asking): large downloads, then whether to try a failed one with their cookies. They
+ * (docs/push.md#asking): large downloads, then whether to try a failed one with their cookies, then,
+ * for admins, smart search that can't run. They
  * come from the server's own lists of what waits, kept current by the live events, so an answer or an X on one device takes them off all of
  * them, and a reload brings back what is still open. In the toasts' corner, the passing ones after
  * them; under dialogs and the bell's panel, which they would otherwise cover for good, and at the
@@ -150,20 +170,22 @@ export function AskToasts() {
       notify.error(errorText(error));
     });
   };
-  const folded = holds.length > room;
-  // On Downloads each has its row, buttons and all: one that only leads there says nothing new.
-  const large = holds.length > 0 && !(folded && onDownloads);
-  // After those, while there is room: a phone asks one thing at a time.
   const [offer, ...later] = useCookieOffers().data ?? [];
   const using = useAskForCookies();
-  const cookies = offer !== undefined && (large ? (folded ? 1 : holds.length) : 0) < room;
+  const smartSearch = useSmartSearchAsk();
+  const { large, folded, cookies, smart } = whatFits(room, {
+    holds: holds.length,
+    onDownloads,
+    cookies: offer !== undefined,
+    smart: smartSearch.shown,
+  });
   return (
     <div
       ref={box}
       aria-live="polite"
       className="pointer-events-none fixed right-4 bottom-[calc(3.625rem+var(--mini-bar)+env(safe-area-inset-bottom)+0.75rem)] left-4 z-40 md:top-(--asks-top) md:right-18 md:bottom-(--asks-bottom) md:left-auto"
     >
-      {large || cookies ? (
+      {large || cookies || smart ? (
         <ul aria-label="Waiting for your answer" className="grid justify-items-end">
           {!large ? null : folded ? (
             <li className="pointer-events-auto max-md:pt-3 md:pb-3">
@@ -189,9 +211,14 @@ export function AskToasts() {
               ),
             )
           )}
-          {cookies ? (
+          {cookies && offer !== undefined ? (
             <li className="pointer-events-auto max-md:pt-3 md:pb-3">
               <CookiesAsk offers={[offer, ...later]} busy={using.busy} onUse={using.ask} />
+            </li>
+          ) : null}
+          {smart ? (
+            <li className="pointer-events-auto max-md:pt-3 md:pb-3">
+              <SmartSearchAsk onDismiss={smartSearch.dismiss} />
             </li>
           ) : null}
         </ul>

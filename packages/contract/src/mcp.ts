@@ -72,7 +72,7 @@ export const McpLibraryQuery = z.object({
     .enum(SearchIn.options)
     .optional()
     .describe(
-      "With q: look in one place only, the title (with its channel), the chapters, the captions or the description",
+      "With q: look in one place only, the title (with its channel), the chapters, the captions, the description or (with smart search on) what the picture shows",
     ),
   url: z
     .url({ protocol: /^https?$/ })
