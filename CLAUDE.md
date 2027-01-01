@@ -94,8 +94,9 @@ shipped file that changed. `gen` never touches a database.
 (`apps/server/test/globalSetup.ts`) starts one Postgres and one RustFS with testcontainers per
 run, migrates a `uroboros_template` database and freezes it as a template. Each test that needs a
 database calls `TestDb.create()`, which clones the template into a fresh database, and
-`close()`s it at the end, so tests never share rows. When `UROBOROS_TEST_DATABASE_URL` and
-`UROBOROS_TEST_S3_URL` are set, no containers start and the template is rebuilt on the
+`close()`s it at the end, so tests never share rows; `TestDb.createWithVectors()` does on a second
+Postgres, the one with the `vector` extension (`compose/smart-search.yaml`'s image). When `UROBOROS_TEST_DATABASE_URL`,
+`UROBOROS_TEST_VECTOR_DATABASE_URL` and `UROBOROS_TEST_S3_URL` are set, no containers start and the template is rebuilt on the
 servers they name; CI's `node` job does that with containers it starts itself. Two runs must not
 share one external Postgres at the same time, because each rebuilds the template.
 
@@ -132,7 +133,10 @@ one contract suite for both, under the same fixed keys, `media/<id>/…`) and se
 transaction. Progress and state go over one Postgres LISTEN/NOTIFY channel to `GET /api/downloads/events` (SSE) on
 every replica; every replica also consumes the queues. The library (`docs/library.md`)
 searches by substring through `pg_trgm` trigram indexes (`src/library/search.ts`), pages with keyset
-cursors, and keeps per-person tags, watch progress and queued playlists. Playlists of two kinds, sharing with
+cursors, and keeps per-person tags, watch progress and queued playlists. With smart search on
+(`src/smartSearch/`, `docs/smart-search.md`; off by default), a search also looks in the pictures: a model in
+processes of its own reads each video's stills into `picture_vectors`, the one table no migration makes,
+since it needs Postgres's `vector` extension. Playlists of two kinds, sharing with
 people, with groups people make and run themselves (`src/groups/`; the provider's groups decide
 only the admin role), or by a public link (`/api/public/s/{code}`, outside the guard, each route
 checking its code), and the download, share and group notifications are in `docs/sharing.md`; every route that serves

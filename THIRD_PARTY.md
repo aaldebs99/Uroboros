@@ -17,6 +17,8 @@ Built `FROM node:<version>-trixie-slim` (Debian 13).
 | curl_cffi (in yt-dlp's venv)   | MIT, with its bundled libraries' own                  | `/usr/share/licenses/curl_cffi/`, see below                                              |
 | ffmpeg and ffprobe             | GNU GPL version 3                                     | yt-dlp's FFmpeg build, see below                                                         |
 | jellyfin-ffmpeg (transcoding)  | GNU GPL version 3, with its bundled libraries' own    | Jellyfin's Debian package, see below                                                     |
+| ONNX Runtime (smart search)    | MIT, with its included projects' own                  | `/usr/share/licenses/onnxruntime/`, see below                                            |
+| Vulkan loader, libX11, libXext | Apache-2.0, MIT                                       | Debian's packages; copyright under `/usr/share/doc/`                                     |
 | tini (PID 1)                   | MIT                                                   | Debian's `tini` package; copyright under `/usr/share/doc/tini/`                          |
 | The server bundle (`/app`)     | MIT (Uroboros), plus the bundled npm dependencies     | `/usr/share/licenses/uroboros/THIRD_PARTY_NOTICES.txt`, see below                        |
 | The web app (`/app/web`)       | MIT (Uroboros), plus React and the other npm packages | `/usr/share/licenses/uroboros/THIRD_PARTY_NOTICES.txt`                                   |
@@ -45,6 +47,14 @@ curl_cffi's own licence. The image carries every one of those licence texts, and
 naming each project and version, at `/usr/share/licenses/curl_cffi/` (from
 `scripts/image/licenses/curl_cffi/`). The other Python packages in the venv keep their licences in
 their `*.dist-info` folders under `/opt/yt-dlp`.
+
+### ONNX Runtime
+
+Smart search runs its model with Microsoft's ONNX Runtime (https://github.com/microsoft/onnxruntime,
+MIT), from the npm package `onnxruntime-node`, copied unmodified to `/app/node_modules/`. The package
+ships no licence text; the image carries ONNX Runtime's licence and its notices for the projects it
+includes at `/usr/share/licenses/onnxruntime/` (from `scripts/image/licenses/onnxruntime/`). The model,
+SigLIP 2 by Google (Apache-2.0), is not in the image: a server that turns smart search on fetches it.
 
 ### ffmpeg
 

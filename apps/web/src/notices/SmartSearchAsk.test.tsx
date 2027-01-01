@@ -20,7 +20,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-async function app(state: string, role: "admin" | "member" = "admin") {
+async function app(state: string, role: "admin" | "member" = "admin", path = "/") {
   const calls = fakeApi({
     "GET /api/me": () => Response.json(me(role)),
     "GET /api/downloads": () => Response.json([]),
@@ -33,7 +33,7 @@ async function app(state: string, role: "admin" | "member" = "admin") {
         videosWithStills: 0,
       }),
   });
-  const view = await renderInRouter(<AskToasts />);
+  const view = await renderInRouter(<AskToasts />, path);
   await waitFor(() => {
     expect(calls.some((c) => c.path === "/api/downloads")).toBe(true);
   });
@@ -76,6 +76,15 @@ describe("the toast about smart search", () => {
     third.unmount();
     await app("no_extension");
     expect(await screen.findByText(TITLE)).toBeInTheDocument();
+  });
+
+  it("leaves it to Admin › Health while that shows", async () => {
+    const { asked } = await app("no_extension", "admin", "/admin/health");
+    await waitFor(() => {
+      expect(asked()).toBe(true);
+    });
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(screen.queryByText(TITLE)).toBeNull();
   });
 
   it("asks nothing for a member, who can't do anything about it", async () => {

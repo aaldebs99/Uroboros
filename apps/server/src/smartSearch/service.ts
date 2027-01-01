@@ -120,10 +120,7 @@ export function createSmartSearch(o: SmartSearchOptions): SmartSearch {
     async status() {
       // First: looking may turn the extension on.
       const now = await state();
-      const [extension, counts] = await Promise.all([
-        extensionOf(o.db),
-        readSoFar(o.db, model.id),
-      ]);
+      const [extension, counts] = await Promise.all([extensionOf(o.db), readSoFar(o.db, model.id)]);
       return { state: now, model: o.config.model, extension, ...counts };
     },
     close: () => embedder.close(),

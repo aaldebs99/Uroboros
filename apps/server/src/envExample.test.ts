@@ -35,6 +35,7 @@ function composeNames(): Set<string> {
   const files = [
     "compose.yaml",
     "compose.dev.yaml",
+    "compose/smart-search.yaml",
     ...readdirSync(join(root, "compose/gpu")).map((f) => `compose/gpu/${f}`),
   ];
   return new Set(files.flatMap((f) => [...read(f).matchAll(COMPOSE_NAME)].map((m) => m[1] ?? "")));

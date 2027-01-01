@@ -157,7 +157,8 @@ function whatFits(
 export function AskToasts() {
   const client = useQueryClient();
   const room = useAskRoom();
-  const onDownloads = useRouterState({ select: (s) => s.location.pathname === "/downloads" });
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const onDownloads = path === "/downloads";
   const active = useActiveDownloads();
   const box = useOwnRoom();
   // The oldest first, so each keeps its place as others come (the live events put the latest told
@@ -177,7 +178,8 @@ export function AskToasts() {
     holds: holds.length,
     onDownloads,
     cookies: offer !== undefined,
-    smart: smartSearch.shown,
+    // Admin › Health says it itself, with what to run.
+    smart: smartSearch.shown && path !== "/admin/health",
   });
   return (
     <div

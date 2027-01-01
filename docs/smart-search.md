@@ -62,18 +62,22 @@ docker compose -f compose.yaml -f compose/smart-search.yaml up -d
 
 #### An existing installation
 
-That image is Debian's, where `compose.yaml`'s is Alpine's, and the two sort text differently: a database
-made by one has indexes the other reads wrongly. Don't start it on an existing database. Dump, then
-restore into a new one:
+Copy its database over first, or Uroboros starts as if it were new. That Postgres image is Debian's, where
+`compose.yaml`'s is Alpine's, and the two sort text differently, so each keeps its database in a volume of its
+own and neither opens the other's. Each step runs only if the one before it worked:
 
 ```sh
-docker compose exec -T postgres pg_dump -U uroboros -Fc uroboros > uroboros.dump
-docker compose down
-docker volume rm uroboros_postgres-data   # the old database: keep the dump safe first
-docker compose -f compose.yaml -f compose/smart-search.yaml up -d postgres
-docker compose exec -T postgres pg_restore -U uroboros -d uroboros --clean --if-exists < uroboros.dump
+docker compose stop uroboros &&
+docker compose exec -T postgres pg_dump -U uroboros -Fc uroboros > uroboros.dump &&
+docker compose down &&
+docker compose -f compose.yaml -f compose/smart-search.yaml up -d --wait postgres &&
+docker compose -f compose.yaml -f compose/smart-search.yaml exec -T postgres \
+  pg_restore -U uroboros -d uroboros --exit-on-error < uroboros.dump &&
 docker compose -f compose.yaml -f compose/smart-search.yaml up -d
 ```
+
+The old database stays as it was: without `-f compose/smart-search.yaml`, Uroboros is back on it. Once
+you are sure of the new one, remove it with `docker volume rm uroboros_postgres-data`.
 
 ### Updates
 

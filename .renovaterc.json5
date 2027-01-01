@@ -333,6 +333,12 @@
     },
   ],
 
+  // The overlays in compose/ too: smart search's Postgres, the one image pinned outside compose.yaml
+  // (the default pattern takes only files named compose*.yaml).
+  "docker-compose": {
+    managerFilePatterns: ["/^compose/[^/]+\\.yaml$/"],
+  },
+
   // yt-dlp's pin and sha256 hashes for the image. Named explicitly (the default pattern
   // would match too) so the file this manager owns is stated where the policy is.
   pip_requirements: {
