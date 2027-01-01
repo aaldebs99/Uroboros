@@ -58,9 +58,14 @@ function leadsTo(link: HTMLElement, url: string) {
   expect(link).toHaveAttribute("target", "_blank");
   expect(link).toHaveAttribute("rel", "noreferrer");
 }
-/** `b` comes right after `a` in the row, whatever wraps them. */
-const follows = (a: Element, b: Element) =>
-  (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+/** `b` comes right after `a` in the row, with no text between them, whatever wraps them. */
+function follows(a: Element, b: Element): boolean {
+  if ((a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) === 0) return false;
+  const between = document.createRange();
+  between.setStartAfter(a);
+  between.setEndBefore(b);
+  return between.toString() === "";
+}
 
 describe("the way to a download's own page", () => {
   it.each(["queued", "done", "failed", "cancelled"])(
