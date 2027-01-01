@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@testcontainers/postgresql": "12.2.4",
-    "@types/node": "24.13.0",
+    "@types/node": "24.19.5",
     "@types/pg": "8.23.1",
     "@types/web-push": "3.6.4",
     "jose": "6.3.1",
