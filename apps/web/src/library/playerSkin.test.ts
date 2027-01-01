@@ -201,6 +201,22 @@ describe("player.css against the Neutral video skin", () => {
   });
 });
 
+describe("the phones' mini player in player.css", () => {
+  // MiniPlayer marks the bar `data-controls` while it isn't playing (miniPlayer.test.tsx). Only the
+  // icon fades: its button, over the whole picture, still takes the press.
+  it("fades its play button 2 s after it plays, the time the player's own controls stay", () => {
+    const phone = ourCss.slice(ourCss.lastIndexOf("@media (width < 48rem) {"));
+    expect(phone).toMatch(
+      /\.uro-mini:not\(\[data-controls\], :has\(:focus-visible\)\) button > \.uro-mini-control \{\s*animation: uro-mini-fade 0\.15s 2s ease-out forwards;\s*\}/,
+    );
+    // A mouse on the bar, in a narrow window, keeps it. Never by `:hover` alone, which a tap leaves.
+    expect(phone).toMatch(
+      /@media \(hover: hover\) \{\s*\.uro-mini:hover button > \.uro-mini-control \{\s*animation: none;/,
+    );
+    expect(ourCss).toMatch(/@keyframes uro-mini-fade \{\s*to \{\s*opacity: 0;\s*\}\s*\}/);
+  });
+});
+
 describe("patches/@videojs__react.patch", () => {
   // pnpm applies it on install (patchedDependencies); this proves the installed skin has it.
   it.each(["dev", "default"] as const)(

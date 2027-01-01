@@ -759,4 +759,25 @@ html:has(.uro-player[data-uro-fill]) {
   .uro-mini:has(.uro-mini-frame .video-time-slider-group) .uro-mini-progress {
     opacity: 0;
   }
+
+  /*
+   * The play button's icon leaves the small picture once it has played for 2 s, as long as the
+   * player's own controls stay, and is back at once when it isn't playing. The button itself stays:
+   * a tap on the picture plays or pauses, icon or not.
+   */
+  .uro-mini:not([data-controls], :has(:focus-visible)) button > .uro-mini-control {
+    animation: uro-mini-fade 0.15s 2s ease-out forwards;
+  }
+
+  @media (hover: hover) {
+    .uro-mini:hover button > .uro-mini-control {
+      animation: none;
+    }
+  }
+}
+
+@keyframes uro-mini-fade {
+  to {
+    opacity: 0;
+  }
 }

@@ -104,6 +104,23 @@ describe("on the device that plays", () => {
     });
   });
 
+  it("is marked while it isn't playing, which keeps its play button in view (player.css)", async () => {
+    const { go } = await openAt(`/library/${ITEM_ID}`);
+    const el = await video();
+    act(() => {
+      plays(el);
+    });
+    await go("/downloads");
+    const card = await miniPlayer();
+    await waitFor(() => {
+      expect(card).not.toHaveAttribute("data-controls");
+    });
+    await userEvent.click(within(card).getByRole("button", { name: "Pause" }));
+    expect(card).toHaveAttribute("data-controls");
+    await userEvent.click(within(card).getByRole("button", { name: "Play" }));
+    expect(card).not.toHaveAttribute("data-controls");
+  });
+
   it("gives way to another watch page's player", async () => {
     const { go } = await openAt(`/library/${ITEM_ID}`);
     const first = await video();
