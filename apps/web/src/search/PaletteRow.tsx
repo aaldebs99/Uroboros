@@ -10,7 +10,7 @@ import {
   Search,
   SlidersHorizontal,
 } from "lucide-react";
-import { type MouseEvent, type ReactNode, useState } from "react";
+import { Fragment, type MouseEvent, type ReactNode, useState } from "react";
 
 import { Tooltip } from "@/components/ui/tooltip";
 import { formatDuration } from "@/downloads/format";
@@ -32,16 +32,23 @@ function Lines({
   extra = null,
 }: {
   title: ReactNode;
-  meta: (string | null)[];
+  meta: ReactNode[];
   /** A line under the meta (a search match's words). */
   extra?: ReactNode;
 }) {
-  const line = meta.filter((part) => part !== null && part !== "").join(" · ");
+  const line = meta.filter((part) => part !== null && part !== "");
   return (
     <span className="grid min-w-0 flex-1">
       <span className="line-clamp-2 font-medium">{title}</span>
-      {line === "" ? null : (
-        <span className="truncate text-xs text-muted-foreground tabular-nums">{line}</span>
+      {line.length === 0 ? null : (
+        <span className="truncate text-xs text-muted-foreground tabular-nums">
+          {line.map((part, i) => (
+            <Fragment key={i}>
+              {i === 0 ? null : " · "}
+              {part}
+            </Fragment>
+          ))}
+        </span>
       )}
       {extra === null ? null : (
         <span className="truncate text-xs text-muted-foreground">{extra}</span>
@@ -256,6 +263,7 @@ export function PaletteRow({
   switch (option.kind) {
     case "entry": {
       const title = markedIn(option.entry, "title");
+      const channel = markedIn(option.entry, "channel");
       const [hit] = listedHits(option.entry);
       return (
         <>
@@ -263,7 +271,10 @@ export function PaletteRow({
           {/* The thumbnail's badge says how long it is; a search match, where it matched. */}
           <Lines
             title={title === undefined ? option.entry.title : <MatchSnippet match={title} />}
-            meta={[option.entry.channel, hit === undefined ? null : matchLabel(hit)]}
+            meta={[
+              channel === undefined ? option.entry.channel : <MatchSnippet match={channel} />,
+              hit === undefined ? null : matchLabel(hit),
+            ]}
             extra={hit === undefined ? null : <MatchSnippet match={hit} />}
           />
         </>

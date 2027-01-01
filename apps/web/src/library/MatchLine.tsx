@@ -22,13 +22,16 @@ export function matchLabel(match: SearchHit): string {
   }
 }
 
-/** The words around a match, the searched ones marked. */
+/**
+ * The words around a match, the searched ones marked: a tint that shows on the page and on the
+ * palette's active row (`bg-accent`) alike.
+ */
 export function MatchSnippet({ match }: { match: SearchHit }) {
   return (
     <>
       {match.snippet.map((part, i) =>
         part.mark ? (
-          <mark key={i} className="rounded-[0.125rem] bg-accent text-foreground">
+          <mark key={i} className="rounded-[0.125rem] bg-primary/15 text-foreground">
             {part.text}
           </mark>
         ) : (

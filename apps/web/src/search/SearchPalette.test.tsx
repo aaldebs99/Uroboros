@@ -133,6 +133,30 @@ describe("the search palette", () => {
     });
   });
 
+  it("marks the words in a channel's name too, with a tint the active row doesn't hide", async () => {
+    const watch: LibraryPageEntry = {
+      ...entry(5, "Shooting stars"),
+      channel: "Dragon Watch",
+      matches: [
+        {
+          in: "channel",
+          snippet: [
+            { text: "Dragon", mark: true },
+            { text: " Watch", mark: false },
+          ],
+          start: null,
+        },
+      ],
+      match: null,
+    };
+    setup({ byWords: [watch] });
+    await userEvent.type(await openPalette(), "dragon");
+    const mark = await screen.findByText("Dragon", { selector: "mark" });
+    expect(mark.parentElement?.textContent).toBe("Dragon Watch");
+    // The active row is bg-accent.
+    expect(mark.className).not.toMatch(/\bbg-accent\b/);
+  });
+
   it("asks for 3 characters before it searches the library", async () => {
     const asked: string[] = [];
     setup(

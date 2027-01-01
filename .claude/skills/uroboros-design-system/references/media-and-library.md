@@ -55,7 +55,7 @@ A bare tile with no card: the thumbnail, and the details under it beside a chann
   shared) uses it.
 - The title and meta use `tileTitle` (two lines, 16/22 at 500 from `md` up, 14/20 on phones) and
   `tileMeta` (muted, 14 from `md` up, 12 on phones).
-- In a search's results the words found are marked in the title and channel (`bg-accent
+- In a search's results the words found are marked in the title and channel (`bg-primary/15
   text-foreground`), and every other place it matched is a `tileMeta` line under the meta line,
   "Captions · 12:34 · …the words…" (`MatchLine.tsx`), a link when it has a time.
 - There's no card, no border and no padded body.
