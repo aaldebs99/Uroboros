@@ -59,7 +59,7 @@ export const SearchIn = z
 export type SearchIn = z.infer<typeof SearchIn>;
 
 /**
- * A place a search found a video in; `channel` needed the channel's name beside the title, and
+ * A place a search found a video in; `channel` is the channel's name, beside the title, and
  * `picture` is what a still shows (docs/smart-search.md).
  */
 export const SearchHitSource = z
@@ -85,7 +85,9 @@ export type SearchStill = z.infer<typeof SearchStill>;
 
 /**
  * One place a search found a video in; a title's or channel's snippet is the whole of it, and a
- * picture's is empty: it has the `still` instead.
+ * picture's is empty: it has the `still` instead. A title, chapter or caption line holds every word
+ * of the search, unless the match needed several places (the title with the channel, or both with
+ * the description): each of those then holds some.
  */
 export const SearchHit = SearchMatch.extend({
   in: SearchHitSource,

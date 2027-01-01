@@ -96,7 +96,9 @@ is stemmed (`src/library/searchTerms.ts`, `src/library/search.ts`).
 
 - **Where it matched.** With `q`, each entry carries `matches` (`src/library/searchMatches.ts`):
   every place it matched that was looked in, the strongest first: its title or channel, the first
-  chapter, the first caption run and the description, each holding every term. A match is `in`
+  chapter, the first caption run and the description. One place holds every term, except where a match
+  needed several (the title with the channel, or both with the description): each of them that
+  holds some is then listed. A match is `in`
   (`title`, `channel`, `chapter`, `picture`, `captions` or `description`), a `snippet` of parts with every term
   marked (`src/library/snippet.ts`: one line, 40 characters before the first match
   and 120 after, `…` where it was cut; a title or channel whole), and `start`, the chapter's start or
@@ -114,7 +116,7 @@ terms highlighted; `apps/web/src/library/MatchLine.tsx`), a chapter's or caption
 moment, `/library/{id}?t=<seconds>`. The tile itself opens at its strongest match's moment, or, when
 that is the title, channel or description, resumes where the person left off
 (`apps/web/src/library/searchHits.ts`). While searching, a second row of chips picks the one place
-to look in, kept in the address as `in`. Palette rows mark the title and show the strongest other
+to look in, kept in the address as `in`. Palette rows mark the title and the channel and show the strongest other
 match, and open as the tile does.
 
 The web's **search palette** (Ctrl+K or ⌘K anywhere, or the phone's search button;

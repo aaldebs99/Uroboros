@@ -97,17 +97,17 @@ export interface HitsRow {
 function closestStills({ model, vector }: PictureQuery) {
   const { least, best } = model.closeness;
   const away = sql`(v.v <#> ${asVector(vector)}::halfvec)`;
-  const share = sql`least(1, (-c.away - ${sql.lit(least)}) / ${sql.lit(best - least)})`;
+  const share = sql`least(1, (-c.away - ${least}::float8) / ${best - least}::float8)`;
   const { least: from, best: to } = PICTURE_POINTS;
   return sql`SELECT c.media_id, ${sql.lit(TIER.picture)} AS tier,
-      round(${sql.lit(from)} + ${sql.lit(to - from)} * ${share})::integer AS points, c.still,
+      round(${from}::float8 + ${to - from}::float8 * ${share})::integer AS points, c.still,
       c.at_s AS still_at
     FROM (
       SELECT DISTINCT ON (v.media_id) v.media_id, v.still, v.at_s, ${away} AS away
       FROM picture_vectors v
       WHERE v.model = ${model.id}
         AND (v.media_id IN (SELECT media_id FROM owned)) IS TRUE
-        AND ${away} <= ${sql.lit(-least)}
+        AND ${away} <= ${-least}::float8
       ORDER BY v.media_id, ${away}
     ) c`;
 }
@@ -132,7 +132,7 @@ export function hitsTable(
   const looked = within === undefined ? places : LOOKS_IN[within];
   const points = sql.join(
     Object.entries(POINTS).map(
-      ([place, n]) => sql`WHEN ${sql.lit(TIER[place as Place])} THEN ${sql.lit(n)}`,
+      ([place, n]) => sql`WHEN ${sql.lit(TIER[place as Place])} THEN ${n}::integer`,
     ),
     sql` `,
   );

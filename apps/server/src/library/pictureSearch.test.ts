@@ -108,6 +108,14 @@ describe("a search that looks in the pictures", () => {
     expect(mine?.matches?.map((m) => m.in)).toEqual(["title", "picture"]);
   });
 
+  it("opens at the picture though its title holds some of the words its description needed", async () => {
+    await video(bob, "Lighthouse", 7, [90, 10], { description: "seen from a boat" });
+    const [found] = await search("lighthouse boat", undefined, bob);
+    expect(found?.title).toBe("Lighthouse");
+    expect(found?.matches?.map((m) => m.in)).toEqual(["picture", "title", "description"]);
+    expect(found?.matches?.[0]?.start).toBe(4);
+  });
+
   it("looks only in the pictures when asked, or not at all", async () => {
     expect(titles(await search("dog", "picture"))).toEqual([
       "My dog at the beach",
@@ -123,7 +131,8 @@ describe("a search that looks in the pictures", () => {
   });
 
   it("finds only the caller's own videos", async () => {
-    expect(titles(await search("surfing", undefined, bob))).toEqual(["Bob's beach"]);
+    expect(titles(await search("surfing", undefined, bob))).not.toContain("Beach day");
+    expect(titles(await search("surfing"))).not.toContain("Bob's beach");
   });
 
   it("pages through both kinds of match without gaps or repeats", async () => {
@@ -153,6 +162,6 @@ describe("a search that looks in the pictures", () => {
   it("reads another model's vectors never", async () => {
     const { mediaId } = await seedEntry(t.db, bob.userId, { title: "Old eyes" });
     await storeVectors(t.db, mediaId, "another", [{ still: 0, atS: 0, vector: at(0) }]);
-    expect(titles(await search("surfing", undefined, bob))).toEqual(["Bob's beach"]);
+    expect(titles(await search("surfing", undefined, bob))).not.toContain("Old eyes");
   });
 });

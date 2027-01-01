@@ -329,6 +329,24 @@ describe("where a search matched", () => {
     });
   });
 
+  it("marks the words a title holds too, when they needed the channel or the description as well", async () => {
+    const marks = (m: { snippet: { text: string; mark: boolean }[] }) =>
+      m.snippet.filter((p) => p.mark).map((p) => p.text);
+    const [stars] = (await page(dave, "?q=shooting%20comet")).entries;
+    expect(stars?.matches?.map((m) => [m.in, marks(m)])).toEqual([
+      ["title", ["Shooting"]],
+      ["channel", ["Comet"]],
+    ]);
+    const [talk] = (await page(alice, "?q=talk%20fair")).entries;
+    expect(talk?.matches?.map((m) => [m.in, marks(m)])).toEqual([
+      ["title", ["Talk"]],
+      ["description", ["fair"]],
+    ]);
+    // A description that holds them all needed no help: its title isn't said to have matched.
+    const [sky] = (await page(dave, "?q=with%20comet")).entries;
+    expect(sky?.matches?.map((m) => m.in)).toEqual(["description"]);
+  });
+
   it("says nothing of matches without a search", async () => {
     const res = await app(alice).request("/api/library?limit=1");
     const body = (await res.json()) as { entries: Record<string, unknown>[] };
