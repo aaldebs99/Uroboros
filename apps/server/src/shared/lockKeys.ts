@@ -53,5 +53,8 @@ export const URO_LEAD = roleKey("URO_LEAD");
  */
 export const URO_OSYN = roleKey("URO_OSYN");
 
+/** Making the table of smart search's vectors (docs/smart-search.md), which no migration does. */
+export const URO_VECS = roleKey("URO_VECS");
+
 /** Every fixed role key, for the uniqueness test. */
-export const ROLE_KEYS = { URO_LEAD, URO_OSYN } as const;
+export const ROLE_KEYS = { URO_LEAD, URO_OSYN, URO_VECS } as const;

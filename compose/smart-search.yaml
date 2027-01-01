@@ -1,0 +1,14 @@
+# Find videos by what is in the picture (docs/smart-search.md). Add it to the stack:
+#
+#   docker compose -f compose.yaml -f compose/smart-search.yaml up -d
+#
+# It runs the same Postgres with the pgvector extension in it. For a NEW installation: this image
+# is Debian's where compose.yaml's is Alpine's, and the two sort text differently, so a database
+# made by one must be dumped and restored into the other (docs/smart-search.md "An existing
+# installation"). The tests start this image too (apps/server/test/globalSetup.ts).
+services:
+  postgres:
+    image: pgvector/pgvector:1.0.0-pg18-trixie@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
+  uroboros:
+    environment:
+      UROBOROS_SMART_SEARCH: "true"
