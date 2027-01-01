@@ -21,7 +21,7 @@ function filtersFrom(searchStr: string): LibraryViewFilters {
   return {
     ...text("q"),
     // Only a search looks somewhere.
-    ...(place.success && p.has("q") ? { in: place.data } : {}),
+    ...(place.success && (p.get("q") ?? "") !== "" ? { in: place.data } : {}),
     ...text("tag"),
     ...(sort === "uploaded" || sort === "title" || sort === "duration" ? { sort } : {}),
     ...(watched === "true" || watched === "false" ? { watched: watched === "true" } : {}),

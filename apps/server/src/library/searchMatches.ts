@@ -42,13 +42,17 @@ async function chapterMatches(db: Kysely<Database>, ids: string[], p: string[], 
   ]);
 }
 
-/** The description `ownerId` shows: their own (docs/library.md#your-own-details), else the site's. */
+/**
+ * The description `ownerId` shows: their own (docs/library.md#your-own-details), else the site's.
+ * Words it doesn't hold were found in the title or the channel, which then come before it.
+ */
 async function descriptionMatches(
   db: Kysely<Database>,
   ownerId: string,
-  ids: string[],
+  found: readonly MatchedRow[],
   terms: string[],
 ) {
+  const ids = found.map((r) => r.media_id);
   if (ids.length === 0) return [];
   const rows = await db
     .selectFrom("media as m")
@@ -58,10 +62,15 @@ async function descriptionMatches(
     .select(["m.id", eff.description.as("description")])
     .where("m.id", "in", ids)
     .execute();
-  return rows.map((r): [string, SearchHit] => [
-    r.id,
-    { in: "description", snippet: snippet(r.description ?? "", terms).parts, start: null },
-  ]);
+  const byId = new Map(rows.map((r) => [r.id, r.description ?? ""]));
+  return found.flatMap((r): [string, SearchHit][] => {
+    const text = byId.get(r.media_id) ?? "";
+    const held = text.toLowerCase();
+    const alone = terms.every((term) => held.includes(term.toLowerCase()));
+    const named = r.tiers.includes(TIER.title) || r.tiers.includes(TIER.channel);
+    const hit: SearchHit = { in: "description", snippet: snippet(text, terms).parts, start: null };
+    return [...(alone || named ? [] : namesWithWords(r, terms)), hit].map((h) => [r.media_id, h]);
+  });
 }
 
 async function captionMatches(db: Kysely<Database>, ids: string[], p: string[], terms: string[]) {
@@ -85,16 +94,25 @@ async function captionMatches(db: Kysely<Database>, ids: string[], p: string[], 
   });
 }
 
-/** A title's match, or its channel's name's: the whole of it, for the tile to mark the words in. */
+/** A title or a channel's name, the whole of it, for the tile to mark the words in. */
+const inName = (source: "title" | "channel", name: string, terms: string[]): SearchHit => ({
+  in: source,
+  snippet: marked(name, terms),
+  start: null,
+});
+
+/** The row's title and channel, each if it holds any of the words. */
+const namesWithWords = (r: MatchedRow, terms: string[]): SearchHit[] =>
+  [inName("title", r.title, terms), inName("channel", r.channel ?? "", terms)].filter((hit) =>
+    hit.snippet.some((part) => part.mark),
+  );
+
+/** A title's match, or its and its channel's name's together: then each that holds some words. */
 function nameMatches(rows: readonly MatchedRow[], terms: string[]) {
   return rows.flatMap((r): [string, SearchHit][] => {
-    if (r.tiers.includes(TIER.title))
-      return [[r.media_id, { in: "title", snippet: marked(r.title, terms), start: null }]];
-    if (r.tiers.includes(TIER.channel))
-      return [
-        [r.media_id, { in: "channel", snippet: marked(r.channel ?? "", terms), start: null }],
-      ];
-    return [];
+    if (r.tiers.includes(TIER.title)) return [[r.media_id, inName("title", r.title, terms)]];
+    if (!r.tiers.includes(TIER.channel)) return [];
+    return namesWithWords(r, terms).map((hit) => [r.media_id, hit]);
   });
 }
 
@@ -107,7 +125,7 @@ export function beyondNames(hits: readonly SearchHit[]): SearchMatch | null {
 
 /**
  * Every place each row matched, by media id, the strongest first, in the words of `ownerId` (whose
- * entries they are).
+ * entries they are). Where no one place holds every word, each that holds some.
  */
 export async function matchesFor(
   db: Kysely<Database>,
@@ -116,14 +134,14 @@ export async function matchesFor(
   rows: readonly MatchedRow[],
 ): Promise<Map<string, SearchHit[]>> {
   const p = terms.map(likePattern);
-  const inTier = (tier: number) =>
-    rows.filter((r) => r.tiers.includes(tier)).map((r) => r.media_id);
+  const inTier = (tier: number) => rows.filter((r) => r.tiers.includes(tier));
+  const idsIn = (tier: number) => inTier(tier).map((r) => r.media_id);
   // In the order of `TIER`, the strongest first, so each media's hits are too.
   const found = [
     nameMatches(rows, terms),
     ...(await Promise.all([
-      chapterMatches(db, inTier(TIER.chapter), p, terms),
-      captionMatches(db, inTier(TIER.captions), p, terms),
+      chapterMatches(db, idsIn(TIER.chapter), p, terms),
+      captionMatches(db, idsIn(TIER.captions), p, terms),
       descriptionMatches(db, ownerId, inTier(TIER.description), terms),
     ])),
   ];

@@ -265,6 +265,17 @@ describe("app shell", () => {
     });
   });
 
+  it("shows the library, not an error, for a place to look in with nothing to look for", async () => {
+    const router = await renderAt("/?q=&in=captions");
+    const asked = () =>
+      vi.mocked(fetch).mock.calls.map(([input]) => (typeof input === "string" ? input : ""));
+    await waitFor(() => {
+      expect(asked().some((url) => url.startsWith("/api/library?"))).toBe(true);
+    });
+    expect(asked().filter((url) => url.includes("in=captions"))).toEqual([]);
+    expect(router.state.location.pathname).toBe("/");
+  });
+
   it("shows the Notifications section in Settings", async () => {
     await renderAt("/settings");
 

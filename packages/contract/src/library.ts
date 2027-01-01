@@ -56,13 +56,17 @@ export type SearchMatch = z.infer<typeof SearchMatch>;
 export const SearchIn = z.enum(["title", "chapter", "captions", "description"]).openapi("SearchIn");
 export type SearchIn = z.infer<typeof SearchIn>;
 
-/** A place a search found a video in; `channel` needed the channel's name beside the title. */
+/** A place a search found a video in; `channel` is the channel's name, beside the title. */
 export const SearchHitSource = z
   .enum(["title", "channel", "chapter", "captions", "description"])
   .openapi("SearchHitSource");
 export type SearchHitSource = z.infer<typeof SearchHitSource>;
 
-/** One place a search found a video in; a title's or channel's snippet is the whole of it. */
+/**
+ * One place a search found a video in; a title's or channel's snippet is the whole of it. A title,
+ * chapter or caption line holds every word of the search, unless the match needed several places
+ * (the title with the channel, or both with the description): each of those then holds some.
+ */
 export const SearchHit = SearchMatch.extend({ in: SearchHitSource }).openapi("SearchHit");
 export type SearchHit = z.infer<typeof SearchHit>;
 

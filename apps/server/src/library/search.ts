@@ -90,7 +90,7 @@ export function hitsTable(
     looked.includes("captions") ? sql`SELECT * FROM caps` : null,
   ].filter((part) => part !== null);
   const points = sql.join(
-    looked.map((place) => sql`WHEN ${sql.lit(TIER[place])} THEN ${sql.lit(POINTS[place])}`),
+    looked.map((place) => sql`WHEN ${sql.lit(TIER[place])} THEN ${POINTS[place]}::integer`),
     sql` `,
   );
   const owned = sql`(m.id IN (SELECT media_id FROM owned)) IS TRUE`;
