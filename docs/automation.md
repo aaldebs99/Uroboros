@@ -255,7 +255,7 @@ marked or cut for anyone:
   The whole pill is the Unskip button, which goes back to the segment's start and plays it through,
   and that segment isn't skipped again unless a seek lands 5 s or more before it. The pill leaves
   after 4 s, but not while it is pointed at or focused. It rides above the control bar while that
-  shows; on a phone the center play/pause button steps aside for it meanwhile. Only playback
+  shows; on an upright phone the center play/pause button steps aside for it meanwhile. Only playback
   skips: a segment the viewer seeks into plays out (seeking back to a skipped one's start is how to
   watch it), and a jump of more than 2 s between two looks counts as a seek.
 - **The highlight** (`poi_highlight`, SponsorBlock's `poi` action: one moment, the part most people

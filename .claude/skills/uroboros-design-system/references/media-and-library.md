@@ -193,8 +193,9 @@ custom properties (accent, radius, font) and, for the timeline only, `library/pl
   YouTube: a click on the description or a suggestion doesn't take them away (`PlayerHotkeys` binds
   each on the document too). Typing in a field, Space or Enter on a button or link, and any key
   while the focus is in a dialog, the nav drawer or a menu stay theirs.
-- Pointer gestures: on a phone, a tap shows or hides the controls and a double tap at either side
-  seeks 10 s (the centre's is fullscreen); with a mouse, a click plays and pauses and a double-click
+- Pointer gestures: on a touchscreen, a tap shows or hides the controls, with a play/pause button
+  over the middle of the picture (`player.css`; never at desktop width with a mouse), and a double tap
+  at either side seeks 10 s (the centre's is fullscreen); with a mouse, a click plays and pauses and a double-click
   anywhere is fullscreen, never a seek (the skin's side double taps are made touch-only by
   `patches/@videojs__react.patch`). A live stream's click only shows the controls (the patch takes
   the live skin's click to pause out); its play button and Space or `k` pause it.

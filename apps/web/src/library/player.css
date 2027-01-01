@@ -56,14 +56,28 @@
 
 /*
  * Phones: the player runs edge to edge (WatchPlayer.tsx), so its corners are square there; from md
- * up it keeps the skin's 12 pixels. And a play/pause button sits over the middle of the picture,
- * coming and going with the controls: the skin's own center play button, which it would hide once
- * playback starts.
+ * up it keeps the skin's 12 pixels.
  */
 @media (width < 48rem) {
   .uro-player {
     --media-video-border-radius: 0;
+  }
+}
+
+/*
+ * Where a finger taps, which only shows the controls, a play/pause button sits over the middle of
+ * the picture, coming and going with them: the skin's own center play button, which it would hide
+ * once playback starts. By the pointer as well as the width, since a phone on its side and a tablet
+ * are wider than md; with a mouse a click anywhere plays and pauses. It takes presses only while the
+ * controls show: the skin hides it with them, but this variable outranks the skin's own rule that a
+ * hidden button takes none, and a tap in the middle to show the controls would pause.
+ */
+@media (width < 48rem), (pointer: coarse) {
+  .uro-player {
     --media-center-play-started-opacity: 1;
+  }
+
+  .uro-player[data-controls-visible] {
     --media-center-play-started-pointer-events: auto;
   }
 }
@@ -267,9 +281,9 @@
 /*
  * What the player skipped (SkipNotice): a small pill in the picture's bottom-right corner that
  * stays whether or not the controls show, riding up over the control bar (its two rows) while they
- * do and back down when they hide. It comes in with a short fade. A phone's player is too short for
- * it beside the center play/pause button, so there that button steps aside while the notice shows
- * (the bar keeps its own), and the pill rides up less.
+ * do and back down when they hide. It comes in with a short fade. An upright phone's player is too
+ * short for it beside the center play/pause button, so there that button steps aside while the
+ * notice shows (the bar keeps its own), and the pill rides up less.
  */
 .uro-player .uro-skip-notice {
   transition: translate var(--media-duration-controls, 0.15s) ease-out;
