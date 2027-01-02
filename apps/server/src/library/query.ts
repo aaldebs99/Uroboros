@@ -20,7 +20,7 @@ import { originOf, platformName } from "./platform.ts";
 import { thumbnailUrl } from "./thumbnailUrl.ts";
 import { decodeCursor, encodeCursor, type Cursor } from "./cursor.ts";
 import { hitsTable, underSearchTimeout } from "./search.ts";
-import type { PictureQuery } from "../smartSearch/service.ts";
+import { inThePictures, type LookFor } from "./inThePictures.ts";
 import { beyondNames, matchesFor, type MatchedRow } from "./searchMatches.ts";
 import { sortSpec } from "./sorts.ts";
 import { searchTerms } from "./searchTerms.ts";
@@ -227,25 +227,7 @@ export interface PageOptions {
   /** Whose entries they are, when the caller reaches them through a share. */
   as?: { ownerId: string };
   /** What `q` looks for in the pictures (smart search, docs/smart-search.md); null for its words alone. */
-  lookFor?: ((q: string) => Promise<PictureQuery | null>) | undefined;
-}
-
-/**
- * What a search looks for in the pictures, if it does. A search's pages are ranked alike, or videos
- * would be skipped or listed twice: words alone when the first page was (the model didn't answer in
- * time), and `unavailable`, to be tried again, when it wasn't and the model doesn't answer now.
- */
-async function inThePictures(
-  f: LibraryFilters,
-  cursor: Cursor | null,
-  lookFor: PageOptions["lookFor"],
-): Promise<PictureQuery | null> {
-  if (f.q === undefined || (f.in !== undefined && f.in !== "picture")) return null;
-  if (cursor !== null && cursor.pictures !== true) return null;
-  const pictures = (await lookFor?.(f.q)) ?? null;
-  if (pictures === null && cursor !== null)
-    throw new ApiError("unavailable", "smart search isn't ready; try again in a moment");
-  return pictures;
+  lookFor?: LookFor | undefined;
 }
 
 /**

@@ -128,10 +128,12 @@ class HalfProcess {
       }, this.#o.answerWithinMs ?? ANSWER_WITHIN_MS);
       running.waiting.set(id, { resolve, reject, timer });
       running.child.send({ id, ...question } satisfies Ask, (err) => {
-        if (err !== null)
-          settle(running, id, (w) => {
-            w.reject(err);
-          });
+        if (err === null) return;
+        // It died, and its exit is still to come.
+        running.drop();
+        settle(running, id, (w) => {
+          w.reject(new Error(`the model's process ended (${err.message})`));
+        });
       });
     });
   }

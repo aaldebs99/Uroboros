@@ -50,11 +50,22 @@ describe("createEmbedder", () => {
   it("fails what was asked of a process that dies, and starts another for the next", async () => {
     const e = embedder();
     const pid = await pidOf(e);
-    const both = [e.words("crash"), e.words("after it")];
-    await expect(both[0]).rejects.toThrow(/ended.*7/);
-    await expect(both[1]).rejects.toThrow(/ended/);
+    await Promise.all([
+      expect(e.words("crash")).rejects.toThrow(/ended.*7/),
+      expect(e.words("after it")).rejects.toThrow(/ended/),
+    ]);
     const next = await pidOf(e, "a bird");
     expect(next).not.toBe(pid);
+  });
+
+  it("says the same of one it finds dead only as it asks, and starts another", async () => {
+    const e = embedder();
+    const pid = (await pidOf(e)) ?? 0;
+    process.kill(pid, "SIGKILL");
+    // Gone, before this process can have heard of it.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    await expect(e.words("a cat")).rejects.toThrow(/ended/);
+    expect(await pidOf(e, "a bird")).not.toBe(pid);
   });
 
   it("passes on what the process says went wrong, and doesn't remember it", async () => {
