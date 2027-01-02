@@ -1,234 +1,169 @@
 # Playlists, sharing and notifications
 
-How people show their videos to others: playlists of two kinds, sharing with people or by a public
-link, and the push notifications that tell them what happened. The library is in
-[library.md](library.md), push in [push.md](push.md), and subscriptions in
-[automation.md](automation.md).
+Use **Share** to give someone access to a video, playlist or [clip](#clips). Choose people or a
+group if everyone has an account on your server. Use a **public link** for someone who doesn't.
+Anyone who gets that link can open it, including people it gets forwarded to.
 
-## Playlists
-
-There are two kinds, listed together by `GET /api/playlists` (`PlaylistSummary`, with a `kind`):
-the person's own playlists first (last changed first), then their YouTube playlists (last queued
-first, only those holding at least one of their videos). `GET /api/playlists/{id}` answers either
-kind; its videos are `GET /api/library?playlist={id}` (manual) or `?source={id}` (YouTube), in
-order.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="screenshots/playlists-dark.webp">
-  <img alt="Playlists: two of the person's own and one from YouTube" src="screenshots/playlists-light.webp">
-</picture>
-
-- **Manual playlists** (`playlists`, `playlist_items`) are made by hand: `POST /api/playlists`
-  (a name of 1–100 characters, an optional description, optional videos), `PATCH` to rename,
-  `DELETE` (the videos stay in the library). `POST …/items` adds videos at the end (skipping ones
-  already in it), `PUT …/items` sets the whole order (anything left out leaves), `POST
-  …/items/{entryId}/move` moves one (the web app's Move up and Move down, since a full order of a
-  long playlist would not fit in a request body), `DELETE …/items/{entryId}` takes one out, and `POST …/items/remove` (`{ ids }`, up to 100)
-  takes several, skipping any not in it. A
-  playlist holds at most 5000 videos, each once, and only its owner's: composite keys make an item
-  of someone else's entry impossible. Removing a video from the library takes it out of every
-  playlist.
-- **YouTube playlists** are read-only and in YouTube's order (`sources`, `user_sources`,
-  `source_items`). Queueing a playlist from a preview records one, and so does every check of a
-  subscription to a playlist (`src/subscriptions/check.ts`): the check upserts the positions it
-  listed and leaves the others, so a listing cut at `UROBOROS_MAX_PLAYLIST_ENTRIES` never drops the
-  tail. Channel subscriptions record nothing.
-
-`PUT /api/playlists/{id}/hidden` keeps a playlist of either kind out of the library, or lets it
-back, for the caller alone (a YouTube one on their own `user_sources` row); `hideFromLibrary` says
-which ([library.md](library.md#hiding-from-the-library)).
-
-`POST /api/playlists/{id}/copy` is **Save as my playlist**: a manual playlist of the person's
-videos from either kind, in its order. On the watch page, `?list={id}` plays a playlist in order:
-Up next replaces the suggestions and the end of a video opens the next.
+If you only want to organize your own videos, [create a playlist](#playlists). It stays private
+until you share it.
 
 ## Sharing
 
-A share (`shares`) is one thing (a library entry, a manual playlist, or a YouTube playlist the
-owner has) in one of two modes; each thing has at most one of each mode per owner, each with its
-own optional expiry. `PUT /api/shares/{kind}/{id}/people` and `…/link` set them, `DELETE` stops
-them, `GET /api/shares/{kind}/{id}` says how a thing is shared, and `GET /api/shares` lists
-everything the caller shares (Shared › By me), expired ones included and marked.
+Open a video or playlist and choose **Share**. Select accounts or groups, enable a public link,
+or do both. You can set separate expiration dates for the two methods. To review or stop a share,
+open **Shared › By me**. It also lists expired shares. **Turning off a link doesn't remove access
+you gave directly**, and removing a person won't stop them using a still-active public link or a
+group share.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/shared-dark.webp">
-  <img alt="Shared with me: videos and a playlist other people shared" src="screenshots/shared-light.webp">
+  <img alt="Shared with me showing a playlist and three videos, each labeled with the person who shared it" src="screenshots/shared-light.webp">
 </picture>
 
-**With people** (`share_people`): named accounts, and the owner's [groups](#groups). A share to a
-group reaches everyone in it at the moment they ask, never the owner, so someone added later sees
-what was already shared and someone who leaves stops seeing it; it counts only while the owner is
-still in the group, and leaving (or being removed) ends your shares to it. A people-share left
-with nobody (its only group deleted, its only person's account deleted) ends, by a deferred
-trigger. Naming yourself, an unknown or a disabled account, or a group you are not in is 400; the
-group check runs under a lock on the groups (`FOR KEY SHARE`), so a leave or a delete at the same
-moment can't slip past it. `GET /api/directory` lists the other enabled accounts and the caller's
-groups for the share dialog, so every member can see the account list (a household or small team).
-The sign-in provider's groups (`users.groups`) decide only the admin role ([auth.md](auth.md)).
+### What the recipient sees
 
-**By public link**: a code of 128 random bits in base64url, stored as it is so the owner can copy
-the link again at any time. Turning the link off deletes it; turning it on again makes a new code,
-so an old copy never comes back. The request log records a link's path with `…` in place of its
-code (`src/api/logPath.ts`), so reading the logs opens no link. **Allow downloads** decides whether the page offers the file: it
-is a button, not a lock, since anyone who can play a video can save its stream.
+**Shared › With me** lists current shares from other people. Open a shared item to watch it. Your
+watch progress is yours. You see the owner's chosen title, channel and description, but not their
+tags, Keep setting, subscriptions or other playlists. Check [custom details](library.md#your-own-details)
+before sharing if they contain information you meant to keep private.
 
-**Who may see an entry** (`src/sharing/access.ts`): its owner, or a viewer reached by a live share
-that holds it. Live means not expired and its owner neither disabled nor revoked. A share holds an
-entry when it names it, when its manual playlist holds it, or when its YouTube playlist lists the
-entry's video and the entry is the owner's. Every route that serves an entry (`GET
-/api/library/{id}`, its stream, file, thumbnail, subtitles, progress, watched state and compatible
-copy) asks this one question; Keep, tags and removal stay the owner's. Shares follow what they
-point at: removing a video ends its share, a playlist share shows the playlist as it is now, and
-deleting a playlist ends its shares.
+A share follows the original. If the owner switches [versions](library.md#versions), viewers get
+the version the owner selected. A shared playlist reflects changes to its contents. Removing the
+original entry or deleting the playlist ends the corresponding share. Shares also stop working
+when the owner is disabled or their access is revoked.
 
-**What a recipient gets**: Shared › With me (`GET /api/shared`) lists live shares reaching them,
-never their own. A shared video opens on the watch page with "Shared by …", Watched and Save; a
-shared playlist on `/shared/{shareId}` (`GET /api/shared/{shareId}` and `…/entries`, a library
-page of the owner's videos with the recipient's own progress, which is per person and media). The
-owner's tags, Keep, subscription and playlists never show; a title, description or channel the
-owner gave a video of their own does ([library.md](library.md#your-own-details)), here, on public
-links and on clips alike. **Add to my library** (`POST /api/library/{id}/add`) gives the recipient
-their own entry on the same stored file at once (an existing one on that file is answered as it
-is); **Save as my playlist** (`POST /api/shared/{shareId}/save`) does that for every video of a
-shared playlist and makes a manual playlist of them in order. Both give the recipient the owner's
-own details of a video as theirs, when they held none of it.
+### Keep a copy in your own library
 
-**Retention**: a video in one of its owner's manual playlists, or shared on its own, is exempt like
-Keep. A video reached only through a shared YouTube playlist is not, so a subscribed playlist with
-"keep the newest N" still trims.
+Choose **Add to my library** to keep an entry pointing to the same stored file, without another
+download. If you already have that file, Uroboros opens your existing entry. **Save as my playlist**
+on a shared playlist adds the videos and makes an editable playlist in the same order. You inherit
+the owner's custom details for videos you didn't already have.
+
+An entry you add this way is **independent**. Ending a share doesn't recall files someone already
+saved or entries they added. Use a share rather than a saved copy if you want to follow future
+changes to someone else's playlist.
+
+## Playlists
+
+Open **Library › Playlists › New playlist**, or choose **Save to playlist** on a video. Give the
+playlist a name (1–100 characters) and an optional description. Your playlists come first, most
+recently changed first. The YouTube playlists you've queued follow them.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/playlists-dark.webp">
+  <img alt="Playlists showing two editable playlists and one labeled From YouTube" src="screenshots/playlists-light.webp">
+</picture>
+
+**Your playlists** can hold up to 5,000 of your library entries, each once. New additions go at
+the end. Use **Edit order** and **Move up** or **Move down** to reorder them. Removing an item from
+a playlist or deleting the playlist keeps the videos in your library. Removing the library entry
+itself removes it from all your playlists.
+
+**YouTube playlists** are read-only and follow YouTube's order. You see the videos you have, not
+necessarily the whole remote playlist. Queuing a playlist or checking a playlist subscription
+records its order. A listing that reaches the server's entry limit doesn't discard the unlisted
+tail. Subscribing to a channel doesn't create a playlist. Use **Save as my playlist** to make an
+editable snapshot.
+
+**Play all** replaces the usual suggestions with **Up next** and opens the next video when the
+current one ends. [Hide from library](library.md#hiding-from-the-library) affects only your own
+views, not the playlist or its shares.
+
+A manual playlist protects its entries from [subscription cleanup](automation.md#retention-and-keep).
+So does sharing an individual video or a clip of it. Sharing a YouTube playlist alone doesn't
+protect every item. Use **Keep** for individual videos you want to retain.
 
 ## Groups
 
-Anyone signed in makes a group (`groups`, `group_members`; `src/groups/`): a name of 1–100
-characters, not unique (two households can each have "Family"). Its maker is its first manager.
+In **Settings › Groups**, create a group for people you share with regularly. Anyone with an
+account can create one and becomes its first manager. These are Uroboros groups, not your
+[sign-in provider's groups](auth.md#accounts). The sharing directory lists the other enabled
+accounts on your server and your groups.
 
-- **Members** see the group, everyone in it (who manages it, who is disabled) and what its members
-  share with it (`GET /api/groups/{id}/shares`, theirs marked `mine`), share with it themselves,
-  and leave. Someone outside a group gets 404 for it, the same as for one that doesn't exist.
-- **Managers** rename it, add enabled accounts (who join at once and get "_Name_ added you to
-  _group_" if their Groups notices are on; anyone already in is skipped), make members managers and
-  back, remove people (which ends that person's shares to the group) and delete it (which ends
-  what was shared only with it). A member who isn't a manager gets 403.
-- **A group keeps an enabled manager**: the last one can't leave or step down while another
-  enabled member remains (409). When a manager's account is deleted or disabled, the earliest-added
-  enabled member becomes one (`ensure_group_manager`, from triggers on `group_members` and on
-  `users.disabled_at`), and the last member going deletes the group. A disabled member stays in it
-  but isn't reached by its shares and can't be made a manager.
-- **Caps**: 500 people per group, and 50 groups made per person, counting only those they are
-  still in (under `lockKey("GRPS", userId)`). Every change locks the group's row first, so the caps
-  and the manager rule hold when two people act at once.
-- **Admins** list every group (`GET /api/admin/groups`: name, members, managers) and delete any;
-  they never see what is shared with one.
+Membership is checked when a person opens a share. For example, a new member of “Family” can see
+videos already shared with Family. Leaving removes that access and ends the shares you gave to
+the group. A direct share or membership in another group may still provide access. If a share loses
+its last recipient, it ends.
 
-The web app lists them under Settings › Groups, each with its own page; Admin › Groups is the admin
-view.
+| Role                 | What you can do                                                                                          |
+| -------------------- | -------------------------------------------------------------------------------------------------------- |
+| Member               | See members and group shares, share with the group and leave it.                                         |
+| Manager              | Also rename or delete the group, add enabled users, remove members and assign managers.                  |
+| Server administrator | List and delete groups in **Admin › Groups**. The admin role alone doesn't grant access to their videos. |
+
+A group can have 500 members. You can create up to 50 groups that you still belong to. Names
+needn't be unique. The last enabled manager can't step down or leave while other enabled members
+remain. If an account change leaves a group without an enabled manager, the earliest eligible
+member takes over. Disabled members stay listed but can't use the share. An empty group disappears.
 
 ## Public links
 
-`/api/public/s/{code}` is outside the auth guard (`src/sharing/publicRoutes.ts`); every route checks
-its code itself and answers `X-Robots-Tag: noindex`:
+**A clip-only link shows your display name** to anyone who opens it. Video and playlist links don't
+name the sharing account, but the content, title, description or thumbnail could still identify you.
+Chat apps may show some of those details in link previews.
+
+Turn on **Public link**, copy the URL and test it in a signed-out window before sending it. Treat
+the URL itself as private. Turning the link off and on creates a **new** code. The old URL stays invalid.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/public-link-dark.webp">
-  <img alt="A public link's page, opened without signing in" src="screenshots/public-link-light.webp">
+  <img alt="Video playing through a public link without the signed-in navigation" src="screenshots/public-link-light.webp">
 </picture>
 
-- `GET /api/public/s/{code}`: the link's title, description, whether it allows downloads, and its
-  videos (`PublicShare`). It never names who shared it.
-- `GET …/items/{id}`: one video with its chapters, subtitles, codecs and URLs, all under the link
-  (`PublicItem`), and its SponsorBlock segments by the link owner's setting, whoever opens it
-  ([automation.md](automation.md#sponsorblock)); `…/stream`, `…/thumbnail`, `…/subtitles/{subId}`,
-  the scrub previews' `…/scrub.vtt` and `…/scrub/{n}` ([library.md](library.md#scrub-previews)),
-  `…/file` (the original file, segments and all; 404 unless downloads are allowed), and the playback sessions' `…/playback` and `…/playback/sessions/{sid}/…`, the same
-  routes as a library entry's (`registerSessionScope`, [transcoding.md](transcoding.md)). A link
-  plays on at most 3 screens at once.
+**Allow downloads** offers the original file, including any segments the player skips. Turning it
+off hides that action and disables the file endpoint. It isn't copy protection: anyone who can
+play the video can still capture the stream. [SponsorBlock](automation.md#sponsorblock) on the
+public page follows the owner's **Show** and **Skip** choices.
 
-Every dead link (unknown, expired, turned off, owner disabled) answers the same 404, "this link
-doesn't work any more". With `UROBOROS_S3_PUBLIC_URL` set, the stream redirects to a presigned URL
-that lives 15 minutes, so a link turned off meanwhile still plays out that URL.
-
-The web app's `/s/{code}` sits outside the sign-in gate, in a plain frame (`PublicLayout`), and plays
-with the same player (chapters, subtitles, a playback session where the browser can't play the
-file, and the Quality menu); a playlist plays in
-order. For link previews in chats, whose crawlers run no script, the SPA handler fills that page's
-`<title>` and Open Graph tags (title, description, thumbnail, `og:url`) from the share, escaped,
-with absolute URLs on `UROBOROS_PUBLIC_BASE_URL` (else the request's origin), plus a robots
-`noindex`.
+An expired, unknown or disabled link gives the same 404. Ask the owner for a new link. With
+`UROBOROS_S3_PUBLIC_URL`, an already issued storage URL may work for up to 15 minutes after you
+turn off the link. Each link permits three concurrent [playback sessions](transcoding.md#sessions);
+a fourth session gets 429. This isn't a count of everyone who opened the page.
 
 ## Clips
 
-A clip is a range of a video picked in the player (the Clip button; [library.md](library.md#the-item-page)):
-a start and an end, at least a second apart. Nothing is stored until it is saved or shared.
+Select **Clip** on the player and choose a start and end at least a second apart. Selecting a range
+alone doesn't create a file. What happens next depends on the action:
 
-- **Saving** one makes a copy of just that range, cut by the server, under Downloads › Copies to
-  save ([transcoding.md](transcoding.md#clips)). A viewer of a video shared with them can save a
-  clip of it too.
-- **Sharing** one is for a video of the person's own. The Share dialog asks what is shared:
-  - **Only the clip** (the default): its copy, made at the first share action and shareable while
-    it is being made, shares with people and groups or by a public link like a video, through the
-    same routes as kind `clip` with the copy's id (`src/sharing/clipShares.ts`), into `clip_shares`
-    and `clip_share_people`. Its people open it at `/shared/clips/{id}` (`GET /api/clips/{id}`, and
-    its `…/stream`, `…/file` and `…/thumbnail`, `src/clips/routes.ts`); a link's
-    `/api/public/s/{code}` answers `kind: "clip"` with the clip (`ClipItem`), its file under
-    `…/clip/stream`, `…/clip/file` (when the link allows downloads) and `…/clip/thumbnail`.
-    Neither reaches anything else of the video: `visibleEntry` reads only `shares`. A clip has no
-    description, since a video's own can list moments of all of it, and its chapters are the ones it
-    overlaps, on its timeline. Removing the copy ends its shares, and Copies to save asks first.
-    Retention keeps a video with a shared clip, as it keeps a shared video.
-  - **The whole video, opened at the clip**: an ordinary share of the video. Its link carries the
-    range (`/s/{code}?t=62&end=90`, and `/library/{id}?t=…&end=…` in the app), so the video opens at
-    the clip, the player marks it and pauses at its end, and the viewer can watch the rest. The
-    people it newly reaches hear of the clip (`PeopleShareBody.clip`); for people it already reaches,
-    the dialog copies the range link to send them.
-- **Saved clips** (Library › Clips, [library.md](library.md#clips)): a clip is kept, as a bookmark
-  of its range in `saved_clips`, when the person presses **Save clip** under their own video
-  (`POST /api/library/{id}/clips`, checked against the file's length as a copy's range is; the same
-  range again answers the one saved, with `created` false) or shares it: only the clip, with people
-  or by a link (the server keeps its copy's range), or the whole video opened at it, with people
-  (the server keeps the range the people-share carries) or by copying its link or address (the web
-  app keeps it then, as the server never sees that). Save › This clip, which makes a file to
-  download, keeps none. A share keeps its clip when it is made (a clip shared with its first people,
-  its link turned on, the whole video at it reaching someone new), never when it is only edited, so
-  a clip removed from Clips stays removed. A shared range that doesn't fit the video keeps nothing,
-  never failing the share. Clips shared on their own before saved clips existed were kept when the
-  table was made.
-- **Rollout**: `clip_shares` is apart from `shares` because the release before reads every `shares`
-  row as a video, playlist or YouTube playlist; it never reads `clip_shares`, so on it a clip link is
-  a dead link and the lists leave clips out.
-- **Off** (`UROBOROS_CLIPS_ENABLED=false`, read at start; `/api/info` says `clips`): the player has
-  no Clip button and a range link opens at `t` only; asking for a clip copy, sharing a clip and a
-  people-share with a `clip` are 409; clip links and `/api/clips/*` are 404, and With me and the
-  group pages leave clips out. Library › Clips and Save clip are hidden, and saving a clip is 409.
-  Copies already made still list and save, saved clips still list, rename and remove (through the
-  API), and owners still see and stop their clips' shares under By me.
+| Action                                          | Result                                                                                                                                                                          |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Save clip**                                   | Bookmark the range of your own video in [Library › Clips](library.md#clips).                                                                                                    |
+| **Save › This clip**                            | Create a [downloadable file](transcoding.md#clips) under **Downloads › Copies to save**. This alone doesn't bookmark the range. You can do this on a video shared with you too. |
+| **Share › Only the clip**                       | Share a separate copy containing just the selected range. This is the default.                                                                                                  |
+| **Share › The whole video, opened at the clip** | Share the entire video, starting at the chosen time and pausing at the end of the range. The viewer can keep watching.                                                          |
+
+**Choose Only the clip if the rest must stay private.** The separate clip doesn't grant access to
+the source, omits its description and includes only overlapping chapters, with adjusted times.
+You can share it while the server prepares the copy. Removing that copy ends its shares. Sharing
+a range requires your own video. A URL such as `/s/{code}?t=62&end=90` is a whole-video link,
+not a private excerpt.
+
+Sharing a new range also saves it in your Clips. Changing recipients later doesn't recreate a
+bookmark you removed. If someone already has the full video, send them the range link to point
+them to the right place.
+
+When `UROBOROS_CLIPS_ENABLED=false`, new clip requests are unavailable and clip-only links stop
+working. Whole-video links still start at `t`. Existing copies can still be downloaded, and owners
+can revoke shares in **By me**. The saved ranges remain in the database.
 
 ## Notifications
 
-Through `sendNotice` (`docs/push.md`): each is filed in the person's notification list and pushed to
-their devices, either unless they turned its kind off there in Settings › Notifications
-([push.md](push.md#choosing); all on by default):
-
-- **Downloads**: one notification per pasted link, when the fetch consumer settles its last pending
-  download (`src/downloads/requestNotices.ts`): "Ready: _title_" for one video (opening it), "_N_
-  videos from _playlist_ are ready" for many, or "Failed: _title_" and "_k_ of _N_ downloads failed"
-  at high urgency (opening the queue), finished and failed being kinds of their own. Cancelled
-  downloads count in neither. A conditional update of `download_requests.noticed_at` lets only one
-  of two settles that finish together notify; queueing or retrying one of its downloads clears it,
-  so the next finish notifies again. A request that finishes while the person is there (everything
-  already stored, or cancelling the last pending download) sends nothing, and so do a subscription's
-  downloads (its own "N new videos" covers them).
-- **Shared with me**: "_Name_ shared _title_ with you" (or "the playlist _title_") to each person a
-  people-share newly reaches when it is made or gains people, never the owner and never someone it
-  already reached. A video shared opened at a clip says "shared a clip of _title_", with its range,
-  and opens at it; a clip shared on its own says "shared _title_ (clip 1:02–1:30)" and opens its
-  page ([Clips](#clips)). Under the share's tag, a later notice of a share replaces the earlier.
-- **Groups**: "_Name_ added you to _group_", opening the group, to each person a manager adds.
-  Joining a group sends no "shared with you" for what was already shared with it.
+A new recipient can get a notification when you share with them. Adding a member to a group sends
+a group membership notice, not a separate notification for every existing share. Membership takes
+effect immediately. Manage [bell and push preferences](push.md#choosing) separately.
 
 ## The API document
 
-`/api/docs` reads `/api/openapi.json`, whose overview explains tokens (`Authorization: Bearer`, the
-routes a token cannot use, its scopes and read-only), the session cookie with the `X-Uroboros-CSRF` header, errors,
-paging and the event stream. It declares both ways in (`bearerAuth`, `cookieAuth`) for every route
-and marks the routes anyone may call with no security, so Swagger's **Authorize** takes a token and
-"Try it out" works (`src/api/openapiDoc.ts`).
+Open `/api/docs` on your server for interactive examples or `/api/openapi.json` for the schema.
+**Authorize** accepts a [REST token](auth.md#api-tokens). The schema also describes cookie-based
+requests, pagination, errors and the live event stream.
+
+| Task                         | Routes and details                                                                                                                                                                      |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browse playlists             | `GET /api/playlists`, then `GET /api/playlists/{id}`. List entries with `/api/library?playlist={id}` for a manual playlist or `?source={id}` for YouTube.                               |
+| Edit a manual playlist       | Under `/api/playlists/{id}`, `POST /items` appends, `PUT /items` replaces the **entire order**, `POST /items/{entryId}/move` moves one, and `POST /items/remove` removes up to 100 IDs. |
+| Manage sharing               | `GET /api/shares` lists outgoing shares. Under `/api/shares/{kind}/{id}`, use `PUT` or `DELETE` on `/people` or `/link`. `GET /api/directory` lists eligible recipients.                |
+| Read or save incoming shares | `GET /api/shared`, `POST /api/library/{id}/add` and `POST /api/shared/{shareId}/save`.                                                                                                  |
+| Open a public link           | `/s/{code}` is the web page. `/api/public/s/{code}` checks the code on every request, including media and playback requests. Clip-only links expose only clip routes.                   |
+
+[All guides](README.md)

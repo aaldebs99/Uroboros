@@ -1,32 +1,43 @@
-# The MCP server
+# Connect an AI client to Uroboros
 
-Uroboros serves a [Model Context Protocol](https://modelcontextprotocol.io) server at `/api/mcp`, so
-an AI tool (Claude Code, Cursor, VS Code and other clients that send a bearer token) can search a
-person's library, read transcripts, save videos, curate playlists and manage subscriptions, acting
-as that person. It sits on the API tokens (docs/auth.md).
+The [Model Context Protocol](https://modelcontextprotocol.io) (MCP) lets a compatible client use
+your library. For example, you can ask it to find a talk, read the captions and tell you when the
+speaker mentions a topic. With write access it can also download videos, organize playlists and
+manage subscriptions.
 
-## Turning it on
-
-The server is on unless the deployment sets `UROBOROS_MCP_ENABLED=false` (`config.ts`). Each
-replica reads it when it starts, so set it the same on every replica and restart them to change it;
-there is no switch in the app. It still reaches nobody until a person makes a token for MCP. Off, `/api/mcp` answers 404 "the MCP server is off", which stops
-every MCP token, and no token can be made for MCP (409). Turning it back on restores the tokens that
-already exist.
+**Start with a read-only token.** A client can see the results it requests, including titles and
+transcripts. Check how it handles that data before connecting a private library. You don't need an
+admin account or a token with REST access just to use MCP tools.
 
 ## Tokens for MCP
 
-A person makes a token under **Settings › Tokens** (New token opens a dialog) and ticks **MCP**
-among its access (docs/auth.md has the scopes). The box is greyed out while the server is off, and the server refuses such a token
-then (409). A token can hold both scopes, and **Read-only** limits it to the tools that change
-nothing. After making an MCP token the dialog shows its secret once, the server's address
-(`UROBOROS_PUBLIC_BASE_URL` + `/api/mcp`, or the page's own origin) and a command for Claude Code:
+1. Open **Settings › Tokens › New token**. Name it after the client so you can revoke just that
+   connection later.
+2. Select **MCP**. Clear the API scope unless the client also needs REST endpoints. Select
+   **Read-only** unless you want the client to make changes. If MCP is disabled, see
+   [Turning it on](#turning-it-on).
+3. Choose **Create**. Copy the secret now; this is the only time Uroboros shows it. Use the server
+   address in the dialog. It's the public base URL, or the browser's origin, followed by `/api/mcp`.
+4. Configure your client, reconnect and ask it to list your playlists. If you no longer use the
+   client, choose **Revoke** next to its token in Settings.
+
+These examples use `https://tube.example`. Replace it with your own address. Use HTTPS and keep
+secrets out of shared configuration, source control, screenshots and shell history.
+
+### Claude Code
+
+The token dialog includes a command. If you've already put the token in a local environment
+variable, you can use it without typing the secret into the command:
 
 ```sh
 claude mcp add --transport http uroboros https://tube.example/api/mcp \
-  --header "Authorization: Bearer <token>"
+  --header "Authorization: Bearer $UROBOROS_TOKEN"
 ```
 
-Cursor (`~/.cursor/mcp.json`):
+### Cursor
+
+Add the server to your personal `~/.cursor/mcp.json`. Replace `<token>` locally. The file will
+contain the secret, so keep it private.
 
 ```json
 {
@@ -39,7 +50,9 @@ Cursor (`~/.cursor/mcp.json`):
 }
 ```
 
-VS Code (`.vscode/mcp.json`, asking for the token rather than storing it):
+### VS Code
+
+This `.vscode/mcp.json` prompts for the token rather than storing it in the workspace:
 
 ```json
 {
@@ -54,79 +67,69 @@ VS Code (`.vscode/mcp.json`, asking for the token rather than storing it):
 }
 ```
 
-There is no OAuth, so connectors that only sign in through OAuth (the Claude apps' remote
-connectors) cannot use it yet. A client that probes for an OAuth server after a 401 gets a JSON
-404 at `/.well-known/*` rather than the web app's page, and the 401 itself carries
-`WWW-Authenticate: Bearer`.
+## The tools
+
+The client acts as **you, with member permissions**, even if you're an administrator. It can't
+manage another person's downloads. A read-only token lists only the reading tools, and the server
+also checks permissions when a tool runs. [Personal tokens](auth.md#api-tokens) don't expire.
+
+| With read access                         | Tools                                                     |
+| ---------------------------------------- | --------------------------------------------------------- |
+| Find videos and inspect details          | `search_library`, `get_entry`, `list_channels`            |
+| Read indexed captions with timestamps    | `read_transcript` (continue with `fromSeconds`)           |
+| Browse playlists in order                | `list_playlists`, `get_playlist`                          |
+| Inspect downloads, requests and formats  | `list_downloads`, `get_download_request`, `list_profiles` |
+| Review subscriptions and recent activity | `list_subscriptions`, `list_subscription_items`           |
+
+`search_library` accepts a search phrase (`q`) or filters such as channel, playlist, tag, watched
+status and media kind. Matches identify where the result came from and, when possible, the time.
+Use `in` to narrow the search. [Picture matches](smart-search.md) depend on server settings.
+
+| Requires write access                                            | Tools                                                                                                                 |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Submit links or search YouTube and choose results                | `download_link`, `search_youtube`, `queue_selection`                                                                  |
+| Cancel, retry or approve a large download                        | `cancel_download`, `retry_download`, `confirm_download`                                                               |
+| Create a playlist or change its contents                         | `create_playlist`, `add_to_playlist`, `remove_from_playlist`                                                          |
+| Replace tags, set watched status or protect a video from cleanup | `update_entry`                                                                                                        |
+| Preview, create, change, check or remove a subscription          | `preview_subscription`, `create_subscription`, `update_subscription`, `check_subscription_now`, `delete_subscription` |
+
+**Example: save one search result.** Unlike searching your library, `search_youtube` creates a
+request. Call `get_download_request` with its ID and `waitSeconds` up to 15. If it's still
+`probing`, wait again. When it reaches `choosing`, review the results and pass only the selected
+entry IDs to `queue_selection`. Playlist and channel links follow the same selection process.
+Check `sizeHold` before approving a large file. To pause a subscription instead of removing it,
+use `update_subscription` with `enabled: false`.
+
+## Turning it on
+
+MCP is on by default, but no client has access until someone grants it a token. Administrators can
+set `UROBOROS_MCP_ENABLED=false` on every replica and restart them. This disables the endpoint and
+creation of MCP tokens, not existing secrets. Turning it back on restores access for tokens that
+haven't been revoked.
+
+| Symptom                        | Check                                                                                                          |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| 401 or an OAuth prompt         | Opening the URL in a browser gives 401. Use a client that sends a bearer token, not a session cookie or OAuth. |
+| 403 or missing tools           | Check the MCP scope and read-only setting. Thumbnail and other REST paths need the `api` scope too.            |
+| 404 or a disabled MCP checkbox | Check the server address and `UROBOROS_MCP_ENABLED` on every replica.                                          |
+| 405 with a valid bearer token  | The client sent GET or DELETE. Configure the client to send MCP requests over HTTP POST.                       |
+| 413 or 503                     | Check the request size (64 KiB by default) or [server readiness](health.md#replicas).                          |
 
 ## How it is served
 
-`src/mcp/route.ts` mounts `@modelcontextprotocol/server` (the v2 SDK, pinned) on `MCP_PATH` as a
-plain Hono route, outside the OpenAPI document. The usual gates come first: the readiness gate
-(503 while the replica starts), the 64 KiB body limit (413) and the guard, which lets only a token
-with the `mcp` scope through, never the session cookie. Then:
+`/api/mcp` is a stateless HTTP endpoint outside the REST OpenAPI document. It supports the
+2026-07-28 protocol and 2025-era Streamable HTTP clients with JSON replies. No sticky routing,
+long-lived GET stream or session DELETE is needed. `subscriptions/listen` closes immediately;
+the server doesn't stream tool-list changes.
 
-- **Stateless.** Every request gets a fresh `McpServer` with no session, so any replica answers any
-  request and nothing needs sticky routing. 2026-07-28 clients go to the SDK's `createMcpHandler`
-  (`legacy: "reject"`, `responseMode: "json"`); 2025-era clients (told apart by `isLegacyRequest`)
-  go to a stateless `WebStandardStreamableHTTPServerTransport` with JSON responses, so both get
-  one plain JSON answer, and a GET or DELETE (a 2025 session's stream or end) answers 405. The
-  server declares its tool list fixed (`tools.listChanged: false`), so a 2026-07-28 client's
-  `subscriptions/listen` is acknowledged and closed at once rather than held open as an event
-  stream. No reply is a stream, so shutdown's drain needs nothing new.
-- **The caller** travels to the per-request server as the SDK's `authInfo` (`src/mcp/caller.ts`):
-  the token's owner, the token, and whether it is read-only.
-- **A member's reach.** The tools run as the token's owner with the role `member`, whatever their
-  real role: an admin's token cannot cancel someone else's download here, though over REST it keeps
-  the admin's reach outside `/api/admin`.
-- **Read-only.** A read-only token is offered only the reading tools in `tools/list`, and a call to
-  any other is refused (`src/mcp/tool.ts` checks again at call time).
-- **Results.** A tool returns structured content (its output schema is in the contract,
-  `packages/contract/src/mcp.ts`, with every input schema) and the same as JSON text. A refusal the
-  REST API would answer with an error is the tool's own error, worded `code: message`
-  (`not_found: no such library entry`); anything unexpected is logged and reported without its
-  details. Links in results (thumbnails and the like) are paths on the Uroboros server, which a
-  token reaches only with the `api` scope too.
-
-The tools call the same service functions as the REST routes, so permissions match:
-`visibleEntry` for what a person may see, owner checks for what they may change.
-
-## The tools
-
-| Tool                      | Reads or writes | What it does                                                                                                                                                                                                                                                                         |
-| ------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `search_library`          | reads           | Search (`q`, with every place a match is: title, channel, chapter, captions, description or, with [smart search](smart-search.md) on, the picture, and the second it starts; `in` keeps to one place) or list by channel, playlist, tag, watched, kind (video or audio), sort; paged |
-| `get_entry`               | reads           | One video: description, chapters, subtitle tracks, tags, progress                                                                                                                                                                                                                    |
-| `read_transcript`         | reads           | A video's caption lines with their start times, from the captions indexed for search; paged by `fromSeconds`                                                                                                                                                                         |
-| `list_channels`           | reads           | The library's channels and their keys                                                                                                                                                                                                                                                |
-| `list_playlists`          | reads           | The person's playlists and the YouTube playlists they queued                                                                                                                                                                                                                         |
-| `get_playlist`            | reads           | One playlist and a page of its videos in order                                                                                                                                                                                                                                       |
-| `list_downloads`          | reads           | The person's downloads, active first                                                                                                                                                                                                                                                 |
-| `get_download_request`    | reads           | A link or search being read; `waitSeconds` (up to 15) waits for it to leave `probing`                                                                                                                                                                                                |
-| `list_profiles`           | reads           | The format profiles the person may use, each with its subtitles (languages, automatic captions, or none)                                                                                                                                                                             |
-| `list_subscriptions`      | reads           | The channels and playlists the person follows                                                                                                                                                                                                                                        |
-| `list_subscription_items` | reads           | A subscription's recent activity; paged                                                                                                                                                                                                                                              |
-| `download_link`           | writes          | Save a video from a link (a playlist or channel link is previewed for `queue_selection`); https:// is assumed when it has no scheme                                                                                                                                                  |
-| `search_youtube`          | writes          | List YouTube's top results for a search, to save with `queue_selection`                                                                                                                                                                                                              |
-| `queue_selection`         | writes          | Download picked entries of a preview or search                                                                                                                                                                                                                                       |
-| `cancel_download`         | writes          | Cancel a queued or running download                                                                                                                                                                                                                                                  |
-| `retry_download`          | writes          | Queue a failed or cancelled download again                                                                                                                                                                                                                                           |
-| `confirm_download`        | writes          | Let a download held for its size (its `sizeHold`) go ahead                                                                                                                                                                                                                           |
-| `create_playlist`         | writes          | Make a playlist, optionally with videos                                                                                                                                                                                                                                              |
-| `add_to_playlist`         | writes          | Add videos to the end of a playlist                                                                                                                                                                                                                                                  |
-| `remove_from_playlist`    | writes          | Take a video out of a playlist                                                                                                                                                                                                                                                       |
-| `update_entry`            | writes          | Replace tags, mark watched or not, keep from clean-up                                                                                                                                                                                                                                |
-| `preview_subscription`    | writes          | Read a channel or playlist link for subscribing                                                                                                                                                                                                                                      |
-| `create_subscription`     | writes          | Follow a previewed channel or playlist                                                                                                                                                                                                                                               |
-| `update_subscription`     | writes          | Change one (`enabled: false` pauses it)                                                                                                                                                                                                                                              |
-| `delete_subscription`     | writes          | Unsubscribe; downloads not started are cancelled                                                                                                                                                                                                                                     |
-| `check_subscription_now`  | writes          | Look for new videos now                                                                                                                                                                                                                                                              |
-
-Saving from a search takes three calls: `search_youtube`, `get_download_request` with `waitSeconds`
-until it is `choosing`, then `queue_selection` with the picked entry ids. `get_download_request`
-polls the request's row every 500 ms and stops early when the client cancels the call.
+Tools reuse REST services and their ownership checks. Each result is structured content and the
+same JSON as text. Expected errors use `code: message`; unexpected details stay in server logs.
+See `packages/contract/src/mcp.ts` for the schemas.
 
 ## Left for later
 
-OAuth (for clients that only sign in that way), per-tool or per-playlist scopes, resources and
-prompts, and change notifications to clients (`subscriptions/listen`).
+The server offers tools, not resources or prompts. It doesn't support OAuth, change notifications
+or permissions limited to a specific tool or playlist. Don't grant a write token if the client
+should edit only one playlist.
+
+[All guides](README.md)
