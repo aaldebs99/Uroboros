@@ -1,127 +1,100 @@
 # Uploads
 
-People add their own videos to their library from the **Add** menu's **Upload**: a file, a title,
-a description, a channel (their display name unless they name another; the field suggests their
-channels), tags, and a thumbnail if they have one (without one, a frame of the video stands in).
-The uploader can change the title, description, channel and thumbnail later, from the video's page
-(Edit details, in its ⋮ menu). The file is stored exactly as it was sent, metadata included.
+Use **Add › Upload** for a video that's already on your device. To fetch a video from a website
+instead, [paste its link](downloads.md#download-a-video-or-playlist).
 
-The channel is a name everyone who holds the video sees (the API's `creator`). Naming one of the
-uploader's own channels, in any case and on any site, puts the video in it for them, as naming a
-downloaded video's channel does ([library.md](library.md#your-own-details)): the video is credited
-by that channel's own name, and for the uploader it joins that channel (a move in their
-`media_edits`), while everyone else sees it in a channel of uploads of that name (except someone
-who adds it from the uploader's share, who gets the uploader's version as theirs, as with any shared
-video: [library.md](library.md#your-own-details)). A site's channel wins over one of uploads of the
-same name, so an upload joins the channel it is about. Naming no channel of theirs, or the upload's
-own, starts or keeps a channel of uploads of that name.
+1. Choose an MP4, M4V, MOV, WebM, MKV or AVI file. It must contain a readable video track.
+2. Enter the title and check the channel. It defaults to your display name. You can also add a
+   description, tags and a thumbnail. Without a thumbnail, Uroboros tries to take a frame from the video.
+3. Start the upload. You can browse other pages in the same tab. Open **Downloads › Uploads** to
+   check progress, resume an interrupted transfer or dismiss a failure.
 
-## Sending the file
+The original file, **including its embedded metadata**, goes into storage unchanged. Check it before
+sharing. Once processing finishes, you can search, watch and [share](sharing.md) the video like any
+other library item. Keep a backup: **Refetch** can't recover a file you uploaded.
 
-A video is often gigabytes, and one request that long would not survive a deploy (the drain is
-20 s), a replica switch, Node's 300 s request timeout or a proxy's body cap. So the browser sends
-it in **parts of 8 MiB**, each its own short request, straight into the media store:
+## If the transfer stops
 
-1. `POST /api/uploads` with the file's name and size, the title and the rest. The server checks
-   the extension (mp4, m4v, mov, webm, mkv or avi), the size (`UROBOROS_UPLOAD_MAX_BYTES`, 10 GiB
-   by default, at most 80 GiB: 10,000 parts) and that the person has fewer than five unfinished
-   uploads (counted under their `UPLD` advisory lock, so uploads started at once can't pass it). It
-   starts the store's upload and answers with the upload's id and part size.
-2. `PUT /api/uploads/{id}/parts/{n}`: part `n` (from 1), exactly the part size (the last, what is
-   left), in any order, to any replica. A failed part is sent again.
-3. `PUT /api/uploads/{id}/thumbnail`, if the person picked one: a JPEG, PNG or WebP image of up to
-   5 MiB, known by its bytes.
-4. `POST /api/uploads/{id}/complete` once every part is in: the upload goes to `processing` and
-   its `upload` job is queued in the same transaction.
+Keep the tab open until it finishes sending the file. The browser retries temporary network and
+server errors after 1, 3 and 9 seconds. Use **Try again** if it pauses. After a reload, select
+**Choose the file** on the upload row and select the **same original file**. The browser checks the
+name and size, not the contents, and sends only the missing parts. A different file with the same
+name and size can produce a corrupt video.
 
-`GET /api/uploads/{id}` lists the parts received, so a tab reloaded midway resumes once its person
-picks the same file again (matched by name and size): only the missing parts are sent. The browser
-tries a part, the complete and its checks on the processing again after a network or server error
-(1 s, 3 s, 9 s), and Try again picks up from the server's own state: the rest of the parts, or the
-wait for a video it is processing or has filed.
-`DELETE /api/uploads/{id}` cancels an upload still receiving (its bytes go) or dismisses a failed
-one. Every route is the uploader's alone; anyone else gets 404.
+**Processing** means the server has the parts and is checking the file. You don't need to send it
+again. You can cancel while the server is still receiving parts, or dismiss a failed upload. A
+failure saying there's no readable video means the contents didn't pass inspection. Changing a
+filename extension won't convert the video.
 
-The raw-body routes take their own body limits (a part, or 5 MiB) and the JSON limit
-(`UROBOROS_BODY_LIMIT_BYTES`) skips them. **A reverse proxy in front must accept 8 MiB request
-bodies**; nginx's default is 1 MiB (`client_max_body_size 16m;`). Caddy (compose) has no cap.
-
-### In the store
-
-The `MediaStore` writes a file in parts (`startUpload`, `putPart`, `completeUpload`,
-`abortUpload`):
-
-- **S3**: a multipart upload, with a CRC32 checksum on each part as lib-storage sends them; each
-  part's ETag and checksum are kept in `upload_parts` and sent back on completion.
-- **Filesystem**: a temp file beside the final path, created at the start, each part written at its
-  offset (opened `r+`, so a part arriving after a cancel can't bring the file back), renamed on
-  completion once its size is right.
-
-An upload's bytes always go before its row (a cancel, the sweep), so bytes a failing store keeps
-stay named for another try. As a backstop for an upload whose row never committed, give the bucket
-an `AbortIncompleteMultipartUpload` lifecycle rule (a few days) where the S3 server supports one.
-
-Completion refuses parts that are not exactly 1 to N or don't add up to the size, and is harmless
-to repeat. An upload's key is `media/<media id>/upload.<ext>` on either backend
-([downloads.md](downloads.md#storage)), so editing the title later does not move the file, as with
-downloads.
-
-## Filing it
-
-The `upload` job (lease 60 s, two stalls, three tries 10 s and 20 s apart, two at once per replica):
-
-1. puts the parts together in the store;
-2. reads the file with ffprobe (its path, or an S3 read URL), with its demuxers pinned to MP4/MOV,
-   Matroska/WebM and AVI (`-format_whitelist mov,matroska,avi`, and a local file held to the file
-   protocol): ffmpeg picks a demuxer by content, so a playlist named `.mp4` (HLS, ffconcat) would
-   otherwise make the server fetch URLs or read other files (every later read of a stored file is
-   pinned too, to the wider list a download may be in; docs/downloads.md). A file in any other container, or with
-   no video stream, fails at once, "That file has no video we can read". Every later reader
-   (playback sessions, keyframes) reads only a file that passed this check;
-3. grabs a frame (a tenth of the way in, no later than a minute) with the image's own ffmpeg when
-   the person sent no thumbnail; a frame that can't be taken leaves the video without one;
-4. in one transaction under the upload's row lock, while it is still `processing`: a media row of
-   its own (extractor `upload`, which no site's is, the upload's id as its video id, the channel's
-   name as its channel and uploader, `uploaded_by`), a rendition with no format profile (revision
-   `upload`, its codecs from ffprobe), the person's entry, its move into their channel of that name
-   when it joins one, and their tags; the upload is `done`.
-
-On its last try (or at once for a file with no video) the upload is `failed` and its bytes go, but
-only while it is still processing with no entry, under the same lock: a run that lost its job
-never undoes one that filed it. A shutdown cut puts the job back without spending a try.
-Keyframes are indexed later, by the first playback session that needs them.
-
-An uploaded video then behaves like a download: it is searchable, plays (directly, or through a
-playback session when the browser can't), and can be shared. Its entry has `origin: "upload"` and
-no profile name; its file downloads as `<title>.<ext>`. Removing it from the library deletes the
-file after the reaper's grace (a day), unless someone it was shared with added it to theirs: an
-upload can't be downloaded again.
-
-## The sweep
-
-The leader's upload duty runs every minute:
-
-- an upload processing for over six hours fails;
-- one processing whose job is gone (the stall limit drops a job without its processor running) gets
-  its job back;
-- one receiving untouched for a day, or whose person's account is gone, and a failed one after a
-  week, is dropped: its bytes first, then its row, each row on its own (one the store fails stays
-  for the next sweep);
-- done rows are forgotten after a day (their video stays).
+The default limit is 10 GiB per file and five unfinished uploads per account. A thumbnail can be a
+JPEG, PNG or WebP up to 5 MiB. If even small videos fail with **413 Request Entity Too Large**,
+check the reverse proxy limit below.
 
 ## Editing
 
-The video's ⋮ menu offers **Edit details** when the item's `editable` is true: the caller uploaded
-it and holds it in their own library. The dialog shows the title, description, channel and the
-current thumbnail, and previews a picked image from a data: URL (the page's image policy allows
-those; blob: it does not).
+Open the video and choose **⋮ › Edit details**. When you edit your own upload, the title,
+description, channel and thumbnail change for everyone who has it. Other people can set
+[personal details](library.md#your-own-details) on their own entries but can't replace your thumbnail.
+A replacement gets a new URL so browsers don't keep showing the old image.
 
-`PATCH /api/library/{id}/details` (title, description, `creator` for the channel, each only when
-given) and `PUT /api/library/{id}/thumbnail` (an image, as above) change an uploaded video for
-everyone who holds it, a channel named joining the uploader's of that name for them as above (and
-naming another moves it out again). Only its uploader may, on their own entry. An upload filed
-before uploads joined channels joins one once its details are saved again. Anyone else's PATCH,
-on a downloaded video or on someone's upload in their library, gives it details of their own, for
-them alone ([library.md](library.md#your-own-details)); the thumbnail stays the uploader's (403). A
-replaced thumbnail gets a new storage key, so its versioned URL changes and browsers show it at
-once; the old file goes to the trash.
+The channel field suggests your existing channels. Matching a name ignores capitalization and favors
+a site's channel over an upload channel of the same name. For example, naming an upload after a
+channel you already follow groups it with that channel in your library. It doesn't publish the file
+to the site. Other people see the upload's channel name; adding a shared video copies the sharer's
+chosen details. A new name creates a channel for uploads. Saving the details again also applies
+this matching to older uploads.
+
+Removing your entry does not remove someone else's saved entry. When nobody holds the file, the
+[storage cleanup job](automation.md#the-reaper) can delete it after a day's grace.
+
+## Sending the file
+
+For administrators, `UROBOROS_UPLOAD_MAX_BYTES` limits the whole file. The hard ceiling is
+83,886,080,000 bytes (10,000 parts of 8 MiB). Your reverse proxy must allow **at least 8 MiB per
+request**, not the entire video in one request. For example, set `client_max_body_size 16m;` in
+nginx. The supplied Caddy configuration has no such cap. Raising the JSON body limit won't help:
+parts and thumbnails have separate limits.
+
+For API clients, use the part size returned by the server. All routes are scoped to the uploader;
+other users get 404. The [API reference](sharing.md#the-api-document) lists the request bodies.
+
+| Request                                       | What it does                                                                                            |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `POST /api/uploads`                           | Check the filename, size and account limit. Return an upload ID and part size.                          |
+| `PUT /api/uploads/{id}/parts/{n}`             | Send part 1 through N in any order. Only the last part can be shorter. Retry failed parts individually. |
+| `PUT /api/uploads/{id}/thumbnail`             | Send the optional image. Its bytes determine the format.                                                |
+| `POST /api/uploads/{id}/complete`             | Queue processing once all parts are present. Check the state before retrying if the response was lost.  |
+| `GET /api/uploads` or `GET /api/uploads/{id}` | List uploads or check one upload's state and received parts.                                            |
+| `DELETE /api/uploads/{id}`                    | Cancel a transfer or dismiss a failure.                                                                 |
+
+### In the store
+
+Parts can go to different replicas. S3 uses multipart uploads, saving each part's ETag and CRC32
+checksum for completion. A filesystem store writes at offsets in a temporary file beside the final
+path and renames it after checking the size. The key is `media/<media id>/upload.<ext>` regardless
+of title. See [storage configuration](downloads.md#storage).
+
+Cleanup removes bytes before database records so it can retry a failed deletion. If your bucket
+supports `AbortIncompleteMultipartUpload`, set a lifecycle rule of a few days as a backstop for
+multipart uploads that never got a database record.
+
+## Filing it
+
+The upload job assembles the parts and uses ffprobe to check the actual container and video track.
+It only accepts MOV/MP4, Matroska/WebM and AVI demuxers, not playlists disguised as videos. When
+needed, it samples a frame 10% into the file, up to one minute in. Failure to extract a thumbnail
+doesn't discard a valid video.
+
+A transaction creates the media, file record, library entry, channel association and tags together.
+Uploads have no format profile. The first [playback session](transcoding.md#sessions) that needs
+keyframes indexes them. A worker retries temporary failures up to three attempts, 10 then 20 seconds
+apart. It fails an unreadable video immediately. Cleanup can't undo another worker's completed upload.
+
+## The sweep
+
+Once a minute the leader restores missing processing jobs and fails any upload stuck in processing
+for over six hours. It removes abandoned transfers after a day of inactivity, transfers belonging to
+deleted accounts and failed records after a week. It also removes completed upload records after a
+day. **That last step keeps the video in your library.**
+
+[All guides](README.md)

@@ -1,173 +1,117 @@
 # Ratchets
 
-A ratchet is a CI gate that lets a number move in one direction only. Each one has a cap, and an
-exception list for the rare case where the cap is genuinely wrong for one file or function. The
-exception list holds **frozen numbers**: the exact current value, plus a reason.
+A ratchet is a CI check that keeps a code quality improvement from slipping back. If a check fails,
+fix the code or the inconsistent configuration. **Don't raise a cap or add a frozen exception to
+make a change pass.** Run the failing task from the repository root, then run `mise run ci` before
+considering the change complete.
 
-All of them live in `tools/ratchet` (TypeScript, run on node's native type stripping, no build
-step) and run through mise:
+| If the error mentions…           | Run                             | First thing to check                                      |
+| -------------------------------- | ------------------------------- | --------------------------------------------------------- |
+| File length                      | `mise run ratchet:lines`        | Can a self-contained responsibility move to another file? |
+| Cognitive complexity             | `mise run ratchet:complexity`   | Is the failure for one function or the file total?        |
+| A lint suppression               | `mise run ratchet:suppressions` | Fix the underlying type or lint error.                    |
+| Hard-coded pixels                | `mise run ratchet:pixels`       | Check comments and Tailwind classes as well as CSS.       |
+| Tool versions or dependency age  | `mise run ratchet:pins`         | Compare all copies of the pin.                            |
+| Different local and hosted gates | `mise run ci:parity`            | Compare the workflow with the mise task list.             |
 
-| Task                            | What it checks                                              |
-| ------------------------------- | ----------------------------------------------------------- |
-| `mise run ratchet:lines`        | no source file over 1000 lines                              |
-| `mise run ratchet:complexity`   | cognitive complexity: function <= 25, file **sum** <= 200   |
-| `mise run ratchet:suppressions` | per-file lint-suppression count may only fall               |
-| `mise run ratchet:pixels`       | no hard-coded pixel values in the web UI (sizes are rem)    |
-| `mise run ratchet:pins`         | toolchain pins and the supply-chain soak agree across files |
-| `mise run ratchet`              | all five                                                    |
-| `mise run ratchet:test`         | the ratchets' own unit tests                                |
-| `mise run ci:parity`            | `ci.yml` and `[tasks.ci].depends` run the same set of tasks |
-
-The CLI is `ratchet <lines|complexity|suppressions|pixels|pins|ci-parity|all>` (`pnpm exec ratchet ...`
-from the repo root). Exit codes are the same for all of them: `0` pass, `1` violation, `2` layout or
-tool error (a missing file, an unparseable config). A layout error is never treated as a pass.
+`mise run ratchet` runs the five ratchets together. `mise run ratchet:test` runs the tests for the
+checker itself. CI parity is a separate task. The CLI in `tools/ratchet` exits with 0 for success,
+1 for a violation or 2 when it couldn't perform the check. A missing file, unreadable configuration
+or unexpectedly small scan is **not** a pass.
 
 ## The shared rules for frozen exceptions
 
-`lines`, `complexity`, `suppressions` and `pixels` share one policy (`tools/ratchet/src/frozen.ts`). An entry
-is `{ "key", "value", "reason" }` in the matching list of `tools/ratchet/frozen.json`, and **the only
-passing state for a frozen entry is "over the cap and exactly at its frozen number"**. Everything
-else fails:
+For length, complexity, suppressions and pixels, `tools/ratchet/frozen.json` records any existing
+exceptions as a `key`, an exact `value` and a `reason`. A frozen value passes only while it's above
+the normal cap **and exactly matches** the measured value.
 
-| Outcome     | Meaning                                             | Fix                                  |
-| ----------- | --------------------------------------------------- | ------------------------------------ |
-| offender    | over the cap and not in the list                    | bring it under the cap               |
-| regression  | frozen, and the value grew                          | bring it back down                   |
-| slack       | frozen, and the value shrank                        | lower the frozen number, same commit |
-| stale       | frozen, but now at or under the cap                 | delete the entry                     |
-| unknown     | the frozen key matches nothing (renamed or deleted) | fix or delete the entry              |
-| duplicate   | the same key frozen twice                           | merge them                           |
-| unjustified | the reason is 20 characters or fewer                | say why, and what would remove it    |
+For example, if a previously frozen 1,200-line file shrinks to 1,100 lines, lower its value to
+1,100 in the same commit. Otherwise someone could add those 100 lines back. If it reaches 1,000
+lines, remove the entry instead. Never increase the number.
 
-**Why slack fails.** If a file shrinks from 1200 lines to 1100 and the entry still says 1200, there
-are now 100 lines of headroom that anyone can grow back into without the gate noticing. The
-improvement is only kept if the number moves with it. Failing on slack forces that edit into the
-same commit as the improvement. That is the "ratchet" part: every improvement becomes the new
-ceiling.
-
-**Why stale fails.** An entry that outlives its fix would let the next change push that file back
-over the cap without anyone noticing.
-
-`frozen.json` ships with empty lists
-(`{ "lines": [], "complexity": [], "suppressions": [], "pixels": [] }`).
-Keep them that way where you can. Adding an entry should be rare enough that a reviewer asks about
-it.
-
-Each ratchet also has a `MIN_SCANNED` floor. A scan that finds fewer files than that is treated as
-broken (wrong root, broken git listing), not as clean. That stops the gate passing when it has
-checked nothing. Raise the floor as the repo grows.
+| Report        | Meaning and fix                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| `offender`    | A new violation. Bring it under the cap.                                                 |
+| `regression`  | The measured value grew. Reduce it.                                                      |
+| `slack`       | The value fell but is still over the cap. Lower the frozen value.                        |
+| `stale`       | The code now meets the cap. Remove the exception.                                        |
+| `unknown`     | The file or function no longer matches. Check for a rename or deletion.                  |
+| `duplicate`   | A key appears twice. Keep a single accurate entry.                                       |
+| `unjustified` | The reason is 20 characters or shorter. Explain the constraint and what would remove it. |
 
 ## Which files are governed
 
-The file set is `git ls-files --cached --others --exclude-standard`: what would be committed.
-`.gitignore` therefore excludes build output and `node_modules` with no skip list to drift. Of those
-files, `lines`, `complexity` and `suppressions` govern `*.ts`, `*.tsx`, `*.js` and `*.mjs`, and skip
-anything under a `generated/` or `dist/` directory (nobody can act on a complaint about generated
-code). Test fixtures that must contain forbidden content live under `tools/ratchet/fixtures/` with a
-`.fixture` extension for the same reason. `pixels` has its own set: below.
+The checker uses `git ls-files --cached --others --exclude-standard`. That includes **untracked**
+files unless Git ignores them. The source checks cover `.ts`, `.tsx`, `.js` and `.mjs`, excluding
+`generated/` and `dist/` directories. Fixtures that deliberately break a rule use `.fixture` under
+`tools/ratchet/fixtures/`. The pixel check has a narrower scope. Each scan has a `MIN_SCANNED` floor
+to catch a broken file listing or wrong repository root.
 
 ## `ratchet:lines`
 
-- **Measures:** physical lines (comments and blanks included) of every governed file. Any governed
-  file that contains a NUL byte also fails, and that cannot be excepted: git would treat the file as
-  binary and drop it from every diff.
-- **Cap:** 1000 lines, inclusive.
-- **Exception list:** `lines` in `tools/ratchet/frozen.json`, key = repo-relative path.
-- **Updating:** split the file along a seam that already exists. Only freeze it if splitting is
-  genuinely wrong. When a frozen file shrinks, lower its number in the same commit.
+The cap is **1,000 physical lines**, including comments and blank lines. A NUL byte always fails:
+Git could otherwise treat the source as binary. ESLint also has a separate `max-lines` rule that
+counts 400 nonblank, noncomment lines where configured. Passing one check doesn't imply passing
+the other.
 
 ## `ratchet:complexity`
 
-- **Measures:** cognitive complexity (SonarSource's definition) of every function in every
-  governed file. It is `eslint-plugin-sonarjs`'s `cognitive-complexity` rule, run through ESLint's
-  Node API at threshold 0 so that every function with a non-zero score is reported. The score is
-  parsed out of the message text. The run uses its own override config that enables only that rule
-  (plus a collector that records function names), so no other lint rule affects the measurement, and
-  inline ESLint disable comments cannot hide a score.
-- **Not the ESLint `complexity` rule.** That one measures cyclomatic complexity (it counts every
-  branch), which punishes a flat `switch` dispatch far beyond its real difficulty. The root ESLint
-  config keeps `complexity: 15` as a fast editor guard rail; this gate is the one that ratchets.
-- **Caps:** each function <= 25. Each file: the **sum** of its functions' scores <= 200.
-- **The file cap is a sum.** Moving code into a helper function in the same file does not lower it,
-  because the helper's score still counts toward the same file. To bring a file under the cap, move
-  code into a sibling module. To bring a function under its cap, extracting a helper does work.
-- **Exception list:** `complexity` in `tools/ratchet/frozen.json`. A function key is
-  `path/to/file.ts::functionName`, with a `#N` suffix (1-based order of appearance) when one file has
-  several functions of the same name. Methods and object-literal functions use their bare name,
-  anonymous functions are `<anonymous>`. A key without `::` is a file key (the summed score).
-  Tolerance is +0.
+The limits are **25 per function** and **200 for the sum of all functions in a file**. For a
+function, simplify nested conditions or extract a named helper. For a file total, moving branches
+into another function in the same file may leave the total too high. Move a coherent part of the
+work into a sibling module.
+
+The gate runs SonarJS cognitive complexity independently of inline ESLint directives. ESLint's own
+`complexity` limit of 15 measures cyclomatic complexity instead. In a report, a path alone means
+the file total. `path/to/file.ts::name` identifies a function; `#N` distinguishes repeated names
+in source order, starting at 1. Unnamed functions appear as `<anonymous>`.
 
 ## `ratchet:suppressions`
 
-- **Measures:** the number of lint escape hatches in each governed file: occurrences of the ESLint
-  disable directive (every form), `@ts-ignore`, `@ts-expect-error` and `@ts-nocheck`.
-- **Cap:** zero per file.
-- **Exception list:** `suppressions` in `tools/ratchet/frozen.json`, recording each file's exact
-  count.
-- **Updating:** prefer fixing the lint. If a suppression is really warranted, narrow it to one line
-  and say why, then freeze the file at its new count, with a reason. Removing a suppression means
-  lowering the count in the same commit. Otherwise the gate fails on slack.
+The baseline is zero per file. All forms of `eslint-disable`, plus `@ts-ignore`, `@ts-expect-error`
+and `@ts-nocheck`, count. When removing an existing suppression, update or remove its frozen count
+in the same change. Don't replace one escape hatch with another.
 
 ## `ratchet:pixels`
 
-- **Why:** the UI has one size knob, the root font size in `apps/web/src/index.css` (110% on
-  phones, times `--ui-scale`, Settings › Preferences' Size), and every size is rem so the whole UI
-  follows it. A pixel value is a size the knob cannot reach.
-- **Governs:** `*.css`, `*.ts` and `*.tsx` under `apps/web/src/`, skipping tests (`.test.`,
-  `.spec.`, `__tests__/`) and generated code.
-- **Measures:** every `<number>px` token per file, in code and comments alike (Tailwind's
-  `w-[168px]`, `shadow-[0_0_12px]`, a CSS declaration, a `"12px"` string, prose in a comment).
-  The exact tokens `0px` and `1px` are allowed: hairlines are the one place a pixel is right. A line
-  carrying `px-allow: <reason>`, with a reason longer than 20 characters, is skipped, for a value
-  that truly must be device pixels. A bare number the gate cannot see as a length (Radix's
-  `sideOffset={6}`) is not counted.
-- **Cap:** zero per file.
-- **Exception list:** `pixels` in `tools/ratchet/frozen.json`, recording each file's exact count.
-- **Updating:** write a Tailwind spacing step when there is one (`w-42` for 168 pixels, `size-4.5`
-  for 18) and `px / 16` rem otherwise (`rounded-[0.75rem]`); in prose, say "a 12-pixel line". Prefer
-  that to the marker, and the marker to a frozen entry.
+Sizes in `apps/web/src/` follow the root font size and the user's **Settings › Preferences › Size**.
+Use a Tailwind step such as `w-42` for 168 design pixels or `size-4.5` for 18. Otherwise divide the
+design size by 16: `rounded-[0.75rem]` gives a 12-pixel radius at the default desktop size.
+
+The scan covers CSS, TS and TSX, including strings and comments, but excludes tests and generated
+code. Only the exact tokens `0px` and `1px` pass automatically. Write “a 12-pixel line” in a
+comment. A measurement that genuinely needs device pixels must carry `px-allow: <reason>` on the
+same line with a reason longer than 20 characters. Bare numeric component props aren't CSS lengths
+as far as the scanner is concerned.
 
 ## `ratchet:pins`
 
-This one has no exception list. It is an equality check between files that each hold a copy of the
-same pin, parsed with real parsers (TOML, JSON, JSON5, YAML), not regexes over text:
+Change all copies of a pin together. The checker parses configuration files rather than searching
+text, and there's no exceptions list.
 
-- **pnpm:** `.mise/config.toml` `[tools].pnpm` = `package.json` `packageManager` = `package.json`
-  `devEngines.packageManager.version` = `Dockerfile` `ARG PNPM_VERSION`. The same `devEngines`
-  entry must also say `"onFail": "error"`, so `npm install` fails.
-- **node:** `.mise/config.toml` `[tools].node` = `Dockerfile` `ARG NODE_VERSION`, and it must satisfy
-  the `>=` lower bound of `package.json` `engines.node`.
-- **soak:** every `minimumReleaseAge` in `.renovaterc.json5` (`"3 days"`) matches
-  `pnpm-workspace.yaml` `minimumReleaseAge` (`4320` minutes). If the two disagree, Renovate opens
-  PRs that pnpm then refuses to install.
+| Pin         | Where to check                                                                                                                                       |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| pnpm        | `.mise/config.toml`, `package.json` (`packageManager` and `devEngines.packageManager.version`), `Dockerfile` (`PNPM_VERSION`). Keep `onFail: error`. |
+| Node        | The mise pin and Dockerfile `NODE_VERSION` must agree and satisfy the `engines.node` lower bound in `package.json`.                                  |
+| Release age | Every Renovate `minimumReleaseAge` of `3 days` must match pnpm's `4320` minutes in `pnpm-workspace.yaml`. Don't shorten the wait.                    |
 
-The `Dockerfile` is mandatory: a missing file (a symlink to one counts), or a missing
-`ARG NODE_VERSION` or `ARG PNPM_VERSION`, is a layout error (exit 2).
-
-**Updating:** change every copy in one commit. Renovate groups each tool's pins into a single PR
-("node", "pnpm") for this reason. If a pin turns up in a new file, add it to
-`tools/ratchet/src/pins.ts` and to the matching group in `.renovaterc.json5`.
+After changing mise tool pins, refresh the lock for every supported platform. If you introduce a
+new copy of a pin, update `tools/ratchet/src/pins.ts` and the matching Renovate group. A missing
+or symlinked Dockerfile or missing version argument is a layout error.
 
 ## `ci:parity`
 
-- **Checks:** the set of tasks that `.github/workflows/ci.yml` runs as `mise run` steps equals
-  `[tasks.ci].depends` in `.mise/config.toml`, in both directions. If either set is empty, or
-  `ci.yml` is missing, the check is a layout error (exit 2), never a pass. A step counts only when
-  its whole line is `run: mise run <task>` (a trailing YAML comment is fine). Any other line that
-  mentions `mise run` outside a comment, such as an `echo`, a flag before the task, two chained
-  tasks or a multi-line `run: |` body, is a layout error too, because a line parser cannot tell
-  whether it runs a gate. Every job holding a gate step must be in the `ci` job's `needs` (the
-  `ci` job is the required status check), and `continue-on-error` may not appear anywhere, because
-  either lets a gate fail while the check stays green. Only `ci.yml` is read; the release and
-  release-please workflows are not gates.
-- **Why:** `mise run ci` promises "if this passes locally it passes in CI". A gate added to only one
-  side breaks that promise without anyone noticing.
-- **Updating:** a new gate is a new task, one step in `ci.yml`, and one entry in `depends`, all
-  added together.
+When adding a gate, define a mise task, add it to `[tasks.ci].depends` in `.mise/config.toml` and
+add a standalone `run: mise run <task>` step to `.github/workflows/ci.yml`. Make sure the required
+`ci` job depends on every job running a gate. Run `mise run ci:parity` to compare both sets.
+
+A trailing YAML comment is fine. A multiline shell body, chained commands, extra flags or other
+noncomment references to `mise run` make the comparison ambiguous. Missing or empty gate sets and
+`continue-on-error` also fail. Release workflows aren't part of the comparison.
 
 ## Pre-push hook
 
-`.lefthook.toml` runs `mise run ratchet` before every push, so a too-long file, a new suppression, a
-too-complex function, a hard-coded pixel or a split pin fails locally instead of costing a CI
-round-trip. Skip it once
-with `LEFTHOOK_EXCLUDE=ratchets git push`.
+The hook in `.lefthook.toml` runs `mise run ratchet` before a push. If it stops you, reproduce the
+failure with the individual command above. A successful hook doesn't replace the full CI run.
+
+[All guides](README.md)
