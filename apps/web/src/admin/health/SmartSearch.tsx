@@ -15,8 +15,7 @@ const DocsLink = ({ children }: { children: ReactNode }) => (
 );
 
 /** Why it can't run though there is an extension: one from before what smart search needs of it. */
-function OldExtension({ installed, offered }: SmartSearchStatus["extension"]) {
-  const updatable = installed !== null && offered !== null && installed !== offered;
+function OldExtension({ installed, offered, updatable }: SmartSearchStatus["extension"]) {
   return (
     <Notice tone="warning" title="Its vector extension is too old.">
       <p>
@@ -25,8 +24,10 @@ function OldExtension({ installed, offered }: SmartSearchStatus["extension"]) {
           ? `This Postgres server has ${offered ?? "none"}.`
           : `The database uses ${installed}.`}{" "}
         {updatable
-          ? `Its server has ${offered}, which an admin of the database changes to with this:`
-          : null}
+          ? `Its server has ${offered ?? ""}, which an admin of the database changes to with this:`
+          : installed === null
+            ? null
+            : "Its server has no version that will do."}
       </p>
       {updatable ? <CopyLine label="statement" value="ALTER EXTENSION vector UPDATE;" /> : null}
       <DocsLink>{updatable ? "More about the extension" : "How to add it"}</DocsLink>
@@ -86,7 +87,7 @@ function Progress({ status }: { status: SmartSearchStatus }) {
 export function SmartSearch() {
   const status = useSmartSearchStatus().data;
   if (status === undefined || status.state === "off") return null;
-  const { installed, offered, tooOld } = status.extension;
+  const { installed, offered, tooOld, updatable } = status.extension;
   return (
     <section aria-labelledby="health-smart-search" className="grid gap-3">
       <h2 id="health-smart-search" className="text-base font-bold">
@@ -98,7 +99,7 @@ export function SmartSearch() {
       ) : status.state === "no_extension" ? (
         <NoExtension offered={offered} />
       ) : null}
-      {!tooOld && installed !== null && offered !== null && installed !== offered ? (
+      {!tooOld && updatable && installed !== null && offered !== null ? (
         <ExtensionUpdate installed={installed} offered={offered} />
       ) : null}
     </section>

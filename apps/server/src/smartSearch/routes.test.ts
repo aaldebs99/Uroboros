@@ -53,7 +53,7 @@ describe("GET /api/admin/smart-search", () => {
     expect(SmartSearchStatus.parse(await res.json())).toEqual({
       state: "on",
       model: "base",
-      extension: { installed: "1.0.0", offered: "1.0.0", tooOld: false },
+      extension: { installed: "1.0.0", offered: "1.0.0", tooOld: false, updatable: false },
       videosRead: 0,
       videosWithStills: 0,
     });

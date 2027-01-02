@@ -148,11 +148,12 @@ function whatFits(
 /**
  * What asks the person something, in toasts that stay until they answer or dismiss them
  * (docs/push.md#asking): large downloads, then whether to try a failed one with their cookies, then,
- * for admins, smart search that can't run. They
- * come from the server's own lists of what waits, kept current by the live events, so an answer or an X on one device takes them off all of
- * them, and a reload brings back what is still open. In the toasts' corner, the passing ones after
- * them; under dialogs and the bell's panel, which they would otherwise cover for good, and at the
- * bottom while the mini player has that corner (`--asks-top`, index.css).
+ * for admins, smart search that can't run. The first two come from the server's own lists of what
+ * waits, kept current by the live events, so an answer or an X on one device takes them off all of
+ * them, and a reload brings back what is still open; smart search's X counts in this browser alone.
+ * In the toasts' corner, the passing ones after them; under dialogs and the bell's panel, which they
+ * would otherwise cover for good, and at the bottom while the mini player has that corner
+ * (`--asks-top`, index.css).
  */
 export function AskToasts() {
   const client = useQueryClient();

@@ -5,7 +5,14 @@ import { withAdmin } from "../../test/pgAdmin.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { signedIn } from "../../test/auth.ts";
 import { createDb } from "../db/kysely.ts";
-import { asVector, extensionOf, prepareVectors, storeVectors, tooOld } from "./vectors.ts";
+import {
+  asVector,
+  extensionOf,
+  prepareVectors,
+  storeVectors,
+  tooOld,
+  updatable,
+} from "./vectors.ts";
 
 const open: TestDb[] = [];
 const make = async (how: () => Promise<TestDb>) => {
@@ -83,6 +90,17 @@ describe("tooOld", () => {
       false,
     ]);
     expect(old(null, null)).toBe(false);
+  });
+});
+
+describe("updatable", () => {
+  it("is an extension its server has another version of, recent enough to run on", () => {
+    expect(updatable({ installed: "0.8.7", offered: "1.0.0" })).toBe(true);
+    expect(updatable({ installed: "0.5.1", offered: "0.7.4" })).toBe(true);
+    expect(updatable({ installed: "0.5.1", offered: "0.6.2" })).toBe(false);
+    expect(updatable({ installed: "1.0.0", offered: "1.0.0" })).toBe(false);
+    expect(updatable({ installed: null, offered: "1.0.0" })).toBe(false);
+    expect(updatable({ installed: "1.0.0", offered: null })).toBe(false);
   });
 });
 

@@ -75,14 +75,19 @@ everything in the database, password hashes included, so it is yours alone to re
 
 ```sh
 docker compose stop uroboros &&
+docker compose up -d --wait postgres &&
 (umask 077 && docker compose exec -T postgres pg_dump -U uroboros -Fc uroboros > uroboros.dump) &&
 docker compose down &&
 docker compose -f compose.yaml -f compose/smart-search.yaml up -d --wait postgres &&
 docker compose -f compose.yaml -f compose/smart-search.yaml exec -T postgres \
-  pg_restore -U uroboros -d uroboros --exit-on-error < uroboros.dump &&
+  pg_restore -U uroboros -d uroboros --single-transaction < uroboros.dump &&
 rm uroboros.dump &&
 docker compose -f compose.yaml -f compose/smart-search.yaml up -d
 ```
+
+If you already started Uroboros with `compose/smart-search.yaml`, its new database isn't empty, and nothing can
+be copied into it. Remove that one first, with all that was added since:
+`docker compose down && docker volume rm uroboros_postgres-vector-data`.
 
 The old database stays as it was: without `-f compose/smart-search.yaml`, Uroboros is back on it. Once
 you are sure of the new one, remove it with `docker volume rm uroboros_postgres-data`.
@@ -137,7 +142,7 @@ always read on the CPU, so replicas without a GPU can search.
 ## How it works
 
 - **Reading stills.** The leader queues videos no reading of this model covers (`src/smartSearch/sweep.ts`),
-  200 a minute. A `pictures` job ([jobs.md](jobs.md)) decodes each grid of stills with ffmpeg, squashes each still to
+  keeping at most 60 waiting, the newest first. A `pictures` job ([jobs.md](jobs.md)) decodes each grid of stills with ffmpeg, squashes each still to
   the model's square as the model was trained (`pixels.ts`), and stores a vector per still, at
   length 1, as pgvector's `halfvec`. A video that can't be read three times is left out
   (`picture_readings.failed_at`) and tried again a day later.
@@ -148,7 +153,7 @@ always read on the CPU, so replicas without a GPU can search.
   and the runtime's telemetry is off.
 - **Searching.** A search's words become a vector, and the closest still of each of the person's videos counts when it
   is close enough (`closeness` in `models.ts`). If there is no answer within 5 s, the search goes by its
-  words alone.
+  words alone, or, kept to the pictures, answers 503, to be tried again.
 - **Ranking.** A still is worth 100 points when just close enough, up to 400, added to what the words found
   ([library.md](library.md#search)). A search's next pages are
   ranked as its first: by words alone when that was, and otherwise only while the model answers (503, to

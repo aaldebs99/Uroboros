@@ -158,6 +158,9 @@ describe("a search that looks in the pictures", () => {
   });
 
   it("leaves a quoted phrase to the words", async () => {
+    const lookFor = vi.fn<SmartSearch["lookFor"]>();
+    await listLibraryPage(t.db, alice.userId, { q: '"dog"' }, { lookFor });
+    expect(lookFor).not.toHaveBeenCalled();
     expect(titles(await search('"dog"'))).toEqual(["Dog training", "My dog at the beach"]);
     expect(await search('"dog"', "picture")).toEqual([]);
   });
@@ -208,6 +211,14 @@ describe("a search that looks in the pictures", () => {
       listLibraryPage(t.db, alice.userId, { q: "dog", limit: 1, cursor }, { lookFor });
     const first = await page();
     await expect(page(first.nextCursor ?? "")).rejects.toMatchObject({ code: "unavailable" });
+  });
+
+  it("says it couldn't look, kept to the pictures, rather than that nothing shows it", async () => {
+    const lookFor = () => Promise.resolve(null);
+    const only = listLibraryPage(t.db, alice.userId, { q: "dog", in: "picture" }, { lookFor });
+    await expect(only).rejects.toMatchObject({ code: "unavailable" });
+    const all = await listLibraryPage(t.db, alice.userId, { q: "dog" }, { lookFor });
+    expect(titles(all.entries)).toEqual(["Dog training", "My dog at the beach"]);
   });
 
   it("goes by the words alone without smart search", async () => {

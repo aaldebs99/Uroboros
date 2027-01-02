@@ -150,8 +150,8 @@ export type TaskEventsPage = z.infer<typeof TaskEventsPage>;
 
 /**
  * Smart search (docs/smart-search.md): `off` by its setting; `no_extension` while the database has no
- * `vector` extension turned on; `fetching_model` until its model is in storage; `on` once searches
- * look in the pictures, of the videos read so far.
+ * `vector` extension turned on, or one too old (`extension.tooOld`); `fetching_model` until its model
+ * is in storage; `on` once searches look in the pictures, of the videos read so far.
  */
 export const SmartSearchState = z
   .enum(["off", "no_extension", "fetching_model", "on"])
@@ -164,14 +164,15 @@ export const SmartSearchStatus = z
     /** The model set; null while it is off. */
     model: z.enum(["base", "large"]).nullable(),
     /**
-     * The extension's version in this database, and the one its server has: with both and not the
-     * same, `ALTER EXTENSION vector UPDATE` is due. Null where there is none. `tooOld` when the one
-     * in use, or else the one to turn on, is older than smart search needs.
+     * The extension's version in this database, and the one its server has; null where there is none.
+     * `tooOld` when the one in use, or else the one to turn on, is older than smart search needs;
+     * `updatable` when `ALTER EXTENSION vector UPDATE` is due, to a version that will do.
      */
     extension: z.object({
       installed: z.string().nullable(),
       offered: z.string().nullable(),
       tooOld: z.boolean(),
+      updatable: z.boolean(),
     }),
     /** The videos whose stills have been read, of those that have stills. */
     videosRead: Count,

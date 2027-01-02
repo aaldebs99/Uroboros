@@ -88,10 +88,7 @@ describe("lookFor", () => {
     expect(embedder.words).toHaveBeenCalledWith("a dog on a beach");
   });
 
-  it("leaves a quoted phrase, and everything until it is on, to the words alone", async () => {
-    const on = await setup(true);
-    expect(await on.smart.lookFor('"a dog"')).toBeNull();
-    expect(on.embedder.words).not.toHaveBeenCalled();
+  it("leaves everything to the words alone until it is on", async () => {
     const off = await setup(true, { fetched: false });
     expect(await off.smart.lookFor("a dog")).toBeNull();
   });

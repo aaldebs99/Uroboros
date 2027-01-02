@@ -8,8 +8,11 @@ import type { SmartSearch } from "./service.ts";
  */
 
 export const PICTURES_SWEEP_EVERY_MS = 60_000;
-/** Videos queued per pass: a few seconds each on the CPU, and a job is only a row. */
-export const PICTURES_SWEEP_BATCH = 200;
+/**
+ * The most jobs kept waiting, about a minute's work for a GPU: a new video waits behind these, never
+ * behind a whole library.
+ */
+const MOST_WAITING = 60;
 
 /**
  * A video that couldn't be read is tried again after this long: what failed may have been the
@@ -24,8 +27,12 @@ const picturesJobKey = (mediaId: string | null): string => `pictures:${mediaId ?
 const MODEL_ATTEMPTS = { attempts: 8, backoff: { type: "exponential", delayMs: 30_000 } } as const;
 const VIDEO_ATTEMPTS = { attempts: 3, backoff: { type: "fixed", delayMs: 60_000 } } as const;
 
-/** The jobs a pass queued. */
-export async function sweepPictures(ctx: DownloadContext, smart: SmartSearch): Promise<number> {
+/** The jobs a pass queued, the newest videos first. */
+export async function sweepPictures(
+  ctx: DownloadContext,
+  smart: SmartSearch,
+  mostWaiting = MOST_WAITING,
+): Promise<number> {
   const state = await smart.state();
   if (state === "no_extension" || state === "off") return 0;
   if (state === "fetching_model") {
@@ -49,7 +56,8 @@ export async function sweepPictures(ctx: DownloadContext, smart: SmartSearch): P
         SELECT 1 FROM jobs j WHERE j.queue = 'pictures' AND j.key = 'pictures:' || s.media_id
       )
     ORDER BY m.created_at DESC
-    LIMIT ${PICTURES_SWEEP_BATCH}`.execute(ctx.db);
+    LIMIT greatest(0, ${mostWaiting}::integer
+      - (SELECT count(*) FROM jobs w WHERE w.queue = 'pictures'))`.execute(ctx.db);
   for (const { id } of rows) {
     await ctx.queues.pictures.add(
       "pictures",

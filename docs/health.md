@@ -54,7 +54,7 @@ so during that one upgrade they aren't listed.
 ## Smart search
 
 `GET /api/admin/smart-search` (admins only) says how [smart search](smart-search.md) stands: `off` by its
-setting, `no_extension` while the database has no `vector` extension turned on, `fetching_model`, or `on`, with
+setting, `no_extension` while the database has no `vector` extension turned on, or one older than 0.7.0, `fetching_model`, or `on`, with
 the videos read of those that have stills, and the extension's version here and on the server. The page
 shows it unless it is off, with the statement an admin of the database runs when the extension is
 missing or can be updated. While it is missing, admins also get a toast that stays until they dismiss it

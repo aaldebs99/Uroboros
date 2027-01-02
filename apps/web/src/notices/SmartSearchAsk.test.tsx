@@ -31,7 +31,7 @@ async function app(given: string, role: "admin" | "member" = "admin", path = "/"
       Response.json({
         state,
         model: "base",
-        extension: { installed: null, offered: null, tooOld: false },
+        extension: { installed: null, offered: null, tooOld: false, updatable: false },
         videosRead: 0,
         videosWithStills: 3,
       }),

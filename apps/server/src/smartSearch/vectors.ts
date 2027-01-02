@@ -20,16 +20,22 @@ export interface Extension {
 }
 
 /** The first version with `halfvec`. */
-const LEAST = [0, 7];
+const LEAST = { major: 0, minor: 7 };
+
+function isOld(version: string): boolean {
+  const [major = 0, minor = 0] = version.split(".").map(Number);
+  return major < LEAST.major || (major === LEAST.major && minor < LEAST.minor);
+}
 
 /** Whether the version this database uses, or else would turn on, is too old for smart search. */
 export function tooOld({ installed, offered }: Extension): boolean {
   const version = installed ?? offered;
-  if (version === null) return false;
-  const [major = 0, minor = 0] = version.split(".").map(Number);
-  const [leastMajor = 0, leastMinor = 0] = LEAST;
-  return major < leastMajor || (major === leastMajor && minor < leastMinor);
+  return version !== null && isOld(version);
 }
+
+/** Whether `ALTER EXTENSION vector UPDATE` is due: to another version, and one that will do. */
+export const updatable = ({ installed, offered }: Extension): boolean =>
+  installed !== null && offered !== null && installed !== offered && !isOld(offered);
 
 export async function extensionOf(db: Kysely<Database>): Promise<Extension> {
   const { rows } = await sql<Extension>`

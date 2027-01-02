@@ -8,8 +8,9 @@
 #           with the encoders and filters playback sessions use, its copyright and SOURCE.md, and
 #           writes fragmented MP4 to a pipe, the npm notices are under /usr/share/licenses/uroboros,
 #           yt-dlp can impersonate Chrome (curl_cffi, with its bundled libraries' licences under
-#           /usr/share/licenses/curl_cffi), the committed login-site list is its yt-dlp's, and
-#           /media is writable.
+#           /usr/share/licenses/curl_cffi), ONNX Runtime loads with its CPU and WebGPU backends
+#           (its licences under /usr/share/licenses/onnxruntime), the Vulkan loader is installed,
+#           the committed login-site list is its yt-dlp's, and /media is writable.
 #   server  starts on an empty database and applies the migrations itself, answers
 #           {"status":"ok"} on /api/health (liveness) and {"status":"ok","failing":[]} on
 #           /api/ready, takes the leader lock, starts its job consumers and logs both tool

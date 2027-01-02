@@ -60,7 +60,10 @@ function SearchPlaces({
   onFilters: (f: LibraryViewFilters) => void;
 }) {
   const pictures = useInfo().data?.smartSearch === true;
-  const places = PLACES.filter((p) => pictures || p.value !== "picture");
+  // An old address may still say it: its chip then shows what narrows the page.
+  const places = PLACES.filter(
+    (p) => pictures || p.value !== "picture" || filters.in === "picture",
+  );
   return (
     <ChipRow label="Search in">
       {places.map(({ label, value }) => (

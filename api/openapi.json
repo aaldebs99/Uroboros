@@ -5363,12 +5363,16 @@
               },
               "tooOld": {
                 "type": "boolean"
+              },
+              "updatable": {
+                "type": "boolean"
               }
             },
             "required": [
               "installed",
               "offered",
-              "tooOld"
+              "tooOld",
+              "updatable"
             ],
             "type": "object"
           },

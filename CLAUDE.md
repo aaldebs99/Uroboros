@@ -219,8 +219,8 @@ that calls an exported `main()` and sets `process.exitCode`; everything else onl
 soak is set in both `.renovaterc.json5` and `pnpm-workspace.yaml`. `ratchet:pins` checks they
 agree. Change every copy in one commit, and never lower the soak. Dependencies are pinned
 exactly. After editing `[tools]`, run `mise lock` for every platform. Container images are
-pinned by exact tag and digest; the third-party ones (Postgres, RustFS, Caddy) only in
-`compose.yaml`, which the test setup (`apps/server/test/composeImage.ts`), CI and the smoke test
+pinned by exact tag and digest; the third-party ones only in `compose.yaml` (Postgres, RustFS, Caddy)
+and `compose/smart-search.yaml` (Postgres with pgvector), which the test setup (`apps/server/test/composeImage.ts`), CI and the smoke test
 read through `scripts/image/compose-image.sh`, so Renovate's one bump moves them all.
 
 **Task bodies are POSIX.** They run under `sh` (dash on Debian runners): no `[[ ]]`, no

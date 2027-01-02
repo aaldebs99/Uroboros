@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Prints the `image:` of a service in compose.yaml, the one place the third-party images
-# (Postgres, RustFS, Caddy) are pinned by exact tag and digest; Renovate's docker-compose
-# manager keeps them current. CI and smoke-test.sh read them through this, the test setup through
-# apps/server/test/composeImage.ts.
+# Prints the `image:` of a service in a compose file. The third-party images are pinned there by
+# exact tag and digest: Postgres, RustFS and Caddy in compose.yaml, and the Postgres with pgvector
+# in compose/smart-search.yaml. Renovate's docker-compose manager keeps them current. CI and
+# smoke-test.sh read them through this, the test setup through apps/server/test/composeImage.ts.
 #
 # Usage: compose-image.sh <service> [file, compose.yaml by default]
 set -euo pipefail

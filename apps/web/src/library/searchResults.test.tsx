@@ -255,6 +255,17 @@ describe("a search's results", () => {
     expect(onFilters).toHaveBeenLastCalledWith({ q: "comet", in: "picture" });
   });
 
+  it("still says an old address is kept to the pictures once they aren't looked in", async () => {
+    fakeApi({
+      "GET /api/library": () => Response.json({ entries: [], nextCursor: null }),
+      "GET /api/info": () =>
+        Response.json({ name: "uroboros", version: "1", publicBaseUrl: null, smartSearch: false }),
+    });
+    await renderInRouter(<LibraryPage filters={{ q: "comet", in: "picture" }} />);
+    const chip = await screen.findByRole("button", { name: "In the picture" });
+    expect(chip).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("narrows a search to one place, and only a search", async () => {
     fakeApi({
       "GET /api/library": () => Response.json({ entries: [entry], nextCursor: null }),

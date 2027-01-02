@@ -8,6 +8,7 @@ import type { PicturesJob } from "../downloads/queues.ts";
 import { RequeueError } from "../jobs/errors.ts";
 import type { Job, Processor } from "../jobs/queues.ts";
 import { GRID, scrubSheetKey } from "../previews/scrub.ts";
+import { aborted } from "../shared/deadline.ts";
 import { fetchModel } from "../smartSearch/modelFiles.ts";
 import type { SmartSearch } from "../smartSearch/service.ts";
 import { markRead, storeVectors, type StillVector } from "../smartSearch/vectors.ts";
@@ -26,6 +27,7 @@ const SHUTDOWN_REQUEUE_DELAY_MS = 1000;
 const PER_GRID = GRID * GRID;
 
 class ShutdownCut extends Error {}
+const CUT = Symbol("cut");
 
 export interface PicturesProcessor {
   process: Processor<PicturesJob>;
@@ -79,6 +81,18 @@ async function giveUp(
   deps.logger.warn({ err, mediaId }, "a video's stills could not be read for smart search");
 }
 
+/** `work`, or the reason as soon as `signal` cuts it: the model answers a grid in its own time. */
+async function unlessCut<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  const answered = new AbortController();
+  try {
+    const first = await Promise.race([work, aborted(signal, answered.signal).then(() => CUT)]);
+    if (first !== CUT) return first as T;
+    throw signal.reason;
+  } finally {
+    answered.abort();
+  }
+}
+
 async function readStills(
   deps: WorkerDeps,
   smart: SmartSearch,
@@ -104,7 +118,7 @@ async function readStills(
     const first = sheet * PER_GRID;
     const count = Math.min(PER_GRID, scrub.frames - first);
     const which = Array.from({ length: count }, (_, i) => i);
-    const vectors = await smart.embedder.pictures(pixels, shape, which);
+    const vectors = await unlessCut(smart.embedder.pictures(pixels, shape, which), signal);
     for (const [i, vector] of vectors.entries())
       stills.push({ still: first + i, atS: (first + i) * scrub.every_seconds, vector });
   }

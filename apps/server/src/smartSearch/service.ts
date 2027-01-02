@@ -9,7 +9,7 @@ import type { MediaStore } from "../storage/index.ts";
 import { createEmbedder, type Embedder } from "./embedder.ts";
 import { localFolder, modelStored } from "./modelFiles.ts";
 import { MODELS, type ModelSpec } from "./models.ts";
-import { extensionOf, prepareVectors, tooOld } from "./vectors.ts";
+import { extensionOf, prepareVectors, tooOld, updatable } from "./vectors.ts";
 
 /**
  * Smart search on this replica (docs/smart-search.md): whether it can run, the words of a search as
@@ -30,8 +30,8 @@ export interface SmartSearch {
   /** Whether it was on when last looked, at once; it looks again behind the answer. */
   isOn: () => boolean;
   /**
-   * `q` as what to look for in the pictures. Null when it isn't on, when `q` has a "quoted phrase"
-   * (exact words), or when the model can't say in time: the search then goes by words alone.
+   * `q` as what to look for in the pictures. Null when it isn't on, or when the model can't say in
+   * time.
    */
   lookFor: (q: string) => Promise<PictureQuery | null>;
   status: () => Promise<SmartSearchStatus>;
@@ -110,7 +110,6 @@ export function createSmartSearch(o: SmartSearchOptions): SmartSearch {
       return on;
     },
     async lookFor(q) {
-      if (q.includes('"')) return null;
       try {
         return await within(read(q.trim()), o.lookWithinMs ?? LOOK_WITHIN_MS);
       } catch (err) {
@@ -134,7 +133,7 @@ export function createSmartSearch(o: SmartSearchOptions): SmartSearch {
 /** The extension as the status has it. */
 async function extensionStatus(db: Kysely<Database>): Promise<SmartSearchStatus["extension"]> {
   const extension = await extensionOf(db);
-  return { ...extension, tooOld: tooOld(extension) };
+  return { ...extension, tooOld: tooOld(extension), updatable: updatable(extension) };
 }
 
 /** What smart search says of itself while it is off. */

@@ -140,6 +140,17 @@ describe("the pictures job", () => {
     expect(await readingOf(id)).toBeUndefined();
   });
 
+  it("doesn't wait for the model's answer when the replica shuts down", async () => {
+    const { deps, smart, embedder, pictures } = await setup();
+    await smart.state();
+    const id = await video(deps, 3);
+    embedder.pictures.mockImplementation(() => {
+      pictures.abortAll();
+      return new Promise(() => undefined);
+    });
+    await expect(pictures.process(job(id))).rejects.toBeInstanceOf(RequeueError);
+  }, 3000);
+
   it("does nothing for a video gone since", async () => {
     const { smart, embedder, pictures } = await setup();
     await smart.state();
@@ -158,6 +169,26 @@ describe("sweepPictures", () => {
     expect(await sweepPictures(deps, smart)).toBe(0);
     expect(await queuedData<PicturesJob>(t.db, "pictures")).toEqual([{ mediaId: null }]);
     expect(await modelStored(deps.store, TINY_MODEL)).toBe(false);
+  });
+
+  it("keeps a short queue, so a new video waits behind few others, the newest first", async () => {
+    await t.db.deleteFrom("jobs").execute();
+    const { deps, smart } = await setup();
+    const ids: string[] = [];
+    for (let i = 0; i < 4; i++) ids.push(await video(deps, 1));
+    const waiting = async () =>
+      (await queuedData<PicturesJob>(t.db, "pictures")).map((q) => q.mediaId);
+    expect(await sweepPictures(deps, smart, 2)).toBe(2);
+    expect((await waiting()).toSorted()).toEqual(ids.slice(2).toSorted());
+    expect(await sweepPictures(deps, smart, 2)).toBe(0);
+    // One is done, and a video comes that is newer than all that wait.
+    await t.db
+      .deleteFrom("jobs")
+      .where("key", "=", `pictures:${ids[3] ?? ""}`)
+      .execute();
+    const fresh = await video(deps, 1);
+    expect(await sweepPictures(deps, smart, 2)).toBe(1);
+    expect(await waiting()).toContain(fresh);
   });
 
   it("queues each video once, and again for another model", async () => {
