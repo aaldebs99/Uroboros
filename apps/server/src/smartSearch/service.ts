@@ -46,7 +46,7 @@ export interface SmartSearchOptions {
   /** Tests stand one in. */
   embedder?: Embedder;
   model?: ModelSpec;
-  /** How long a search waits for its words' vector. */
+  /** How long a search waits for smart search: for what it needs, and its words' vector. */
   lookWithinMs?: number;
 }
 
@@ -98,6 +98,8 @@ export function createSmartSearch(o: SmartSearchOptions): SmartSearch {
     }
     return last.state;
   };
+  const read = async (words: string): Promise<PictureQuery | null> =>
+    (await state()) === "on" ? { model, vector: await embedder.words(words) } : null;
   return {
     model,
     embedder,
@@ -109,9 +111,7 @@ export function createSmartSearch(o: SmartSearchOptions): SmartSearch {
     async lookFor(q) {
       if (q.includes('"')) return null;
       try {
-        if ((await state()) !== "on") return null;
-        const vector = await within(embedder.words(q.trim()), o.lookWithinMs ?? LOOK_WITHIN_MS);
-        return { model, vector };
+        return await within(read(q.trim()), o.lookWithinMs ?? LOOK_WITHIN_MS);
       } catch (err) {
         o.logger.warn({ err }, "a search went by words alone: smart search could not read them");
         return null;
@@ -155,7 +155,7 @@ async function within<T>(p: Promise<T>, ms: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      reject(new Error(`the model took longer than ${String(ms)} ms`));
+      reject(new Error(`smart search took longer than ${String(ms)} ms`));
     }, ms);
   });
   try {

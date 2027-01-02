@@ -31,6 +31,15 @@ describe("prepareVectors", () => {
     expect(rows).toEqual([]);
   });
 
+  it("leaves a table it made before alone: a backup reading it would hold up the searches", async () => {
+    const { db } = await make(TestDb.createWithVectors);
+    await prepareVectors(db);
+    await db.transaction().execute(async (backup) => {
+      await sql`LOCK TABLE picture_vectors IN ACCESS SHARE MODE`.execute(backup);
+      expect(await prepareVectors(db)).toBe(true);
+    });
+  });
+
   it("does without where the server has no such extension", async () => {
     const { db } = await make(TestDb.create);
     expect(await extensionOf(db)).toEqual({ installed: null, offered: null });

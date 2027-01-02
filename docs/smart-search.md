@@ -105,7 +105,7 @@ on their way into storage and out of it.
 | Stills a second, 2 CPU cores | 9 to 16 | 2       |
 | In the database, a still     | 1.5 KB  | 2.3 KB  |
 
-`large` finds more: in a library of 621 videos, searching for a video's title found it by its pictures
+`large` finds more: in a library of several hundred videos, searching for a video's title found it by its pictures
 alone, among the first ten, for 47% of them, and for 40% with `base`. It is best with a GPU.
 
 Changing the model reads every video again, in the background; until then its pictures aren't found.
@@ -137,7 +137,7 @@ always read on the CPU, so replicas without a GPU can search.
   memory, fails what was asked and nothing else. They get none of the server's settings or secrets,
   and the runtime's telemetry is off.
 - **Searching.** A search's words become a vector, and the closest still of each of the person's videos counts when it
-  is close enough (`closeness` in `models.ts`). If the model can't answer within 5 s, the search goes by its
+  is close enough (`closeness` in `models.ts`). If there is no answer within 5 s, the search goes by its
   words alone.
 - **Ranking.** A still is worth 100 points when just close enough, up to 400, added to what the words found
   ([library.md](library.md#search)).

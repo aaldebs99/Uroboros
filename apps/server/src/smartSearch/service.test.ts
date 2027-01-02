@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signedIn } from "../../test/auth.ts";
 import { seedEntry } from "../../test/library.ts";
 import { at, smartSearchOn, TINY_MODEL } from "../../test/smartSearch.ts";
@@ -24,7 +24,7 @@ async function setup(vectors: boolean, options: Parameters<typeof smartSearchOn>
   const t = await (vectors ? TestDb.createWithVectors() : TestDb.create());
   open.push(t);
   const store = createStore({ kind: "filesystem", root: join(dir, String(++n)) });
-  return { db: t.db, ...(await smartSearchOn(t.db, store, options)) };
+  return { db: t.db, store, ...(await smartSearchOn(t.db, store, options)) };
 }
 
 describe("smart search's state", () => {
@@ -98,10 +98,17 @@ describe("lookFor", () => {
 
   it("never fails or holds up a search: a broken or slow model is done without", async () => {
     const { smart, embedder } = await setup(true, { lookWithinMs: 30 });
+    await smart.state();
     embedder.words.mockRejectedValueOnce(new Error("the model's process ended"));
     expect(await smart.lookFor("a dog")).toBeNull();
     embedder.words.mockReturnValueOnce(new Promise(() => undefined));
     expect(await smart.lookFor("a cat")).toBeNull();
     expect(await smart.lookFor("a bird")).not.toBeNull();
+  });
+
+  it("does without a storage that doesn't answer, too", async () => {
+    const { smart, store } = await setup(true, { lookWithinMs: 30 });
+    vi.spyOn(store, "stat").mockReturnValue(new Promise(() => undefined));
+    expect(await smart.lookFor("a dog")).toBeNull();
   });
 });

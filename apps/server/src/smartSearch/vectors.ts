@@ -27,13 +27,22 @@ export async function extensionOf(db: Kysely<Database>): Promise<Extension> {
   return rows[0] ?? { installed: null, offered: null };
 }
 
+async function tableMade(db: Kysely<Database>): Promise<boolean> {
+  const { rows } = await sql<{ made: boolean }>`
+    SELECT to_regclass('picture_vectors') IS NOT NULL AS made`.execute(db);
+  return rows[0]?.made === true;
+}
+
 /**
  * Turns the extension on where this user may, and makes the table. False while there is no
- * extension, or an admin has to turn it on: everything but smart search goes on without.
+ * extension, or an admin has to turn it on: everything but smart search goes on without. A table
+ * made before is left alone: this is asked again and again, and changing the table would wait for
+ * whatever reads it (a backup), with every search waiting behind.
  */
 export async function prepareVectors(db: Kysely<Database>): Promise<boolean> {
   const { installed, offered } = await extensionOf(db);
   if (installed === null && offered === null) return false;
+  if (installed !== null && (await tableMade(db))) return true;
   try {
     await db.transaction().execute(async (tx) => {
       // Replicas that start together would collide in the catalog.
