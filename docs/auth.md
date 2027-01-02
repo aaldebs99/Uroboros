@@ -113,6 +113,12 @@ between sign-ins. `UROBOROS_OIDC_SYNC_INTERVAL_SECS` defaults to 900; zero disab
 sync. Use **Admin › Users › Sync with** your provider to run a pass immediately, even if scheduled
 sync is off. A 409 means a pass is already running.
 
+**Manual sync can only contact the provider for accounts with a stored refresh token.** When sync
+is off, Uroboros doesn't request `offline_access`. A sign-in without a refresh token removes any
+previous grant. For those accounts, sync can reapply the admin rules to stored groups, but new
+membership changes at the provider won't take effect until the next sign-in. To block access
+immediately, disable the account in **Admin › Users**.
+
 Replicas check every minute, starting after 15 seconds. A database lock lets only one redeem
 refresh tokens at once. A pass reapplies the admin group settings to stored groups, then refreshes
 due accounts, oldest first. A manual pass ignores the age threshold. An unreachable provider leaves

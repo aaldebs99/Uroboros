@@ -107,13 +107,13 @@ set `UROBOROS_MCP_ENABLED=false` on every replica and restart them. This disable
 creation of MCP tokens, not existing secrets. Turning it back on restores access for tokens that
 haven't been revoked.
 
-| Symptom                                   | Check                                                                                               |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| 401 or an OAuth prompt                    | Use a client that sends a bearer token. Cookies and OAuth-only connectors don't work.               |
-| 403 or missing tools                      | Check the MCP scope and read-only setting. Thumbnail and other REST paths need the `api` scope too. |
-| 404 or a disabled MCP checkbox            | Check the server address and `UROBOROS_MCP_ENABLED` on every replica.                               |
-| 405 when opening the address in a browser | A browser GET isn't a tool call. Configure a Streamable HTTP client.                                |
-| 413 or 503                                | Check the request size (64 KiB by default) or [server readiness](health.md#replicas).               |
+| Symptom                        | Check                                                                                                          |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| 401 or an OAuth prompt         | Opening the URL in a browser gives 401. Use a client that sends a bearer token, not a session cookie or OAuth. |
+| 403 or missing tools           | Check the MCP scope and read-only setting. Thumbnail and other REST paths need the `api` scope too.            |
+| 404 or a disabled MCP checkbox | Check the server address and `UROBOROS_MCP_ENABLED` on every replica.                                          |
+| 405 with a valid bearer token  | The client sent GET or DELETE. Configure the client to send MCP requests over HTTP POST.                       |
+| 413 or 503                     | Check the request size (64 KiB by default) or [server readiness](health.md#replicas).                          |
 
 ## How it is served
 

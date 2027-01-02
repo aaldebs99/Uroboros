@@ -91,9 +91,10 @@ available, otherwise the video title. Recipients don't inherit your private clip
 
 ## Configuration
 
-Set these on the server, not the viewing device. Start with CPU playback if you aren't sure which
-hardware you have. If high-resolution encoding can't keep up, try a 1080p ceiling before raising
-concurrency. This limit doesn't prevent direct playback of a larger original.
+Set these on the server, not the viewing device. **On a CPU-only server, start with
+`UROBOROS_TRANSCODE_MAX_HEIGHT=1080`.** Real-time 4K encoding can be too demanding without a GPU.
+If encoding still falls behind, lower the ceiling before raising concurrency. This limit doesn't
+prevent direct playback of a larger original.
 
 | Variable                          | Default               | How to choose                                                                                                                     |
 | --------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |

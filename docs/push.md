@@ -64,7 +64,8 @@ several are grouped. Dismissing a group leaves those downloads waiting.
 
 A failed or waiting request may offer **Use my cookies** if you already saved cookies for that site.
 You'll need to confirm before Uroboros uses them. Dismissing the offer isn't consent. Saving cookies
-later doesn't generate offers for old failures. See [Cookies](downloads.md#cookies) for the risks.
+later doesn't generate toasts for old failures. You can still choose **Try with my cookies** on
+eligible rows in Downloads. See [Cookies](downloads.md#cookies) for the risks.
 
 An administrator may also see a warning about a missing [smart search extension](smart-search.md#the-extension).
 Dismissing that warning affects this browser only. **Admin › Health** still shows the underlying issue.
@@ -118,9 +119,11 @@ devices off. An explicitly malformed setting can prevent startup.
 ### The key
 
 By default the first replica that needs a VAPID key creates a pair in Postgres (`vapid_keys`). All
-replicas share it. Back up the database. To supply your own pair, set both `UROBOROS_VAPID_PUBLIC_KEY`
-and `UROBOROS_VAPID_PRIVATE_KEY` consistently across replicas. Never publish the private key.
-Changing the pair invalidates existing browser subscriptions.
+replicas share it. Back up the database. If you prefer to supply a fixed pair, generate it once in
+a private terminal, for example with `pnpm dlx web-push@4.0.0 generate-vapid-keys`.
+
+Set `UROBOROS_VAPID_PUBLIC_KEY` and `UROBOROS_VAPID_PRIVATE_KEY` to that pair on every replica.
+Never publish the private key. Changing the pair invalidates existing browser subscriptions.
 
 ### The endpoint is a URL a person supplied
 

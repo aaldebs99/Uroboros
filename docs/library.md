@@ -25,9 +25,9 @@ open **Downloads**. Items still waiting in the queue don't get a tile. A finishe
 upload appears automatically.
 
 If you don't see these rows, clear your search and tag filters and choose **All**. Sorting alone
-doesn't hide them. You can also turn off **Show in Library while it's live** on an individual stream
-channel. See [Hiding from the library](#hiding-from-the-library) for other reasons an item may be
-missing.
+doesn't hide them. For a missing live channel, open **Streams**, edit the channel and make sure
+**Show in Library while it's live** is on. See [Hiding from the library](#hiding-from-the-library)
+for other reasons an item may be missing.
 
 ## Search, filters and paging
 
@@ -55,7 +55,7 @@ The other search filters are **Everything**, **Title or channel**, **Chapters** 
 For text results, all terms must appear together in the video's title, channel and description
 considered as a group, in one chapter title, or in one short passage of captions. A word in a title
 and another only in a chapter won't suffice. If a line is missing, try fewer words or check
-[which captions were indexed](#subtitles-and-chapters).
+[which captions were indexed](#why-a-visible-caption-might-not-match-a-search).
 
 Use 3–200 characters and up to eight distinct terms. At least one term needs three consecutive
 letters or digits. `OR` and `-word` are literal text, not operators. Searches use your
@@ -306,8 +306,9 @@ Previewing doesn't change your watch progress. Audio-only files don't have a vid
 
 Previews start muted. Unmuting carries over to other previews in that tab until reload, not to the
 main player. Suggestions beside a playing video always start muted. Changing preview captions only
-affects that preview. If available, the player uses your remembered subtitle language, then a
-manual track, then the first track.
+affects that preview. A preview uses your remembered language if available, then the first manual
+track, then the first available track. The main player starts with captions off until you turn them
+on and remembers your choice in that browser.
 
 ### How previews affect storage
 
@@ -350,8 +351,12 @@ Changing a profile doesn't retroactively update your library.
 
 A refused track doesn't prevent the video from being saved. A [subtitle cooldown](downloads.md#rate-limits)
 can delay the remaining tracks. Chapters come from the site's metadata. A recording's chapters
-stop at the recorded file's end. If there's no thumbnail, the server tries a frame 10% into the
-video, capped at one minute, and uses the file's duration if the site didn't supply one.
+stop at the recorded file's end.
+
+### Thumbnail and length
+
+If the site doesn't provide a thumbnail, the server tries a frame 10% into the video, capped at
+one minute. If the site doesn't provide a duration, the server measures the file instead.
 
 ### Why a visible caption might not match a search
 
@@ -362,8 +367,14 @@ a new passage. Terms on opposite sides of a break won't match together.
 
 The indexer reads up to 5,000 passages and 16 MiB per track. The background catch-up checks up to
 50 videos a minute and gives up on a track after three failures. After a parser change, a database
-administrator can mark tracks for reindexing with `UPDATE subtitles SET indexed_at = NULL;`.
-This affects **all** tracks and can create significant background work. It doesn't fetch new subtitles.
+administrator can mark **all** tracks for reindexing, including those that failed three times:
+
+```sql
+UPDATE subtitles SET indexed_at = NULL, index_failures = 0;
+```
+
+This resets the failure counters and can create significant background work. It doesn't fetch new
+subtitles or change the number of languages indexed per video.
 
 ## Stats
 
@@ -405,8 +416,9 @@ management. `PUT /tags` replaces the full tag list. `POST /api/library/bulk/edit
 `POST /api/library/bulk/delete` accept up to 100 distinct entries per request. Each request is
 all-or-nothing. See the [API reference](sharing.md#the-api-document) for the exact schemas.
 
-For cross-device resume, `GET /api/me/playing` returns the current offer or `null`. Starting playback
-with `POST /api/me/playing` creates a new claim. Use its ID for `PUT /api/me/playing/{id}` (update
+For cross-device resume, `GET /api/me/playing` returns an object. The `playing` field contains the
+current offer, or the response is `{ "playing": null }` when there's nothing to resume.
+Starting playback with `POST /api/me/playing` creates a new claim. Use its ID for `PUT /api/me/playing/{id}` (update
 position) or `DELETE /api/me/playing/{id}` (clear it). A 404 can mean a newer playback replaced
 that claim. Read the current offer again before acting on it.
 

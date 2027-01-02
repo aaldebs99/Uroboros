@@ -220,9 +220,11 @@ can invalidate [SponsorBlock timings](automation.md#sponsorblock).
 ### Change or reset a profile
 
 Editing a built-in creates a **personal copy**. Your default and subscriptions using that built-in
-move to your copy. Other accounts keep the original. Deleting a built-in hides it for you. You
-can't remove your last profile or delete a personal profile still in use. Change subscriptions
-that depend on a profile before trying to remove it.
+move to your copy. Other accounts keep the original. Deleting a built-in hides it for you, but
+only after you switch any subscriptions that use it to another profile.
+
+You can't remove your last profile. You also can't delete a personal profile while a download,
+subscription or library file uses it. Changing your default alone doesn't remove those references.
 
 **Reset to defaults** restores built-ins and the original default. Your personal profiles and their
 subscriptions remain. If a personal name conflicts, the app adds “(yours)” or a numbered variant.
@@ -270,11 +272,13 @@ Remove a site's cookies when you no longer need them.
 
 ### What you authorize
 
-Saving cookies **doesn't start using them**. A failed link or download that could benefit from a
-login, or one waiting on a site limit, may offer **Use my cookies**. Confirm for that item only.
-A notification can appear on your other devices. Adding cookies doesn't retroactively generate
-offers for old failures. Only the owner can approve, never an administrator acting for them or an
-API token.
+Saving cookies **doesn't start using them**. On **Downloads**, look for **Try with my cookies**
+next to a failed link or download that might need a login, or one waiting on a site limit. Choose
+it, then confirm **Use my cookies** for that item only. Only the owner can approve, never an
+administrator acting for them or an API token.
+
+If you save cookies after a failure, the button can appear on eligible rows still listed. Only
+new failures or waits can trigger a [toast](push.md#asking) on your devices.
 
 For a single link, approval covers inspection and a resulting video on the same site. A video
 hosted elsewhere needs separate approval. A playlist opened with cookies has a separate unchecked
@@ -349,7 +353,10 @@ not temporary stream or playback segments. It isn't a database backup or a gener
 2. Create a private `target.env` with the **destination** settings. For the Compose media volume,
    use `UROBOROS_STORAGE=filesystem` and `UROBOROS_STORAGE_ROOT=/media`. For S3 use
    `UROBOROS_STORAGE=s3` and the destination's `UROBOROS_S3_*` values. Keep the running service
-   pointed at the source for now.
+   pointed at the source for now. The container runs as UID 65532 and needs read access to the
+   mounted file. On Linux with standard Docker UID mapping, one option is `chmod 600 target.env`
+   followed by `sudo chown 65532 target.env`. With user namespaces, grant the mapped host UID
+   read access instead. Don't make a file containing credentials world-readable.
 3. Check the plan and then run the initial copy while the app is online. Use the same Compose
    project and overlays as your running stack.
 
@@ -363,9 +370,14 @@ not temporary stream or playback segments. It isn't a database backup or a gener
 4. Finish or cancel pending uploads. Stop all app replicas (`docker compose stop uroboros` in the
    standard stack). This ends active streams. Leave the database and storage available. Repeat
    the copy command **without** `--dry-run` to catch changes since the first pass.
-5. Review missing and failed files. Once satisfied, switch the service to the destination settings,
-   start it again and verify playback, thumbnails, subtitles and a new download before retiring
-   the source. Remove the temporary settings file when you're finished.
+5. Review missing and failed files. Once satisfied, switch the service to the destination settings.
+   In the supplied stack, `.env` can change `UROBOROS_STORAGE`, but `compose.yaml` sets the S3
+   endpoint, bucket, credentials and path-style setting for RustFS. **For a different S3 service,
+   override those values in the `uroboros` service's `environment`**. The copy command's
+   `target.env` doesn't change the running service.
+6. Recreate the service with the new settings and any required overlays. Verify playback,
+   thumbnails, subtitles and a new download before retiring the source. Remove the temporary
+   settings file when you're finished.
 
 The copier skips equal-size files and checks sizes, **not checksums**. A missing source key is
 reported but doesn't make the command fail. Exit 0 means the copy completed, 1 means a transfer or
@@ -382,8 +394,12 @@ A recording grows here until it ends. A large S3 bucket doesn't increase scratch
 Set `UROBOROS_WORK_DIR` to change the location. With filesystem storage the default is
 `.uroboros-work` inside the storage root, so a finished file can be renamed rather than copied.
 With S3 the default is `$TMPDIR/uroboros-work`, which can be memory-backed in Compose. For large
-jobs use a suitably sized disk. Check multipart limits for very large files: 10,000 parts at 5 MiB
-per part hold about 48.8 GiB. [Browser uploads](uploads.md) use a different part size.
+jobs use a suitably sized disk.
+
+For long recordings and storage moves, check the destination's maximum object size before starting.
+S3 allows 10,000 parts. For files on disk the SDK reads the file size and increases the part size
+above its 5 MiB minimum as needed. **48.8 GiB isn't a fixed file limit** for these transfers.
+[Browser uploads](uploads.md#sending-the-file) use a separate, fixed 8 MiB part size.
 
 Each run has its own directory. Active runs update it every five minutes. Workers remove their
 folders on completion and sweep abandoned ones after an hour of inactivity, at startup and every

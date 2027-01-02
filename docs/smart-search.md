@@ -94,14 +94,28 @@ rm uroboros.dump &&
 docker compose -f compose.yaml -f compose/smart-search.yaml up -d
 ```
 
-Sign in and verify your accounts, library and Health page before retiring the original database.
-This procedure copies the database, not the media files. Without the overlay, the old database is
-still available but **won't contain changes made since the copy**.
+This copies the database, not the media files. Sign in and verify your accounts, library and
+Health page. Keep a backup. The original volume won't contain changes made since the copy.
 
-If you started the new stack too early, don't restore over its initialized database. Back up any
-new data and identify the actual project volumes first. Only if the new database is disposable,
-stop the overlay stack and remove **only its new volume** (default `uroboros_postgres-vector-data`)
-before trying again. Don't use `down -v`: that can destroy other volumes too.
+**After a successful move**, the live database uses `uroboros_postgres-vector-data`. Keep that
+volume. The original database is in `uroboros_postgres-data`. Only after verifying the migration
+and deciding you no longer need the old database can you reclaim its space with
+`docker volume rm uroboros_postgres-data`. These are the default names. Check your actual project
+and volume names first, especially if you set a custom Compose project name.
+
+#### If you started the overlay before copying
+
+**Skip this section if the move succeeded.** Don't restore into an already initialized destination.
+Back up any new data first. Only if the new database is disposable and you've confirmed which
+volume is which, remove the overlay's containers and its **new** database volume before retrying
+the copy. Stopping containers alone keeps the volume attached. With the default project names:
+
+```sh
+docker compose -f compose.yaml -f compose/smart-search.yaml down &&
+docker volume rm uroboros_postgres-vector-data
+```
+
+Don't use `down -v`: it can remove other volumes too. Leave the original database volume intact.
 
 ### Updates
 

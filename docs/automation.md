@@ -39,7 +39,7 @@ Your subscriptions are private to you, even on a server with several administrat
 | **Push from YouTube**  | A YouTube channel and a server reachable from the internet. A backup interval catches missed notifications; the default is one day. | Immediately, then on notifications and the backup schedule.          |
 | **Every**              | Regular checks without a public callback. Choose minutes, hours or days. The form defaults to six hours.                            | Immediately.                                                         |
 | **On a cron schedule** | Specific times, for example `0 9 * * 1-5` for 9 a.m. on weekdays in the selected time zone.                                         | At the next scheduled time.                                          |
-| **Manually**           | You only want to check on demand.                                                                                                   | Once immediately to record existing items, then only when requested. |
+| **Manually**           | You only want to check on demand.                                                                                                   | Once immediately, including any backfill downloads, then on request. |
 
 The default minimum interval is one hour and the longest interval is a week. Cron uses five
 fields without seconds and an IANA time zone, initially your browser's. The server checks the next
@@ -112,16 +112,18 @@ individual videos per check. **Not checked yet** means the next check can proces
 temporary lookup failure also leaves the video waiting. Permanent failures, such as a removed,
 age-restricted, region-blocked or unsupported video, are recorded as filtered.
 
-Changing filters returns filtered items to the waiting list. Only items still present in a listing
-can be reconsidered. A filter edit doesn't undo an earlier decision to skip existing videos or
-remove videos already queued.
+Changing filters returns previously filtered videos to the waiting list. The next check can
+reconsider those still listed. They count as backfill: automatic downloads skip the delay, queue
+behind new uploads and don't trigger new-video notifications. Editing filters doesn't reconsider
+videos skipped when you first subscribed or remove videos already queued.
 
 ### The wait
 
 **Wait before downloading** starts when Uroboros first sees a video, not when the creator posted
 it. If the delay is two hours and checks run every six hours, the download can start at the next
 six-hour check. The delay gives YouTube time to finish HD processing and contributors time to add
-SponsorBlock segments. It doesn't delay the initial backfill or videos you request manually.
+SponsorBlock segments. It doesn't delay backfills or videos you request manually. With automatic
+downloads off, the delay has no effect: matches appear as **New** as soon as the check finds them.
 
 ### Auto-download
 
@@ -235,7 +237,7 @@ On an eligible YouTube video you own, choose **⋮ › Refresh SponsorBlock segm
 distinguishes a video with no submitted segments from one whose categories you neither show nor
 skip. This asks SponsorBlock, not YouTube, and doesn't download the file again. A failed refresh
 keeps the previous data. The file's timings are shared, but signed-in viewers apply their own
-choices. Public links use the owner's skip choices.
+choices. Public links use the owner's **Show** and **Skip** choices.
 
 Opening your video can refresh the data quietly at most once per file per hour. An hourly job also
 selects up to 50 eligible files not checked in the last day. It covers files made in the last week

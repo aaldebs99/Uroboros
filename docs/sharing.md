@@ -98,10 +98,12 @@ member takes over. Disabled members stay listed but can't use the share. An empt
 
 ## Public links
 
-Turn on **Public link** and copy the URL. Test it in a signed-out window. The public page doesn't
-identify the account that shared it, but the title, description and thumbnail may appear in chat
-previews. Treat the URL itself as private. Turning the link off and on creates a **new** code; the
-old URL stays invalid.
+**A clip-only link shows your display name** to anyone who opens it. Video and playlist links don't
+name the sharing account, but the content, title, description or thumbnail could still identify you.
+Chat apps may show some of those details in link previews.
+
+Turn on **Public link**, copy the URL and test it in a signed-out window before sending it. Treat
+the URL itself as private. Turning the link off and on creates a **new** code. The old URL stays invalid.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/public-link-dark.webp">
@@ -111,7 +113,7 @@ old URL stays invalid.
 **Allow downloads** offers the original file, including any segments the player skips. Turning it
 off hides that action and disables the file endpoint. It isn't copy protection: anyone who can
 play the video can still capture the stream. [SponsorBlock](automation.md#sponsorblock) on the
-public page follows the owner's choices.
+public page follows the owner's **Show** and **Skip** choices.
 
 An expired, unknown or disabled link gives the same 404. Ask the owner for a new link. With
 `UROBOROS_S3_PUBLIC_URL`, an already issued storage URL may work for up to 15 minutes after you

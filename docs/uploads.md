@@ -44,6 +44,11 @@ to the site. Other people see the upload's channel name; adding a shared video c
 chosen details. A new name creates a channel for uploads. Saving the details again also applies
 this matching to older uploads.
 
+**After processing**, use the library entry ID, not the upload ID. `PATCH /api/library/{id}/details`
+updates the title, description or channel (`creator`). `PUT /api/library/{id}/thumbnail` replaces
+the image. On your own upload, both edits apply to everyone who has it. For other entries in your
+library, details are personal and replacing the thumbnail returns 403.
+
 Removing your entry does not remove someone else's saved entry. When nobody holds the file, the
 [storage cleanup job](automation.md#the-reaper) can delete it after a day's grace.
 
@@ -58,14 +63,15 @@ parts and thumbnails have separate limits.
 For API clients, use the part size returned by the server. All routes are scoped to the uploader;
 other users get 404. The [API reference](sharing.md#the-api-document) lists the request bodies.
 
-| Request                                       | What it does                                                                                            |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `POST /api/uploads`                           | Check the filename, size and account limit. Return an upload ID and part size.                          |
-| `PUT /api/uploads/{id}/parts/{n}`             | Send part 1 through N in any order. Only the last part can be shorter. Retry failed parts individually. |
-| `PUT /api/uploads/{id}/thumbnail`             | Send the optional image. Its bytes determine the format.                                                |
-| `POST /api/uploads/{id}/complete`             | Queue processing once all parts are present. Check the state before retrying if the response was lost.  |
-| `GET /api/uploads` or `GET /api/uploads/{id}` | List uploads or check one upload's state and received parts.                                            |
-| `DELETE /api/uploads/{id}`                    | Cancel a transfer or dismiss a failure.                                                                 |
+| Request                           | What it does                                                                                            |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `POST /api/uploads`               | Check the filename, size and account limit. Return an upload ID and part size.                          |
+| `PUT /api/uploads/{id}/parts/{n}` | Send part 1 through N in any order. Only the last part can be shorter. Retry failed parts individually. |
+| `PUT /api/uploads/{id}/thumbnail` | Send the optional image. Its bytes determine the format.                                                |
+| `POST /api/uploads/{id}/complete` | Queue processing once all parts are present. Check the state before retrying if the response was lost.  |
+| `GET /api/uploads`                | List unfinished and failed uploads only. Completed uploads leave this list.                             |
+| `GET /api/uploads/{id}`           | Check one upload's state, including `done`, and received parts.                                         |
+| `DELETE /api/uploads/{id}`        | Cancel a transfer or dismiss a failure.                                                                 |
 
 ### In the store
 

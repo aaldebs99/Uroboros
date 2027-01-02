@@ -86,8 +86,9 @@ the queue and live download connections close so browsers reconnect and refresh 
 ## Short-lived state
 
 Some shared tables are **unlogged**. A Postgres crash can empty them; restarting an application
-replica alone does not. This is why a viewer may need to reopen a session after database recovery
-without having lost the saved file.
+replica alone does not. Saved files aren't affected. If a playback session is lost, the watch page
+tries to start a new one at the current position. If that fails or the session is lost again within
+30 seconds, choose **Try again**.
 
 | Tables                                               | What can reset                                                          |
 | ---------------------------------------------------- | ----------------------------------------------------------------------- |

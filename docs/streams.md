@@ -33,8 +33,9 @@ video, even while the server is still retrieving it. Neither needs to finish dow
 | Playlist or unsupported page | Open an individual video link. If there's no compatible stream, try downloading and using [library playback](transcoding.md).    |
 
 A check is private to you and expires after an hour. Checking doesn't count against your stream
-limit. Starting playback does. If you check a link and then watch, the server can reuse the format
-information it just retrieved instead of making you wait for a second lookup.
+limit. Starting a stream does, even while it's loading or you're waiting for a scheduled broadcast.
+When you watch a checked link, the server can reuse the format information it just retrieved
+instead of making you wait for a second lookup.
 
 ### One player
 
@@ -188,10 +189,12 @@ to keep, request the recording rather than relying on the replay window.
 ## Twitch ads
 
 **Settings › Twitch ads** applies only to Twitch live playback. Skipping is on by default using
-two third-party TTV LOL PRO proxies. **Turn it off if you don't want the server to contact these
-proxies.** A proxy can see the connecting server's address and the destination host. It doesn't
-carry the video segments. Your choice applies to streams you start or join afterward, not a stream
-already playing.
+two third-party TTV LOL PRO proxies. A volunteer runs these proxies and retains IP addresses for
+up to 24 hours. A proxy can see the connecting server's address and destination host. It doesn't
+carry the video segments.
+
+**Turn skipping off before watching** if you don't want your stream to use those proxies. Your
+choice applies to streams you start or join afterward, not one already playing.
 
 You can configure up to ten HTTP CONNECT proxies as `host:port`, in order. Authenticated proxies
 aren't supported. **Reset to defaults** re-enables skipping and restores the default pair.
@@ -295,7 +298,9 @@ an hour. These records aren't an archive. See [job recovery](jobs.md#what-happen
 ## Routes
 
 Stream views, link checks and saved channels are private to their owner. Other accounts receive 404.
-A [read-only token](auth.md#api-tokens) can't start, leave, jump, switch, save or edit streams.
+A [read-only token](auth.md#api-tokens) gets 403 for all POST, PATCH and DELETE requests here.
+That includes checking a link, starting or leaving a stream, jumping, changing quality, and saving,
+checking, refreshing, editing or removing channels.
 Use the [API reference](sharing.md#the-api-document) for the full schemas.
 
 | Request                                            | Purpose                                                                                                    |
