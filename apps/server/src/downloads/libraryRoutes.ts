@@ -8,6 +8,7 @@ import {
   LibraryKind,
   LibraryPage,
   LibrarySort,
+  SearchIn,
 } from "@uroboros/contract";
 import type { Context } from "hono";
 import type { Kysely } from "kysely";
@@ -41,8 +42,13 @@ const libraryQuery = z.object({
     .openapi({
       param: { name: "q", in: "query" },
       description:
-        'Search: 3–200 characters, every word (or "quoted phrase") found within one title with its channel and description, one chapter title, or one run of caption lines; best place first, then newest',
+        'Search: 3–200 characters, every word (or "quoted phrase") found within one title with its channel and description, one chapter title, or one run of caption lines; the strongest places first, then newest',
     }),
+  in: SearchIn.optional().openapi({
+    param: { name: "in", in: "query" },
+    description:
+      "With q, the one place to look in: title (or it and the channel together), chapter, captions or description",
+  }),
   url: z
     .url({ protocol: /^https?$/ })
     .max(2048)

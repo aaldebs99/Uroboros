@@ -106,6 +106,57 @@ describe("the search palette", () => {
     });
   });
 
+  it("resumes a video found by its title, though its captions hold the word too", async () => {
+    const lore: LibraryPageEntry = {
+      ...entry(4, "Dragon lore"),
+      matches: [
+        {
+          in: "title",
+          snippet: [
+            { text: "Dragon", mark: true },
+            { text: " lore", mark: false },
+          ],
+          start: null,
+        },
+        { in: "captions", snippet: [{ text: "dragon", mark: true }], start: 12 },
+      ],
+      match: { in: "captions", snippet: [{ text: "dragon", mark: true }], start: 12 },
+    };
+    const { router } = setup({ byWords: [lore] });
+    await userEvent.type(await openPalette(), "dragon");
+    await screen.findByRole("group", { name: "In your library" });
+    expect(options()[0]).toContain("Dragon lore");
+    expect(options()[0]).toContain("Captions · 0:12");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(router.state.location.href).toBe(`/library/${lore.id}`);
+    });
+  });
+
+  it("marks the words in a channel's name too, with a tint the active row doesn't hide", async () => {
+    const watch: LibraryPageEntry = {
+      ...entry(5, "Shooting stars"),
+      channel: "Dragon Watch",
+      matches: [
+        {
+          in: "channel",
+          snippet: [
+            { text: "Dragon", mark: true },
+            { text: " Watch", mark: false },
+          ],
+          start: null,
+        },
+      ],
+      match: null,
+    };
+    setup({ byWords: [watch] });
+    await userEvent.type(await openPalette(), "dragon");
+    const mark = await screen.findByText("Dragon", { selector: "mark" });
+    expect(mark.parentElement?.textContent).toBe("Dragon Watch");
+    // The active row is bg-accent.
+    expect(mark.className).not.toMatch(/\bbg-accent\b/);
+  });
+
   it("asks for 3 characters before it searches the library", async () => {
     const asked: string[] = [];
     setup(

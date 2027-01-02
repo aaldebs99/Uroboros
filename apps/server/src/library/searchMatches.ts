@@ -1,21 +1,23 @@
-import type { SearchMatch } from "@uroboros/contract";
+import type { SearchHit, SearchMatch } from "@uroboros/contract";
 import { sql, type Kysely, type RawBuilder } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { eff } from "./edits.ts";
 import { TIER } from "./search.ts";
 import { likePattern } from "./searchTerms.ts";
-import { snippet, startAt } from "./snippet.ts";
+import { marked, snippet, startAt } from "./snippet.ts";
 
 /**
- * Where each of a search page's entries matched, beyond its title and channel (docs/library.md
- * "Search"): the first chapter, else the description, else the first caption run that holds every
- * term. Asked of the page's media alone, through their own rows (each predicate is wrapped so the
- * planner reads the media's rows rather than the trigram index's every match).
+ * Where each of a search page's entries matched (docs/library.md "Search"): its title or channel,
+ * the first chapter, the first caption run and the description, each that holds every term. Asked
+ * of the page's media alone, through their own rows (each predicate is wrapped so the planner reads
+ * the media's rows rather than the trigram index's every match).
  */
 
-/** What a page row brings: its media and every tier the search found it in. */
+/** What a page row brings: its media, the names it shows, and every tier the search found it in. */
 export interface MatchedRow {
   media_id: string;
+  title: string;
+  channel: string | null;
   tiers: number[];
 }
 
@@ -26,12 +28,6 @@ const holdsAll = (expr: RawBuilder<unknown>, patterns: string[]) =>
     sql` AND `,
   )})`;
 
-/** The source to show for a row: the best it matched that the tile doesn't show already. */
-function shownTier(tiers: readonly number[]): number | null {
-  const shown = [TIER.chapter, TIER.description, TIER.captions] as number[];
-  return shown.find((t) => tiers.includes(t)) ?? null;
-}
-
 async function chapterMatches(db: Kysely<Database>, ids: string[], p: string[], terms: string[]) {
   if (ids.length === 0) return [];
   const { rows } = await sql<{ media_id: string; start: number | null; title: string }>`
@@ -40,19 +36,23 @@ async function chapterMatches(db: Kysely<Database>, ids: string[], p: string[], 
     FROM media m, jsonb_array_elements(m.chapters) WITH ORDINALITY AS c (ch, o)
     WHERE m.id = ANY(${ids}::uuid[]) AND ${holdsAll(sql`(c.ch ->> 'title')`, p)}
     ORDER BY m.id, c.o`.execute(db);
-  return rows.map((r): [string, SearchMatch] => [
+  return rows.map((r): [string, SearchHit] => [
     r.media_id,
     { in: "chapter", snippet: snippet(r.title, terms).parts, start: Math.max(0, r.start ?? 0) },
   ]);
 }
 
-/** The description `ownerId` shows: their own (docs/library.md#your-own-details), else the site's. */
+/**
+ * The description `ownerId` shows: their own (docs/library.md#your-own-details), else the site's.
+ * Words it doesn't hold were found in the title or the channel, which then come before it.
+ */
 async function descriptionMatches(
   db: Kysely<Database>,
   ownerId: string,
-  ids: string[],
+  found: readonly MatchedRow[],
   terms: string[],
 ) {
+  const ids = found.map((r) => r.media_id);
   if (ids.length === 0) return [];
   const rows = await db
     .selectFrom("media as m")
@@ -62,10 +62,15 @@ async function descriptionMatches(
     .select(["m.id", eff.description.as("description")])
     .where("m.id", "in", ids)
     .execute();
-  return rows.map((r): [string, SearchMatch] => [
-    r.id,
-    { in: "description", snippet: snippet(r.description ?? "", terms).parts, start: null },
-  ]);
+  const byId = new Map(rows.map((r) => [r.id, r.description ?? ""]));
+  return found.flatMap((r): [string, SearchHit][] => {
+    const text = byId.get(r.media_id) ?? "";
+    const held = text.toLowerCase();
+    const alone = terms.every((term) => held.includes(term.toLowerCase()));
+    const named = r.tiers.includes(TIER.title) || r.tiers.includes(TIER.channel);
+    const hit: SearchHit = { in: "description", snippet: snippet(text, terms).parts, start: null };
+    return [...(alone || named ? [] : namesWithWords(r, terms)), hit].map((h) => [r.media_id, h]);
+  });
 }
 
 async function captionMatches(db: Kysely<Database>, ids: string[], p: string[], terms: string[]) {
@@ -80,7 +85,7 @@ async function captionMatches(db: Kysely<Database>, ids: string[], p: string[], 
     FROM caption_segments s
     WHERE s.media_id = ANY(${ids}::uuid[]) AND ${holdsAll(sql`s.text`, p)}
     ORDER BY s.media_id, s.start_s, s.subtitle_id, s.seq`.execute(db);
-  return rows.map((r): [string, SearchMatch] => {
+  return rows.map((r): [string, SearchHit] => {
     const s = snippet(r.text, terms);
     return [
       r.media_id,
@@ -89,26 +94,58 @@ async function captionMatches(db: Kysely<Database>, ids: string[], p: string[], 
   });
 }
 
+/** A title or a channel's name, the whole of it, for the tile to mark the words in. */
+const inName = (source: "title" | "channel", name: string, terms: string[]): SearchHit => ({
+  in: source,
+  snippet: marked(name, terms),
+  start: null,
+});
+
+/** The row's title and channel, each if it holds any of the words. */
+const namesWithWords = (r: MatchedRow, terms: string[]): SearchHit[] =>
+  [inName("title", r.title, terms), inName("channel", r.channel ?? "", terms)].filter((hit) =>
+    hit.snippet.some((part) => part.mark),
+  );
+
+/** A title's match, or its and its channel's name's together: then each that holds some words. */
+function nameMatches(rows: readonly MatchedRow[], terms: string[]) {
+  return rows.flatMap((r): [string, SearchHit][] => {
+    if (r.tiers.includes(TIER.title)) return [[r.media_id, inName("title", r.title, terms)]];
+    if (!r.tiers.includes(TIER.channel)) return [];
+    return namesWithWords(r, terms).map((hit) => [r.media_id, hit]);
+  });
+}
+
+/** The strongest of `hits` that a tile's title and channel don't show already. */
+export function beyondNames(hits: readonly SearchHit[]): SearchMatch | null {
+  for (const { in: source, ...hit } of hits)
+    if (source !== "title" && source !== "channel") return { in: source, ...hit };
+  return null;
+}
+
 /**
- * Each row's match, by media id, in the words of `ownerId` (whose entries they are); a row that
- * matched only in its title or channel has none.
+ * Every place each row matched, by media id, the strongest first, in the words of `ownerId` (whose
+ * entries they are). Where no one place holds every word, each that holds some.
  */
 export async function matchesFor(
   db: Kysely<Database>,
   ownerId: string,
   terms: string[],
   rows: readonly MatchedRow[],
-): Promise<Map<string, SearchMatch>> {
+): Promise<Map<string, SearchHit[]>> {
   const p = terms.map(likePattern);
-  const byTier = new Map<number, string[]>();
-  for (const r of rows) {
-    const t = shownTier(r.tiers);
-    if (t !== null) byTier.set(t, [...(byTier.get(t) ?? []), r.media_id]);
-  }
-  const found = await Promise.all([
-    chapterMatches(db, byTier.get(TIER.chapter) ?? [], p, terms),
-    descriptionMatches(db, ownerId, byTier.get(TIER.description) ?? [], terms),
-    captionMatches(db, byTier.get(TIER.captions) ?? [], p, terms),
-  ]);
-  return new Map(found.flat());
+  const inTier = (tier: number) => rows.filter((r) => r.tiers.includes(tier));
+  const idsIn = (tier: number) => inTier(tier).map((r) => r.media_id);
+  // In the order of `TIER`, the strongest first, so each media's hits are too.
+  const found = [
+    nameMatches(rows, terms),
+    ...(await Promise.all([
+      chapterMatches(db, idsIn(TIER.chapter), p, terms),
+      captionMatches(db, idsIn(TIER.captions), p, terms),
+      descriptionMatches(db, ownerId, inTier(TIER.description), terms),
+    ])),
+  ];
+  const hits = new Map<string, SearchHit[]>();
+  for (const [id, hit] of found.flat()) hits.set(id, [...(hits.get(id) ?? []), hit]);
+  return hits;
 }

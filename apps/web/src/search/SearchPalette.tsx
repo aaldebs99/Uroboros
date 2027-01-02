@@ -9,6 +9,7 @@ import { startStream, useStreamErrorText } from "@/api/streams";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useStartDownload } from "@/downloads/useStartDownload";
 import { YtDlpDetails } from "@/downloads/YtDlpDetails";
+import { openingSearch } from "@/library/searchHits";
 
 import { OptionList, optionId, useKeepInView } from "./OptionList";
 import { type KeyAction, paletteKeyAction } from "./paletteKeys";
@@ -142,12 +143,11 @@ function useChoose(
     switch (o.kind) {
       case "entry": {
         close();
-        // A chapter or caption match opens at its moment.
-        const start = o.entry.match?.start ?? null;
+        // At its strongest match's moment, as its tile does.
         void navigate({
           to: "/library/$entryId",
           params: { entryId: o.entry.id },
-          ...(start === null ? {} : { search: { t: Math.floor(start) } }),
+          ...openingSearch(o.entry),
         });
         return;
       }

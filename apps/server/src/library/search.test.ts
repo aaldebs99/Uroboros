@@ -15,6 +15,7 @@ let testDb: TestDb;
 let alice: SignedIn;
 let bob: SignedIn;
 let carol: SignedIn;
+let dave: SignedIn;
 
 /** Added `n` minutes into 2026: a larger `n` is newer. */
 const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, n));
@@ -51,6 +52,7 @@ beforeAll(async () => {
   alice = await signedIn(testDb.db, { username: "salice" });
   bob = await signedIn(testDb.db, { username: "sbob" });
   carol = await signedIn(testDb.db, { username: "scarol" });
+  dave = await signedIn(testDb.db, { username: "sdave" });
   const add = (
     title: string,
     n: number,
@@ -86,6 +88,18 @@ beforeAll(async () => {
     { text: "first words", start_s: 2 },
     { text: "more about the dragon", start_s: 10, line_at: [0, 11], line_start: [10, 12] },
   ]);
+  // Dave's comets, each found in more places or fewer.
+  const comet = (title: string, n: number, media: Parameters<typeof add>[2] = {}) =>
+    seedEntry(testDb.db, dave.userId, { title, media, addedAt: at(n) });
+  const facts = await comet("Comet facts", 20, { description: "Where a comet comes from" });
+  await captions(facts.mediaId, [{ text: "a comet is ice", start_s: 7 }]);
+  await comet("Comet news", 21);
+  const sky = await comet("The night sky", 22, {
+    description: "With a comet",
+    chapters: [{ start: 90, end: null, title: "Comet rising" }],
+  });
+  await captions(sky.mediaId, [{ text: "there goes the comet", start_s: 95 }]);
+  await comet("Shooting stars", 23, { channel: "Comet Watch" });
 });
 afterAll(async () => {
   await testDb.close();
@@ -110,11 +124,21 @@ describe("library search", () => {
       "Uploads",
       "Cooking",
       "Walk",
-      // Descriptions, the newer first.
+      // What was said, then the descriptions, the newer first.
+      "Lecture",
       "Later talk",
       "Talk",
-      // Then what was said.
-      "Lecture",
+    ]);
+  });
+
+  it("adds up the places a video matched in, a title always first", async () => {
+    expect(await found("comet", dave)).toEqual([
+      // Its description and captions too, so before the newer one matched by its title alone.
+      "Comet facts",
+      "Comet news",
+      // A chapter, the captions and the description together outweigh a channel.
+      "The night sky",
+      "Shooting stars",
     ]);
   });
 
@@ -190,7 +214,76 @@ describe("library search", () => {
   });
 });
 
+describe("where a search looks", () => {
+  it("keeps to the place asked for, whatever else matched", async () => {
+    expect(await found("dragon", alice, "&in=title")).toEqual([
+      "Dragons of the North",
+      "Uploads",
+      "Cooking",
+    ]);
+    expect(await found("dragon", alice, "&in=chapter")).toEqual(["Walk"]);
+    expect(await found("dragon", alice, "&in=captions")).toEqual(["Lecture"]);
+    expect(await found("dragon", alice, "&in=description")).toEqual(["Later talk", "Talk"]);
+    // Its title matched too, which is not where it was asked to look.
+    expect(await found("comet", dave, "&in=description")).toEqual(["The night sky", "Comet facts"]);
+    const [facts] = (await page(dave, "?q=comet%20ice&in=captions")).entries;
+    expect(facts?.matches?.map((m) => m.in)).toEqual(["captions"]);
+  });
+
+  it("finds words spread over a title and a description as the description's", async () => {
+    expect(await found("talk fair", alice, "&in=description")).toEqual(["Talk"]);
+    expect(await found("talk fair", alice, "&in=title")).toEqual([]);
+  });
+
+  it("pages through one place's matches without gaps or repeats", async () => {
+    const first = await page(alice, "?q=dragon&in=title&limit=2");
+    const rest = await page(alice, `?q=dragon&in=title&limit=2&cursor=${String(first.nextCursor)}`);
+    expect([...first.entries, ...rest.entries].map((e) => e.title)).toEqual([
+      "Dragons of the North",
+      "Uploads",
+      "Cooking",
+    ]);
+  });
+
+  it("refuses a place without a search, or one it doesn't know", async () => {
+    for (const query of ["?in=captions", "?q=dragon&in=smell"]) {
+      const res = await app(alice).request(`/api/library${query}`);
+      expect(res.status, query).toBe(400);
+    }
+  });
+});
+
 describe("where a search matched", () => {
+  it("lists every place, the strongest first, each with its words and its moment", async () => {
+    const entries = (await page(dave, "?q=comet")).entries;
+    const by = Object.fromEntries(entries.map((e) => [e.title, e.matches ?? []]));
+    expect(by["The night sky"]?.map((m) => [m.in, m.start])).toEqual([
+      ["chapter", 90],
+      ["captions", 95],
+      ["description", null],
+    ]);
+    expect(by["Comet facts"]?.map((m) => m.in)).toEqual(["title", "captions", "description"]);
+    // The whole title and channel, for the tile to mark the words in.
+    expect(by["Comet facts"]?.[0]).toEqual({
+      in: "title",
+      snippet: [
+        { text: "Comet", mark: true },
+        { text: " facts", mark: false },
+      ],
+      start: null,
+    });
+    expect(by["Shooting stars"]).toEqual([
+      {
+        in: "channel",
+        snippet: [
+          { text: "Comet", mark: true },
+          { text: " Watch", mark: false },
+        ],
+        start: null,
+      },
+    ]);
+  });
+
   it("shows a chapter, the description or the captions, with the time to play from", async () => {
     const p = await page(alice, "?q=dragon");
     const by = Object.fromEntries(p.entries.map((e) => [e.title, e.match]));
@@ -236,10 +329,29 @@ describe("where a search matched", () => {
     });
   });
 
+  it("marks the words a title holds too, when they needed the channel or the description as well", async () => {
+    const marks = (m: { snippet: { text: string; mark: boolean }[] }) =>
+      m.snippet.filter((p) => p.mark).map((p) => p.text);
+    const [stars] = (await page(dave, "?q=shooting%20comet")).entries;
+    expect(stars?.matches?.map((m) => [m.in, marks(m)])).toEqual([
+      ["title", ["Shooting"]],
+      ["channel", ["Comet"]],
+    ]);
+    const [talk] = (await page(alice, "?q=talk%20fair")).entries;
+    expect(talk?.matches?.map((m) => [m.in, marks(m)])).toEqual([
+      ["title", ["Talk"]],
+      ["description", ["fair"]],
+    ]);
+    // A description that holds them all needed no help: its title isn't said to have matched.
+    const [sky] = (await page(dave, "?q=with%20comet")).entries;
+    expect(sky?.matches?.map((m) => m.in)).toEqual(["description"]);
+  });
+
   it("says nothing of matches without a search", async () => {
     const res = await app(alice).request("/api/library?limit=1");
     const body = (await res.json()) as { entries: Record<string, unknown>[] };
     expect(body.entries[0]).not.toHaveProperty("match");
+    expect(body.entries[0]).not.toHaveProperty("matches");
   });
 });
 

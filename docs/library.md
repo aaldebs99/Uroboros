@@ -14,7 +14,7 @@ public links in [sharing.md](sharing.md).
 `GET /api/library` answers a `LibraryPage` (`entries`, `nextCursor`), 60 entries at a time (or
 `limit`, 1 to 60), always of the caller's own entries (`src/library/query.ts`):
 
-- `q`: a search (see [Search](#search) below).
+- `q`: a search (see [Search](#search) below), and `in`, the one place it looks in.
 - `url`: a pasted http(s) link, answering the entries of the video it points at
   (`src/library/linkMatch.ts`). A YouTube link in any of its shapes (`watch?v=`, `youtu.be/`,
   `/shorts/`, `/live/`, `/embed/`, on `www.`, `m.` or `music.`) matches by video id; any other
@@ -66,8 +66,15 @@ is stemmed (`src/library/searchTerms.ts`, `src/library/search.ts`).
 - **Your own details.** A video the searcher (or, through a share, its owner) gave details of their
   own ([below](#your-own-details)) is matched on those instead: their title finds it and the site's
   old one doesn't. Those few are matched outside `media_search_idx`, every other video through it.
-- **Rank.** The best place a video matched (title, then channel, then a chapter, then the
-  description, then the captions), then the newest entry; the cursor carries both.
+- **Rank.** Each place a video matched in is worth points (`POINTS` in `src/library/search.ts`), and
+  a video has the sum: 2000 for its title, 600 for its title and channel together, 400 for a
+  chapter, 250 for the captions and 150 for the description. So a title always comes first, and a
+  video that matched in several places comes before one that matched in the best of them alone. Then
+  the newest entry; the cursor carries both.
+- **One place.** `in` (`title`, `chapter`, `captions` or `description`) keeps to the videos that
+  matched there, whatever else of them did, and doesn't search the rest. `title` counts the title
+  and the channel together; words only the title, channel and description hold between them are the
+  description's. Without `q` it is 400.
 - **Indexes.** `media_search_idx` is an expression index over `media_search_text(title, channel,
   uploader, description)` and `media_chapters_search_idx` one over `media_chapter_text(chapters)`
   where there are chapters, both immutable SQL functions in the schema, and
@@ -83,24 +90,29 @@ is stemmed (`src/library/searchTerms.ts`, `src/library/search.ts`).
   the job consumers); one more is 503 at once. The web never retries a search refused with 400 or
   503 (`retryLibrary`).
 
-- **Where it matched.** With `q`, each entry carries `match` (`src/library/searchMatches.ts`): the
-  best place it matched that the tile doesn't show already, the first chapter, else the
-  description, else the first caption run holding every term, or null when only its title or
-  channel did. So a title match whose captions hold the words too still shows them. A match is
-  `in` (`chapter`, `description` or `captions`), a `snippet` of parts with every term marked
-  (`src/library/snippet.ts`: one line, 40 characters before the first match
-  and 120 after, `…` where it was cut), and `start`, the chapter's start or the start of the
-  caption line holding the match (`caption_segments.line_at`/`line_start`), null for a
-  description. It is asked of the page's media alone, inside the search's bound, with every
+- **Where it matched.** With `q`, each entry carries `matches` (`src/library/searchMatches.ts`):
+  every place it matched that was looked in, the strongest first: its title or channel, the first
+  chapter, the first caption run and the description. One place holds every term, except where a match
+  needed several (the title with the channel, or both with the description): each of them that
+  holds some is then listed. A match is `in`
+  (`title`, `channel`, `chapter`, `captions` or `description`), a `snippet` of parts with every term
+  marked (`src/library/snippet.ts`: one line, 40 characters before the first match
+  and 120 after, `…` where it was cut; a title or channel whole), and `start`, the chapter's start or
+  the start of the caption line holding the match (`caption_segments.line_at`/`line_start`), null
+  for the others. `match` is the first of them the title and channel don't show already, or null.
+  They are asked of the page's media alone, inside the search's bound, with every
   predicate wrapped (`(… ILIKE …) IS TRUE`) so the planner reads those media's rows rather than the
   trigram index's every match.
 
 The web doesn't send fewer than 3 characters: the library page says "Type at least 3
-characters.", and so does the palette. A tile shows its match as a muted line under its details
-("Captions · 12:34 · …the words…", the terms highlighted; `apps/web/src/library/MatchLine.tsx`); a
-chapter or caption match links to its moment, `/library/{id}?t=<seconds>`, while the thumbnail and
-title still resume where the person left off. Palette rows show it too, and choosing a timed one
-opens at its moment.
+characters.", and so does the palette. A tile marks the words in its title or channel, and shows
+every other place it matched as a muted line under its details ("Captions · 12:34 · …the words…", the
+terms highlighted; `apps/web/src/library/MatchLine.tsx`), a chapter's or caption's linking to its
+moment, `/library/{id}?t=<seconds>`. The tile itself opens at its strongest match's moment, or, when
+that is the title, channel or description, resumes where the person left off
+(`apps/web/src/library/searchHits.ts`). While searching, a second row of chips picks the one place
+to look in, kept in the address as `in`. Palette rows mark the title and the channel and show the strongest other
+match, and open as the tile does.
 
 The web's **search palette** (Ctrl+K or ⌘K anywhere, or the phone's search button;
 `apps/web/src/search/`) asks this route as the field is typed in: words with `q` and `limit=8`

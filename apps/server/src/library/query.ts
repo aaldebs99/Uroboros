@@ -4,9 +4,10 @@ import {
   type LibraryKind,
   type LibraryPage,
   type LibrarySort,
+  type SearchIn,
   type SponsorBlockLabel,
 } from "@uroboros/contract";
-import { sql, type Kysely, type RawBuilder, type SelectQueryBuilder } from "kysely";
+import { sql, type Kysely, type SelectQueryBuilder } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
 import { EDITED_COLUMNS } from "./edits.ts";
@@ -17,12 +18,15 @@ import { menuFactsFor } from "./menuFacts.ts";
 import { originOf, platformName } from "./platform.ts";
 import { thumbnailUrl } from "./thumbnailUrl.ts";
 import { decodeCursor, encodeCursor, type Cursor } from "./cursor.ts";
-import { hitsTable, underSearchTimeout, WORST_TIER } from "./search.ts";
-import { matchesFor } from "./searchMatches.ts";
+import { hitsTable, underSearchTimeout } from "./search.ts";
+import { beyondNames, matchesFor } from "./searchMatches.ts";
+import { sortSpec } from "./sorts.ts";
 import { searchTerms } from "./searchTerms.ts";
 
 export interface LibraryFilters {
   q?: string | undefined;
+  /** With `q`: the one place to look in. */
+  in?: SearchIn | undefined;
   /** A pasted link: the entries of the video it points at. */
   url?: string | undefined;
   channel?: string | undefined;
@@ -46,55 +50,6 @@ export interface LibraryFilters {
   cursor?: string | undefined;
   /** Entries per page; `LIBRARY_PAGE_SIZE` when omitted. */
   limit?: number | undefined;
-}
-
-interface SortSpec {
-  expr: RawBuilder<unknown>;
-  /** What the cursor stores, when the ordered value would lose precision in JSON (timestamps). */
-  keyExpr?: RawBuilder<unknown>;
-  dir: "asc" | "desc";
-  /** Casts a cursor key back for comparison. */
-  cast: (key: Cursor["key"]) => RawBuilder<unknown>;
-}
-
-function sortSpec(sort: LibrarySort): SortSpec {
-  switch (sort) {
-    case "added":
-      // A JS Date keeps milliseconds only; the cursor carries Postgres's own microsecond text.
-      return {
-        expr: sql`e.added_at`,
-        keyExpr: sql`e.added_at::text`,
-        dir: "desc",
-        cast: (k) => sql`${k}::timestamptz`,
-      };
-    case "uploaded":
-      return { expr: sql`coalesce(m.upload_date, '')`, dir: "desc", cast: (k) => sql`${k}::text` };
-    case "title":
-      return {
-        expr: sql`lower(coalesce(ed.title, m.title, m.video_id))`,
-        dir: "asc",
-        cast: (k) => sql`${k}::text`,
-      };
-    case "duration":
-      return {
-        expr: sql`coalesce(m.duration, -1)`,
-        dir: "desc",
-        cast: (k) => sql`${k}::double precision`,
-      };
-    case "position":
-      // `pos` is the playlist's join: `source_items` or `playlist_items`.
-      return { expr: sql`pos.position`, dir: "asc", cast: (k) => sql`${k}::integer` };
-    case "relevance":
-      // The best place a search matched (`h`, docs/library.md "Search"), then the newest; the cursor
-      // carries both, the time as Postgres's own microsecond text.
-      return {
-        expr: sql`ROW(${sql.lit(WORST_TIER)} - h.tier, e.added_at)`,
-        keyExpr: sql`(${sql.lit(WORST_TIER)} - h.tier)::text || '|' || e.added_at::text`,
-        dir: "desc",
-        cast: (k) =>
-          sql`ROW(split_part(${k}::text, '|', 1)::integer, split_part(${k}::text, '|', 2)::timestamptz)`,
-      };
-  }
 }
 
 /**
@@ -233,6 +188,7 @@ function chooseSort(f: LibraryFilters, terms: string[] | null): LibrarySort {
   }
   if (f.sort === "relevance" && terms === null)
     throw new ApiError("bad_request", "sort=relevance needs q");
+  if (f.in !== undefined && terms === null) throw new ApiError("bad_request", "in needs q");
   return f.sort ?? (ordered ? "position" : terms !== null ? "relevance" : "added");
 }
 
@@ -286,8 +242,8 @@ export async function listLibraryPage(
   const read = (tx: Kysely<Database>) => {
     let qb = inPlaylist(filtered(base(tx, userId, as?.ownerId), f), f);
     if (terms !== null) {
-      // Only the entries whose media the search found; `h.tier` ranks them.
-      qb = qb.innerJoin(hitsTable(as?.ownerId ?? userId, terms).as("h"), (j) =>
+      // Only the entries whose media the search found; `h.points` ranks them.
+      qb = qb.innerJoin(hitsTable(as?.ownerId ?? userId, terms, f.in).as("h"), (j) =>
         j.onRef("h.media_id", "=", "e.media_id"),
       );
     }
@@ -323,7 +279,12 @@ export async function listLibraryPage(
             tx,
             as?.ownerId ?? userId,
             terms,
-            pageRows.map((r) => ({ media_id: r.media_id, tiers: r.tiers ?? [] })),
+            pageRows.map((r) => ({
+              media_id: r.media_id,
+              title: r.title ?? r.video_id,
+              channel: r.channel ?? r.uploader,
+              tiers: r.tiers ?? [],
+            })),
           );
     return { typed, pageRows, matches };
   };
@@ -335,7 +296,9 @@ export async function listLibraryPage(
   return {
     entries: pageRows.map((r) => {
       const entry = { ...toEntry(r, own), ...menuFacts(r) };
-      return matches === null ? entry : { ...entry, match: matches.get(r.media_id) ?? null };
+      if (matches === null) return entry;
+      const hits = matches.get(r.media_id) ?? [];
+      return { ...entry, matches: hits, match: beyondNames(hits) };
     }),
     nextCursor:
       typed.length > size && last !== undefined

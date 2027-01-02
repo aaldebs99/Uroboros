@@ -10,13 +10,14 @@ import {
   Search,
   SlidersHorizontal,
 } from "lucide-react";
-import { type MouseEvent, type ReactNode, useState } from "react";
+import { Fragment, type MouseEvent, type ReactNode, useState } from "react";
 
 import { Tooltip } from "@/components/ui/tooltip";
 import { formatDuration } from "@/downloads/format";
 import { keyHint } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { matchLabel, MatchSnippet } from "@/library/MatchLine";
+import { listedHits, markedIn } from "@/library/searchHits";
 import { VideoThumbnail } from "@/library/VideoTile";
 
 import type { PaletteOption } from "./paletteOptions";
@@ -30,17 +31,24 @@ function Lines({
   meta,
   extra = null,
 }: {
-  title: string;
-  meta: (string | null)[];
+  title: ReactNode;
+  meta: ReactNode[];
   /** A line under the meta (a search match's words). */
   extra?: ReactNode;
 }) {
-  const line = meta.filter((part) => part !== null && part !== "").join(" · ");
+  const line = meta.filter((part) => part !== null && part !== "");
   return (
     <span className="grid min-w-0 flex-1">
       <span className="line-clamp-2 font-medium">{title}</span>
-      {line === "" ? null : (
-        <span className="truncate text-xs text-muted-foreground tabular-nums">{line}</span>
+      {line.length === 0 ? null : (
+        <span className="truncate text-xs text-muted-foreground tabular-nums">
+          {line.map((part, i) => (
+            <Fragment key={i}>
+              {i === 0 ? null : " · "}
+              {part}
+            </Fragment>
+          ))}
+        </span>
       )}
       {extra === null ? null : (
         <span className="truncate text-xs text-muted-foreground">{extra}</span>
@@ -253,21 +261,25 @@ export function PaletteRow({
   onDownload: () => void;
 }) {
   switch (option.kind) {
-    case "entry":
+    case "entry": {
+      const title = markedIn(option.entry, "title");
+      const channel = markedIn(option.entry, "channel");
+      const [hit] = listedHits(option.entry);
       return (
         <>
           <VideoThumbnail entry={option.entry} className="w-20 shrink-0 rounded-[0.5rem] md:w-24" />
           {/* The thumbnail's badge says how long it is; a search match, where it matched. */}
           <Lines
-            title={option.entry.title}
+            title={title === undefined ? option.entry.title : <MatchSnippet match={title} />}
             meta={[
-              option.entry.channel,
-              option.entry.match == null ? null : matchLabel(option.entry.match),
+              channel === undefined ? option.entry.channel : <MatchSnippet match={channel} />,
+              hit === undefined ? null : matchLabel(hit),
             ]}
-            extra={option.entry.match == null ? null : <MatchSnippet match={option.entry.match} />}
+            extra={hit === undefined ? null : <MatchSnippet match={hit} />}
           />
         </>
       );
+    }
     case "result":
       return (
         <>

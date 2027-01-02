@@ -1,3 +1,4 @@
+import type { SearchIn } from "@uroboros/contract";
 import { sql, type Kysely, type RawBuilder, type Transaction } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { ApiError } from "../api/errors.ts";
@@ -9,10 +10,30 @@ import { likePattern } from "./searchTerms.ts";
  * and description), one chapter title, or one caption line run, found through the trigram indexes.
  */
 
-/** Where a search matched, best first; a media's rank is its best. */
-export const TIER = { title: 0, channel: 1, chapter: 2, description: 3, captions: 4 } as const;
-/** The weakest tier, so `WORST_TIER - tier` ranks the best highest. */
-export const WORST_TIER = 4;
+/** Where a search matched, the strongest first. */
+export const TIER = { title: 0, channel: 1, chapter: 2, captions: 3, description: 4 } as const;
+type Place = keyof typeof TIER;
+
+/**
+ * What a match in each place is worth; a media's rank is the sum over the places it matched in. A
+ * title is worth more than every other place together, so it always comes first.
+ */
+export const POINTS: Record<Place, number> = {
+  title: 2000,
+  channel: 600,
+  chapter: 400,
+  captions: 250,
+  description: 150,
+};
+const places = Object.keys(TIER) as Place[];
+
+/** The places `in` looks in: a title's match may need the channel's name beside it. */
+const LOOKS_IN: Record<SearchIn, Place[]> = {
+  title: ["title", "channel"],
+  chapter: ["chapter"],
+  captions: ["captions"],
+  description: ["description"],
+};
 
 /** A search's bound, so a broad one cannot hold a connection (the pool's bound is client-side). */
 export const SEARCH_TIMEOUT_MS = 10_000;
@@ -25,27 +46,53 @@ const holdsAll = (expr: RawBuilder<unknown>, patterns: string[]) =>
     sql` AND `,
   )})`;
 
-/** Where a video's title (`title`) and byline (`channel`) put a match: the title, else the channel, else the description. */
-function tierOf(title: RawBuilder<unknown>, channel: RawBuilder<unknown>, p: string[]) {
+/**
+ * The tiers of a video whose title, byline (`channel`) and description hold every term between
+ * them, as rows (`tier`, `hit`): the title, else it and the channel together; and the description,
+ * which also has the terms only it and the byline hold together.
+ */
+function detailTiers(
+  title: RawBuilder<unknown>,
+  channel: RawBuilder<unknown>,
+  description: RawBuilder<unknown>,
+  p: string[],
+) {
   const t = sql`coalesce(${title}, '')`;
-  const byline = sql`${t} || E'\\n' || coalesce(${channel}, '')`;
-  return sql<number>`CASE WHEN ${holdsAll(t, p)} THEN ${sql.lit(TIER.title)}
-    WHEN ${holdsAll(byline, p)} THEN ${sql.lit(TIER.channel)}
-    ELSE ${sql.lit(TIER.description)} END`;
+  const byline = sql`(${t} || E'\\n' || coalesce(${channel}, ''))`;
+  return sql`(VALUES
+    (${sql.lit(TIER.title)}, ${holdsAll(t, p)}),
+    (${sql.lit(TIER.channel)}, NOT ${holdsAll(t, p)} AND ${holdsAll(byline, p)}),
+    (${sql.lit(TIER.description)},
+      ${holdsAll(sql`coalesce(${description}, '')`, p)} OR NOT ${holdsAll(byline, p)})
+  ) AS d (tier, hit)`;
 }
 
 /**
- * The media of `ownerId`'s entries that hold every term, each with its best tier and every tier it
- * matched in: a derived table (`media_id`, `tier`, `tiers`) to join. The matches are made first (materialised), through the indexes,
- * and only then kept to the owner's, so the planner never walks a whole library to filter it.
+ * The media of `ownerId`'s entries that hold every term, each with its points (`POINTS`) and every
+ * tier it matched in, the strongest first: a derived table (`media_id`, `points`, `tiers`) to join.
+ * With `within`, only that place counts. The matches are made first (materialised), through the
+ * indexes, and only then kept to the owner's, so the planner never walks a whole library to filter
+ * it; a place that doesn't count isn't searched at all.
  * A video the owner gave details of their own (docs/library.md#your-own-details) is matched on
  * those instead, outside the index: one person's edits are few.
  */
 export function hitsTable(
   ownerId: string,
   terms: string[],
-): RawBuilder<{ media_id: string; tier: number; tiers: number[] }> {
+  within?: SearchIn,
+): RawBuilder<{ media_id: string; points: number; tiers: number[] }> {
   const p = terms.map(likePattern);
+  const looked = within === undefined ? places : LOOKS_IN[within];
+  const tiers = sql.join(looked.map((place) => sql.lit(TIER[place])));
+  const parts = [
+    looked.includes("title") || looked.includes("description") ? sql`SELECT * FROM meta` : null,
+    looked.includes("chapter") ? sql`SELECT * FROM chap` : null,
+    looked.includes("captions") ? sql`SELECT * FROM caps` : null,
+  ].filter((part) => part !== null);
+  const points = sql.join(
+    looked.map((place) => sql`WHEN ${sql.lit(TIER[place])} THEN ${POINTS[place]}::integer`),
+    sql` `,
+  );
   const owned = sql`(m.id IN (SELECT media_id FROM owned)) IS TRUE`;
   return sql`(
     WITH owned AS MATERIALIZED (
@@ -56,15 +103,21 @@ export function hitsTable(
       WHERE user_id = ${ownerId} AND (media_id IN (SELECT media_id FROM owned)) IS TRUE
     ),
     meta AS MATERIALIZED (
-      SELECT m.id AS media_id, ${tierOf(sql`m.title`, sql`coalesce(m.channel, m.uploader)`, p)} AS tier
-      FROM media m
-      WHERE ${holdsAll(sql`media_search_text(m.title, m.channel, m.uploader, m.description)`, p)}
+      SELECT m.id AS media_id, d.tier
+      FROM media m CROSS JOIN LATERAL ${detailTiers(
+        sql`m.title`,
+        sql`coalesce(m.channel, m.uploader)`,
+        sql`m.description`,
+        p,
+      )}
+      WHERE d.hit AND ${holdsAll(sql`media_search_text(m.title, m.channel, m.uploader, m.description)`, p)}
         AND ${owned}
         AND (m.id IN (SELECT media_id FROM edited)) IS NOT TRUE
       UNION ALL
-      SELECT m.id AS media_id, ${tierOf(eff.title, eff.channelName, p)} AS tier
+      SELECT m.id AS media_id, d.tier
       FROM edited ed JOIN media m ON m.id = ed.media_id
-      WHERE ${holdsAll(sql`media_search_text(${eff.title}, ${eff.channel}, m.uploader, ${eff.description})`, p)}
+        CROSS JOIN LATERAL ${detailTiers(eff.title, eff.channelName, eff.description, p)}
+      WHERE d.hit AND ${holdsAll(sql`media_search_text(${eff.title}, ${eff.channel}, m.uploader, ${eff.description})`, p)}
     ),
     chap AS MATERIALIZED (
       SELECT m.id AS media_id, ${sql.lit(TIER.chapter)} AS tier
@@ -82,9 +135,10 @@ export function hitsTable(
       WHERE ${holdsAll(sql`s.text`, p)}
         AND (s.media_id IN (SELECT media_id FROM owned)) IS TRUE
     )
-    SELECT media_id, min(tier)::integer AS tier,
-      array_agg(DISTINCT tier ORDER BY tier)::integer[] AS tiers
-    FROM (SELECT * FROM meta UNION ALL SELECT * FROM chap UNION ALL SELECT * FROM caps) u
+    SELECT media_id, sum(CASE tier ${points} END)::integer AS points,
+      array_agg(tier ORDER BY tier)::integer[] AS tiers
+    FROM (${sql.join(parts, sql` UNION ALL `)}) u
+    WHERE tier IN (${tiers})
     GROUP BY media_id
   )`;
 }
