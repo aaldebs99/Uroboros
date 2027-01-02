@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.2.12](https://github.com/aaldebs99/Uroboros/compare/0.2.11...0.2.12) (2027-01-02)
+
+
+### Features
+
+* search results say every place a video matched, and open at the moment ([#79](https://github.com/aaldebs99/Uroboros/issues/79)) ([7ffa32e](https://github.com/aaldebs99/Uroboros/commit/7ffa32ebc51061c05e6fc02a00fe8eabde2bd0a8))
+* smart search finds videos by what is in the picture ([#80](https://github.com/aaldebs99/Uroboros/issues/80)) ([957a327](https://github.com/aaldebs99/Uroboros/commit/957a3273795b4cd9a4eb9b801756981579e7a082))
+* **web:** open a download's own page from its row ([#75](https://github.com/aaldebs99/Uroboros/issues/75)) ([c299bb7](https://github.com/aaldebs99/Uroboros/commit/c299bb70a1ded22109ef55d8f9e1a85685d4fe4b))
+* **web:** play/pause in the middle of the player on every touchscreen, auto-hidden in the phones' mini player ([#77](https://github.com/aaldebs99/Uroboros/issues/77)) ([6f127ce](https://github.com/aaldebs99/Uroboros/commit/6f127cefda889aa4cbc10e4772259cfdd0706e23))
+
+
+### Dependencies
+
+* **npm:** update aws-sdk-js-v3 monorepo (3.1197.0 → 3.1198.0) ([#71](https://github.com/aaldebs99/Uroboros/issues/71)) ([3a6792d](https://github.com/aaldebs99/Uroboros/commit/3a6792d16867bb273b6ab654d63e37b872474f40))
+* **npm:** update aws-sdk-js-v3 monorepo (3.1198.0 → 3.1199.0) ([#78](https://github.com/aaldebs99/Uroboros/issues/78)) ([6a28d62](https://github.com/aaldebs99/Uroboros/commit/6a28d62aef9a6a83b6e1a0c4150400972b6adc5e))
+* **npm:** update package @hono/zod-openapi (1.7.1 → 1.7.2) ([#69](https://github.com/aaldebs99/Uroboros/issues/69)) ([9e5188f](https://github.com/aaldebs99/Uroboros/commit/9e5188ffa9e08904b46dc07c1e59352f9804bb4e))
+* **npm:** update package @hono/zod-openapi (1.7.2 → 1.7.3) ([#74](https://github.com/aaldebs99/Uroboros/issues/74)) ([87caa25](https://github.com/aaldebs99/Uroboros/commit/87caa25c5088aa88340a9cff4998a8cef36a2fa9))
+* **npm:** update package tldts (7.5.4 → 7.6.10) ([#67](https://github.com/aaldebs99/Uroboros/issues/67)) ([70dee85](https://github.com/aaldebs99/Uroboros/commit/70dee85874731a3996242a2d3c18dcd2c56403e2))
+
 ## [0.2.11](https://github.com/aaldebs99/Uroboros/compare/0.2.10...0.2.11) (2026-12-31)
 
 
