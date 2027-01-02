@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@hono/zod-openapi": "1.7.3",
-    "hono": "4.13.28",
+    "hono": "5.0.6",
     "tldts": "7.6.10",
     "zod": "4.6.7"
   },
