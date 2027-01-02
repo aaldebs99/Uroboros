@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -6,6 +6,7 @@ import { fakeApi } from "@/test/fakeApi";
 import { renderInRouter } from "@/test/render";
 
 import { LibraryPage } from "./LibraryPage";
+import { StillPicture } from "./StillPicture";
 
 /** A search's results (docs/library.md "Search"): where each matched, and where it opens. */
 
@@ -171,7 +172,7 @@ describe("a search's results", () => {
           in: "picture",
           snippet: [],
           start: 754,
-          still: { gridUrl: `/api/library/${entry.id}/scrub/3`, at: 13 },
+          still: { gridUrl: `/api/library/${entry.id}/scrub/3`, at: 13, width: 320, height: 180 },
         },
         hit("captions", "there goes the comet", 95),
       ],
@@ -195,13 +196,34 @@ describe("a search's results", () => {
     expect(screen.getByRole("link", { name: /^Captions · 1:35/ })).toBeInTheDocument();
   });
 
+  it("crops a still of another shape to the tile, as a thumbnail is, and never stretches it", () => {
+    const shown = (width: number, height: number) => {
+      const view = render(<StillPicture still={{ gridUrl: "/g", at: 0, width, height }} />);
+      const still = view.container.querySelector<HTMLElement>("[data-still]");
+      const found = { style: still?.getAttribute("style") ?? "", classes: still?.className ?? "" };
+      view.unmount();
+      return found;
+    };
+    const upright = shown(180, 320);
+    expect(upright.style).toContain("aspect-ratio: 180 / 320");
+    expect(upright.classes).toMatch(/\bw-full\b/);
+    const wide = shown(320, 136);
+    expect(wide.style).toContain("aspect-ratio: 320 / 136");
+    expect(wide.classes).toMatch(/\bh-full\b/);
+  });
+
   it("keeps the thumbnail when the words found it first", async () => {
     const both = {
       ...entry,
       thumbnailUrl: "/api/library/x/thumbnail",
       matches: [
         hit("title", "comet"),
-        { in: "picture", snippet: [], start: 8, still: { gridUrl: "/g", at: 0 } },
+        {
+          in: "picture",
+          snippet: [],
+          start: 8,
+          still: { gridUrl: "/g", at: 0, width: 2, height: 2 },
+        },
       ],
     };
     fakeApi({

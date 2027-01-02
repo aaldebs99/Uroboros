@@ -1,6 +1,7 @@
+import { focusManager } from "@tanstack/react-query";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeApi } from "@/test/fakeApi";
 import { renderInRouter } from "@/test/render";
@@ -17,10 +18,12 @@ const me = (role: "admin" | "member") => ({
 });
 
 afterEach(() => {
+  focusManager.setFocused(undefined);
   localStorage.clear();
 });
 
-async function app(state: string, role: "admin" | "member" = "admin", path = "/") {
+async function app(given: string, role: "admin" | "member" = "admin", path = "/") {
+  let state = given;
   const calls = fakeApi({
     "GET /api/me": () => Response.json(me(role)),
     "GET /api/downloads": () => Response.json([]),
@@ -28,17 +31,30 @@ async function app(state: string, role: "admin" | "member" = "admin", path = "/"
       Response.json({
         state,
         model: "base",
-        extension: { installed: null, offered: null },
+        extension: { installed: null, offered: null, tooOld: false },
         videosRead: 0,
-        videosWithStills: 0,
+        videosWithStills: 3,
       }),
   });
   const view = await renderInRouter(<AskToasts />, path);
   await waitFor(() => {
     expect(calls.some((c) => c.path === "/api/downloads")).toBe(true);
   });
-  const asked = () => calls.some((c) => c.path === "/api/admin/smart-search");
-  return { ...view, asked };
+  const times = () => calls.filter((c) => c.path === "/api/admin/smart-search").length;
+  const asked = () => times() > 0;
+  /** The server says `next` from now on, and the window comes back to the front. */
+  const becomes = async (next: string) => {
+    state = next;
+    const before = times();
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => {
+      expect(times()).toBeGreaterThan(before);
+    });
+  };
+  return { ...view, asked, times, becomes };
 }
 const TITLE = "Smart search can't run yet";
 
@@ -76,6 +92,36 @@ describe("the toast about smart search", () => {
     third.unmount();
     await app("no_extension");
     expect(await screen.findByText(TITLE)).toBeInTheDocument();
+  });
+
+  it("comes back in a tab left open, too, when it breaks again", async () => {
+    const { becomes } = await app("no_extension");
+    await userEvent.click(await screen.findByRole("button", { name: /^Dismiss/ }));
+    await becomes("on");
+    await waitFor(() => {
+      expect(localStorage.length).toBe(0);
+    });
+    await becomes("no_extension");
+    expect(await screen.findByText(TITLE)).toBeInTheDocument();
+  });
+
+  it("asks again only while it can't run: how far the reading is, Health follows", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const reading = await app("on");
+      await waitFor(() => {
+        expect(reading.asked()).toBe(true);
+      });
+      await act(() => vi.advanceTimersByTimeAsync(25_000));
+      expect(reading.times()).toBe(1);
+      reading.unmount();
+      const missing = await app("no_extension");
+      await screen.findByText(TITLE);
+      await act(() => vi.advanceTimersByTimeAsync(25_000));
+      expect(missing.times()).toBeGreaterThan(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("leaves it to Admin › Health while that shows", async () => {

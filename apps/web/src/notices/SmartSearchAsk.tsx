@@ -27,12 +27,14 @@ function writeDismissed(on: boolean): void {
   }
 }
 
-/** Whether an admin is to be told that smart search is on but has no extension, and how to put it off. */
+/** Whether an admin is to be told that smart search is on but lacks its extension, and how to put it off. */
 export function useSmartSearchAsk(): { shown: boolean; dismiss: () => void } {
   const admin = useMe().data?.role === "admin";
-  const state = useSmartSearchStatus(admin).data?.state;
+  const state = useSmartSearchStatus({ enabled: admin, progress: false }).data?.state;
   const [dismissed, setDismissed] = useState(readDismissed);
   const fine = state !== undefined && state !== "no_extension";
+  // It runs: the next time it can't is news, in a tab left open too.
+  if (fine && dismissed) setDismissed(false);
   useEffect(() => {
     if (fine) writeDismissed(false);
   }, [fine]);
@@ -51,7 +53,7 @@ export function SmartSearchAsk({ onDismiss }: { onDismiss: () => void }) {
     <AskCard
       icon={ScanSearch}
       title="Smart search can't run yet"
-      note="Uroboros's database has no vector extension turned on. Searches go by words alone."
+      note="Uroboros's database needs the vector extension. Searches go by words alone."
       busy={false}
       dismissLabel="Dismiss smart search's notice"
       onDismiss={onDismiss}

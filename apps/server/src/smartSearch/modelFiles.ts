@@ -101,7 +101,7 @@ export async function fetchModel(o: FetchModelOptions): Promise<void> {
  * aren't there yet: a file in its place was checked on its way in.
  */
 export async function localFolder(
-  o: { store: MediaStore; model: ModelSpec; root: string },
+  o: { store: MediaStore; model: ModelSpec; root: string; signal?: AbortSignal },
   half: Half,
 ): Promise<string> {
   const folder = join(o.root, o.model.id, o.model.revision.slice(0, 12));
@@ -112,7 +112,7 @@ export async function localFolder(
     if ((await o.store.stat(key)) === null)
       throw new Error("the smart search model is not fetched yet");
     try {
-      await writeChecked((await o.store.open(key)).body, file, to);
+      await writeChecked((await o.store.open(key)).body, file, to, o.signal);
     } catch (err) {
       // Changed where it was kept: out it goes, and the next fetch brings it again.
       if (err instanceof WrongFile) await o.store.delete(key);

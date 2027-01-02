@@ -9,7 +9,7 @@ import type { MediaStore } from "../storage/index.ts";
 import { createEmbedder, type Embedder } from "./embedder.ts";
 import { localFolder, modelStored } from "./modelFiles.ts";
 import { MODELS, type ModelSpec } from "./models.ts";
-import { extensionOf, prepareVectors } from "./vectors.ts";
+import { extensionOf, prepareVectors, tooOld } from "./vectors.ts";
 
 /**
  * Smart search on this replica (docs/smart-search.md): whether it can run, the words of a search as
@@ -72,7 +72,8 @@ export function createSmartSearch(o: SmartSearchOptions): SmartSearch {
       model: o.config.model,
       threads: o.config.threads,
       gpu: o.config.gpu,
-      folderOf: (half) => localFolder({ store: o.store, model, root: MODELS_ROOT }, half),
+      folderOf: (half, signal) =>
+        localFolder({ store: o.store, model, root: MODELS_ROOT, signal }, half),
       onGpuRefused: (why) => {
         o.logger.warn({ why }, "smart search can't use the GPU; reading stills on the CPU");
       },
@@ -120,11 +121,20 @@ export function createSmartSearch(o: SmartSearchOptions): SmartSearch {
     async status() {
       // First: looking may turn the extension on.
       const now = await state();
-      const [extension, counts] = await Promise.all([extensionOf(o.db), readSoFar(o.db, model.id)]);
+      const [extension, counts] = await Promise.all([
+        extensionStatus(o.db),
+        readSoFar(o.db, model.id),
+      ]);
       return { state: now, model: o.config.model, extension, ...counts };
     },
     close: () => embedder.close(),
   };
+}
+
+/** The extension as the status has it. */
+async function extensionStatus(db: Kysely<Database>): Promise<SmartSearchStatus["extension"]> {
+  const extension = await extensionOf(db);
+  return { ...extension, tooOld: tooOld(extension) };
 }
 
 /** What smart search says of itself while it is off. */
@@ -132,7 +142,7 @@ export async function offStatus(db: Kysely<Database>): Promise<SmartSearchStatus
   return {
     state: "off",
     model: null,
-    extension: await extensionOf(db),
+    extension: await extensionStatus(db),
     videosRead: 0,
     videosWithStills: 0,
   };

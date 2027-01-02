@@ -408,7 +408,7 @@ export interface PictureReadingsTable {
   model: string;
   stills: number;
   read_at: ColumnType<Date, Date | undefined, Date>;
-  /** They could not be read, for good: not tried again with this model. */
+  /** They could not be read, three times over: tried again a day later (`smartSearch/sweep.ts`). */
   failed_at: Date | null;
 }
 

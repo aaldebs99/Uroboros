@@ -53,7 +53,7 @@ describe("GET /api/admin/smart-search", () => {
     expect(SmartSearchStatus.parse(await res.json())).toEqual({
       state: "on",
       model: "base",
-      extension: { installed: "1.0.0", offered: "1.0.0" },
+      extension: { installed: "1.0.0", offered: "1.0.0", tooOld: false },
       videosRead: 0,
       videosWithStills: 0,
     });
@@ -83,6 +83,18 @@ describe("GET /api/info", () => {
 describe("GET /api/library", () => {
   it("looks in the pictures with a search, and there alone when asked", async () => {
     const { mediaId } = await seedEntry(t.db, member.userId, { title: "Untitled 7" });
+    await t.db
+      .insertInto("scrub_previews")
+      .values({
+        media_id: mediaId,
+        every_seconds: 4,
+        frames: 31,
+        width: 320,
+        height: 180,
+        sheets: 2,
+        bytes: 1,
+      })
+      .execute();
     await storeVectors(t.db, mediaId, TINY_MODEL.id, [{ still: 30, atS: 120, vector: at(0) }]);
     for (const query of ["?q=surfing", "?q=surfing&in=picture"]) {
       const res = await app(member).request(`/api/library${query}`);

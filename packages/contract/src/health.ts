@@ -165,9 +165,14 @@ export const SmartSearchStatus = z
     model: z.enum(["base", "large"]).nullable(),
     /**
      * The extension's version in this database, and the one its server has: with both and not the
-     * same, `ALTER EXTENSION vector UPDATE` is due. Null where there is none.
+     * same, `ALTER EXTENSION vector UPDATE` is due. Null where there is none. `tooOld` when the one
+     * in use, or else the one to turn on, is older than smart search needs.
      */
-    extension: z.object({ installed: z.string().nullable(), offered: z.string().nullable() }),
+    extension: z.object({
+      installed: z.string().nullable(),
+      offered: z.string().nullable(),
+      tooOld: z.boolean(),
+    }),
     /** The videos whose stills have been read, of those that have stills. */
     videosRead: Count,
     videosWithStills: Count,

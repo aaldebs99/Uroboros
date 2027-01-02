@@ -20,7 +20,7 @@ export interface MatchedRow {
   channel: string | null;
   tiers: number[];
   /** The still it was found by, and where it is served; null for none. */
-  still: (SearchStill & { start: number }) | null;
+  still: (Pick<SearchStill, "gridUrl" | "at"> & { start: number }) | null;
 }
 
 /** `expr` ILIKE every pattern, checked row by row. */
@@ -119,22 +119,31 @@ function nameMatches(rows: readonly MatchedRow[], terms: string[]) {
 }
 
 /** The stills' matches: no words to show, and where they are. */
-const pictureMatches = (rows: readonly MatchedRow[]) =>
-  rows.flatMap(({ media_id, still }): [string, SearchHit][] =>
-    still === null
-      ? []
-      : [
-          [
-            media_id,
-            {
-              in: "picture",
-              snippet: [],
-              start: still.start,
-              still: { gridUrl: still.gridUrl, at: still.at },
-            },
-          ],
-        ],
+async function pictureMatches(
+  db: Kysely<Database>,
+  rows: readonly MatchedRow[],
+): Promise<[string, SearchHit][]> {
+  const found = rows.flatMap(({ media_id, still }) =>
+    still === null ? [] : [{ media_id, still }],
   );
+  if (found.length === 0) return [];
+  const shapes = await db
+    .selectFrom("scrub_previews")
+    .select(["media_id", "width", "height"])
+    .where(
+      "media_id",
+      "in",
+      found.map((r) => r.media_id),
+    )
+    .execute();
+  const shapeOf = new Map(shapes.map(({ media_id, ...shape }) => [media_id, shape]));
+  return found.map(({ media_id, still: { start, ...still } }) => {
+    const shape = shapeOf.get(media_id);
+    // Its grids gone meanwhile, there is nothing to show; the moment stands.
+    const shown = shape === undefined ? {} : { still: { ...still, ...shape } };
+    return [media_id, { in: "picture", snippet: [], start, ...shown }];
+  });
+}
 
 /** The strongest of `hits` in words that a tile's title and channel don't show already. */
 export function beyondNames(hits: readonly SearchHit[]): SearchMatch | null {
@@ -159,8 +168,8 @@ export async function matchesFor(
   const idsIn = (tier: number) => inTier(tier).map((r) => r.media_id);
   const found = [
     nameMatches(rows, terms),
-    pictureMatches(rows),
     ...(await Promise.all([
+      pictureMatches(db, rows),
       chapterMatches(db, idsIn(TIER.chapter), p, terms),
       captionMatches(db, idsIn(TIER.captions), p, terms),
       descriptionMatches(db, ownerId, inTier(TIER.description), terms),

@@ -25,7 +25,7 @@ export interface EmbedderOptions {
   threads: number;
   gpu: boolean;
   /** The model's folder on this machine, with the files a half needs in it (`modelFiles.ts`). */
-  folderOf: (half: Half) => Promise<string>;
+  folderOf: (half: Half, signal: AbortSignal) => Promise<string>;
   onGpuRefused?: (why: string) => void;
   /** The process's script; the server's own by default. */
   script?: string;
@@ -73,6 +73,8 @@ interface Waiting {
 interface Running {
   child: ChildProcess;
   waiting: Map<number, Waiting>;
+  /** Lets go of it, so the next question starts another; nothing once another has been. */
+  drop: () => void;
 }
 
 function settle(running: Running, id: number, how: (w: Waiting) => void): void {
@@ -93,7 +95,8 @@ class HalfProcess {
   #idle: NodeJS.Timeout | undefined;
   #lastId = 0;
   #asking = 0;
-  #closed = false;
+  /** Cuts a start short: its files may be gigabytes on their way from the store. */
+  readonly #closed = new AbortController();
 
   constructor(o: EmbedderOptions, half: Half) {
     this.#o = o;
@@ -101,7 +104,7 @@ class HalfProcess {
   }
 
   async ask(question: Question): Promise<Float32Array[]> {
-    if (this.#closed) throw new Error("the model's process is closed");
+    if (this.#closed.signal.aborted) throw new Error("the model's process is closed");
     clearTimeout(this.#idle);
     this.#asking++;
     try {
@@ -120,8 +123,8 @@ class HalfProcess {
           w.reject(new Error("the model's process did not answer in time"));
         });
         // Stuck: what else waits on it fails as it ends, and the next question starts another.
+        running.drop();
         running.child.kill("SIGKILL");
-        this.#running = null;
       }, this.#o.answerWithinMs ?? ANSWER_WITHIN_MS);
       running.waiting.set(id, { resolve, reject, timer });
       running.child.send({ id, ...question } satisfies Ask, (err) => {
@@ -134,8 +137,12 @@ class HalfProcess {
   }
 
   #start(): Promise<Running> {
+    const drop = () => {
+      if (this.#running === starting) this.#running = null;
+    };
     const starting = (async () => {
-      const folder = await this.#o.folderOf(this.#half);
+      const folder = await this.#o.folderOf(this.#half, this.#closed.signal);
+      this.#closed.signal.throwIfAborted();
       const start: EmbedderStart = {
         half: this.#half,
         model: this.#o.model,
@@ -149,17 +156,24 @@ class HalfProcess {
         stdio: ["ignore", "ignore", "ignore", "ipc"],
       });
       if (this.#half === "pictures" && child.pid !== undefined) lowerPriority(child.pid);
-      const running: Running = { child, waiting: new Map() };
+      const running: Running = { child, waiting: new Map(), drop };
       child.on("message", (a: Answer) => {
-        if ("gpuRefused" in a) this.#o.onGpuRefused?.(a.gpuRefused);
-        else
-          settle(running, a.id, (w) => {
-            if ("error" in a) w.reject(new Error(a.error));
-            else w.resolve(a.vectors);
-          });
+        if ("gpuRefused" in a) {
+          this.#o.onGpuRefused?.(a.gpuRefused);
+          return;
+        }
+        settle(running, a.id, (w) => {
+          if ("error" in a) w.reject(new Error(a.error));
+          else w.resolve(a.vectors);
+        });
+        // It may never have opened its model, or have lost it (a GPU gone): only another one can.
+        if ("error" in a) {
+          drop();
+          child.kill("SIGKILL");
+        }
       });
       const ended = (why: string) => {
-        if (this.#running === starting) this.#running = null;
+        drop();
         for (const id of [...running.waiting.keys()])
           settle(running, id, (w) => {
             w.reject(new Error(`the model's process ended (${why})`));
@@ -174,15 +188,13 @@ class HalfProcess {
       return running;
     })();
     // Without its files there is no process: the next question looks for them again.
-    starting.catch(() => {
-      if (this.#running === starting) this.#running = null;
-    });
+    starting.catch(drop);
     return starting;
   }
 
   /** Ends the process once nothing has been asked for a while. */
   #rest(): void {
-    if (this.#asking > 0 || this.#closed) return;
+    if (this.#asking > 0 || this.#closed.signal.aborted) return;
     clearTimeout(this.#idle);
     this.#idle = setTimeout(() => {
       void this.#end();
@@ -203,7 +215,7 @@ class HalfProcess {
   }
 
   async close(): Promise<void> {
-    this.#closed = true;
+    this.#closed.abort(new Error("the model's process is closed"));
     clearTimeout(this.#idle);
     await this.#end();
   }

@@ -66,7 +66,7 @@ export const McpLibraryQuery = z.object({
     .max(SEARCH_MAX_CHARS)
     .optional()
     .describe(
-      `Search, ${String(SEARCH_MIN_CHARS)}–${String(SEARCH_MAX_CHARS)} characters: every word (or "quoted phrase") found within one title with its channel and description, one chapter title, or one run of caption lines`,
+      `Search, ${String(SEARCH_MIN_CHARS)}–${String(SEARCH_MAX_CHARS)} characters: every word (or "quoted phrase") found within one title with its channel and description, one chapter title, or one run of caption lines; with smart search on, also videos that show what the words describe, unless q has a "quoted phrase"`,
     ),
   in: z
     .enum(SearchIn.options)

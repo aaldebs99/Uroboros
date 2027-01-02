@@ -91,8 +91,8 @@ and checksum, takes an advisory lock so concurrent runners apply each file once,
 shipped file that changed. `gen` never touches a database.
 
 `mise run test` needs Docker and no other setup. The server project's global setup
-(`apps/server/test/globalSetup.ts`) starts one Postgres and one RustFS with testcontainers per
-run, migrates a `uroboros_template` database and freezes it as a template. Each test that needs a
+(`apps/server/test/globalSetup.ts`) starts two Postgres servers and one RustFS with testcontainers per
+run, migrates a `uroboros_template` database on each Postgres and freezes it as a template. Each test that needs a
 database calls `TestDb.create()`, which clones the template into a fresh database, and
 `close()`s it at the end, so tests never share rows; `TestDb.createWithVectors()` does on a second
 Postgres, the one with the `vector` extension (`compose/smart-search.yaml`'s image). When `UROBOROS_TEST_DATABASE_URL`,

@@ -23,21 +23,19 @@ export function useAdminHealth() {
 }
 
 /**
- * How smart search stands (docs/smart-search.md), for admins (`enabled`): again every 10 s, where it
- * shows, until it is as it will stay.
+ * How smart search stands (docs/smart-search.md), for admins (`enabled`): asked again every 10 s while
+ * it can't run, and, with `progress`, while it fetches its model and reads the library.
  */
-export function useSmartSearchStatus(enabled = true) {
+export function useSmartSearchStatus({ enabled = true, progress = true } = {}) {
   return useQuery({
     queryKey: ["api", "admin", "smart-search"],
     enabled,
     queryFn: ({ signal }) => getJson("/api/admin/smart-search", SmartSearchStatus, { signal }),
     refetchInterval: (query) => {
       const s = query.state.data;
-      const settled =
-        s === undefined ||
-        s.state === "off" ||
-        (s.state === "on" && s.videosRead >= s.videosWithStills);
-      return settled ? false : REFRESH_MS;
+      const coming =
+        s?.state === "fetching_model" || (s?.state === "on" && s.videosRead < s.videosWithStills);
+      return s?.state === "no_extension" || (progress && coming) ? REFRESH_MS : false;
     },
   });
 }

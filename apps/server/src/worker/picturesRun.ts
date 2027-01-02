@@ -60,7 +60,7 @@ export function picturesProcessor(deps: WorkerDeps, smart: SmartSearch): Picture
   };
 }
 
-/** On its last attempt a video is marked, so it isn't queued again for this model. */
+/** On its last attempt a video is marked, so it isn't queued again until tomorrow (`sweepPictures`). */
 async function giveUp(
   deps: WorkerDeps,
   smart: SmartSearch,

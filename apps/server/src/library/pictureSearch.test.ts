@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LibraryPageEntry, SearchIn } from "@uroboros/contract";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signedIn, type SignedIn } from "../../test/auth.ts";
 import { seedEntry } from "../../test/library.ts";
 import { at, smartSearchOn, TINY_MODEL } from "../../test/smartSearch.ts";
@@ -22,13 +22,32 @@ let bob: SignedIn;
 const ids: Record<string, string> = {};
 
 /** A video with a still every 4 s, each `degrees` away from what every search looks for. */
-async function video(who: SignedIn, title: string, minute: number, stills: number[], extra = {}) {
+async function video(
+  who: SignedIn,
+  title: string,
+  minute: number,
+  stills: number[],
+  extra = {},
+  { width, height } = { width: 320, height: 180 },
+) {
   const e = await seedEntry(t.db, who.userId, {
     title,
     media: extra,
     addedAt: new Date(Date.UTC(2026, 0, 1, 0, minute)),
   });
   ids[title] = e.entryId;
+  await t.db
+    .insertInto("scrub_previews")
+    .values({
+      media_id: e.mediaId,
+      every_seconds: 4,
+      frames: stills.length,
+      width,
+      height,
+      sheets: 1,
+      bytes: 1,
+    })
+    .execute();
   await storeVectors(
     t.db,
     e.mediaId,
@@ -96,11 +115,24 @@ describe("a search that looks in the pictures", () => {
         in: "picture",
         snippet: [],
         start: 8,
-        still: { gridUrl: `/api/library/${String(ids["Beach day"])}/scrub/0`, at: 2 },
+        still: {
+          gridUrl: `/api/library/${String(ids["Beach day"])}/scrub/0`,
+          at: 2,
+          width: 320,
+          height: 180,
+        },
       },
     ]);
     // What an older page reads knows nothing of pictures.
     expect(day?.match).toBeNull();
+  });
+
+  it("says a still's shape, which is its video's", async () => {
+    await video(bob, "Filmed upright", 8, [5], {}, { width: 180, height: 320 });
+    const found = (await search("surfing", undefined, bob)).find(
+      (e) => e.title === "Filmed upright",
+    );
+    expect(found?.matches?.[0]?.still).toMatchObject({ width: 180, height: 320 });
   });
 
   it("lists a picture among a video's other places by how much it counts", async () => {
@@ -149,6 +181,33 @@ describe("a search that looks in the pictures", () => {
       cursor = page.nextCursor ?? undefined;
     } while (cursor !== undefined);
     expect(seen).toEqual(titles(await search("dog")));
+  });
+
+  it("ranks a search's next pages as its first, when the model only answers later", async () => {
+    const lookFor = vi
+      .fn<SmartSearch["lookFor"]>()
+      .mockResolvedValueOnce(null)
+      .mockImplementation((words) => smart.lookFor(words));
+    const page = (cursor?: string) =>
+      listLibraryPage(t.db, alice.userId, { q: "dog", limit: 1, cursor }, { lookFor });
+    const first = await page();
+    const second = await page(first.nextCursor ?? "");
+    expect(titles([...first.entries, ...second.entries])).toEqual([
+      "Dog training",
+      "My dog at the beach",
+    ]);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  it("has a next page tried again when the model no longer answers, rather than rank it anew", async () => {
+    const lookFor = vi
+      .fn<SmartSearch["lookFor"]>()
+      .mockImplementationOnce((words) => smart.lookFor(words))
+      .mockResolvedValue(null);
+    const page = (cursor?: string) =>
+      listLibraryPage(t.db, alice.userId, { q: "dog", limit: 1, cursor }, { lookFor });
+    const first = await page();
+    await expect(page(first.nextCursor ?? "")).rejects.toMatchObject({ code: "unavailable" });
   });
 
   it("goes by the words alone without smart search", async () => {

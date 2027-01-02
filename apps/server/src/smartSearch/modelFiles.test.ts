@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -109,6 +109,27 @@ describe("localFolder", () => {
     // So the next fetch brings it again.
     expect(await store.stat(key)).toBeNull();
   });
+
+  it("stops when told to, leaving nothing half written", async () => {
+    await fetchModel({ store, model, dir, fetch: site() });
+    const cut = new AbortController();
+    vi.spyOn(store, "open").mockResolvedValue({
+      // The first bytes, and never the rest.
+      body: new ReadableStream({
+        start: (c) => {
+          c.enqueue(Buffer.from("reads"));
+        },
+      }),
+      size: 14,
+    } as Awaited<ReturnType<MediaStore["open"]>>);
+    const copying = localFolder({ store, model, root: local(), signal: cut.signal }, "pictures");
+    setTimeout(() => {
+      cut.abort(new Error("closing"));
+    }, 20);
+    await expect(copying).rejects.toThrow();
+    const left = await readdir(local(), { recursive: true, withFileTypes: true });
+    expect(left.filter((f) => f.isFile())).toEqual([]);
+  }, 3000);
 
   it("says so while the store has no model yet", async () => {
     await expect(localFolder({ store, model, root: local() }, "words")).rejects.toThrow(

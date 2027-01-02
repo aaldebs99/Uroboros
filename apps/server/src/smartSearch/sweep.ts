@@ -11,6 +11,12 @@ export const PICTURES_SWEEP_EVERY_MS = 60_000;
 /** Videos queued per pass: a few seconds each on the CPU, and a job is only a row. */
 export const PICTURES_SWEEP_BATCH = 200;
 
+/**
+ * A video that couldn't be read is tried again after this long: what failed may have been the
+ * storage or this machine.
+ */
+const FAILED_AGAIN_HOURS = 24;
+
 /** One job per video, and one for the model. */
 const picturesJobKey = (mediaId: string | null): string => `pictures:${mediaId ?? "model"}`;
 
@@ -34,7 +40,10 @@ export async function sweepPictures(ctx: DownloadContext, smart: SmartSearch): P
     SELECT s.media_id AS id
     FROM scrub_previews s JOIN media m ON m.id = s.media_id
     WHERE NOT EXISTS (
-        SELECT 1 FROM picture_readings r WHERE r.media_id = s.media_id AND r.model = ${smart.model.id}
+        SELECT 1 FROM picture_readings r
+        WHERE r.media_id = s.media_id AND r.model = ${smart.model.id}
+          AND (r.failed_at IS NULL
+            OR r.failed_at > now() - make_interval(hours => ${FAILED_AGAIN_HOURS}::integer))
       )
       AND NOT EXISTS (
         SELECT 1 FROM jobs j WHERE j.queue = 'pictures' AND j.key = 'pictures:' || s.media_id

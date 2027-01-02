@@ -104,7 +104,8 @@ is stemmed (`src/library/searchTerms.ts`, `src/library/search.ts`).
   and 120 after, `…` where it was cut; a title or channel whole), and `start`, the chapter's start or
   the start of the caption line holding the match (`caption_segments.line_at`/`line_start`), null
   for the others. A picture has no snippet but the `still`: the grid of scrub previews it is in and its
-  place there. `match` is the first of them the title and channel don't show already, or null.
+  place there. `match` is the first of them found by its words, never a picture, that the title and channel don't show
+  already, or null.
   They are asked of the page's media alone, inside the search's bound, with every
   predicate wrapped (`(… ILIKE …) IS TRUE`) so the planner reads those media's rows rather than the
   trigram index's every match.

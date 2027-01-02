@@ -19,6 +19,18 @@ export interface Extension {
   offered: string | null;
 }
 
+/** The first version with `halfvec`. */
+const LEAST = [0, 7];
+
+/** Whether the version this database uses, or else would turn on, is too old for smart search. */
+export function tooOld({ installed, offered }: Extension): boolean {
+  const version = installed ?? offered;
+  if (version === null) return false;
+  const [major = 0, minor = 0] = version.split(".").map(Number);
+  const [leastMajor = 0, leastMinor = 0] = LEAST;
+  return major < leastMajor || (major === leastMajor && minor < leastMinor);
+}
+
 export async function extensionOf(db: Kysely<Database>): Promise<Extension> {
   const { rows } = await sql<Extension>`
     SELECT (SELECT extversion FROM pg_extension WHERE extname = 'vector') AS installed,
@@ -35,13 +47,14 @@ async function tableMade(db: Kysely<Database>): Promise<boolean> {
 
 /**
  * Turns the extension on where this user may, and makes the table. False while there is no
- * extension, or an admin has to turn it on: everything but smart search goes on without. A table
+ * extension, or only one too old, or an admin has to turn it on: everything but smart search goes on without. A table
  * made before is left alone: this is asked again and again, and changing the table would wait for
  * whatever reads it (a backup), with every search waiting behind.
  */
 export async function prepareVectors(db: Kysely<Database>): Promise<boolean> {
-  const { installed, offered } = await extensionOf(db);
-  if (installed === null && offered === null) return false;
+  const extension = await extensionOf(db);
+  const { installed, offered } = extension;
+  if ((installed === null && offered === null) || tooOld(extension)) return false;
   if (installed !== null && (await tableMade(db))) return true;
   try {
     await db.transaction().execute(async (tx) => {

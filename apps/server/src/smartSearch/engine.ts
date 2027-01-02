@@ -117,16 +117,19 @@ export async function openPictures(
   const onGpu = async (): Promise<InferenceSession | null> => {
     const known = o.known ?? KNOWN_ANSWERS[o.model.id];
     if (known === undefined) return null;
+    let session: InferenceSession | null = null;
+    let why = "the GPU gave the wrong answer to a known picture";
     try {
-      const session = await open("webgpu");
+      session = await open("webgpu");
       const [answer] = await readAll(session, knownPicture(side), 1);
       if (known.every((x, i) => Math.abs(x - (answer?.[i] ?? Infinity)) <= TOLERANCE))
         return session;
-      await session.release();
-      o.onRefused?.("the GPU gave the wrong answer to a known picture");
     } catch (err) {
-      o.onRefused?.(err instanceof Error ? err.message : String(err));
+      why = err instanceof Error ? err.message : String(err);
     }
+    // With it goes its copy of the weights.
+    await session?.release().catch(() => undefined);
+    o.onRefused?.(why);
     return null;
   };
   const session = (o.gpu ? await onGpu() : null) ?? (await open("cpu"));

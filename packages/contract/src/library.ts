@@ -70,7 +70,7 @@ export type SearchHitSource = z.infer<typeof SearchHitSource>;
 /** Stills across and down a grid of them (docs/library.md "Scrub previews"). */
 export const STILL_GRID = 5;
 
-/** A still of the video: the grid it is in, and its place there, row by row. */
+/** A still of the video: the grid it is in, its place there, row by row, and its size in pixels. */
 export const SearchStill = z
   .object({
     gridUrl: z.string(),
@@ -79,6 +79,8 @@ export const SearchStill = z
       .int()
       .min(0)
       .max(STILL_GRID * STILL_GRID - 1),
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
   })
   .openapi("SearchStill");
 export type SearchStill = z.infer<typeof SearchStill>;

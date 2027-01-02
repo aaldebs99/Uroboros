@@ -5,7 +5,7 @@ import { withAdmin } from "../../test/pgAdmin.ts";
 import { TestDb } from "../../test/testDb.ts";
 import { signedIn } from "../../test/auth.ts";
 import { createDb } from "../db/kysely.ts";
-import { asVector, extensionOf, prepareVectors, storeVectors } from "./vectors.ts";
+import { asVector, extensionOf, prepareVectors, storeVectors, tooOld } from "./vectors.ts";
 
 const open: TestDb[] = [];
 const make = async (how: () => Promise<TestDb>) => {
@@ -66,6 +66,23 @@ describe("prepareVectors", () => {
       await sql`DROP OWNED BY ${sql.id(role)}`.execute(t.db);
       await sql`DROP ROLE ${sql.id(role)}`.execute(t.db);
     }
+  });
+});
+
+describe("tooOld", () => {
+  it("is a version without halfvec, which came in 0.7.0", () => {
+    const old = (installed: string | null, offered: string | null) =>
+      tooOld({ installed, offered });
+    expect(old("0.6.2", "0.6.2")).toBe(true);
+    expect(old(null, "0.5.1")).toBe(true);
+    // What the database uses counts, not what its server could update it to.
+    expect(old("0.6.2", "1.0.0")).toBe(true);
+    expect([old("0.7.0", "0.7.0"), old("0.10.1", null), old("1.0.0", null)]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(old(null, null)).toBe(false);
   });
 });
 

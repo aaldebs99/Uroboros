@@ -10,7 +10,7 @@ import { SmartSearch } from "./SmartSearch";
 const on: SmartSearchStatus = {
   state: "on",
   model: "base",
-  extension: { installed: "1.0.0", offered: "1.0.0" },
+  extension: { installed: "1.0.0", offered: "1.0.0", tooOld: false },
   videosRead: 512,
   videosWithStills: 627,
 };
@@ -30,6 +30,24 @@ describe("Admin › Health's smart search", () => {
     expect(screen.queryByText(/ALTER EXTENSION/)).toBeNull();
   });
 
+  it("says the extension is too old, and how to update it where the server has a newer one", async () => {
+    const extension = { installed: "0.6.2", offered: "1.0.0", tooOld: true };
+    await show({ ...on, state: "no_extension", extension });
+    expect(await screen.findByText(/0\.7\.0 or newer/)).toBeInTheDocument();
+    expect(screen.getByText(/0\.6\.2/)).toBeInTheDocument();
+    expect(screen.getByText("ALTER EXTENSION vector UPDATE;")).toBeInTheDocument();
+    expect(screen.queryByText("CREATE EXTENSION vector;")).toBeNull();
+    expect(screen.queryByText(/goes on working/)).toBeNull();
+  });
+
+  it("offers no statement that would change nothing when the server's own is too old", async () => {
+    const extension = { installed: null, offered: "0.5.1", tooOld: true };
+    await show({ ...on, state: "no_extension", extension });
+    expect(await screen.findByText(/0\.5\.1/)).toBeInTheDocument();
+    expect(screen.queryByText(/EXTENSION vector/)).toBeNull();
+    expect(screen.getByRole("link", { name: "How to add it" })).toBeInTheDocument();
+  });
+
   it("shows nothing while it is off", async () => {
     await show({ ...on, state: "off", model: null });
     await new Promise((r) => setTimeout(r, 20));
@@ -37,7 +55,7 @@ describe("Admin › Health's smart search", () => {
   });
 
   it("gives the statement to run when the server has a newer extension", async () => {
-    await show({ ...on, extension: { installed: "0.8.7", offered: "1.0.0" } });
+    await show({ ...on, extension: { installed: "0.8.7", offered: "1.0.0", tooOld: false } });
     expect(await screen.findByText("ALTER EXTENSION vector UPDATE;")).toBeInTheDocument();
     expect(screen.getByText(/0\.8\.7/)).toBeInTheDocument();
     // It goes on working meanwhile.
@@ -48,14 +66,18 @@ describe("Admin › Health's smart search", () => {
     await show({
       ...on,
       state: "no_extension",
-      extension: { installed: null, offered: "1.0.0" },
+      extension: { installed: null, offered: "1.0.0", tooOld: false },
     });
     expect(await screen.findByText("CREATE EXTENSION vector;")).toBeInTheDocument();
     expect(screen.queryByText(/videos ready/)).toBeNull();
   });
 
   it("says the server has no such extension where there is none to turn on", async () => {
-    await show({ ...on, state: "no_extension", extension: { installed: null, offered: null } });
+    await show({
+      ...on,
+      state: "no_extension",
+      extension: { installed: null, offered: null, tooOld: false },
+    });
     expect(await screen.findByText(/Postgres server doesn.t have it/)).toBeInTheDocument();
     expect(screen.queryByText("CREATE EXTENSION vector;")).toBeNull();
     expect(screen.getByRole("link", { name: /how to add it/i })).toHaveAttribute(

@@ -117,6 +117,13 @@ describe("the pictures job", () => {
     await sweepPictures(deps, smart);
     const queued = await queuedData<PicturesJob>(t.db, "pictures");
     expect(queued.map((q) => q.mediaId)).not.toContain(id);
+    // What failed may have been the storage, not the video: it is tried again in a day.
+    await sql`UPDATE picture_readings SET failed_at = now() - interval '25 hours' WHERE media_id = ${id}`.execute(
+      t.db,
+    );
+    await sweepPictures(deps, smart);
+    const later = await queuedData<PicturesJob>(t.db, "pictures");
+    expect(later.map((q) => q.mediaId)).toContain(id);
   });
 
   it("goes back to its queue when the replica shuts down, spending no attempt", async () => {

@@ -1,4 +1,5 @@
 import type { SmartSearchStatus } from "@uroboros/contract";
+import type { ReactNode } from "react";
 
 import { useSmartSearchStatus } from "@/api/health";
 import { CopyLine } from "@/components/ui/copy-line";
@@ -6,6 +7,32 @@ import { Notice } from "@/components/ui/notice";
 import { docsUrl } from "@/lib/docs";
 
 const DOCS = docsUrl("smart-search.md#the-extension");
+
+const DocsLink = ({ children }: { children: ReactNode }) => (
+  <a className="text-primary hover:underline" href={DOCS} target="_blank" rel="noreferrer">
+    {children}
+  </a>
+);
+
+/** Why it can't run though there is an extension: one from before what smart search needs of it. */
+function OldExtension({ installed, offered }: SmartSearchStatus["extension"]) {
+  const updatable = installed !== null && offered !== null && installed !== offered;
+  return (
+    <Notice tone="warning" title="Its vector extension is too old.">
+      <p>
+        Smart search needs version 0.7.0 or newer.{" "}
+        {installed === null
+          ? `This Postgres server has ${offered ?? "none"}.`
+          : `The database uses ${installed}.`}{" "}
+        {updatable
+          ? `Its server has ${offered}, which an admin of the database changes to with this:`
+          : null}
+      </p>
+      {updatable ? <CopyLine label="statement" value="ALTER EXTENSION vector UPDATE;" /> : null}
+      <DocsLink>{updatable ? "More about the extension" : "How to add it"}</DocsLink>
+    </Notice>
+  );
+}
 
 /** Why it can't run: the extension isn't turned on, or the server has none to turn on. */
 function NoExtension({ offered }: { offered: string | null }) {
@@ -19,9 +46,7 @@ function NoExtension({ offered }: { offered: string | null }) {
           <CopyLine label="statement" value="CREATE EXTENSION vector;" />
         </>
       )}
-      <a className="text-primary hover:underline" href={DOCS} target="_blank" rel="noreferrer">
-        {offered === null ? "How to add it" : "More about the extension"}
-      </a>
+      <DocsLink>{offered === null ? "How to add it" : "More about the extension"}</DocsLink>
     </Notice>
   );
 }
@@ -61,15 +86,19 @@ function Progress({ status }: { status: SmartSearchStatus }) {
 export function SmartSearch() {
   const status = useSmartSearchStatus().data;
   if (status === undefined || status.state === "off") return null;
-  const { installed, offered } = status.extension;
+  const { installed, offered, tooOld } = status.extension;
   return (
     <section aria-labelledby="health-smart-search" className="grid gap-3">
       <h2 id="health-smart-search" className="text-base font-bold">
         Smart search
       </h2>
       <Progress status={status} />
-      {status.state === "no_extension" ? <NoExtension offered={offered} /> : null}
-      {installed !== null && offered !== null && installed !== offered ? (
+      {tooOld ? (
+        <OldExtension {...status.extension} />
+      ) : status.state === "no_extension" ? (
+        <NoExtension offered={offered} />
+      ) : null}
+      {!tooOld && installed !== null && offered !== null && installed !== offered ? (
         <ExtensionUpdate installed={installed} offered={offered} />
       ) : null}
     </section>

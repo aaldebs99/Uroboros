@@ -4836,11 +4836,23 @@
           },
           "gridUrl": {
             "type": "string"
+          },
+          "height": {
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "width": {
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "gridUrl",
-          "at"
+          "at",
+          "width",
+          "height"
         ],
         "type": "object"
       },
@@ -5348,11 +5360,15 @@
               "offered": {
                 "nullable": true,
                 "type": "string"
+              },
+              "tooOld": {
+                "type": "boolean"
               }
             },
             "required": [
               "installed",
-              "offered"
+              "offered",
+              "tooOld"
             ],
             "type": "object"
           },

@@ -131,6 +131,20 @@ describe("openPictures", () => {
     expect([...(v ?? [])]).toEqual([expect.closeTo(0.6), expect.closeTo(0.8)]);
   });
 
+  it("lets go of a GPU that fails at the known picture, and of the weights it holds", async () => {
+    const { runtime, opened, released } = fakeRuntime((p) => {
+      if (p === "webgpu") throw new Error("out of memory");
+      return [0.6, 0.8];
+    });
+    const refused = vi.fn();
+    const known = [0.6, 0.8];
+    const gpu = { runtime, model, folder: "/m", threads: 2, gpu: true, known, onRefused: refused };
+    await openPictures(gpu);
+    expect(opened.map((o) => o.provider)).toEqual(["webgpu", "cpu"]);
+    expect(released).toEqual(["webgpu"]);
+    expect(refused).toHaveBeenCalledExactlyOnceWith("out of memory");
+  });
+
   it("goes back to the CPU when there is no GPU to open", async () => {
     const { runtime, opened } = fakeRuntime(() => [0.6, 0.8]);
     const create = runtime.create.bind(runtime);

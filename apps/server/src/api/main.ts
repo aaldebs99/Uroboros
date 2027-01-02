@@ -300,8 +300,10 @@ export async function startApi(
     ]);
     playbackBus.close();
     streamBus.close();
-    await smartSearch?.close();
-    await settlesWithin(bus.close(), cleanupMs);
+    await Promise.all([
+      settlesWithin(smartSearch?.close() ?? Promise.resolve(), cleanupMs),
+      settlesWithin(bus.close(), cleanupMs),
+    ]);
     const cleaned = await settlesWithin(
       Promise.all([released, left.then(() => db.destroy())]),
       cleanupMs,

@@ -231,6 +231,24 @@ export interface PageOptions {
 }
 
 /**
+ * What a search looks for in the pictures, if it does. A search's pages are ranked alike, or videos
+ * would be skipped or listed twice: words alone when the first page was (the model didn't answer in
+ * time), and `unavailable`, to be tried again, when it wasn't and the model doesn't answer now.
+ */
+async function inThePictures(
+  f: LibraryFilters,
+  cursor: Cursor | null,
+  lookFor: PageOptions["lookFor"],
+): Promise<PictureQuery | null> {
+  if (f.q === undefined || (f.in !== undefined && f.in !== "picture")) return null;
+  if (cursor !== null && cursor.pictures !== true) return null;
+  const pictures = (await lookFor?.(f.q)) ?? null;
+  if (pictures === null && cursor !== null)
+    throw new ApiError("unavailable", "smart search isn't ready; try again in a moment");
+  return pictures;
+}
+
+/**
  * One page of the caller's library (docs/library.md), or, with `as`, of another person's entries
  * the caller reaches through a share (the share's route checked that, and narrows with `entry`,
  * `playlist` or `source`); those entries carry none of the owner's tags, Keep or subscription,
@@ -248,9 +266,8 @@ export async function listLibraryPage(
   const spec = sortSpec(sort);
   const size = f.limit ?? LIBRARY_PAGE_SIZE;
   const cursor = f.cursor === undefined ? null : decodeCursor(f.cursor);
-  const looksInPictures = terms !== null && (f.in === undefined || f.in === "picture");
   // Before the transaction: the model may take a moment, and a connection is not held for it.
-  const pictures = looksInPictures ? ((await lookFor?.(f.q ?? "")) ?? null) : null;
+  const pictures = await inThePictures(f, cursor, lookFor);
   const read = (tx: Kysely<Database>) => {
     let qb = inPlaylist(filtered(base(tx, userId, as?.ownerId), f), f);
     if (terms !== null) {
@@ -323,7 +340,7 @@ export async function listLibraryPage(
     }),
     nextCursor:
       typed.length > size && last !== undefined
-        ? encodeCursor({ key: keyOf(last.sort_key), id: last.id })
+        ? encodeCursor({ key: keyOf(last.sort_key), id: last.id, pictures: pictures !== null })
         : null,
   };
 }

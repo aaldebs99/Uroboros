@@ -1,3 +1,4 @@
+import { ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEmbedder, type Embedder, type EmbedderOptions } from "./embedder.ts";
@@ -62,6 +63,32 @@ describe("createEmbedder", () => {
     await expect(e.words("fail")).rejects.toThrow("the model gave no vectors");
   });
 
+  it("starts afresh after an error: a model that failed to open, or lost its GPU, stays broken", async () => {
+    const e = embedder();
+    const pid = await pidOf(e);
+    await expect(e.words("fail")).rejects.toThrow("the model gave no vectors");
+    expect(await pidOf(e, "a bird")).not.toBe(pid);
+    await vi.waitFor(() => {
+      expect(() => process.kill(pid ?? 0, 0)).toThrow();
+    });
+  });
+
+  it("keeps a stuck process's replacement when the old one's next question gives up too", async () => {
+    const e = embedder({ answerWithinMs: 1000 });
+    const old = (await pidOf(e)) ?? 0;
+    // Its end comes late, as on a busy machine: both of its questions give up before it.
+    const kill = vi.spyOn(ChildProcess.prototype, "kill").mockReturnValue(true);
+    const first = expect(e.words("hang")).rejects.toThrow(/did not answer/);
+    await new Promise((r) => setTimeout(r, 200));
+    const second = expect(e.words("hang")).rejects.toThrow(/did not answer/);
+    await first;
+    const next = await pidOf(e, "a bird");
+    await second;
+    expect(await pidOf(e, "a fish")).toBe(next);
+    kill.mockRestore();
+    process.kill(old, "SIGKILL");
+  });
+
   it("gives up on a process that never answers, and ends it", async () => {
     const e = embedder({ answerWithinMs: 150 });
     const pid = await pidOf(e);
@@ -103,6 +130,19 @@ describe("createEmbedder", () => {
     const e = embedder({ folderOf });
     await expect(e.words("a dog")).rejects.toThrow("not here yet");
     expect((await e.words("a dog"))[0]).toBe(5);
+  });
+
+  it("closes at once while the model is still on its way to this machine", async () => {
+    const folderOf = (_half: string, signal: AbortSignal) =>
+      new Promise<string>((_resolve, reject) => {
+        signal.addEventListener("abort", () => {
+          reject(new Error("cut"));
+        });
+      });
+    const e = embedder({ folderOf });
+    const asked = expect(e.words("a dog")).rejects.toThrow("cut");
+    await e.close();
+    await asked;
   });
 
   it("starts nothing more once closed", async () => {
