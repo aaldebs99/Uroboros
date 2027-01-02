@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { FakeRun } from "@uroboros/ytdlp/testing";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -124,6 +126,18 @@ describe("the pictures job", () => {
     await sweepPictures(deps, smart);
     const later = await queuedData<PicturesJob>(t.db, "pictures");
     expect(later.map((q) => q.mediaId)).toContain(id);
+  });
+
+  it("marks a video it had no room to read, too, so it isn't tried every minute", async () => {
+    const { deps, smart } = await setup();
+    await smart.state();
+    const id = await video(deps, 1);
+    // A file where the work folder should be.
+    const workDir = join(deps.workDir, "full");
+    await writeFile(workDir, "");
+    const pictures = picturesProcessor({ ...deps, workDir }, smart);
+    await expect(pictures.process(job(id, { attemptsMade: 2 }))).rejects.toThrow();
+    expect((await readingOf(id))?.failed_at).toBeInstanceOf(Date);
   });
 
   it("goes back to its queue when the replica shuts down, spending no attempt", async () => {

@@ -135,6 +135,19 @@ describe("storeVectors", () => {
     expect(rows).toEqual([]);
   });
 
+  it("has every video read again once its table is made anew, as after a restore without it", async () => {
+    const { db } = await make(TestDb.createWithVectors);
+    await prepareVectors(db);
+    const { userId } = await signedIn(db, { username: "vanew" });
+    const { mediaId } = await seedEntry(db, userId, { title: "Read before" });
+    await storeVectors(db, mediaId, "m", vectors([1, 0]));
+    await prepareVectors(db);
+    expect(await db.selectFrom("picture_readings").selectAll().execute()).toHaveLength(1);
+    await sql`DROP TABLE picture_vectors`.execute(db);
+    await prepareVectors(db);
+    expect(await db.selectFrom("picture_readings").selectAll().execute()).toEqual([]);
+  });
+
   it("leaves no vectors for a video gone meanwhile", async () => {
     const { db } = await make(TestDb.createWithVectors);
     await prepareVectors(db);

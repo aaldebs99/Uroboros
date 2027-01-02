@@ -67,6 +67,8 @@ export async function prepareVectors(db: Kysely<Database>): Promise<boolean> {
       // Replicas that start together would collide in the catalog.
       await sql`SELECT pg_advisory_xact_lock(${URO_VECS})`.execute(tx);
       if (installed === null) await sql`CREATE EXTENSION IF NOT EXISTS vector`.execute(tx);
+      // Readings tell of vectors: with their table gone (a restore without the extension), none hold.
+      if (!(await tableMade(tx))) await tx.deleteFrom("picture_readings").execute();
       await sql`
         CREATE TABLE IF NOT EXISTS picture_vectors (
           media_id UUID NOT NULL REFERENCES media (id) ON DELETE CASCADE,

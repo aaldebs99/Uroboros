@@ -14,7 +14,7 @@ import type { SmartSearch } from "../smartSearch/service.ts";
 import { markRead, storeVectors, type StillVector } from "../smartSearch/vectors.ts";
 import type { WorkerDeps } from "./deps.ts";
 import { runFfmpeg } from "./ffmpegRun.ts";
-import { openScratch } from "./scratch.ts";
+import { openScratch, type Scratch } from "./scratch.ts";
 
 /**
  * The `pictures` job (docs/smart-search.md "Reading stills"): a video's stills, read from its scrub
@@ -45,8 +45,9 @@ export function picturesProcessor(deps: WorkerDeps, smart: SmartSearch): Picture
       const cut = new AbortController();
       running.add(cut);
       const signal = AbortSignal.any([job.signal, cut.signal]);
-      const scratch = await openScratch(deps.workDir, `pictures-${job.data.mediaId ?? "model"}`);
+      let scratch: Scratch | undefined;
       try {
+        scratch = await openScratch(deps.workDir, `pictures-${job.data.mediaId ?? "model"}`);
         if (job.data.mediaId === null)
           await fetchModel({ store: deps.store, model: smart.model, dir: scratch.dir, signal });
         else await readStills(deps, smart, job.data.mediaId, scratch.dir, signal);
@@ -56,7 +57,7 @@ export function picturesProcessor(deps: WorkerDeps, smart: SmartSearch): Picture
         throw err;
       } finally {
         running.delete(cut);
-        await scratch.dispose();
+        await scratch?.dispose();
       }
     },
   };

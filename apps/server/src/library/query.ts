@@ -249,7 +249,7 @@ export async function listLibraryPage(
   const size = f.limit ?? LIBRARY_PAGE_SIZE;
   const cursor = f.cursor === undefined ? null : decodeCursor(f.cursor);
   // Before the transaction: the model may take a moment, and a connection is not held for it.
-  const pictures = await inThePictures(f, cursor, lookFor);
+  const pictures = terms === null ? null : await inThePictures(f, cursor, lookFor);
   const read = (tx: Kysely<Database>) => {
     let qb = inPlaylist(filtered(base(tx, userId, as?.ownerId), f), f);
     if (terms !== null) {

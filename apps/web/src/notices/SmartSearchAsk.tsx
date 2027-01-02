@@ -53,7 +53,7 @@ export function SmartSearchAsk({ onDismiss }: { onDismiss: () => void }) {
     <AskCard
       icon={ScanSearch}
       title="Smart search can't run yet"
-      note="Uroboros's database needs the vector extension. Searches go by words alone."
+      note="Uroboros's database needs the vector extension, 0.7.0 or newer. Searches go by words alone."
       busy={false}
       dismissLabel="Dismiss smart search's notice"
       onDismiss={onDismiss}

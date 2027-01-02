@@ -87,9 +87,10 @@ export type SearchStill = z.infer<typeof SearchStill>;
 
 /**
  * One place a search found a video in; a title's or channel's snippet is the whole of it, and a
- * picture's is empty: it has the `still` instead. A title, chapter or caption line holds every word
- * of the search, unless the match needed several places (the title with the channel, or both with
- * the description): each of those then holds some.
+ * picture's is empty: it has the `still` instead (absent once the video's grids are gone), and its
+ * `start` is that still's second. A title, chapter or caption line holds every word of the search,
+ * unless the match needed several places (the title with the channel, or both with the
+ * description): each of those then holds some.
  */
 export const SearchHit = SearchMatch.extend({
   in: SearchHitSource,

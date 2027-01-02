@@ -165,6 +165,13 @@ describe("a search that looks in the pictures", () => {
     expect(await search('"dog"', "picture")).toEqual([]);
   });
 
+  it("asks the model nothing for a blank search, which lists the library", async () => {
+    const lookFor = vi.fn<SmartSearch["lookFor"]>();
+    const { entries } = await listLibraryPage(t.db, alice.userId, { q: "   " }, { lookFor });
+    expect(entries).toHaveLength(5);
+    expect(lookFor).not.toHaveBeenCalled();
+  });
+
   it("finds only the caller's own videos", async () => {
     expect(titles(await search("surfing", undefined, bob))).not.toContain("Beach day");
     expect(titles(await search("surfing"))).not.toContain("Bob's beach");

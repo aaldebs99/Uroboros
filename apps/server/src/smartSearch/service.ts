@@ -5,6 +5,7 @@ import { sql, type Kysely } from "kysely";
 import type { Logger } from "pino";
 import type { SmartSearchConfig } from "../config.ts";
 import type { Database } from "../db/schema.ts";
+import { withDeadline } from "../shared/deadline.ts";
 import type { MediaStore } from "../storage/index.ts";
 import { createEmbedder, type Embedder } from "./embedder.ts";
 import { localFolder, modelStored } from "./modelFiles.ts";
@@ -111,7 +112,9 @@ export function createSmartSearch(o: SmartSearchOptions): SmartSearch {
     },
     async lookFor(q) {
       try {
-        return await within(read(q.trim()), o.lookWithinMs ?? LOOK_WITHIN_MS);
+        const ms = o.lookWithinMs ?? LOOK_WITHIN_MS;
+        // What is late goes on, so the next search finds its answer.
+        return await withDeadline(read(q.trim()), ms, `no answer within ${String(ms)} ms`);
       } catch (err) {
         o.logger.warn({ err }, "a search went by words alone: smart search could not read them");
         return null;
@@ -157,19 +160,4 @@ async function readSoFar(db: Kysely<Database>, model: string) {
     videosRead: Number(rows[0]?.read ?? 0),
     videosWithStills: Number(rows[0]?.stills ?? 0),
   };
-}
-
-/** `p`, or an error once `ms` have passed; `p` goes on, so the next search finds its answer. */
-async function within<T>(p: Promise<T>, ms: number): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error(`smart search took longer than ${String(ms)} ms`));
-    }, ms);
-  });
-  try {
-    return await Promise.race([p, late]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
