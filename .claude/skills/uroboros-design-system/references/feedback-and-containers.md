@@ -39,7 +39,9 @@ Sonner (`components/ui/sonner.tsx`, mounted once in `root.tsx`), restyled.
   Three at once where the window is tall enough and one on a phone or in a short one; more fold into
   one with "Review". Cookies, which nobody is to be pressed to use, ask one at a time, after the
   others, with a plain button that asks once more in a dialog. Each kind that asks has a Toast tick in
-  Settings › Notifications.
+  Settings › Notifications. Last, and only to admins, smart search that is on but can't run
+  (`SmartSearchAsk.tsx`): a secondary "How to fix it" link to the docs, its X kept per browser, no
+  tick, and none on Admin › Health, which says it itself.
 
 ## Status badges
 

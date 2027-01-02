@@ -1,5 +1,6 @@
 import {
   LIBRARY_PAGE_SIZE,
+  STILL_GRID,
   type LibraryEntry,
   type LibraryKind,
   type LibraryPage,
@@ -19,7 +20,8 @@ import { originOf, platformName } from "./platform.ts";
 import { thumbnailUrl } from "./thumbnailUrl.ts";
 import { decodeCursor, encodeCursor, type Cursor } from "./cursor.ts";
 import { hitsTable, underSearchTimeout } from "./search.ts";
-import { beyondNames, matchesFor } from "./searchMatches.ts";
+import { inThePictures, type LookFor } from "./inThePictures.ts";
+import { beyondNames, matchesFor, type MatchedRow } from "./searchMatches.ts";
 import { sortSpec } from "./sorts.ts";
 import { searchTerms } from "./searchTerms.ts";
 
@@ -221,6 +223,13 @@ function inPlaylist(qb: Base, f: LibraryFilters): Base {
   return qb;
 }
 
+export interface PageOptions {
+  /** Whose entries they are, when the caller reaches them through a share. */
+  as?: { ownerId: string };
+  /** What `q` looks for in the pictures (smart search, docs/smart-search.md); null for its words alone. */
+  lookFor?: LookFor | undefined;
+}
+
 /**
  * One page of the caller's library (docs/library.md), or, with `as`, of another person's entries
  * the caller reaches through a share (the share's route checked that, and narrows with `entry`,
@@ -231,7 +240,7 @@ export async function listLibraryPage(
   db: Kysely<Database>,
   userId: string,
   f: LibraryFilters,
-  as?: { ownerId: string },
+  { as, lookFor }: PageOptions = {},
 ): Promise<LibraryPage> {
   const terms = f.q === undefined ? null : searchTerms(f.q);
   const sort = chooseSort(f, terms);
@@ -239,12 +248,15 @@ export async function listLibraryPage(
   const spec = sortSpec(sort);
   const size = f.limit ?? LIBRARY_PAGE_SIZE;
   const cursor = f.cursor === undefined ? null : decodeCursor(f.cursor);
+  // Before the transaction: the model may take a moment, and a connection is not held for it.
+  const pictures = terms === null ? null : await inThePictures(f, cursor, lookFor);
   const read = (tx: Kysely<Database>) => {
     let qb = inPlaylist(filtered(base(tx, userId, as?.ownerId), f), f);
     if (terms !== null) {
       // Only the entries whose media the search found; `h.points` ranks them.
-      qb = qb.innerJoin(hitsTable(as?.ownerId ?? userId, terms, f.in).as("h"), (j) =>
-        j.onRef("h.media_id", "=", "e.media_id"),
+      qb = qb.innerJoin(
+        hitsTable(as?.ownerId ?? userId, terms, { within: f.in, pictures }).as("h"),
+        (j) => j.onRef("h.media_id", "=", "e.media_id"),
       );
     }
     if (f.entry !== undefined) qb = qb.where("e.id", "=", f.entry);
@@ -254,7 +266,14 @@ export async function listLibraryPage(
         sql<boolean>`(${spec.expr}, e.id) ${op} (${spec.cast(cursor.key)}, ${cursor.id}::uuid)`,
       );
     }
-    const searched = terms === null ? [] : [sql<number[]>`h.tiers`.as("tiers")];
+    const searched =
+      terms === null
+        ? []
+        : [
+            sql<number[]>`h.tiers`.as("tiers"),
+            sql<number | null>`h.still`.as("still"),
+            sql<number | null>`h.still_at`.as("still_at"),
+          ];
     return (qb as SelectQueryBuilder<Database, never, object>)
       .select([
         ...ENTRY_COLUMNS,
@@ -284,6 +303,7 @@ export async function listLibraryPage(
               title: r.title ?? r.video_id,
               channel: r.channel ?? r.uploader,
               tiers: r.tiers ?? [],
+              still: stillOf(r),
             })),
           );
     return { typed, pageRows, matches };
@@ -302,7 +322,7 @@ export async function listLibraryPage(
     }),
     nextCursor:
       typed.length > size && last !== undefined
-        ? encodeCursor({ key: keyOf(last.sort_key), id: last.id })
+        ? encodeCursor({ key: keyOf(last.sort_key), id: last.id, pictures: pictures !== null })
         : null,
   };
 }
@@ -378,13 +398,26 @@ export interface EntryRow {
   subscription_title: string | null;
   subscription_has_retention: boolean | null;
   tags: string[];
-  /** With a search: every tier its media matched in (`hitsTable`). */
+  /** With a search: every tier its media matched in, and the still that did (`hitsTable`). */
   tiers?: number[];
+  still?: number | null;
+  still_at?: number | null;
   sort_key: unknown;
 }
 
 /** A library page's row: an entry's, and its file, for the tile's SponsorBlock refetch. */
 type PageRow = EntryRow & { rendition_id: string };
+
+/** The still a search found a row by, where its entry serves it (docs/library.md "Scrub previews"). */
+function stillOf(r: PageRow): MatchedRow["still"] {
+  if (r.still == null) return null;
+  const perGrid = STILL_GRID * STILL_GRID;
+  return {
+    gridUrl: `/api/library/${r.id}/scrub/${String(Math.floor(r.still / perGrid))}`,
+    at: r.still % perGrid,
+    start: r.still_at ?? 0,
+  };
+}
 
 /** A hand-made cursor whose key does not cast to the sort's type (22007, 22P02) is 400. */
 function badCursorKey(err: unknown): never {

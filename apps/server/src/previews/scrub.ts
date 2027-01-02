@@ -3,9 +3,10 @@
  * every few seconds, tiled into grids, and the WebVTT index the player's scrub bar reads them by
  * (a `metadata` track labelled `thumbnails`, each cue a still's place in its grid).
  */
+import { STILL_GRID } from "@uroboros/contract";
 
 /** Stills along each side of a grid: 25 to a grid, about a quarter of a megabyte. */
-export const GRID = 5;
+export const GRID = STILL_GRID;
 /** A still's long side: crisp in the scrub bar's preview box, which is at most 192 px wide. */
 export const STILL_LONG_SIDE = 320;
 /** About as many stills as a long scrub bar can point at, for a video up to this long. */

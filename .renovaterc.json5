@@ -331,7 +331,21 @@
       matchDepNames: ["node"],
       enabled: false,
     },
+    {
+      // Its licence and notices are copied by hand from the release's tag in the same PR
+      // (scripts/image/licenses/onnxruntime/SOURCE.md), so a human finishes each bump.
+      description: "ONNX Runtime (smart search), reviewed: its licence files move with it",
+      matchManagers: ["npm"],
+      matchPackageNames: ["onnxruntime-node"],
+      automerge: false,
+    },
   ],
+
+  // The overlays in compose/ too: smart search's Postgres, the one image pinned outside compose.yaml
+  // (the default pattern takes only files named compose*.yaml).
+  "docker-compose": {
+    managerFilePatterns: ["/^compose/[^/]+\\.yaml$/"],
+  },
 
   // yt-dlp's pin and sha256 hashes for the image. Named explicitly (the default pattern
   // would match too) so the file this manager owns is stated where the policy is.

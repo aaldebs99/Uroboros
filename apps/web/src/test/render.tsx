@@ -31,11 +31,11 @@ export function renderWithQuery(ui: ReactElement) {
  * Like `renderWithQuery`, inside a one-route memory router, for components holding router
  * `Link`s. Awaits the router's first load so the tree is there when it returns.
  */
-export async function renderInRouter(ui: ReactElement) {
+export async function renderInRouter(ui: ReactElement, path = "/") {
   const rootRoute = createRootRoute({ component: () => ui });
   const router = createRouter({
     routeTree: rootRoute,
-    history: createMemoryHistory({ initialEntries: ["/"] }),
+    history: createMemoryHistory({ initialEntries: [path] }),
   });
   await router.load();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

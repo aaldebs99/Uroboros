@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 #
 # One Dockerfile, one runtime image. The server is bundled by tsdown into self-contained
-# dist/*.mjs files, so the image carries no node_modules:
+# dist/*.mjs files, so the image carries no node_modules but ONNX Runtime's (a native library):
 #
 #     build (pnpm install, server + web build) ──┬──> uroboros (Debian slim Node + static ffmpeg +
 #                                                │             pinned yt-dlp + jellyfin-ffmpeg;
@@ -59,6 +59,9 @@ COPY packages/ytdlp packages/ytdlp
 COPY apps/server apps/server
 COPY apps/web apps/web
 RUN pnpm -F @uroboros/server build && pnpm -F @uroboros/web build
+# ONNX Runtime, the one dependency the bundles leave out, as the image carries it.
+COPY scripts/image/bundle-onnxruntime.sh /tmp/
+RUN /tmp/bundle-onnxruntime.sh /src /runtime/node_modules
 # The notices for every npm package the bundles and the SPA carry (fonts included), from the
 # installed tree: src/notices/notices.ts, run on node's type stripping. Both images ship it under
 # /usr/share/licenses/uroboros/ with Uroboros' own licence.
@@ -131,6 +134,8 @@ COPY --from=build /src/licenses/ /usr/share/licenses/uroboros/
 # curl_cffi's wheel links libcurl, BoringSSL and others into its module but ships only its own
 # licence; theirs come from the repository (scripts/image/licenses/curl_cffi/SOURCE.md).
 COPY scripts/image/licenses/curl_cffi/ /usr/share/licenses/curl_cffi/
+# ONNX Runtime's npm package ships none of its licences (scripts/image/licenses/onnxruntime/SOURCE.md).
+COPY scripts/image/licenses/onnxruntime/ /usr/share/licenses/onnxruntime/
 ARG VERSION
 ARG REVISION
 LABEL org.opencontainers.image.title="uroboros" \
@@ -138,6 +143,7 @@ LABEL org.opencontainers.image.title="uroboros" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}"
 WORKDIR /app
+COPY --from=build /runtime/node_modules/ /app/node_modules/
 COPY --from=build /src/apps/server/dist/ /app/
 COPY --from=build /src/migrations/ /app/migrations/
 COPY --from=build /src/apps/web/dist/ /app/web/

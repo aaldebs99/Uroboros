@@ -8,8 +8,9 @@
 #           with the encoders and filters playback sessions use, its copyright and SOURCE.md, and
 #           writes fragmented MP4 to a pipe, the npm notices are under /usr/share/licenses/uroboros,
 #           yt-dlp can impersonate Chrome (curl_cffi, with its bundled libraries' licences under
-#           /usr/share/licenses/curl_cffi), the committed login-site list is its yt-dlp's, and
-#           /media is writable.
+#           /usr/share/licenses/curl_cffi), ONNX Runtime loads with its CPU and WebGPU backends
+#           (its licences under /usr/share/licenses/onnxruntime), the Vulkan loader is installed,
+#           the committed login-site list is its yt-dlp's, and /media is writable.
 #   server  starts on an empty database and applies the migrations itself, answers
 #           {"status":"ok"} on /api/health (liveness) and {"status":"ok","failing":[]} on
 #           /api/ready, takes the leader lock, starts its job consumers and logs both tool
@@ -206,6 +207,13 @@ check "no youtube-dl or youtube-dlc on PATH" docker run --rm --entrypoint sh "${
 # yt-dlp supports lists as unavailable too.
 check "yt-dlp can impersonate Chrome (curl_cffi)" docker run --rm --entrypoint sh "${IMAGE}" -c \
     "\"\$YTDLP_PATH\" --list-impersonate-targets | grep '^Chrome' | grep -v -q unavailable"
+# Smart search's model runs in a process of its own, on a native library the bundles leave out. The
+# model is gigabytes, so this proves the library loads and reads models, CPU and WebGPU both built in.
+check "ONNX Runtime loads, with the CPU and WebGPU" docker run --rm -w /app -e ORT_DISABLE_TELEMETRY=1 --entrypoint node "${IMAGE}" \
+    --input-type=module -e 'import { createRequire } from "node:module"; const ort = createRequire("/app/embedder.mjs")("onnxruntime-node"); const has = ort.listSupportedBackends().map((b) => b.name); if (!has.includes("cpu") || !has.includes("webgpu")) throw new Error("only " + has); const no = await ort.InferenceSession.create(new Uint8Array([8, 9])).then(() => "opened", (e) => String(e)); if (!/protobuf|ModelProto|graph/i.test(no)) throw new Error(no);'
+check "ONNX Runtime's licences are installed" docker run --rm --entrypoint sh "${IMAGE}" -c \
+    'test -s /usr/share/licenses/onnxruntime/SOURCE.md && test -s /usr/share/licenses/onnxruntime/onnxruntime.txt && test -s /usr/share/licenses/onnxruntime/ThirdPartyNotices.txt'
+check "the Vulkan loader is installed" docker run --rm --entrypoint sh "${IMAGE}" -c 'ldconfig -p | grep -q libvulkan.so.1'
 check "the licences of curl_cffi's bundled libraries are installed" docker run --rm --entrypoint sh "${IMAGE}" -c \
     'test -s /usr/share/licenses/curl_cffi/SOURCE.md && test -s /usr/share/licenses/curl_cffi/curl_cffi.txt && test -s /usr/share/licenses/curl_cffi/boringssl.txt && test -s /usr/share/licenses/curl_cffi/curl.txt'
 # The sites the web offers for saved logins are the image's yt-dlp's: regenerate the list

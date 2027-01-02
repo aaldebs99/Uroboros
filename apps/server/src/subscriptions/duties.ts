@@ -14,6 +14,8 @@ import { checkDueChannels, LIVE_DUE_EVERY_MS } from "../streamChannels/due.ts";
 import { checkDueSubscriptions, DUE_EVERY_MS } from "./due.ts";
 import { RETENTION_EVERY_MS, retentionPass } from "./retention.ts";
 import { WEBSUB_EVERY_MS, websubReconciler } from "../websub/duty.ts";
+import type { SmartSearch } from "../smartSearch/service.ts";
+import { PICTURES_SWEEP_EVERY_MS, sweepPictures } from "../smartSearch/sweep.ts";
 
 /**
  * The leader's automation duties: queue due checks (subscriptions' and saved stream channels' live
@@ -24,12 +26,13 @@ import { WEBSUB_EVERY_MS, websubReconciler } from "../websub/duty.ts";
  * and probes, unwatched and ended streams),
  * uploads (lost jobs, abandoned and old uploads), copies to save (lost jobs), captions still to read
  * for search every minute, new videos to ask SponsorBlock about again every hour and, unless they
- * are off, the hover previews still to make every minute.
+ * are off, the hover previews still to make every minute; and with smart search on, the stills still
+ * to read.
  */
 export function automationDuties(
   ctx: DownloadContext,
   store: MediaStore,
-  opts: { generatePreviews: boolean },
+  opts: { generatePreviews: boolean; smartSearch?: SmartSearch | null },
 ) {
   const due = periodicDuty(
     "due checks",
@@ -117,6 +120,16 @@ export function automationDuties(
     },
     ctx.logger,
   );
+  const { smartSearch } = opts;
+  const pictures =
+    smartSearch == null
+      ? null
+      : periodicDuty(
+          "stills for smart search",
+          PICTURES_SWEEP_EVERY_MS,
+          () => sweepPictures(ctx, smartSearch),
+          ctx.logger,
+        );
   return async (signal: AbortSignal): Promise<void> => {
     await Promise.all([
       due(signal),
@@ -132,6 +145,7 @@ export function automationDuties(
       captions(signal),
       sponsorBlock(signal),
       ...(opts.generatePreviews ? [previews(signal)] : []),
+      ...(pictures === null ? [] : [pictures(signal)]),
     ]);
   };
 }

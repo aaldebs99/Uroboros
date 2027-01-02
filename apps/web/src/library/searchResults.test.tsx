@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -6,6 +6,7 @@ import { fakeApi } from "@/test/fakeApi";
 import { renderInRouter } from "@/test/render";
 
 import { LibraryPage } from "./LibraryPage";
+import { StillPicture } from "./StillPicture";
 
 /** A search's results (docs/library.md "Search"): where each matched, and where it opens. */
 
@@ -159,6 +160,110 @@ describe("a search's results", () => {
     expect(channel.parentElement?.textContent).toBe("comet watch");
     for (const tile of screen.getAllByRole("listitem"))
       expect(within(tile).queryByText(/^Channel|^Title/)).toBeNull();
+  });
+
+  it("shows the still a picture was found by, in place of the thumbnail, and opens there", async () => {
+    const beach = {
+      ...entry,
+      title: "Untitled 7",
+      thumbnailUrl: "/api/library/x/thumbnail",
+      matches: [
+        {
+          in: "picture",
+          snippet: [],
+          start: 754,
+          still: { gridUrl: `/api/library/${entry.id}/scrub/3`, at: 13, width: 320, height: 180 },
+        },
+        hit("captions", "there goes the comet", 95),
+      ],
+    };
+    fakeApi({
+      "GET /api/library": () => Response.json({ entries: [beach], nextCursor: null }),
+    });
+    await renderInRouter(<LibraryPage filters={{ q: "comet" }} />);
+    const title = await screen.findByRole("link", { name: "Untitled 7" });
+    expect(title).toHaveAttribute("href", `/library/${beach.id}?t=754`);
+    const tile = title.closest("li");
+    const still = tile?.querySelector<HTMLElement>("[data-still]");
+    expect(still?.style.backgroundImage).toBe(`url("/api/library/${entry.id}/scrub/3")`);
+    // The 14th of a grid five across: the fourth column of the third row.
+    expect(still?.style.backgroundPosition).toBe("75% 50%");
+    expect(tile?.querySelector("img")).toBeNull();
+    expect(screen.getByRole("link", { name: "In the picture · 12:34" })).toHaveAttribute(
+      "href",
+      `/library/${beach.id}?t=754`,
+    );
+    expect(screen.getByRole("link", { name: /^Captions · 1:35/ })).toBeInTheDocument();
+  });
+
+  it("crops a still of another shape to the tile, as a thumbnail is, and never stretches it", () => {
+    const shown = (width: number, height: number) => {
+      const view = render(<StillPicture still={{ gridUrl: "/g", at: 0, width, height }} />);
+      const still = view.container.querySelector<HTMLElement>("[data-still]");
+      const found = { style: still?.getAttribute("style") ?? "", classes: still?.className ?? "" };
+      view.unmount();
+      return found;
+    };
+    const upright = shown(180, 320);
+    expect(upright.style).toContain("aspect-ratio: 180 / 320");
+    expect(upright.classes).toMatch(/\bw-full\b/);
+    const wide = shown(320, 136);
+    expect(wide.style).toContain("aspect-ratio: 320 / 136");
+    expect(wide.classes).toMatch(/\bh-full\b/);
+  });
+
+  it("keeps the thumbnail when the words found it first", async () => {
+    const both = {
+      ...entry,
+      thumbnailUrl: "/api/library/x/thumbnail",
+      matches: [
+        hit("title", "comet"),
+        {
+          in: "picture",
+          snippet: [],
+          start: 8,
+          still: { gridUrl: "/g", at: 0, width: 2, height: 2 },
+        },
+      ],
+    };
+    fakeApi({
+      "GET /api/library": () => Response.json({ entries: [both], nextCursor: null }),
+    });
+    await renderInRouter(<LibraryPage filters={{ q: "comet" }} />);
+    const title = await screen.findByRole("link", { name: "comet" });
+    expect(title.closest("li")?.querySelector("img")).not.toBeNull();
+    expect(screen.getByRole("link", { name: "In the picture · 0:08" })).toBeInTheDocument();
+  });
+
+  it("offers the pictures as a place to look in only where the server looks there", async () => {
+    const info = (smartSearch: boolean) =>
+      fakeApi({
+        "GET /api/library": () => Response.json({ entries: [entry], nextCursor: null }),
+        "GET /api/info": () =>
+          Response.json({ name: "uroboros", version: "1", publicBaseUrl: null, smartSearch }),
+      });
+    info(false);
+    const without = await renderInRouter(<LibraryPage filters={{ q: "comet" }} />);
+    await screen.findByText("Big Buck Bunny");
+    expect(screen.queryByRole("button", { name: "In the picture" })).toBeNull();
+    without.unmount();
+
+    info(true);
+    const onFilters = vi.fn();
+    await renderInRouter(<LibraryPage filters={{ q: "comet" }} onFilters={onFilters} />);
+    await userEvent.click(await screen.findByRole("button", { name: "In the picture" }));
+    expect(onFilters).toHaveBeenLastCalledWith({ q: "comet", in: "picture" });
+  });
+
+  it("still says an old address is kept to the pictures once they aren't looked in", async () => {
+    fakeApi({
+      "GET /api/library": () => Response.json({ entries: [], nextCursor: null }),
+      "GET /api/info": () =>
+        Response.json({ name: "uroboros", version: "1", publicBaseUrl: null, smartSearch: false }),
+    });
+    await renderInRouter(<LibraryPage filters={{ q: "comet", in: "picture" }} />);
+    const chip = await screen.findByRole("button", { name: "In the picture" });
+    expect(chip).toHaveAttribute("aria-pressed", "true");
   });
 
   it("narrows a search to one place, and only a search", async () => {

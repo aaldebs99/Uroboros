@@ -57,7 +57,10 @@ A bare tile with no card: the thumbnail, and the details under it beside a chann
   `tileMeta` (muted, 14 from `md` up, 12 on phones).
 - In a search's results the words found are marked in the title and channel (`bg-primary/15
   text-foreground`), and every other place it matched is a `tileMeta` line under the meta line,
-  "Captions · 12:34 · …the words…" (`MatchLine.tsx`), a link when it has a time.
+  "Captions · 12:34 · …the words…" (`MatchLine.tsx`), a link when it has a time. A picture's line has
+  no words: "In the picture · 12:34".
+- A video found first by what it shows has that still in place of its thumbnail (`StillPicture.tsx`),
+  with an "At 12:34" badge at the bottom left, styled as the duration's (none under 13rem wide).
 - There's no card, no border and no padded body.
 - With no thumbnail, `bg-raised` holds a muted 32px `Film` icon.
 - The meta line uses `LibraryEntry`'s fields: profile name, size, and when it was added. There's

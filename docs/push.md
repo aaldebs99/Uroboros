@@ -139,6 +139,10 @@ asks once more, and an X (`CookiesAsk.tsx`).
   (`POST /api/me/site-cookies/offers/dismiss`). `GET /api/me/site-cookies/offers` lists them, asked for
   again on the `requests` event. One shows at a time, after the large downloads, where there is room;
   with more waiting it says how many Dismiss all puts off.
+- **Smart search** that is on but can't run, for want of its database extension
+  ([smart-search.md](smart-search.md#the-extension)), tells admins last, where there is room, and not
+  on Admin › Health, which says it itself. It is no question kept on the server: it goes once smart
+  search can run, and its X is kept in that browser until then.
 - Turned off as toasts, large downloads still wait, and tell the person in the bell and on their
   devices as they chose.
 

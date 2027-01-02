@@ -24,6 +24,15 @@ allowBuilds:
   # swagger-ui-dist depends on @scarf/scarf, whose install script reports the download to a
   # telemetry service. The api serves swagger-ui-dist's static files and never runs scarf.
   "@scarf/scarf": false
+  # onnxruntime-node's install script downloads CUDA's execution provider, hundreds of megabytes that
+  # smart search doesn't use: its GPU support is WebGPU, in the package already (docs/smart-search.md).
+  onnxruntime-node: false
+
+# onnxruntime-node needs these for its install script alone, which never runs (allowBuilds above):
+# left out, so neither they nor what they bring has to be trusted, or its licence allowed.
+overrides:
+  "onnxruntime-node>adm-zip": "-"
+  "onnxruntime-node>global-agent": "-"
 
 # Local patches to dependencies, keyed by name so every version gets them and an upgrade the patch
 # no longer applies to fails the install instead of silently dropping it.

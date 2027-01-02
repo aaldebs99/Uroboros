@@ -105,6 +105,11 @@ export interface PreviewJob {
   mediaId: string;
 }
 
+/** Read a video's stills for smart search, or (null) fetch its model (docs/smart-search.md). */
+export interface PicturesJob {
+  mediaId: string | null;
+}
+
 /** A pasted link checked before it is watched (docs/streams.md#checking-a-link). */
 export interface StreamCheckJob {
   checkId: string;
@@ -166,6 +171,8 @@ export interface DownloadQueues {
   export: JobQueue<ExportJob>;
   /** Hover preview clips (docs/library.md). */
   preview: JobQueue<PreviewJob>;
+  /** Smart search's stills and model (docs/smart-search.md). */
+  pictures: JobQueue<PicturesJob>;
   /** Streams' pulls (docs/streams.md). */
   stream: JobQueue<StreamPullJob>;
   /** Saved stream channels' live checks (docs/streams.md#channels). */
@@ -185,6 +192,7 @@ export function createDownloadQueues(db: Kysely<Database>): DownloadQueues {
     upload: new JobQueue<UploadJob>(db, "upload"),
     export: new JobQueue<ExportJob>(db, "export"),
     preview: new JobQueue<PreviewJob>(db, "preview"),
+    pictures: new JobQueue<PicturesJob>(db, "pictures"),
     stream: new JobQueue<StreamPullJob>(db, "stream"),
     live: new JobQueue<LiveCheckJob>(db, "live"),
   };

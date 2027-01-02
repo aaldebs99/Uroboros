@@ -402,6 +402,30 @@ export interface ScrubPreviewsTable {
   created_at: Created;
 }
 
+/** Whose stills smart search has read, and with which model (docs/smart-search.md). */
+export interface PictureReadingsTable {
+  media_id: string;
+  model: string;
+  stills: number;
+  read_at: ColumnType<Date, Date | undefined, Date>;
+  /** They could not be read, three times over: tried again a day later (`smartSearch/sweep.ts`). */
+  failed_at: Date | null;
+}
+
+/**
+ * A still's vector. The one table no migration makes: it needs the `vector` extension, so the server
+ * makes it where there is one (`src/smartSearch/vectors.ts`), and nothing else may read it.
+ */
+export interface PictureVectorsTable {
+  media_id: string;
+  model: string;
+  /** The still's number in the video's scrub previews, and the second it stands for. */
+  still: number;
+  at_s: number;
+  /** A `halfvec`, as text. */
+  v: string;
+}
+
 /** Kysely table map: one entry per table the migrations create. */
 export interface Database extends StreamsTables {
   push_devices: PushDevicesTable;
@@ -419,6 +443,8 @@ export interface Database extends StreamsTables {
   hidden_profiles: HiddenProfilesTable;
   media: MediaTable;
   scrub_previews: ScrubPreviewsTable;
+  picture_readings: PictureReadingsTable;
+  picture_vectors: PictureVectorsTable;
   renditions: RenditionsTable;
   library_entries: LibraryEntriesTable;
   download_requests: DownloadRequestsTable;

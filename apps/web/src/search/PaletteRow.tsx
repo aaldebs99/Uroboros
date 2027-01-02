@@ -17,7 +17,7 @@ import { formatDuration } from "@/downloads/format";
 import { keyHint } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { matchLabel, MatchSnippet } from "@/library/MatchLine";
-import { listedHits, markedIn } from "@/library/searchHits";
+import { listedHits, markedIn, stillOf } from "@/library/searchHits";
 import { VideoThumbnail } from "@/library/VideoTile";
 
 import type { PaletteOption } from "./paletteOptions";
@@ -267,7 +267,11 @@ export function PaletteRow({
       const [hit] = listedHits(option.entry);
       return (
         <>
-          <VideoThumbnail entry={option.entry} className="w-20 shrink-0 rounded-[0.5rem] md:w-24" />
+          <VideoThumbnail
+            entry={option.entry}
+            className="w-20 shrink-0 rounded-[0.5rem] md:w-24"
+            found={stillOf(option.entry)}
+          />
           {/* The thumbnail's badge says how long it is; a search match, where it matched. */}
           <Lines
             title={title === undefined ? option.entry.title : <MatchSnippet match={title} />}
@@ -275,7 +279,9 @@ export function PaletteRow({
               channel === undefined ? option.entry.channel : <MatchSnippet match={channel} />,
               hit === undefined ? null : matchLabel(hit),
             ]}
-            extra={hit === undefined ? null : <MatchSnippet match={hit} />}
+            extra={
+              hit === undefined || hit.snippet.length === 0 ? null : <MatchSnippet match={hit} />
+            }
           />
         </>
       );

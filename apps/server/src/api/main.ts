@@ -30,6 +30,7 @@ import { automationDuties } from "../subscriptions/duties.ts";
 import { newReplica, startHeartbeat } from "../health/heartbeat.ts";
 import { createApp } from "./app.ts";
 import { CLEANUP_MS, drain, settlesWithin } from "./drain.ts";
+import { smartSearchFor } from "../smartSearch/service.ts";
 
 /** Past the shutdown budget, how long the process waits before exiting on its own. */
 const HARD_EXIT_SLACK_MS = 2000;
@@ -126,6 +127,7 @@ export async function startApi(
   // The producers; the consumers (when this process runs them) share the pool.
   const queues = createDownloadQueues(db);
   const store = createStore(config.storage);
+  const smartSearch = smartSearchFor(config.smartSearch, { db, store, logger });
   // One listener connection per replica (started once the database is migrated) carries the
   // download events every open stream hears, fetch cancels and job wakes.
   const bus = createPgBus(config.databaseUrl, { logger });
@@ -167,6 +169,7 @@ export async function startApi(
       secretsKey: config.secretsKey,
       generatePreviews: config.worker.generatePreviews,
       transcodeMaxShort: config.worker.transcode.maxShort,
+      smartSearch,
     },
     {
       webDist: config.webDist,
@@ -241,6 +244,7 @@ export async function startApi(
           stallDuty(db, logger)(signal),
           automationDuties(downloadContext, store, {
             generatePreviews: config.worker.generatePreviews,
+            smartSearch,
           })(signal),
         ]).then(() => undefined),
       shutdown: stop.signal,
@@ -249,7 +253,7 @@ export async function startApi(
       logger,
     });
     const starting = opts.consumers?.start(
-      { db, bus, queues, store, push, playbackBus },
+      { db, bus, queues, store, push, playbackBus, smartSearch },
       stop.signal,
     );
     if (starting !== undefined) {
@@ -296,7 +300,10 @@ export async function startApi(
     ]);
     playbackBus.close();
     streamBus.close();
-    await settlesWithin(bus.close(), cleanupMs);
+    await Promise.all([
+      settlesWithin(smartSearch?.close() ?? Promise.resolve(), cleanupMs),
+      settlesWithin(bus.close(), cleanupMs),
+    ]);
     const cleaned = await settlesWithin(
       Promise.all([released, left.then(() => db.destroy())]),
       cleanupMs,

@@ -53,21 +53,49 @@ export const SearchMatch = z
 export type SearchMatch = z.infer<typeof SearchMatch>;
 
 /** The one place a search looks (`in`); `title` is the title, or it and the channel together. */
-export const SearchIn = z.enum(["title", "chapter", "captions", "description"]).openapi("SearchIn");
+export const SearchIn = z
+  .enum(["title", "chapter", "picture", "captions", "description"])
+  .openapi("SearchIn");
 export type SearchIn = z.infer<typeof SearchIn>;
 
-/** A place a search found a video in; `channel` is the channel's name, beside the title. */
+/**
+ * A place a search found a video in; `channel` is the channel's name, beside the title, and
+ * `picture` is what a still shows (docs/smart-search.md).
+ */
 export const SearchHitSource = z
-  .enum(["title", "channel", "chapter", "captions", "description"])
+  .enum(["title", "channel", "chapter", "picture", "captions", "description"])
   .openapi("SearchHitSource");
 export type SearchHitSource = z.infer<typeof SearchHitSource>;
 
+/** Stills across and down a grid of them (docs/library.md "Scrub previews"). */
+export const STILL_GRID = 5;
+
+/** A still of the video: the grid it is in, its place there, row by row, and its size in pixels. */
+export const SearchStill = z
+  .object({
+    gridUrl: z.string(),
+    at: z
+      .number()
+      .int()
+      .min(0)
+      .max(STILL_GRID * STILL_GRID - 1),
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+  })
+  .openapi("SearchStill");
+export type SearchStill = z.infer<typeof SearchStill>;
+
 /**
- * One place a search found a video in; a title's or channel's snippet is the whole of it. A title,
- * chapter or caption line holds every word of the search, unless the match needed several places
- * (the title with the channel, or both with the description): each of those then holds some.
+ * One place a search found a video in; a title's or channel's snippet is the whole of it, and a
+ * picture's is empty: it has the `still` instead (absent once the video's grids are gone), and its
+ * `start` is that still's second. A title, chapter or caption line holds every word of the search,
+ * unless the match needed several places (the title with the channel, or both with the
+ * description): each of those then holds some.
  */
-export const SearchHit = SearchMatch.extend({ in: SearchHitSource }).openapi("SearchHit");
+export const SearchHit = SearchMatch.extend({
+  in: SearchHitSource,
+  still: SearchStill.optional(),
+}).openapi("SearchHit");
 export type SearchHit = z.infer<typeof SearchHit>;
 
 /**
@@ -78,8 +106,8 @@ export const LibraryPageEntry = LibraryEntry.extend({
   /** With `q`: every place it matched, the strongest first. Absent from a replica that doesn't say. */
   matches: z.array(SearchHit).optional(),
   /**
-   * With `q`: the strongest of `matches` that the title and channel don't show already; null when
-   * there is none.
+   * With `q`: the strongest of `matches` found by its words that the title and channel don't show
+   * already; null when there is none.
    */
   match: SearchMatch.nullable().optional(),
   /**

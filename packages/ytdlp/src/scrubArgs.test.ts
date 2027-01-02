@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MEDIA_FORMATS } from "./mediaFormats.ts";
-import { scrubSheetsArgs, scrubStillsArgs, type ScrubPlan } from "./scrubArgs.ts";
+import { gridPixelsArgs, scrubSheetsArgs, scrubStillsArgs, type ScrubPlan } from "./scrubArgs.ts";
 
 const plan = (over: Partial<ScrubPlan> = {}): ScrubPlan => ({
   input: "/work/preview.mp4",
@@ -75,5 +75,17 @@ describe("scrubSheetsArgs", () => {
     expect(after(args, "-q:v")).toBe("4");
     expect(args.at(-1)).toBe("/work/scrub/sheet-%d.jpg");
     expect(args.slice(-4, -1)).toEqual(["-start_number", "0", "-y"]);
+  });
+});
+
+describe("gridPixelsArgs", () => {
+  it("decodes one stored grid to raw RGB, from a file alone and its name as it is", () => {
+    const args = gridPixelsArgs({ input: "/work/sheet-%d.jpg", output: "/work/grid.rgb" });
+    expect(after(args, "-protocol_whitelist")).toBe("file");
+    // A name is never a pattern to fill in.
+    expect(after(args, "-pattern_type")).toBe("none");
+    expect(after(args, "-frames:v")).toBe("1");
+    expect(after(args, "-pix_fmt")).toBe("rgb24");
+    expect(args.at(-1)).toBe("/work/grid.rgb");
   });
 });

@@ -206,9 +206,7 @@ describe("a library page's entries", () => {
       t.db,
       friend.userId,
       { entry: e.entryId },
-      {
-        ownerId: owner.userId,
-      },
+      { as: { ownerId: owner.userId } },
     );
     expect(page.entries.map((x) => [x.id, x.sponsorSegmentsRefetchable])).toEqual([
       [e.entryId, false],

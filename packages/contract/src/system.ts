@@ -44,6 +44,11 @@ export const Info = z
      * without it: its fixed three.
      */
     maxStreamsPerUser: z.number().int().positive().default(3),
+    /**
+     * Whether a library search looks in the pictures too (smart search, docs/smart-search.md): on by
+     * its setting, and with all it needs. An older server answers without it: off.
+     */
+    smartSearch: z.boolean().default(false),
   })
   .openapi("Info");
 export type Info = z.infer<typeof Info>;

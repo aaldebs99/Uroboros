@@ -162,6 +162,10 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  onnxruntime-node>adm-zip: '-'
+  onnxruntime-node>global-agent: '-'
+
 patchedDependencies:
   '@videojs/core': afa3b4f68ef418e19dc8676f7b27979193aa9fced3462811aefe3f9f96228ce8
   '@videojs/hlsjs-video': 909208fd4e398ebfb01b7a974952232c9425c2526861593f4d9f746f00bbe32a
@@ -216,6 +220,9 @@ importers:
       '@hono/zod-openapi':
         specifier: 1.7.3
         version: 1.7.3(hono@4.13.28)(zod@4.6.7)
+      '@huggingface/tokenizers':
+        specifier: 0.3.0
+        version: 0.3.0
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
@@ -234,6 +241,9 @@ importers:
       kysely:
         specifier: 0.29.10
         version: 0.29.10
+      onnxruntime-node:
+        specifier: 1.31.1
+        version: 1.31.1
       openid-client:
         specifier: 6.9.1
         version: 6.9.1
@@ -1375,6 +1385,9 @@ packages:
     peerDependencies:
       hono: '>=4.11.2'
       zod: ^3.25.0 || ^4.0.0
+
+  '@huggingface/tokenizers@0.3.0':
+    resolution: {integrity: sha512-QcDF5ptcpX7hy2UBY2cMfNXnixwlvnIfEb8KQQU+UrrpPJZ9DCCuD5aBYfhrAQB0Q/IL7R3aOOXKoCWEUUJkUA==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -4274,6 +4287,13 @@ packages:
   once@1.4.0:
     resolution: {integrity: sha512-lNaJgI+2Q5URQBkccEKHTQOPaXdUxnZZElQTZY0MFUAuaEqe1E+Nyvgdz/aIyNi6Z9MzO5dv1H8n58/GELp3+w==}
 
+  onnxruntime-common@1.31.1:
+    resolution: {integrity: sha512-F+nnYNiQtmNJ95V6R/isBJqiVpdANCrsMEg1OaF+Bkbl3GAtzWLR7Ng17Ld0QtYtYJyotOHPJzOQn1Y6PLZjpg==}
+
+  onnxruntime-node@1.31.1:
+    resolution: {integrity: sha512-ijnSghbDHVWaQ2nDPmVccPlCHI8kH1Mx1aJ4a/qzRP16bBcVs4E3EqZQKZCkhWnbqN1tuQWxagimFtDpbPYYQw==}
+    os: [win32, darwin, linux]
+
   openapi3-ts@4.6.2:
     resolution: {integrity: sha512-gyyil3DweqhXiEhTqtAs9wwRLfWHmetwhI4kmM5Rn0d6gtmK863Ki7qqbQnp9+Wwlqoe3B1LFWj7kMp5ctE4rQ==}
 
@@ -6457,6 +6477,8 @@ snapshots:
     dependencies:
       hono: 4.13.28
       zod: 4.6.7
+
+  '@huggingface/tokenizers@0.3.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -9268,6 +9290,12 @@ snapshots:
   once@1.4.0:
     dependencies:
       wrappy: 1.0.2
+
+  onnxruntime-common@1.31.1: {}
+
+  onnxruntime-node@1.31.1:
+    dependencies:
+      onnxruntime-common: 1.31.1
 
   openapi3-ts@4.6.2:
     dependencies:

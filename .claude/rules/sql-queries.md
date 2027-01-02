@@ -38,15 +38,16 @@ order, it picks a contract enum and code maps that to a constant, as the sort sw
 
 The approved uses today, all of them constants:
 
-| Where                                                    | What                                                                       |
-| -------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `src/library/query.ts`                                   | `sql.raw(spec.dir)`, `"asc" \| "desc"` set by the sort switch (`sorts.ts`) |
-| `src/library/search.ts`                                  | `sql.lit` of the tier constants                                            |
-| `src/library/search.ts`, `src/subscriptions/patterns.ts` | `sql.raw(String(ms))` for `SET LOCAL statement_timeout`                    |
-| `src/sharing/people.ts`, `src/sharing/access.ts`         | `sql.table` of the `PeopleTable` union and its `SHARES` map                |
-| `src/stats/stats.ts`                                     | `sql.ref` on the alias `"m"`                                               |
-| `src/storage/measure.ts`                                 | `sql.table` and `sql.ref` from the `MEASURED` `as const` list              |
-| `src/migrate/runner.ts`                                  | `sql.raw(file.sql)`, the shipped migration files and nothing else          |
+| Where                                                    | What                                                                                                |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `src/library/query.ts`                                   | `sql.raw(spec.dir)`, `"asc" \| "desc"` set by the sort switch (`sorts.ts`)                          |
+| `src/library/search.ts`                                  | `sql.lit` of the tier constants                                                                     |
+| `src/library/search.ts`, `src/subscriptions/patterns.ts` | `sql.raw(String(ms))` for `SET LOCAL statement_timeout`                                             |
+| `src/sharing/people.ts`, `src/sharing/access.ts`         | `sql.table` of the `PeopleTable` union and its `SHARES` map                                         |
+| `src/stats/stats.ts`                                     | `sql.ref` on the alias `"m"`                                                                        |
+| `src/storage/measure.ts`                                 | `sql.table` and `sql.ref` from the `MEASURED` `as const` list                                       |
+| `src/migrate/runner.ts`                                  | `sql.raw(file.sql)`, the shipped migration files and nothing else                                   |
+| `src/smartSearch/vectors.test.ts`                        | `sql.id` of a role the test makes, named after its own database: Postgres cannot bind a role's name |
 
 A new one goes into this table in the same change, with the reason it cannot be a parameter.
 

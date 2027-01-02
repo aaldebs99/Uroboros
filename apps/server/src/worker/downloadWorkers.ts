@@ -12,6 +12,7 @@ import { exportProcessor } from "./exportRun.ts";
 import { endCheckProcessor } from "./fetchLive.ts";
 import { refetchCheckProcessor } from "./refetchCheck.ts";
 import { refetchEntryProcessor } from "./refetchEntry.ts";
+import { picturesProcessor } from "./picturesRun.ts";
 import { previewProcessor } from "./previewRun.ts";
 import { refetchSkipsProcessor } from "./refetchSkips.ts";
 import { SCRATCH_SWEEP_EVERY_MS, sweepScratch } from "./scratch.ts";
@@ -106,6 +107,7 @@ export async function startDownloadWorkers(
   const uploads = uploadProcessor(deps);
   const exports = exportProcessor(deps);
   const previews = previewProcessor(deps);
+  const pictures = deps.smartSearch == null ? null : picturesProcessor(deps, deps.smartSearch);
   const probes = probeProcessor(deps);
   const skips = refetchSkipsProcessor(deps);
   const subtitles = subtitlesProcessor(deps);
@@ -182,6 +184,16 @@ export async function startDownloadWorkers(
           },
         ]
       : []),
+    // Smart search's stills, a video at a time: the model keeps to a few threads (docs/smart-search.md).
+    ...(pictures === null
+      ? []
+      : [
+          {
+            queue: "pictures" as const,
+            concurrency: 1,
+            process: pictures.process as Consumer["process"],
+          },
+        ]),
     // Copies and previews are made where playback sessions are: replicas with a transcoder to spare.
     ...(deps.transcodeConcurrency > 0
       ? [
@@ -207,6 +219,7 @@ export async function startDownloadWorkers(
       uploads.abortAll();
       exports.abortAll();
       previews.abortAll();
+      pictures?.abortAll();
       pulls.abortAll();
       automation.abortRunning();
     },

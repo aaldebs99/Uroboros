@@ -1,4 +1,4 @@
-import type { SearchHit, SearchMatch } from "@uroboros/contract";
+import type { SearchHit, SearchHitSource, SearchMatch, SearchStill } from "@uroboros/contract";
 import { sql, type Kysely, type RawBuilder } from "kysely";
 import type { Database } from "../db/schema.ts";
 import { eff } from "./edits.ts";
@@ -19,6 +19,8 @@ export interface MatchedRow {
   title: string;
   channel: string | null;
   tiers: number[];
+  /** The still it was found by, and where it is served; null for none. */
+  still: (Pick<SearchStill, "gridUrl" | "at"> & { start: number }) | null;
 }
 
 /** `expr` ILIKE every pattern, checked row by row. */
@@ -116,10 +118,38 @@ function nameMatches(rows: readonly MatchedRow[], terms: string[]) {
   });
 }
 
-/** The strongest of `hits` that a tile's title and channel don't show already. */
+/** The stills' matches: no words to show, and where they are. */
+async function pictureMatches(
+  db: Kysely<Database>,
+  rows: readonly MatchedRow[],
+): Promise<[string, SearchHit][]> {
+  const found = rows.flatMap(({ media_id, still }) =>
+    still === null ? [] : [{ media_id, still }],
+  );
+  if (found.length === 0) return [];
+  const shapes = await db
+    .selectFrom("scrub_previews")
+    .select(["media_id", "width", "height"])
+    .where(
+      "media_id",
+      "in",
+      found.map((r) => r.media_id),
+    )
+    .execute();
+  const shapeOf = new Map(shapes.map(({ media_id, ...shape }) => [media_id, shape]));
+  return found.map(({ media_id, still: { start, ...still } }) => {
+    const shape = shapeOf.get(media_id);
+    // Its grids gone meanwhile, there is nothing to show; the moment stands.
+    const shown = shape === undefined ? {} : { still: { ...still, ...shape } };
+    return [media_id, { in: "picture", snippet: [], start, ...shown }];
+  });
+}
+
+/** The strongest of `hits` in words that a tile's title and channel don't show already. */
 export function beyondNames(hits: readonly SearchHit[]): SearchMatch | null {
   for (const { in: source, ...hit } of hits)
-    if (source !== "title" && source !== "channel") return { in: source, ...hit };
+    if (source !== "title" && source !== "channel" && source !== "picture")
+      return { in: source, snippet: hit.snippet, start: hit.start };
   return null;
 }
 
@@ -136,10 +166,10 @@ export async function matchesFor(
   const p = terms.map(likePattern);
   const inTier = (tier: number) => rows.filter((r) => r.tiers.includes(tier));
   const idsIn = (tier: number) => inTier(tier).map((r) => r.media_id);
-  // In the order of `TIER`, the strongest first, so each media's hits are too.
   const found = [
     nameMatches(rows, terms),
     ...(await Promise.all([
+      pictureMatches(db, rows),
       chapterMatches(db, idsIn(TIER.chapter), p, terms),
       captionMatches(db, idsIn(TIER.captions), p, terms),
       descriptionMatches(db, ownerId, inTier(TIER.description), terms),
@@ -147,5 +177,17 @@ export async function matchesFor(
   ];
   const hits = new Map<string, SearchHit[]>();
   for (const [id, hit] of found.flat()) hits.set(id, [...(hits.get(id) ?? []), hit]);
+  // As the search ranked each media's places.
+  for (const r of rows) {
+    // A name with only some of the words goes with the place that needed it.
+    const needing = r.tiers.indexOf(
+      r.tiers.includes(TIER.channel) ? TIER.channel : TIER.description,
+    );
+    const rank = (hit: SearchHit) => {
+      const own = r.tiers.indexOf(TIER[hit.in satisfies SearchHitSource]);
+      return own === -1 ? needing : own;
+    };
+    hits.get(r.media_id)?.sort((a, b) => rank(a) - rank(b));
+  }
   return hits;
 }

@@ -71,7 +71,11 @@ is stemmed (`src/library/searchTerms.ts`, `src/library/search.ts`).
   chapter, 250 for the captions and 150 for the description. So a title always comes first, and a
   video that matched in several places comes before one that matched in the best of them alone. Then
   the newest entry; the cursor carries both.
-- **One place.** `in` (`title`, `chapter`, `captions` or `description`) keeps to the videos that
+- **In the pictures.** With [smart search](smart-search.md) on, a search also finds the videos that
+  show what its words describe, whatever their own words say: the closest still of each, worth 100 to
+  400 points by how close it is, added to the rest. A search with a "quoted phrase" means exactly
+  those words, and goes by words alone.
+- **One place.** `in` (`title`, `chapter`, `picture`, `captions` or `description`) keeps to the videos that
   matched there, whatever else of them did, and doesn't search the rest. `title` counts the title
   and the channel together; words only the title, channel and description hold between them are the
   description's. Without `q` it is 400.
@@ -95,11 +99,13 @@ is stemmed (`src/library/searchTerms.ts`, `src/library/search.ts`).
   chapter, the first caption run and the description. One place holds every term, except where a match
   needed several (the title with the channel, or both with the description): each of them that
   holds some is then listed. A match is `in`
-  (`title`, `channel`, `chapter`, `captions` or `description`), a `snippet` of parts with every term
+  (`title`, `channel`, `chapter`, `picture`, `captions` or `description`), a `snippet` of parts with every term
   marked (`src/library/snippet.ts`: one line, 40 characters before the first match
   and 120 after, `…` where it was cut; a title or channel whole), and `start`, the chapter's start or
   the start of the caption line holding the match (`caption_segments.line_at`/`line_start`), null
-  for the others. `match` is the first of them the title and channel don't show already, or null.
+  for the others. A picture has no snippet but the `still`: the grid of scrub previews it is in and its
+  place there. `match` is the first of them found by its words, never a picture, that the title and channel don't show
+  already, or null.
   They are asked of the page's media alone, inside the search's bound, with every
   predicate wrapped (`(… ILIKE …) IS TRUE`) so the planner reads those media's rows rather than the
   trigram index's every match.

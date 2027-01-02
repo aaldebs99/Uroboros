@@ -43,20 +43,28 @@ async function buildTemplate(adminUrl: string): Promise<void> {
 }
 
 /**
- * Starts Postgres and RustFS once per run, unless UROBOROS_TEST_DATABASE_URL /
- * UROBOROS_TEST_S3_URL point at existing ones (CI services; RustFS must then use the credentials in
+ * Starts Postgres, a second one with the `vector` extension and RustFS once per run, unless
+ * UROBOROS_TEST_DATABASE_URL, UROBOROS_TEST_VECTOR_DATABASE_URL and UROBOROS_TEST_S3_URL point at
+ * existing ones (CI services; RustFS must then use the credentials in
  * s3Credentials.ts). Testcontainers' Ryuk reaper
  * removes the containers even if this process crashes.
  */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   const stops: (() => Promise<unknown>)[] = [];
 
-  let postgresUrl = process.env["UROBOROS_TEST_DATABASE_URL"];
-  if (postgresUrl === undefined || postgresUrl === "") {
-    const pg = await new PostgreSqlContainer(composeImage("postgres")).start();
+  const postgres = async (variable: string, image: () => string): Promise<string> => {
+    const url = process.env[variable];
+    if (url !== undefined && url !== "") return url;
+    const pg = await new PostgreSqlContainer(image()).start();
     stops.push(() => pg.stop());
-    postgresUrl = pg.getConnectionUri();
-  }
+    return pg.getConnectionUri();
+  };
+  const [postgresUrl, vectorPostgresUrl] = await Promise.all([
+    postgres("UROBOROS_TEST_DATABASE_URL", () => composeImage("postgres")),
+    postgres("UROBOROS_TEST_VECTOR_DATABASE_URL", () =>
+      composeImage("postgres", "compose/smart-search.yaml"),
+    ),
+  ]);
 
   let s3Url = process.env["UROBOROS_TEST_S3_URL"];
   if (s3Url === undefined || s3Url === "") {
@@ -70,13 +78,14 @@ export default async function setup(project: TestProject): Promise<() => Promise
   }
 
   try {
-    await buildTemplate(postgresUrl);
+    await Promise.all([buildTemplate(postgresUrl), buildTemplate(vectorPostgresUrl)]);
   } catch (err) {
     await Promise.all(stops.map((stop) => stop()));
     throw err;
   }
 
   project.provide("postgresUrl", postgresUrl);
+  project.provide("vectorPostgresUrl", vectorPostgresUrl);
   project.provide("s3Url", s3Url);
   return async () => {
     await Promise.all(stops.map((stop) => stop()));

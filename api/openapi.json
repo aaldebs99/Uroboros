@@ -1877,6 +1877,10 @@
             "nullable": true,
             "type": "string"
           },
+          "smartSearch": {
+            "default": false,
+            "type": "boolean"
+          },
           "version": {
             "type": "string"
           },
@@ -4744,6 +4748,9 @@
             "properties": {
               "in": {
                 "$ref": "#/components/schemas/SearchHitSource"
+              },
+              "still": {
+                "$ref": "#/components/schemas/SearchStill"
               }
             },
             "type": "object"
@@ -4755,16 +4762,18 @@
           "title",
           "channel",
           "chapter",
+          "picture",
           "captions",
           "description"
         ],
         "type": "string"
       },
       "SearchIn": {
-        "description": "With q, the one place to look in: title (or it and the channel together), chapter, captions or description",
+        "description": "With q, the one place to look in: title (or it and the channel together), chapter, captions, description or (with smart search on) picture, what a still shows",
         "enum": [
           "title",
           "chapter",
+          "picture",
           "captions",
           "description"
         ],
@@ -4817,6 +4826,35 @@
         },
         "maxItems": 64,
         "type": "array"
+      },
+      "SearchStill": {
+        "properties": {
+          "at": {
+            "maximum": 24,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "gridUrl": {
+            "type": "string"
+          },
+          "height": {
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "width": {
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "gridUrl",
+          "at",
+          "width",
+          "height"
+        ],
+        "type": "object"
       },
       "SelectionBody": {
         "properties": {
@@ -5299,6 +5337,72 @@
         "required": [
           "enabled",
           "logins"
+        ],
+        "type": "object"
+      },
+      "SmartSearchState": {
+        "enum": [
+          "off",
+          "no_extension",
+          "fetching_model",
+          "on"
+        ],
+        "type": "string"
+      },
+      "SmartSearchStatus": {
+        "properties": {
+          "extension": {
+            "properties": {
+              "installed": {
+                "nullable": true,
+                "type": "string"
+              },
+              "offered": {
+                "nullable": true,
+                "type": "string"
+              },
+              "tooOld": {
+                "type": "boolean"
+              },
+              "updatable": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "installed",
+              "offered",
+              "tooOld",
+              "updatable"
+            ],
+            "type": "object"
+          },
+          "model": {
+            "enum": [
+              "base",
+              "large",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SmartSearchState"
+          },
+          "videosRead": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "videosWithStills": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "model",
+          "extension",
+          "videosRead",
+          "videosWithStills"
         ],
         "type": "object"
       },
@@ -7006,6 +7110,36 @@
           }
         },
         "summary": "The replicas, the version, and the rate limits sites put on the server (admins)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/smart-search": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmartSearchStatus"
+                }
+              }
+            },
+            "description": "Status"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not an admin"
+          }
+        },
+        "summary": "Smart search: whether it runs, what it still needs, and the videos read so far (admins)",
         "tags": [
           "admin"
         ]
@@ -9541,18 +9675,18 @@
       "get": {
         "parameters": [
           {
-            "description": "Search: 3–200 characters, every word (or \"quoted phrase\") found within one title with its channel and description, one chapter title, or one run of caption lines; the strongest places first, then newest",
+            "description": "Search: 3–200 characters, every word (or \"quoted phrase\") found within one title with its channel and description, one chapter title, or one run of caption lines; with smart search on, videos that show it too; the strongest places first, then newest",
             "in": "query",
             "name": "q",
             "required": false,
             "schema": {
-              "description": "Search: 3–200 characters, every word (or \"quoted phrase\") found within one title with its channel and description, one chapter title, or one run of caption lines; the strongest places first, then newest",
+              "description": "Search: 3–200 characters, every word (or \"quoted phrase\") found within one title with its channel and description, one chapter title, or one run of caption lines; with smart search on, videos that show it too; the strongest places first, then newest",
               "maxLength": 1000,
               "type": "string"
             }
           },
           {
-            "description": "With q, the one place to look in: title (or it and the channel together), chapter, captions or description",
+            "description": "With q, the one place to look in: title (or it and the channel together), chapter, captions, description or (with smart search on) picture, what a still shows",
             "in": "query",
             "name": "in",
             "required": false,

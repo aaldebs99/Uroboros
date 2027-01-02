@@ -46,6 +46,7 @@ export {
 export { previewArgs, previewCopyArgs, type PreviewCopy, type PreviewPlan } from "./previewArgs.ts";
 export {
   scrubSheetFile,
+  gridPixelsArgs,
   scrubSheetsArgs,
   scrubStillFiles,
   scrubStillsArgs,

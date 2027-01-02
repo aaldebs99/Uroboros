@@ -49,6 +49,7 @@ describe("getJson success", () => {
       clips: false,
       websub: false,
       maxStreamsPerUser: 3,
+      smartSearch: false,
     });
   });
 

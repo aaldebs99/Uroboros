@@ -15,6 +15,8 @@ export function matchLabel(match: SearchHit): string {
       return "Channel";
     case "chapter":
       return `Chapter${at}`;
+    case "picture":
+      return `In the picture${at}`;
     case "description":
       return "Description";
     case "captions":
@@ -44,7 +46,8 @@ export function MatchSnippet({ match }: { match: SearchHit }) {
 
 /**
  * One place a search matched, under a tile's details (docs/library.md "Search"): a muted line with
- * the place and the words around it. A chapter or caption match links to its moment (`?t=`).
+ * the place and the words around it (a picture has none). A chapter, caption or picture match links
+ * to its moment (`?t=`).
  */
 export function MatchLine({
   entryId,
@@ -57,7 +60,13 @@ export function MatchLine({
 }) {
   const body = (
     <>
-      <span className="font-medium">{matchLabel(match)}</span> · <MatchSnippet match={match} />
+      <span className="font-medium">{matchLabel(match)}</span>
+      {match.snippet.length === 0 ? null : (
+        <>
+          {" · "}
+          <MatchSnippet match={match} />
+        </>
+      )}
     </>
   );
   const line = cn("line-clamp-2", className);
