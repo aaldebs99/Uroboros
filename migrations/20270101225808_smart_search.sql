@@ -7,7 +7,7 @@ CREATE TABLE picture_readings (
   model TEXT NOT NULL,
   stills INTEGER NOT NULL CHECK (stills >= 0),
   read_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  -- Set when they could not be read, for good: not tried again with this model.
+  -- Set when they could not be read after every attempt: tried again a day later.
   failed_at TIMESTAMPTZ
 );
 
